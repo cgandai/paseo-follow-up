@@ -46,10 +46,12 @@ test("scale-live-waits-for-ready: nothing skipped ever reports under a required 
   const [rn] = jobs(note);
   assert.equal(rn.name, "${{ github.event.pull_request.draft && 'release-note (not on drafts)' || 'release-note' }}");
   assert.equal(rn.cond, "${{ !github.event.pull_request.draft }}");
-  // ci.yml's verify always runs; on a draft it reports under a name the ruleset doesn't require.
-  const verify = jobs(ci).find(j => j.id === "verify");
-  assert.equal(verify?.cond, null);
+  // ci.yml's verify is the gate job (round-leaves-the-pr-slot): it runs unless the run was cancelled, so a failed tests
+  // job fails it instead of skipping it; on a draft it reports under a name the ruleset doesn't require.
+  const verify = jobs(ci).find(j => j.id === "gate");
+  assert.equal(verify?.cond, "${{ !cancelled() }}");
   assert.equal(verify?.name, "${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'verify (draft, quick)' || 'verify' }}");
+  assert.equal(jobs(ci).find(j => j.id === "tests")?.cond, null, "the tests always run");
 });
 
 // The ready-time run must not cancel a verify still running on the same head: its concurrency group is its own.

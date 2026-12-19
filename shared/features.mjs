@@ -47,6 +47,18 @@ export const FEATURES = [
     ],
   },
   {
+    // Off by default (Tom, 2026-12-17: "just make it all configurable and off by default, for example I have no need
+    // for the issues page"). Off: no Issues tab, no triage tools, zero GitHub issue reads (invariant 1012).
+    id: "issues", label: "Issue triage", category: "reviewers", store: "display", field: "enable_issues", default: false,
+    does: "An Issues tab on the Pull requests page: a repository's open issues, one key per decision (yours, duplicate, not planned, done, to an agent), each with Undo.",
+    off: "Off: no Issues tab, no triage tools for agents, and nothing about issues is read from GitHub. Settings and past decisions are kept.",
+    tools: ["triage_issues", "decide_issue"],
+    gates: [
+      { id: "issues:read", kind: "background", where: "index.server.ts", guards: ["(await issueTriage()).read("], what: "the Issues tab's read of a repository's issues, and every decision and Undo (IssueTriage asks it before each)" },
+      { id: "issues:tab", kind: "surface", where: "client/prs.tsx", what: "the Pull requests page's Issues tab" },
+    ],
+  },
+  {
     // Shown as "Sources" (setup by conversation); `compass` stays the internal id. A fresh install starts off, written
     // once at its first start (server/source-setup.ts freshDefault), and turning a source on turns it on.
     id: "compass", label: "Sources", category: "brief", store: "display", field: "enable_compass", default: true,
@@ -108,6 +120,17 @@ export const FEATURES = [
     gates: [
       { id: "coordination:note", kind: "data", where: "index.server.ts", what: "the tip in update_obligation's reply" },
       { id: "coordination:load", kind: "data", where: "index.server.ts", what: "the load advice in sync_workspace's reply" },
+    ],
+  },
+  {
+    id: "task-links", label: "Hand-offs link their task", category: "agents", store: "agents", field: "enable_task_links", default: true,
+    does: "A new agent whose first message names an open task's id is linked to it: it can register its PRs and update that task, and the task lists it.",
+    off: "Off: no new links, no task tools for linked agents and no line about briefs without a task id. Links already made stay listed.",
+    tools: [],
+    gates: [
+      { id: "task-links:link", kind: "background", where: "index.server.ts", what: "linking a new agent to the task its first message names" },
+      { id: "task-links:tools", kind: "data", where: "index.server.ts", what: "a linked agent's register_pr and update_obligation" },
+      { id: "task-links:line", kind: "data", where: "index.server.ts", what: "the open task ids the agent hook reads for its no-task-id line" },
     ],
   },
   {

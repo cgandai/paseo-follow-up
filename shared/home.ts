@@ -13,6 +13,7 @@ import { followUpObligations, recoveryBatch } from "./follow-up";
 import { rowLine, rowWord, flagAt, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
 import { agentRunning, flagFate, quietFinish, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
+import { prTotal } from "./lite-list";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { isOpen as questionOpen } from "./questions";
 import { withSettledBrief } from "./optimistic-answers";
@@ -20,7 +21,7 @@ import { taskSchedule } from "./task-trigger";
 import { agentFacts, lowerLead, nowOf, positionText, type NowWorkspace } from "./now";
 import { freshPriorities, priorityRow, type Priority, type PrioritySourceKind } from "./priorities";
 import { DEFAULT_SORT, sortItems, type SortMode } from "./sort";
-import { isAgentNote, messageSender, notificationText, senderLabel, workItems } from "./message-sender";
+import { forwardNote, isAgentNote, messageSender, notificationText, senderLabel, workItems } from "./message-sender";
 import { ANSWER_TIER, type ContextRequest } from "./catch-up";
 import { answerLine, questionLine, questionsByWorkspace } from "./your-questions";
 import { chipsSig, rowChips, type RowChips } from "./row-chips";
@@ -260,7 +261,8 @@ export function prChip(w: Workspace | undefined): PrChip | null {
   if (!w?.prs.length) return null;
   const ordered = stackOrder(w.prs);
   const open = ordered.filter(p => !settled(p));
-  const more = (open.length || ordered.length) - 1;
+  // The list leaves most settled PRs out (shared/lite-list.ts): they still count in "+n" (prTotal).
+  const more = (open.length || prTotal(w)) - 1;
   if (open.length <= 1) {
     const pr: Pr = open[0] ?? ordered.at(-1)!;
     return { label: `${refOf(pr.repo, pr.number)}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks: prChecks(pr.snapshot), url: pr.snapshot?.url ?? null, draft: chipDraft(pr) };
@@ -981,6 +983,8 @@ function projectedAgentStep(it: TimelineItem): TailStep | null {
 /** Either shape of a message that starts a turn, as its step: a user message (any sender) or a projected agent note. */
 export function itemStep(it: TimelineItem): TailStep | null {
   if (it.type === "user_message") return it.text ? userStep(it.text) : null;
+  const forward = forwardNote(it);
+  if (forward) return userStep(forward.text);
   return isAgentNote(it) ? projectedAgentStep(it) : null;
 }
 /**

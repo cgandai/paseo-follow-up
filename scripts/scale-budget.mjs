@@ -39,7 +39,13 @@ export const CI_YOUNG_CAP_MB = 8;
 export const underCap = r => r.youngCapMb === CI_YOUNG_CAP_MB;
 /**
  * test:scale's idle budget (realistic seed), derived from CI's own distribution: test:scale runs on CI's runner, so its
- * budget comes from what that runner reads, not from harness terms. 2026-12-16 (ci-measures-a-capped-young-generation,
+ * budget comes from what that runner reads, not from harness terms. 2026-12-16 later (planted-steps-are-caught): 36
+ * plain capped runs of #919's head 761939803 (main merged to v2.9.0-beta.8; scale-probe runs 49784023576, 49791560944,
+ * 49799880158, tests/fixtures/ci-capped-runs.txt): median 226, spread above it 2.5, budget 231 at IDLE_SPREAD_SDS 2.
+ *   Why re-derived: #919's planted run on that head (49773917931) caught +10 MB on 2 of 4 runners. The tree read lower
+ *   than 0ee65638 (plain 224-233 against a 230 median), so 236.4 sat ~4 MB loose. Re-derived from the current tree, the
+ *   fixture's 12 planted +10 MB runs are all over budget and over the paired limit.
+ *   2026-12-16 (ci-measures-a-capped-young-generation,
  * over-budget-is-paired): the first readings under CI_YOUNG_CAP_MB, 36 plain test:scale runs of main 0ee65638 on 12
  * runners (tests/fixtures/ci-capped-runs.txt, scale-probe runs 49736660810, 49743178842, 49749805888; ci-idle-rss.txt
  * holds their idle readings, all in phase): median 230, spread above it 3.2, budget 236.4 at IDLE_SPREAD_SDS 2.
@@ -99,14 +105,14 @@ export const underCap = r => r.youngCapMb === CI_YOUNG_CAP_MB;
  *   (`upperSpreadMb`, the RMS distance of the readings at or over it). The gate fails only high readings and a settle
  *   only pulls one down, so the budget measures the side it guards (idle-budget-measures-the-side-it-guards); the low
  *   tail can't loosen it.
- *   IDLE_SPREAD_SDS: how many of those the budget absorbs (2 × 3.2 = 6.4 MB since the cap; 3 before, and SPREAD_SDS (4)
+ *   IDLE_SPREAD_SDS: how many of those the budget absorbs (2 × 2.5 = 5 MB since the cap; 3 before, and SPREAD_SDS (4)
  *   until idleDriftVerdict kept its median honest: its margin no longer has to absorb drift).
- * What it catches (stepFailRate over the capped fixture): +10 MB fails 92 % of runs, +15 and +20 every run; 1 plain
- * reading in 36 (237) is over and goes to the paired round. Uncapped (12-15), +20 MB failed 97 % and +10 under half.
+ * What it catches (stepFailRate over the capped fixture): +10 MB fails nearly every run, +15 and +20 every run; 1
+ * plain reading in 36 is over and goes to the paired round. Uncapped (12-15), +20 MB failed 97 % and +10 under half.
  * tests/scale-budget.test.ts checks these constants against the fixture.
  */
-export const CI_IDLE_P50_MB = 230;
-export const CI_IDLE_UPPER_SD_MB = 3.2;
+export const CI_IDLE_P50_MB = 226;
+export const CI_IDLE_UPPER_SD_MB = 2.5;
 export const SPREAD_SDS = 4;
 export const IDLE_SPREAD_SDS = 2;
 /** The fewest CI readings a budget is derived from: a standard deviation from a couple of dozen understates the tail. */
@@ -136,8 +142,10 @@ export const DRIFT_WINDOW = 15;
  * and |every other image's median - pooled| (2026-12-10: 236.5 and 228 against 235, so 7). CI_IDLE_MIX_WINDOW_SD_MB:
  * the pooled readings' DRIFT_WINDOW-median spread (medianSpreadMb; 2.1 then, 1.2 after the 12-15 re-derivation). Their sum (now 9.5 + 1.2 = 10.7 MB): which image main draws
  * never trips it alone (the fixture's own windows read 228-239), and a step on every image, or on one too new for its
- * own entry, still does. Steps on a known image are its own verdict's, at its tighter limit.
+ * own entry, still does. Steps on a known image are its own verdict's, at its own limit floored at this one (imageLimitMb).
  */
+// 2026-12-16 later: 3. The 36 readings of 761939803: 7.0.0-1020-azure 226 (33), 7.0.0-1018-aws 229 (3), pooled 226;
+// v24.23.0 still unmeasured under the cap. Window spread: medianSpreadMb(capped, 15) = 0.79.
 // 2026-12-16 (ci-measures-a-capped-young-generation): 2. Under the cap the two images drawn read 230 (v24.22.3
 // 7.0.0-1020-azure, 27 readings) and 232 (7.0.0-1018-aws, 9) against the pooled 230; the v24.23.0 image drew no runner
 // in the capped readings, so its gap under the cap is unmeasured. The uncapped gap (9.5, below) was the young generation's
@@ -147,8 +155,8 @@ export const DRIFT_WINDOW = 15;
 // 2026-12-15 (idle-reading-waits-out-a-settle): 9.5. The pool is nearly all the usual image now, 1 MB under the pooled
 // median; the v24.23.0 image read 8.5 under the usual one on 12-10 and drew no runner since, so a window wholly from it
 // would sit about 9.5 from the median. (The 12-10 value, 7, measured it against a pooled median that image pulled down.)
-export const CI_IDLE_IMAGE_GAP_MB = 2;
-export const CI_IDLE_MIX_WINDOW_SD_MB = 1.1;
+export const CI_IDLE_IMAGE_GAP_MB = 3;
+export const CI_IDLE_MIX_WINDOW_SD_MB = 0.8;
 export const DRIFT_LIMIT_MB = Math.round((CI_IDLE_IMAGE_GAP_MB + CI_IDLE_MIX_WINDOW_SD_MB) * 10) / 10;
 /**
  * Runner images with at least MIN_READINGS readings in the fixture (its second column), each with its own idle median
@@ -157,9 +165,14 @@ export const DRIFT_LIMIT_MB = Math.round((CI_IDLE_IMAGE_GAP_MB + CI_IDLE_MIX_WIN
  * v24.22.3 on 7.0.0-1018-aws) read 228 and have no entry: they count in the pooled window only.
  * 2026-12-16 (capped): no image has MIN_READINGS of the 36 capped readings (7.0.0-1020-azure 27, -1018-aws 9) and the
  * images read 2 MB apart, so only the pooled window judges, at DRIFT_LIMIT_MB (3.1, tighter than the per-image 3.6 it
- * had). An image gets its entry back once it has MIN_READINGS capped readings and reads apart from the pool.
+ * had). An image gets its entry back once it has MIN_READINGS capped readings.
+ * 2026-12-16 later: 7.0.0-1020-azure has 33 of the 36 capped readings of 761939803: median 226, robust SD 1.5 (1.4826 ×
+ * a MAD of 1 MB: integer readings make it coarse). Its own limit would be 1.5 MB, which measures the rounding, so it is
+ * judged at the pooled limit (imageLimitMb's floor, DRIFT_LIMIT_MB 3.8).
  */
-export const CI_IDLE_IMAGES = Object.freeze({});
+export const CI_IDLE_IMAGES = Object.freeze({
+  "v24.22.3 7.0.0-1020-azure": Object.freeze({ p50Mb: 226, robustSdMb: 1.5 }),
+});
 export function idleDriftVerdict(readingsMb, { p50Mb = CI_IDLE_P50_MB, window = DRIFT_WINDOW, limitMb = DRIFT_LIMIT_MB } = {}) {
   const last = readingsMb.slice(-window);
   const medianMb = median(last); const shiftMb = medianMb - p50Mb;
@@ -174,6 +187,14 @@ export const runnerImage = runner => (runner?.node && runner?.kernel ? `${runner
 /** The drift limit for one image: 3 standard errors of a DRIFT_WINDOW median, 1.25 × its robust SD / √window each. */
 export const imageDriftLimitMb = robustSd => Math.round(3 * 1.25 * robustSd / Math.sqrt(DRIFT_WINDOW) * 10) / 10;
 /**
+ * The limit an image is judged at: its own (imageDriftLimitMb), never under the pooled window's (`pooledMb`). 2026-12-16
+ * (#929 review): under the cap the readings are whole MB and sit tight, so an image's MAD is 1 MB, its robust SD 1.5
+ * and its own limit 1.5 MB: that measures the readings' rounding, not the runner, and a window median moves 1 MB on
+ * rounding alone. The floor keeps an image from going red on less than the pooled window would; a +5 MB step on the
+ * image still goes red (tests/scale-budget.test.ts replays it through scale-readings --drift).
+ */
+export const imageLimitMb = (robustSd, pooledMb = DRIFT_LIMIT_MB) => Math.max(imageDriftLimitMb(robustSd), pooledMb);
+/**
  * Main's idle level, judged per runner image: each image in CI_IDLE_IMAGES (one with at least MIN_READINGS readings in
  * the fixture) against its own median and limit, plus the pooled window, every image together, against CI_IDLE_P50_MB
  * with DRIFT_LIMIT_MB (sized from the mix's own window spread). An image with too few readings has no verdict of its
@@ -183,8 +204,22 @@ export const imageDriftLimitMb = robustSd => Math.round(3 * 1.25 * robustSd / Ma
 export function idleDriftVerdicts(readings, { images = CI_IDLE_IMAGES, p50Mb = CI_IDLE_P50_MB, limitMb = DRIFT_LIMIT_MB, window = DRIFT_WINDOW } = {}) {
   const out = [{ image: null, ...idleDriftVerdict(readings.map(r => r.idleMb), { p50Mb, limitMb, window }) }];
   for (const [image, c] of Object.entries(images))
-    out.push({ image, ...idleDriftVerdict(readings.filter(r => r.image === image).map(r => r.idleMb), { p50Mb: c.p50Mb, limitMb: imageDriftLimitMb(c.robustSdMb), window }) });
+    out.push({ image, ...idleDriftVerdict(readings.filter(r => r.image === image).map(r => r.idleMb), { p50Mb: c.p50Mb, limitMb: imageLimitMb(c.robustSdMb, limitMb), window }) });
   return out;
+}
+/**
+ * round-peak-is-the-cold-start-mean: the peak the same-runner round compares (pairedVerdict), from one reading's
+ * scale-diag: the mean of its cold-start peaks, to 0.1 MB, else its judged peak. The judged peak (the median of the cold
+ * starts) stays every budget's measure. 2026-12-17: a plain tree's cold starts read in two groups on one runner
+ * (#1010's base: 232, 248, 238, 248, 253; the planted run's plain reads 227-237 against 243-249), as a collection lands
+ * before or after the peak, so the median jumps the whole gap with one start. Planted rounds (scale-planted 49859120441):
+ * plain-vs-plain pairs read 1, -7, 0, 4, 0, 5, -2, -9 on the median, +10 pairs as low as 6; on the mean, plain stays
+ * within 5.2 and +10 reads 12.6 or more (a held +10 MB keeps every start in the upper group).
+ */
+export function roundPeakMb(d) {
+  const cold = Array.isArray(d?.coldPeaksMb) ? d.coldPeaksMb.filter(x => typeof x === "number") : [];
+  if (cold.length) return Math.round(cold.reduce((n, x) => n + x, 0) / cold.length * 10) / 10;
+  return d?.judgedPeakMb ?? null;
 }
 /** The readings in a CI log: one per `scale-diag` line (scale-check prints it once per run), in log order. */
 export function scaleDiagReadings(logText) {
@@ -195,7 +230,7 @@ export function scaleDiagReadings(logText) {
     if (typeof d.idleMedianMb !== "number") continue;
     // inPhase: scale-check's own verdict, else the settles' (lines from before it judged the phase); null: unknown.
     const inPhase = typeof d.idleInPhase === "boolean" ? d.idleInPhase : idleInPhase(d.idleSettles, d.idleWindowS ?? IDLE_WINDOW_S);
-    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, cpu: d.runner?.model ?? null, image: runnerImage(d.runner), youngCapMb: typeof d.youngCapMb === "number" ? d.youngCapMb : null, ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}), ...(inPhase === null ? {} : { inPhase }) });
+    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, roundPeakMb: roundPeakMb(d), cpu: d.runner?.model ?? null, image: runnerImage(d.runner), youngCapMb: typeof d.youngCapMb === "number" ? d.youngCapMb : null, ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}), ...(inPhase === null ? {} : { inPhase }) });
   }
   return out;
 }
@@ -281,7 +316,14 @@ export function idleBudgetMb(value) {
 }
 
 /**
- * test:scale's worker peak budget (realistic seed), derived from CI's own distribution the same way. 2026-12-16
+ * test:scale's worker peak budget (realistic seed), derived from CI's own distribution the same way. 2026-12-16 later
+ * (planted-steps-are-caught): the same 36 capped runs of 761939803 as the idle fixture: judged median 244 (SD 1.3, range
+ * 241-247), starts median 244 (SD 5.2, highest 250). CI_PEAK_MEDIAN_SD_MB is 1.8, the median of five independent starts'
+ * spread (medianSpreadMb), not the judged medians' own 1.3: here starts in one run don't share a level (the same-runner
+ * spread, 1.4, is as wide as the runners'), and at 1.3 the budget (246.6) would have sent 2 of the planted run's 8 plain
+ * peaks (247) to the paired round. Budget 247.6; the fixture's 12 planted +10 MB runs judged 251-256, all over it and
+ * over the paired limit (4.3).
+ *   2026-12-16
  * (ci-measures-a-capped-young-generation, over-budget-is-paired): the same 36 capped runs as the idle fixture (main
  * 0ee65638, tests/fixtures/ci-judged-peak.txt and ci-peak-rss.txt): judged median 248 (SD 2.5, range 241-253), starts
  * median 248 (SD 4.5, highest 257), budget 253 at PEAK_SPREAD_SDS 2.
@@ -314,8 +356,8 @@ export function idleBudgetMb(value) {
  * #283's pre-fix head (f76a3d2d), the last large regression, read 412-413; 2026-11-28's #386 (+13 MB) is the small one.
  * tests/scale-budget.test.ts checks these constants against the fixture (drift over 1 MB fails).
  */
-export const CI_PEAK_P50_MB = 248;
-export const CI_PEAK_SD_MB = 4.5;
+export const CI_PEAK_P50_MB = 244;
+export const CI_PEAK_SD_MB = 5.2;
 /**
  * CI_PEAK_MEDIAN_SD_MB: the spread of the judged peak, the median of PEAK_COLD_STARTS starts, read from CI's judged
  * medians (2026-12-09: 3.0; below). The budget is SPREAD_SDS of it over the median (341), so noise never fails. What one
@@ -335,11 +377,11 @@ export const CI_PEAK_SD_MB = 4.5;
  * unnoticed until runs failed at 339: peakDriftVerdict now watches main's level, as idleDriftVerdict does.
  * Earlier (2026-12-06): 210 starts, median 328, SD 4.1, judged spread 2.1 (medianSpreadMb), budget 336.4.
  */
-export const CI_PEAK_MEDIAN_SD_MB = 2.5;
+export const CI_PEAK_MEDIAN_SD_MB = 1.8;
 /** How many judged-median SDs the peak budget absorbs since the cap (2; SPREAD_SDS, 4, before): see the 2026-12-16 note above. */
 export const PEAK_SPREAD_SDS = 2;
 export const REALISTIC_PEAK_BUDGET_MB = CI_PEAK_P50_MB + PEAK_SPREAD_SDS * CI_PEAK_MEDIAN_SD_MB;
-/** One start's limit, for a probe that can read only one (scale-check --title-index): 4 sd of one start, 266. */
+/** One start's limit, for a probe that can read only one (scale-check --title-index): 4 sd of one start, 264.8. */
 export const ONE_START_PEAK_MB = CI_PEAK_P50_MB + SPREAD_SDS * CI_PEAK_SD_MB;
 /**
  * The peak is judged on several cold starts (peak-is-judged-on-several-cold-starts): test:scale starts the worker
@@ -424,7 +466,8 @@ export function peakDriftVerdict(readings, { p50Mb = CI_PEAK_P50_MB, limitMb = P
  * through NODE_OPTIONS (the harness passes it to the daemon, so the worker inherits it), and the pair compares capped
  * with capped.
  */
-export const SCALE_PROBE_BASE = "v2.9.0-beta.7";
+// 2026-12-16 later: v2.9.0-beta.8, the release whose tree the re-derived budgets were read on (#919 changed scripts only).
+export const SCALE_PROBE_BASE = "v2.9.0-beta.8";
 export const PROBE_PAIRS = 4;
 /** At least this many complete pairs (both trees read on the runner) decide; fewer is inconclusive. */
 export const PROBE_MIN_PAIRS = 3;
@@ -485,8 +528,8 @@ const fmt = x => (x === null || x === undefined ? "-" : `${x >= 0 ? "+" : ""}${x
  * before it fails. Under the young-generation cap (CI_YOUNG_CAP_MB) one runner reads a tree within a few MB, but runners
  * differ by more (2026-12-16: same-runner SD 2.4 MB idle against 3.2 across runners), so budgets tight enough to catch a
  * +10 MB step (p50 + 2 SD) leave about one run in thirty over on runner level alone. For those runs only, the job checks
- * out the PR's base (the merge ref's first parent), builds it, and reads both trees on this runner, base, base, head
- * after verify's own head reading, so it has PAIRS head/base pairs, one head-first and one base-first. Only a leg that
+ * out the PR's base (the merge ref's first parent), builds it, and reads both trees on this runner, base, head, base,
+ * head, all fresh (pairOrder: verify's own reading is left out), so it has PAIRS base/head pairs. Only a leg that
  * was over is judged, and only once (no retries): over when the mean head - base step is over its PAIRED_*_LIMIT_MB,
  * or when the round couldn't read PAIRS pairs (an over-budget reading never passes unconfirmed).
  *
@@ -497,67 +540,164 @@ const fmt = x => (x === null || x === undefined ? "-" : `${x >= 0 ? "+" : ""}${x
  */
 export const PAIRS = 2;
 export const PAIR_SDS = 3;
-export const CI_SAME_RUNNER_IDLE_SD_MB = 2.37;
+// 2026-12-16 later, 761939803's fixture: idle 2.31, peak 1.43 (limits 6.9 and 4.3; 0ee65638's read 2.37 and 2.56).
+// 2026-12-17, peak re-derived from real same-runner reads (tests/fixtures/ci-round-peaks.txt): the round's peak is each
+// read's cold-start mean (roundPeakMb), whose same-runner SD is 2.56 over CI's own rounds (2.73) and the planted plain
+// reads (2.49), df 28. The 1.43 came from runs whose cold starts read in one group; main's now read in two
+// (round-peak-is-the-cold-start-mean), and the median of five then had a same-runner SD of 3.66: 4.3 failed about one
+// over-budget round in eight on a tree that changed nothing (#965 twice, #1010).
+export const CI_SAME_RUNNER_IDLE_SD_MB = 2.31;
 export const CI_SAME_RUNNER_PEAK_SD_MB = 2.56;
 export const PAIRED_IDLE_LIMIT_MB = Math.round(PAIR_SDS * CI_SAME_RUNNER_IDLE_SD_MB * 10) / 10;
 export const PAIRED_PEAK_LIMIT_MB = Math.round(PAIR_SDS * CI_SAME_RUNNER_PEAK_SD_MB * 10) / 10;
-/** The order the round reads the trees in, after verify's head: base, base, head. Out of phase, verify's idle doesn't pair. */
-export function pairOrder({ headUsable }) {
-  return headUsable === false ? ["head", "base", "base", "head"] : ["base", "base", "head"];
+/**
+ * pairs-that-disagree-read-more (2026-12-17, #965 job 154155207775, #1010 job 154206874973): the round's two peak pairs
+ * read +11 and +0, and +11 and +1, and their means failed wording-only PRs on one pair. The first PAIRS pairs decide alone
+ * only when they are clear: the round reads more pairs, up to SPLIT_PAIRS in all, when they split (further apart than
+ * PAIR_SPLIT_*_MB: PAIR_SDS SDs of a difference of two pair differences, 2 × CI_SAME_RUNNER_*_SD_MB) or when their mean
+ * sits within CLOSE_SDS of its SDs under the limit (close). With more pairs the
+ * limit shrinks with the mean's SD (limit × √(PAIRS / n)), and the round fails when their mean or their median is over
+ * it: one wild read never decides, the pairs never have to agree, and a step on only half the runs still fails. The extra
+ * pairs cost four more test:scale reads (~12.5 min each on #965's runner), paid only by a round that needs them.
+ */
+export const SPLIT_PAIRS = 4;
+/**
+ * How far under the limit two pairs still read more: CLOSE_SDS SDs of their mean (2.6 MB of peak, 2.3 of idle). Two
+ * keeps a step on half the runs failing (+12 MB of peak on two of four pairs reads a two-pair mean of about 4.5); a
+ * +10 MB step passes on two pairs about one round in 500. Noise reads more about one over-budget round in six.
+ */
+export const CLOSE_SDS = 2;
+export const PAIR_SPLIT_IDLE_MB = Math.round(PAIR_SDS * 2 * CI_SAME_RUNNER_IDLE_SD_MB * 10) / 10;
+export const PAIR_SPLIT_PEAK_MB = Math.round(PAIR_SDS * 2 * CI_SAME_RUNNER_PEAK_SD_MB * 10) / 10;
+/**
+ * The order the round reads the trees in: base, head, base, head, every one read fresh on this runner. Verify's own head
+ * reading started the round because it was over budget, so it was picked for reading high; kept in the mean it would
+ * bias the step toward a failure (#929's planted run: a plain run read 233 against 231 and its job's other plain run
+ * 224, 9 MB apart on one tree). It is never one of the pairs, whatever its phase.
+ */
+export function pairOrder() {
+  return ["base", "head", "base", "head"];
+}
+/** The readings the round judges, given verify's over-budget reading (`first`) and the round's reads: only the reads (pairOrder says why). */
+export function roundReadings(first, reads) {
+  return [...reads];
 }
 /**
- * One leg's paired verdict over readings in the order they ran ({ tree, idleMb, peakMb, inPhase }), verify's head first.
+ * One leg's paired verdict over the round's readings in the order they ran ({ tree, idleMb, peakMb, inPhase }).
  * Pairs are consecutive head/base readings; for idle, an out-of-phase reading is dropped before pairing (a settle moves
- * it ~40 MB). Fewer than PAIRS pairs: incomplete, which fails.
+ * it ~40 MB). Fewer than PAIRS pairs: incomplete. While the round has read fewer than 2 × SPLIT_PAIRS times, an
+ * incomplete leg sets `more` and the round reads another base/head batch, as a split one does (incomplete-reads-more);
+ * only a round out of reads stays incomplete, which fails. The first PAIRS pairs judge by their mean, unless they
+ * split (further apart than PAIR_SPLIT_*_MB, pairs-that-disagree-read-more): then the median of up to SPLIT_PAIRS pairs
+ * judges, or, before the round has read more, the mean stands with `more` set (the round reads more pairs and judges
+ * again; a round that can't read more keeps the mean, as before).
  */
-export function pairedVerdict(readings, { leg, limitMb = leg === "peak" ? PAIRED_PEAK_LIMIT_MB : PAIRED_IDLE_LIMIT_MB, pairs: want = PAIRS }) {
-  const key = leg === "peak" ? "peakMb" : "idleMb";
+export function pairedVerdict(readings, { leg, limitMb = leg === "peak" ? PAIRED_PEAK_LIMIT_MB : PAIRED_IDLE_LIMIT_MB, splitMb = leg === "peak" ? PAIR_SPLIT_PEAK_MB : PAIR_SPLIT_IDLE_MB, pairs: want = PAIRS }) {
+  // The peak leg compares each read's cold-start mean (roundPeakMb, round-peak-is-the-cold-start-mean) when it has one.
+  const value = r => (leg === "peak" ? r.roundPeakMb ?? r.peakMb : r.idleMb);
   const pairs = []; let open = null;
   for (const r of readings) {
-    if ((leg === "idle" && r.inPhase === false) || typeof r[key] !== "number") { open = null; continue; }
-    if (open && open.tree !== r.tree) { pairs.push(open.tree === "head" ? { head: open[key], base: r[key] } : { head: r[key], base: open[key] }); open = null; }
+    if ((leg === "idle" && r.inPhase === false) || typeof value(r) !== "number") { open = null; continue; }
+    if (open && open.tree !== r.tree) { pairs.push(open.tree === "head" ? { head: value(open), base: value(r) } : { head: value(r), base: value(open) }); open = null; }
     else open = r;
   }
-  const diffs = pairs.slice(0, want).map(p => p.head - p.base);
-  if (diffs.length < want) return { leg, state: "incomplete", pairs: diffs.length, diffsMb: diffs, stepMb: null, limitMb, over: true };
-  const stepMb = Math.round(diffs.reduce((n, d) => n + d, 0) / diffs.length * 10) / 10;
-  return { leg, state: stepMb > limitMb ? "step" : "noise", pairs: diffs.length, diffsMb: diffs, stepMb, limitMb, over: stepMb > limitMb };
+  const all = pairs.map(p => p.head - p.base);
+  const firstDiffs = all.slice(0, want);
+  if (firstDiffs.length < want) {
+    // incomplete-reads-more (2026-12-18): one base read out of phase left a round 1 pair of 2 and failed the PR on its
+    // own over-budget reading, though both pairs it could read put the head under its base. Read more first.
+    const more = readings.length < 2 * SPLIT_PAIRS;
+    return { leg, state: "incomplete", pairs: firstDiffs.length, diffsMb: firstDiffs, stepMb: null, meanMb: null, limitMb, over: true, split: false, more, reason: more ? "incomplete" : null, by: null, spreadMb: null, splitMb };
+  }
+  const avg = xs => Math.round(xs.reduce((n, d) => n + d, 0) / xs.length * 10) / 10;
+  const spreadMb = Math.max(...firstDiffs) - Math.min(...firstDiffs);
+  const firstMean = avg(firstDiffs);
+  const split = spreadMb > splitMb;
+  // Close: within CLOSE_SDS SDs of the two-pair mean (limit / PAIR_SDS each) under the limit.
+  const close = !split && firstMean <= limitMb && firstMean > limitMb - CLOSE_SDS * limitMb / PAIR_SDS;
+  const reason = split ? "split" : close ? "close" : null;
+  if (reason && all.length > want) {
+    const judged = all.slice(0, SPLIT_PAIRS);
+    const nLimitMb = Math.round(limitMb * Math.sqrt(want / judged.length) * 10) / 10;
+    const meanMb = avg(judged); const stepMb = Math.round(median(judged) * 10) / 10;
+    // The median alone would pass a step on only half the runs whenever the runner's noise splits the middle two pairs
+    // (fixture job 153374316064: +12 on two of four pairs read 18, -1, 7, 0, median 3.5, mean 6); the mean of the pairs,
+    // where one wild pair counts a quarter, keeps it failing. Either over the limit is a step, but the mean only with a
+    // second pair over the limit too: one wild read sits in one pair, and a 22 MB pair alone carries a mean of four over
+    // 5.4 (#1013 review), so one pair never decides.
+    const pairsOver = judged.filter(d => d > nLimitMb).length;
+    const over = stepMb > nLimitMb || (meanMb > nLimitMb && pairsOver >= 2);
+    return { leg, state: over ? "step" : "noise", pairs: judged.length, diffsMb: judged, stepMb, meanMb, limitMb: nLimitMb, over, split, more: false, reason, by: "median", spreadMb, splitMb };
+  }
+  const over = firstMean > limitMb;
+  return { leg, state: over ? "step" : "noise", pairs: firstDiffs.length, diffsMb: firstDiffs, stepMb: firstMean, meanMb: firstMean, limitMb, over, split, more: !!reason, reason, by: "mean", spreadMb, splitMb };
 }
 /**
- * planted-steps-are-caught (scripts/scale-planted.mjs, .github/workflows/scale-planted.yml): each job runs test:scale on
- * one runner plain, then with PLANTED_MB held by every plugin process (scale-check --retain-mb), then plain again. A
- * planted run is caught on a leg when it is over that leg's budget AND its step over the job's own plain runs (the
- * same-runner round's stand-in) is over the paired limit. Rerun it whenever a budget is re-derived; the PR that moves a
- * budget carries its table.
+ * planted-steps-are-caught (scripts/scale-planted.mjs, .github/workflows/scale-planted.yml): each job reads test:scale on
+ * one runner the way verify would, plain and with PLANTED_MB held by every plugin process (scale-check --retain-mb),
+ * then runs the same-runner round as CI does (pairOrder: base, head, base, head, all fresh) for +ROUND_MB against plain
+ * and for plain against plain. A reading is caught on a leg when it is over that leg's budget AND the round confirms the
+ * step (pairedVerdict over the job's round reads); plain caught is a false alarm. A size the job ran no round for (+15,
+ * +20) is judged by the stand-in, its step over the job's verify-style plain reading. Rerun it whenever a budget is
+ * re-derived; the PR that moves a budget carries its table.
+ *   2026-12-16 (#929 review): the table judged every size by that stand-in, which reuses the over-budget reading itself,
+ * the bias the round no longer has; +10 and plain now go through the round itself.
  */
 export const PLANTED_MB = Object.freeze([10, 15, 20]);
-/** One planted job's log as its runs: the scale-diag reading after each `PLANTED-RUN <mb>` marker (0 = plain). */
+/** The planted size the job runs the full round for (plain runs it too). */
+export const ROUND_MB = 10;
+/**
+ * One planted job's log as its runs: the scale-diag reading after each `PLANTED-RUN <mb>` marker (a verify-style
+ * reading, 0 = plain; role "verify") or `PLANTED-ROUND <base|head> <mb>` marker (a round read; role "base" or "head").
+ */
 export function plantedRuns(logText) {
-  const out = []; let mb = null;
+  const out = []; let at = null;
   for (const line of logText.split("\n")) {
-    const m = /PLANTED-RUN (\d+)\s*$/.exec(line);
-    if (m) { mb = Number(m[1]); continue; }
-    if (mb === null) continue;
-    const [r] = scaleDiagReadings(line);
-    if (r) { out.push({ mb, ...r }); mb = null; }
+    const v = /PLANTED-RUN (\d+)\s*$/.exec(line);
+    if (v) { at = { mb: Number(v[1]), role: "verify" }; continue; }
+    const r = /PLANTED-ROUND (base|head) (\d+)\s*$/.exec(line);
+    if (r) { at = { mb: Number(r[2]), role: r[1] }; continue; }
+    if (at === null) continue;
+    const [d] = scaleDiagReadings(line);
+    if (d) { out.push({ ...at, ...d }); at = null; }
   }
   return out;
 }
-/** The catch rates over every planted job's runs: per planted size and leg, the share over budget, confirmed by the pairs, and both. */
+/**
+ * The catch rates over every planted job's runs: per size (0 = plain, whose catches are false alarms) and leg, the share
+ * of verify-style readings over budget, the share whose step is confirmed, and both. A size the job ran its round for
+ * (ROUND_MB and plain) is confirmed only by that round's verdict being a step (`by: "round"`); a round that couldn't read
+ * its pairs (missing or out-of-phase reads), or that asked for more pairs than the job reads (`more`), is counted as
+ * `unavailable`, never as confirmed and never judged by the
+ * stand-in, because the stand-in reuses the verify reading the round exists to leave out. Other sizes, and jobs from
+ * before the round (no round reads at all), are judged by the stand-in (`by: "plain runs"`).
+ */
 export function plantedTable(jobs, { idleBudgetMb, peakBudgetMb, idleLimitMb = PAIRED_IDLE_LIMIT_MB, peakLimitMb = PAIRED_PEAK_LIMIT_MB } = {}) {
   const rows = [];
-  for (const mb of PLANTED_MB) for (const [leg, key, budgetMb, limitMb] of [["idle", "idleMb", idleBudgetMb, idleLimitMb], ["peak", "peakMb", peakBudgetMb, peakLimitMb]]) {
-    let runs = 0, over = 0, confirmed = 0, caught = 0;
+  const role = r => r.role ?? "verify";
+  for (const mb of [0, ...PLANTED_MB]) for (const [leg, key, budgetMb, limitMb] of [["idle", "idleMb", idleBudgetMb, idleLimitMb], ["peak", "peakMb", peakBudgetMb, peakLimitMb]]) {
+    let runs = 0, over = 0, confirmed = 0, caught = 0, unavailable = 0; const by = new Set();
     for (const job of jobs) {
-      const plain = job.filter(r => r.mb === 0 && typeof r[key] === "number" && !(leg === "idle" && r.inPhase === false)).map(r => r[key]);
-      for (const r of job.filter(r => r.mb === mb && typeof r[key] === "number" && !(leg === "idle" && r.inPhase === false))) {
+      const usable = r => typeof r[key] === "number" && !(leg === "idle" && r.inPhase === false);
+      const ranRound = job.some(r => role(r) !== "verify");
+      const roundSize = ranRound && (mb === 0 || mb === ROUND_MB);
+      if (!ranRound && mb === 0) continue;
+      const round = roundSize ? job.filter(r => role(r) === "base" || (role(r) === "head" && r.mb === mb)) : [];
+      const verdict = roundSize ? pairedVerdict(round.map(r => ({ tree: r.role, idleMb: r.idleMb, peakMb: r.peakMb, roundPeakMb: r.roundPeakMb, inPhase: r.inPhase })), { leg, limitMb }) : null;
+      const plain = job.filter(r => role(r) === "verify" && r.mb === 0 && usable(r)).map(r => r[key]);
+      for (const r of job.filter(r => role(r) === "verify" && r.mb === mb && usable(r))) {
         runs++;
-        const isOver = r[key] > budgetMb; const step = plain.length ? r[key] - plain.reduce((n, x) => n + x, 0) / plain.length : null;
-        const isConfirmed = step !== null && step > limitMb;
+        const isOver = r[key] > budgetMb;
+        let isConfirmed;
+        // A round that asked for more pairs (split or close) has no verdict yet: the planted job reads two pairs only, so
+        // its provisional mean is counted as unavailable, never as a catch or a false alarm (#1013 review).
+        if (verdict) { by.add("round"); if (verdict.state === "incomplete" || verdict.more) { unavailable++; isConfirmed = false; } else isConfirmed = verdict.state === "step"; }
+        else { const step = plain.length ? r[key] - plain.reduce((n, x) => n + x, 0) / plain.length : null; isConfirmed = step !== null && step > limitMb; by.add("plain runs"); }
         if (isOver) over++; if (isConfirmed) confirmed++; if (isOver && isConfirmed) caught++;
       }
     }
-    rows.push({ mb, leg, runs, overRate: runs ? over / runs : null, confirmedRate: runs ? confirmed / runs : null, caughtRate: runs ? caught / runs : null });
+    if (mb === 0 && runs === 0) continue;
+    rows.push({ mb, leg, runs, unavailable, by: [...by].join(", ") || null, overRate: runs ? over / runs : null, confirmedRate: runs ? confirmed / runs : null, caughtRate: runs ? caught / runs : null });
   }
   return rows;
 }
@@ -589,10 +729,40 @@ export function budgetLine({ leg, mb, budgetMb }) {
   const what = leg === "peak" ? "Worker peak memory (median of cold starts)" : "Worker idle memory (median of the idle window)";
   return `${what}: ${mb} MB, budget ${budgetMb} MB: ${mb > budgetMb ? `over by ${Math.round((mb - budgetMb) * 10) / 10} MB` : "within"}.`;
 }
+/**
+ * a-base-that-does-not-build-is-judged-by-the-cap (invariant 1068): when the PR's base doesn't build, the round has no
+ * base to pair with, so it reads the head alone and judges each leg by the median of those reads against the same
+ * absolute budget (idle drops reads out of phase; the peak takes each read's cold-start mean). No reading never passes,
+ * and neither does a head read that exited nonzero or by a signal (`exit` null): with no base to pair it with, its failure is the round's.
+ */
+export function headOnlyVerdict(reads, { leg, budgetMb }) {
+  const value = r => (leg === "peak" ? r.roundPeakMb ?? r.peakMb : r.idleMb);
+  const heads = reads.filter(r => r.tree === "head");
+  // exit null: the read ended by a signal, a failure too; a reading with no exit at all (a test's) isn't one.
+  const failedReads = heads.filter(r => r.exit === null || (typeof r.exit === "number" && r.exit !== 0)).length;
+  const xs = heads.filter(r => !(leg === "idle" && r.inPhase === false) && typeof value(r) === "number").map(value);
+  const medianMb = xs.length ? Math.round(median(xs) * 10) / 10 : null;
+  return { leg, reads: xs.length, readingsMb: xs, medianMb, budgetMb, failedReads, over: failedReads > 0 || medianMb === null || medianMb > budgetMb };
+}
+/** The one line a round prints when it pairs against the nearest buildable ancestor of a base that doesn't build. */
+export function ancestorLine(base, error, { commit, back }) {
+  return `The base ${base.slice(0, 8)} does not build (${error}); paired against its nearest buildable ancestor ${commit.slice(0, 8)}, ${back} commit${back === 1 ? "" : "s"} back.`;
+}
+/** The one line a round over a base that doesn't build prints: why, and what the head was judged on. */
+export function baseBrokenLine(error, verdicts, walked = 0) {
+  const legs = verdicts.map(v => v.medianMb === null
+    ? `${v.leg}: no reading, budget ${v.budgetMb} MB: over`
+    : `${v.leg} ${v.medianMb} MB (${v.reads} reads), budget ${v.budgetMb} MB${v.failedReads ? `, but ${v.failedReads} head read${v.failedReads === 1 ? "" : "s"} failed` : ""}: ${v.over ? "over" : "within"}`);
+  return `The base does not build (${error})${walked ? `, nor do its ${walked} nearest ancestors` : ""}; judged this commit by the median of its own reads against the absolute budget: ${legs.join("; ")}.`;
+}
 export function pairedLine(v) {
   const what = v.leg === "peak" ? "peak" : "idle";
-  if (v.state === "incomplete") return `Same-runner check (${what}): only ${v.pairs} of ${PAIRS} base/head pairs could be read, so the over-budget ${what} reading stands.`;
-  return `Same-runner check (${what}): this PR reads ${signed(v.stepMb)} against its base on this runner (pairs ${v.diffsMb.map(signed).join(", ")}), limit ${v.limitMb} MB: ${v.over ? "a real step, the change grew memory" : "within, so the over-budget reading was this runner's level, not the change"}.`;
+  if (v.state === "incomplete") return v.more
+    ? `Same-runner check (${what}): only ${v.pairs} of ${PAIRS} base/head pairs could be read so far (a reading out of phase or missing), so the round reads more pairs.`
+    : `Same-runner check (${what}): only ${v.pairs} of ${PAIRS} base/head pairs could be read, so the over-budget ${what} reading stands.`;
+  const why = v.reason === "split" ? `the first ${PAIRS} disagree by ${v.spreadMb} MB (same-runner noise allows ${v.splitMb})` : v.reason === "close" ? `the first ${PAIRS} read close under the limit` : "";
+  const how = v.by === "median" ? `the median of ${v.pairs} pairs (mean ${signed(v.meanMb)}), read because ${why}` : v.more ? `${why}, so the round reads more pairs` : null;
+  return `Same-runner check (${what}): this PR reads ${signed(v.stepMb)} against its base on this runner (pairs ${v.diffsMb.map(signed).join(", ")}${how ? `; ${how}` : ""}), limit ${v.limitMb} MB: ${v.over ? "a real step, the change grew memory" : "within, so the over-budget reading was this runner's level, not the change"}.`;
 }
 /**
  * test:scale's idle CPU budget (realistic seed), derived from CI's own distribution like the RSS budgets. It was a
@@ -662,10 +832,15 @@ export function busyVerdict(samplesMb, budgetMb) {
  * 219-271 MB on the same server code and failed a client-only PR at 270 against the old absolute 260; the floor over
  * the baseline read 26-58 MB (mean 37.7, sd 5.9). Harness 2026-11-16: 2.1.0-beta.2 without the settler held its gaps
  * at 320-369 MB over a ~190 MB settled floor, +130 or more. 2026-12-15 the after side became the settler's own floor
- * too (below). Without a baseline (no settle reported before the bursts) the floor is judged against
- * BURST_RETURN_BUDGET_MB, the old level, now read at the floor (CI's floors: 214-257).
+ * too (below).
+ *
+ * The baseline is always the run's own (`burst-return-has-a-baseline`): with no settle before the bursts it is the
+ * settler's floor the heartbeat reports (`floorMb`: the lowest RSS since start-up's compaction, which is where the
+ * settler measures growth from), and a run with neither fails as unmeasured, never against a fixed level. Until
+ * 2026-12-18 such a run was judged against an absolute 260 MB at the gap's lower quartile: the settler settles only 48 MB
+ * over its floor, so whether a settle landed before the bursts was chance, and #978 failed at 263 while its base, run
+ * back to back on the same host, read gap medians of 265 and 276 (the PR's own 238 and 255).
  */
-export const BURST_RETURN_BUDGET_MB = 260;
 /**
  * The settler's floor after the bursts is judged against its floor before them (`burst-return-is-settle-to-settle`):
  * the lowest `after` of the settles from the last gap on (`burstSettleMb`) over the baseline settle's `after`, the same
@@ -678,7 +853,10 @@ export const BURST_RETURN_BUDGET_MB = 260;
  * --leak-mb-per-min and memory kept after the bursts still fail.
  *
  * A last gap with no settle is judged at its trough (`burst-return-reads-a-return-without-a-settle`): the gap's lowest
- * sample over the baseline, against the same budget. The settler runs only once RSS is 48 MB over its last settle
+ * sample over the baseline, against the same budget. Since 2026-12-18 the settler settles the first quiet minute after a
+ * burst whenever RSS is 8 MB over its floor (`settle-after-a-burst`, server/memory.ts), so a gap without a settle is one
+ * the burst left within 8 MB of the floor; one whose trough is over the budget means the settler missed that settle, and
+ * fails as such, never as a reading of the burst's return (#978, run 50214581935: a 255 MB trough no collection touched). The settler runs only once RSS is 48 MB over its last settle
  * (server/memory.ts, HeapSettler.observe), and V8 sometimes gives a burst back on its own at the gap's start, before the
  * settler's quiet minute opens: 2026-12-16/17 three runs (main 49931034112 among them) dropped 473 -> 230 MB ~20 s into
  * the last gap and never again reached the trigger, so no settle was due and "no settle" failed a daemon whose memory
@@ -690,38 +868,49 @@ export const CI_BURST_SETTLE_SD_MB = 4.43;
 export const BURST_SETTLE_SDS = 4;
 export const BURST_RETURN_GROWTH_MB = Math.ceil(CI_BURST_SETTLE_P50_MB + BURST_SETTLE_SDS * CI_BURST_SETTLE_SD_MB);
 const quantile = (xs, p) => { const a = [...xs].sort((x, y) => x - y); return a.length ? a[Math.floor(p * (a.length - 1))] : 0; };
-/** The pre-burst baseline: the last settle before the first burst (`s` < 0, seconds from the first burst). */
-export function burstBaselineMb(settles) {
-  const before = (settles ?? []).filter(x => x.s < 0 && Number.isFinite(x.after)).sort((a, b) => a.s - b.s);
-  return before.length ? before[before.length - 1].after : null;
+/**
+ * The pre-burst baseline: the last settle's `after` before the first burst, or without one the settler's floor in the
+ * last heartbeat beat before it (`floor`, heartbeat.json's `floorMb`); null with neither. Before is `pre` (scale-check
+ * compares exact times; `s` is rounded to the second, so one under half a second before reads 0), else `s` < 0.
+ */
+export function burstBaselineMb(settles, beats = []) {
+  const isPre = x => x.pre === true || x.s < 0;
+  const last = xs => xs.length ? xs.sort((a, b) => a.s - b.s)[xs.length - 1] : null;
+  const settle = last((settles ?? []).filter(x => isPre(x) && Number.isFinite(x.after)));
+  if (settle) return settle.after;
+  return last((beats ?? []).filter(x => isPre(x) && Number.isFinite(x.floor)))?.floor ?? null;
 }
-/** The settler's floor after the bursts: the lowest `after` of the settles from the last gap's start on (`s`, seconds from the first burst), or null with none. */
-export function burstSettleMb(settles, lastGapS) {
-  const after = (settles ?? []).filter(x => x.s >= lastGapS && Number.isFinite(x.after)).map(x => x.after);
+/**
+ * The settler's floor after the bursts: the lowest `after` of the settles from the last gap's start on, or null with
+ * none. On exact offsets (`ms`, `lastGapMs`) when both are there: a forced settle (the 10-minute fallback needs no quiet
+ * minute) can land in a burst's last half second, which the rounded `s` would put in the gap.
+ */
+export function burstSettleMb(settles, lastGapS, lastGapMs) {
+  const inGap = x => Number.isFinite(x.ms) && Number.isFinite(lastGapMs) ? x.ms >= lastGapMs : x.s >= lastGapS;
+  const after = (settles ?? []).filter(x => inGap(x) && Number.isFinite(x.after)).map(x => x.after);
   return after.length ? Math.min(...after) : null;
 }
 /**
- * The burst-return verdict: each gap's median and the last gap's floor (its lower quartile) are reported. With a
- * baseline it judges `settleMb` (the settler's floor after the last burst, burstSettleMb) over it against
- * `growthBudgetMb`; a last gap with no settle (`noSettle`) is judged at its lowest sample (`troughMb`) instead
- * (`returnFrom` says which); without a baseline, the floor against the absolute `budgetMb`. `opts` may be a number
- * (the old absolute budget, kept for --burst-return-budget).
+ * The burst-return verdict: each gap's median and the last gap's floor (its lower quartile) are reported. It judges
+ * `settleMb` (the settler's floor after the last burst, burstSettleMb) over the baseline against `growthBudgetMb`; a
+ * last gap with no settle (`noSettle`) is judged at its lowest sample (`troughMb`) instead (`returnFrom` says which).
+ * Without a baseline it is over and `noBaseline` (burst-return-has-a-baseline): unmeasured is not a pass.
  */
 export function burstReturnVerdict(gapsMb, opts = {}) {
-  const { baselineMb = null, settleMb = null, growthBudgetMb = BURST_RETURN_GROWTH_MB, budgetMb = BURST_RETURN_BUDGET_MB } = typeof opts === "number" ? { budgetMb: opts } : opts;
+  const { baselineMb = null, settleMb = null, growthBudgetMb = BURST_RETURN_GROWTH_MB } = opts;
   const medians = gapsMb.map(g => Math.round(median(g)));
   const last = gapsMb.length ? gapsMb[gapsMb.length - 1] : [];
   const lastMb = medians.length ? medians[medians.length - 1] : 0;
   const floorMb = Math.round(quantile(last, 0.25));
   const troughMb = last.length ? Math.round(Math.min(...last)) : null;
-  const relative = baselineMb !== null;
-  const noSettle = relative && last.length > 0 && settleMb === null;
-  const returnFrom = !relative ? null : settleMb !== null ? "settle" : noSettle ? "trough" : null;
+  const judged = last.length > 0 && !!growthBudgetMb;
+  const noBaseline = judged && baselineMb === null;
+  const noSettle = judged && !noBaseline && settleMb === null;
+  const returnFrom = !judged || noBaseline ? null : noSettle ? "trough" : "settle";
   const afterMb = returnFrom === "settle" ? settleMb : returnFrom === "trough" ? troughMb : null;
   const returnMb = afterMb !== null ? Math.round(afterMb - baselineMb) : null;
-  const judged = last.length > 0 && (relative ? !!growthBudgetMb : !!budgetMb);
-  const over = judged && (relative ? returnMb > growthBudgetMb : floorMb > budgetMb);
-  return { gapMediansMb: medians, lastMb, floorMb, troughMb, baselineMb, settleMb, returnMb, returnFrom, noSettle, growthBudgetMb, budgetMb, over };
+  const over = judged && (noBaseline || returnMb > growthBudgetMb);
+  return { gapMediansMb: medians, lastMb, floorMb, troughMb, baselineMb, settleMb, returnMb, returnFrom, noSettle, noBaseline, growthBudgetMb, over };
 }
 
 /** The idle verdict: the window's median against the budget. The peak is reported, never judged. */
@@ -853,4 +1042,22 @@ export function feedIdleVerdict(events, windowMs, budgetKb = FEED_IDLE_BUDGET_KB
   const kb = diffs.reduce((a, e) => a + e.bytes, 0) / 1024;
   const kbPerMin = Math.round(kb / Math.max(windowMs, 1) * 60_000 * 10) / 10;
   return { pushes: diffs.length, fullPushes: events.length - diffs.length, kbPerMin, maxPushKb: Math.round(Math.max(0, ...diffs.map(e => e.bytes)) / 1024), budgetKb, over: kbPerMin > budgetKb };
+}
+/**
+ * pairs-that-disagree-read-more, stopped once settled (invariant 1038): a round reading more stops after its third pair
+ * when the fourth can't change any leg's verdict. pairedVerdict only moves toward "over" as one more pair reads higher
+ * (the median, the mean and the count of pairs over the limit all rise with it), so the verdict is the same for every
+ * fourth pair when one read at -∞ and one at +∞ agree, and agree with the round that never forms it (judged on three).
+ * Same verdict as reading all four, in every case, so neither the false-pass nor the false-fail rate moves; it only
+ * saves two test:scale reads (~16 to 25 min) on the rounds it settles. Only after an exact pair boundary (every read
+ * paired), so the stand-in pair is the fourth pair itself.
+ */
+export function moreSettled(readings, legs) {
+  const BIG = 1e6;
+  const stand = x => [...readings, { tree: "base", idleMb: 0, peakMb: 0, roundPeakMb: 0, inPhase: true }, { tree: "head", idleMb: x, peakMb: x, roundPeakMb: x, inPhase: true }];
+  return legs.every(leg => {
+    const now = pairedVerdict(readings, { leg });
+    if (now.state === "incomplete" || now.more || now.pairs !== SPLIT_PAIRS - 1 || readings.length !== 2 * now.pairs) return false;
+    return pairedVerdict(stand(-BIG), { leg }).over === now.over && pairedVerdict(stand(BIG), { leg }).over === now.over;
+  });
 }

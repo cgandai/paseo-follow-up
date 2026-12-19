@@ -1,12 +1,19 @@
 import { useMemo } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import type { PaseoWorkspaceLite } from "../shared/home";
+import { followUpLog, type PaseoWorkspaceLite } from "../shared/home";
 import { labeledHosts, type SidebarHost } from "../shared/sidebar-hosts";
 import type { HomeSources } from "./home-data";
 import { contractName, ONE_HOST_RPCS } from "../shared/assistant-host";
 import { assistantRpc } from "./assistant-host";
 import { setFleetContextSource } from "./context-source";
+
+/** How long the Activity page waits for one host's log before showing the others without it. */
+export const LOG_HOST_TIMEOUT_MS = 10_000;
+const withTimeout = <T>(p: Promise<T>, ms: number, what: string): Promise<T> => new Promise<T>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms);
+  p.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
+});
 
 /**
  * one-list-covers-every-host (invariant 356), fleet-sources-route-to-the-owner (invariant 363). Each host runs its own
@@ -143,6 +150,17 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     refresh: () => copies.forEach(c => c.sources.live.refresh()),
     nudge: () => copies.forEach(c => c.sources.live.nudge()),
     resync: () => copies.forEach(c => c.sources.live.resync()),
+    // a-list-carries-live-work: each host's own log (follow.log); a copy without log() (an older Follow-up) sends
+    // every batch in its list, so its own copy answers. Each host on its own clock: one offline or hung host drops out
+    // after LOG_HOST_TIMEOUT_MS and the others still show; only when every host fails does the read fail. A host known
+    // to be offline isn't asked (as heard skips it), so the page never waits LOG_HOST_TIMEOUT_MS on it.
+    log: (since: number, workspaceIds?: readonly string[]) => Promise.allSettled(copies.filter(c => c.online).map(c => withTimeout(c.sources.live.log?.(since, workspaceIds)
+      ?? Promise.resolve(followUpLog(c.sources.live.all(), since).filter(l => !workspaceIds || workspaceIds.includes(l.workspaceId))), LOG_HOST_TIMEOUT_MS, `${c.key}: follow.log`)))
+      .then(parts => {
+        const got = parts.flatMap(p => p.status === "fulfilled" ? [p.value] : []);
+        if (!got.length && parts.length) throw (parts[0] as PromiseRejectedResult).reason;
+        return got.flat().sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.key.localeCompare(b.key));
+      }),
     heard: () => copies.every(c => !c.online || (c.sources.live.heard?.() ?? true)),
     stop: () => undefined,
   }) as HomeSources["live"];
@@ -261,6 +279,12 @@ export function ownerRpcFor(input: unknown, contract?: unknown): PluginClientCon
 export function ownerPaseoFor(workspaceId: string): PluginClientContext["paseo"] | null {
   const owner = router?.ownerOf(workspaceId);
   return owner && owner !== router!.lead ? owner.paseo : null;
+}
+
+/** The id of the host that owns a workspace: another host's from the fleet, else the mounted host's (null: not known yet). */
+export function hostIdFor(workspaceId: string, mounted: string | null): string | null {
+  const owner = router?.ownerOf(workspaceId);
+  return owner && owner !== router!.lead && owner.hostId ? owner.hostId : mounted;
 }
 
 /** Paseo's API on the host that owns an agent (its live handle: permissions, a reply), or null for the mounted host's. */
