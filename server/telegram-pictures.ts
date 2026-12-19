@@ -14,7 +14,6 @@ export type OutPicture = (TgUpload & { caption?: string }) | { missing: string; 
 
 /** Telegram's limit for a photo upload. */
 export const PHOTO_BYTES = 10 * 1024 * 1024;
-export const PICTURES_MAX = 10;
 
 export async function loadPictures(items: readonly PictureInput[], o: {
   /** The sender's folder; null (the Assistant) takes card pictures only. */

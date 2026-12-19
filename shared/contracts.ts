@@ -556,13 +556,15 @@ export const telegramActRpc = defineRpc({ name: "follow.telegram-act", input: la
  * with up to 10 images (a path in the sender's folder or a card picture's hash, each with an optional caption),
  * to `to` (a paired person's name) or whoever wrote last. A reply to it comes back to the sender.
  */
+/** Telegram's largest album (sendMediaGroup): one message's own pictures, never a list that grows with a workspace. */
+export const TELEGRAM_ALBUM_MAX = 10;
 /** telegram_send's input: text, images or both (invariant 1077). */
 export const telegramSendInputSchema = lazySchema(() => z.strictObject({
   text: z.string().trim().max(4096).optional(),
   key: z.string().trim().min(1).max(120),
   to: z.string().trim().min(1).max(80).optional(),
   images: z.array(z.strictObject({ path: z.string().trim().min(1).max(4096).optional(), hash: z.string().trim().min(1).max(128).optional(), caption: z.string().trim().max(4096).optional() })
-    .refine(i => !!i.path !== !!i.hash, "Each image is a path or a card picture's hash, not both.")).max(10, "10 images is the most one album takes.").optional(),
+    .refine(i => !!i.path !== !!i.hash, "Each image is a path or a card picture's hash, not both.")).max(TELEGRAM_ALBUM_MAX, `${TELEGRAM_ALBUM_MAX} images is the most one album takes.`).optional(),
 }).refine(i => !!i.text || !!i.images?.length, "Send text, images or both."));
 export const telegramSendRpc = defineRpc({ name: "follow.telegram-send", input: telegramSendInputSchema,
   output: lazySchema(() => z.object({ sent: z.boolean(), messageId: z.number().int().nullable(), duplicate: z.literal(true).optional(), filtered: z.literal(true).optional(), plain: z.literal(true).optional(), pictures: z.number().int().optional(), fallback: z.literal(true).optional(), notes: z.array(z.string()).optional() })) });
