@@ -248,3 +248,23 @@ test("a-list-carries-live-work: a brief whose question hasn't reached the list y
   assert.deepEqual(needsYouBlock([], brief, older as never).cards.map(c => c.kind), [], "older worker: resolving");
   assert.deepEqual(needsYouBlock([], brief, null).cards.map(c => c.kind), ["brief"], "no question data: nothing has ended");
 });
+
+test("a-list-carries-live-work: the view's first frame keeps a brief whose question hasn't reached the list yet open", async () => {
+  // The view draws the list copy first (provisionalWorkspace) while follow.get reads the detail. That copy is lite, so
+  // a question in neither list is on its way; before, the first frame dropped `settled` and read it as settled, hiding
+  // the brief's card until the read landed. A settled question in settledQuestions still reads as ended.
+  const { askEnded, liteMarks } = await import("../shared/ask-ended");
+  const { needsEntries } = await import("../shared/view-r");
+  const w = workspace({ id: "wks_weir", mainAgentId: "agent-main", questions: [] });
+  const shown = provisionalWorkspace(lite(w));
+  assert.equal(askEnded(shown, "Q9"), false, "first frame: the new ask's question is on its way");
+  const brief = { questionIds: ["Q9"], kind: "decision" };
+  const kinds = (copy: Workspace) => needsEntries([], { permissions: 0, brief, questions: copy.questions, lite: liteMarks(copy) }).map(e => e.kind);
+  assert.deepEqual(kinds(shown), ["brief"], "first frame: the view's Needs you shows the brief");
+  const ended = provisionalWorkspace({ ...lite(w), settledQuestions: [{ id: "Q9", title: "Pick a weir", options: [], answer: null, closed: { reason: "Withdrawn" } }] } as never);
+  assert.equal(askEnded(ended, "Q9"), true, "first frame: a question in settledQuestions has ended");
+  assert.deepEqual(kinds(ended), [], "first frame: its brief is resolving");
+  // follow.get's bounded read has no link forms: missing there is its history cap, as before.
+  assert.deepEqual(liteMarks(boundHistory(w)), {}, "a read carries no lite marks");
+  assert.deepEqual(kinds(boundHistory(w)), [], "a read: missing means settled");
+});

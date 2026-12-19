@@ -116,6 +116,7 @@ const MEASURED: Partial<Record<AgentTool, Record<string, unknown>>> = {
   set_auto_send: { workspace: "WS", value: true }, clear_hold: { workspace: "WS" }, workspace_about: { workspaceId: "WS" },
 };
 const NO_WORKSPACE: Record<string, string> = {
+  request_secrets: "the names asked, already open or declined (at most 8) and one line; never a workspace",
   make_main_agent: "a claim receipt: the target agent and the rules checked", add_reviewers: "the PRs named in the call", merge: "the PRs named in the call",
   enable_merge_when_ready: "the PRs named in the call", disable_merge_when_ready: "the PRs named in the call", send_repairs: "one batch's receipt",
   retry_batch: "control receipt, measured as set_auto_send", add_repair: "control receipt, measured as set_auto_send", rerun_checks: "a rerun result per PR named in the call", inbox_list: "inbox rows, bounded in tests/bounded-tools.test.ts", read: "inbox rows named in the call", sign_off: "inbox rows named in the call",
