@@ -17,6 +17,7 @@ import type { InboxStore } from "./inbox-store";
 import { confirmRemoval, dropRemoval, hideNow, restoreNow } from "./pending-removals";
 import { resyncLists } from "./live-copies";
 import { ALERTS, ISSUES, type Restore } from "../shared/optimistic-removals";
+import { hoverTitle } from "./hover-title";
 
 /**
  * Dismiss, the same on every Needs-you item (dismissing-anything-in-needs-you-sends-the-agent-nothing): a small muted x
@@ -182,7 +183,6 @@ export function DismissX({ theme, compact, label, onPress, disabled = false, onA
    * pointer leaves it once, so the loudest thing on the card is never one nobody chose to point at. */
   const [fresh, setFresh] = useState(false);
   const dom = (r: { current: View | null }) => r.current as unknown as DomNode | null;
-  useEffect(() => { if (Platform.OS === "web" && !armed) dom(tip)?.setAttribute?.("title", textNow()("needsYou.dismiss.remove2", { subject: textNow()("needsYou.dismiss.itNoLongerNeedsYouAndThe") })); }, [armed]);
   // Gone (removed, the card moved on) or disabled: never leave an armed x behind.
   useEffect(() => () => disarm(), []);
   useEffect(() => { onArmed?.(armed); }, [armed]);
@@ -261,7 +261,7 @@ export function DismissX({ theme, compact, label, onPress, disabled = false, onA
   const pill = (w: number) => ({ width: w, height: box, borderRadius: box / 2, justifyContent: "center" as const });
   return <View ref={root} testID="dismiss-x" style={layout} {...(hoverWeb as object)}>
     {live}
-    {!armed ? <Pressable ref={tip} accessibilityRole="button" accessibilityLabel={`${label}: ${textNow()("needsYou.dismiss.itNoLongerNeedsYouAndThe")}`} disabled={disabled} onPress={arm}
+    {!armed ? <Pressable {...hoverTitle(textNow()("needsYou.dismiss.remove2", { subject: textNow()("needsYou.dismiss.itNoLongerNeedsYouAndThe") }), tip)} accessibilityRole="button" accessibilityLabel={`${label}: ${textNow()("needsYou.dismiss.itNoLongerNeedsYouAndThe")}`} disabled={disabled} onPress={arm}
       hitSlop={4} onFocus={focusIn} onBlur={() => { setFocused(false); setKeyed(false); }}
       style={(state: { hovered?: boolean; pressed: boolean; focused?: boolean }) => ({ ...focusRing(state.focused, c), flex: 1, borderRadius: box / 2, alignItems: "center", justifyContent: "center",
         opacity: shown ? (disabled ? 0.4 : 1) : 0, backgroundColor: state.pressed ? c.surface2 : state.hovered ? withAlpha(c.foreground, 0.06) : "transparent" })}>

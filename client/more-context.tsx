@@ -220,5 +220,5 @@ export function MorePanel({ theme, compact, onClose, onAsk, footnote = CATCH_UP_
 export function MoreContextButton({ workspace: w, question: q, theme, compact, open, onOpen }: { workspace: Pick<ListWorkspace, "id">; question: Pick<ListQuestion, "id">; theme: Theme; compact: boolean; open: boolean; onOpen: () => void }) {
   const { request, ask } = useQuestionContext(w.id, q.id);
   if (!ask || request?.state === "asking" || open) return null;
-  return <IconButton theme={theme} compact={compact} icon="Sparkles" label={`More context on ${q.id}`} tooltip onPress={onOpen} />;
+  return <IconButton theme={theme} compact={compact} icon="Sparkles" label={`More context on ${q.id}`} onPress={onOpen} />;
 }

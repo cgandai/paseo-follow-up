@@ -222,6 +222,7 @@ export const TOOL_EXAMPLES = {
   sync_workspace: { summary: "Export fix in review", milestone: { now: "Shipping the export fix" } },
   // key is optional only for the confirm (confirm=true and planId), so the example to copy is the dry run with a key.
   pr_send_to_agent: { key: "acme/app#42" },
+  decide_issue: { repo: "acme/app", number: 42, decision: "not_planned" },
 };
 
 /** What a call of a tool that is off returns, so the agent stops rather than retries. */
@@ -273,7 +274,7 @@ export function demotedNotice(demoted, now = Date.now()) {
 export const backgroundWorkInstruction = "Run a finite shell command that may take a while (tests, builds, installs, deploy checks) with native Bash run_in_background=true and keep working. When only waiting remains, end your turn and say what you're waiting for: Paseo wakes you when it finishes. Don't sleep or poll to keep the turn open. Confirm the exit code before reporting completion.";
 export const waitInstruction = "When you need a long shell command's result to finish the task (tests, builds, installs, deploy checks), run it through Wait: wait_prepare_job, then its bashCommand as the reply says, then wait_for_job until it ends, instead of ending your turn with \"waiting for a notification\". Don't rerun an already-started command just to wrap it. Confirm the exit code before reporting completion.";
 // The brief's tool: every root agent while the Needs-you inbox is on; never contributors, recovery or subagents.
-export const needsYouInstruction = "Before the final reply of a turn that changed something, call `needs_you` once with the developer's next step (none: kind done, ask \"Nothing needed. <what you finished, briefly>\"; commands to run: a ```sh block in context). After a words-only turn, call it only when the developer has something to decide or do. Never mid-work or while a permission prompt waits.";
+export const needsYouInstruction = "Before the final reply of a turn that changed something, call `needs_you` once with the developer's next step (none: kind done, ask \"Nothing needed. <what you finished, briefly>\"; to run: command). After a words-only turn, call it only when the developer has something to decide or do. Never mid-work or while a permission prompt waits.";
 /** The Overseer's role text. */
 /**
  * The last line of every message from an outside chat line (shared/channel.ts channelInput): the answer goes back
