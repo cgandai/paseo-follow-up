@@ -7,7 +7,7 @@ import { lazySchema } from "./lazy-schema";
 /**
  * Follow-up's own model use (docs/usage.md): the page's model and its words, from the usage
  * record (`usage.jsonl`, shared/usage-record.ts). Pure: the page, the RPC and the agent tool `usage_stats` read the same
- * `usageStats(...)`. Feature names are Settings → Agents' (ROLE_INFO) and the empty state's cost words are ROLE_COST,
+ * `usageStats(...)`. Feature names are Settings -> Agents' (ROLE_INFO) and the empty state's cost words are ROLE_COST,
  * so there is one copy of each.
  */
 export const FEATURES = ["autosend", "overseer", "summaries", "priority", "compass", "brief", "recovery", "dispatch", "names", "reminders"] as const;
@@ -36,7 +36,7 @@ export const USAGE_CEILING_PCT = 85;
 /** "Ran by itself" vs "you asked": a click or an open is the developer's; the rest happened on its own. */
 export const ranByItself = (r: Pick<UsageRecord, "trigger">) => r.trigger === "background" || r.trigger === "schedule" || r.trigger === "agent";
 
-/** What a feature is called on screen (Settings → Agents' name where it has one) and, in a few words, what it does. */
+/** What a feature is called on screen (Settings -> Agents' name where it has one) and, in a few words, what it does. */
 export const FEATURE_INFO: Record<Feature, { title: string; does: string }> = {
   overseer: { title: ROLE_INFO.overseer.title, does: "Answers what you ask from Home's search" },
   summaries: { title: ROLE_INFO.about.title, does: "The line under each workspace's title" },
@@ -55,7 +55,7 @@ export const PERIOD_LABEL: Record<UsagePeriod, string> = { window: "This 5-hour 
 
 /**
  * Each feature's own on/off: the feature registry's switch (shared/features.mjs, `follow.set-feature`, the switch
- * Settings shows), or for Auto-send the default for newly tracked workspaces (Settings → Following → Auto-send).
+ * Settings shows), or for Auto-send the default for newly tracked workspaces (Settings -> Following -> Auto-send).
  */
 export type FeatureSwitch = { kind: "feature"; id: FeatureId } | { kind: "autosend-default" };
 export const SWITCH_OF: Partial<Record<Feature, FeatureSwitch>> = {
@@ -65,7 +65,7 @@ export const SWITCH_OF: Partial<Record<Feature, FeatureSwitch>> = {
 export const COMPASS_CADENCES = ["off", "1h", "2h", "4h"] as const;
 export type CompassCadence = typeof COMPASS_CADENCES[number];
 
-/** The settings a tip can change, read from Settings → Agents, the feature switches, Following and Compass. */
+/** The settings a tip can change, read from Settings -> Agents, the feature switches, Following and Compass. */
 export type TipContext = {
   /** Each role as used (its model and its limits) and as saved: a tip's write keeps every other saved field. */
   overseerModel: string | null;
@@ -80,8 +80,8 @@ export type TipContext = {
   workspaces: Record<string, { title: string; enable_auto_sends: boolean }>;
 };
 /**
- * A tip's one click and its undo. `role`: Settings → Agents' write (set_agent_setting) of the role's whole saved entry,
- * the one change merged in; `undo` is the entry before (null: it was the default). `compass`: Settings → Compass's
+ * A tip's one click and its undo. `role`: Settings -> Agents' write (set_agent_setting) of the role's whole saved entry,
+ * the one change merged in; `undo` is the entry before (null: it was the default). `compass`: Settings -> Compass's
  * daytime read (set_compass). `autosend`: each workspace's own Auto-send switch (set_follow_settings), set to `on` in
  * `workspaceIds`. It comes from the saved switches, not the click: with Auto-send off in every workspace that sent
  * repairs, the tip offers "Turn back on in N" on any load, not only as the undo right after "Turn off".
@@ -128,7 +128,7 @@ export const usageHostSchema = lazySchema(() => z.object({
   hostId: z.string(), label: z.string(), here: z.boolean(),
   counted: z.boolean(), reason: z.enum(["offline", "unread", "unseen"]).nullable(),
   tokens: z.number(), calls: z.number(), costUsd: z.number().nullable(), seenAt: z.string().nullable(),
-  /** For an agent: why this host isn't counted, in plain words ("laptop isn't counted: not read in the last 30 min…"). */
+  /** For an agent: why this host isn't counted, in plain words ("laptop isn't counted: not read in the last 30 min..."). */
   note: z.string().nullable().optional(),
 }));
 export type UsageHost = z.infer<typeof usageHostSchema>;
@@ -150,7 +150,7 @@ export const usageStatsSchema = lazySchema(() => z.object({
   buckets: z.array(z.custom<Bucket>()),
   bucketMs: z.number(),
   busiest: z.object({ from: z.string(), to: z.string(), tokens: z.number(), feature: z.enum(FEATURES), calls: z.number() }).nullable(),
-  /** Features that are on and would call a model, for the empty state, in Settings → Agents' own cost words. */
+  /** Features that are on and would call a model, for the empty state, in Settings -> Agents' own cost words. */
   idle: z.array(z.object({ feature: z.enum(FEATURES), when: z.string() })),
   first: z.string().nullable(),
   /** 7 days on a quiet install: the first recorded day when it's inside the week (the bars start there). */
@@ -374,7 +374,7 @@ export function usageStats(records: readonly UsageRecord[], opts: {
   if (busiest && (busiest.tokens < tokens / 3 || buckets.length < 3)) busiest = null;
 
   const limit = limitShare(records, now, opts.window, opts.machineWindowCostUsd);
-  // The empty state: what will use tokens, in Settings → Agents' own words (ROLE_COST, ROLE_INFO) where a job has them.
+  // The empty state: what will use tokens, in Settings -> Agents' own words (ROLE_COST, ROLE_INFO) where a job has them.
   const autoOn = Object.values(ctx.workspaces).filter(w => w.enable_auto_sends).length;
   const idle: UsageStats["idle"] = [
     ...(autoOn ? [{ feature: "autosend" as const, when: `As soon as one of the ${autoOn === 1 ? "workspace" : `${autoOn} workspaces`} with Auto-send on has failing checks, conflicts or review threads: a full turn of its agent each, at most ${autoTurnsPerHour} an hour.` }] : []),
