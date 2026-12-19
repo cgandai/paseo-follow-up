@@ -43,12 +43,13 @@ async function runs() {
   return out.slice(0, limit);
 }
 
-/** One run's readings: each attempt's verify job's scale-diag lines (none for an attempt whose verify never got that far). */
+/** One run's readings: each attempt's tests job's scale-diag lines (none for an attempt whose tests never got that far). Runs
+ * before round-leaves-the-pr-slot (2026-12-17) named that job "verify"; "verify" is now the gate, with no readings. */
 async function readings(run) {
   const out = [];
   for (const attempt of runAttempts(run)) {
     const jobs = JSON.parse(await gh("api", `repos/${repo}/actions/runs/${run.id}/attempts/${attempt}/jobs`)).jobs ?? [];
-    const verify = jobs.find(j => j.name === "verify");
+    const verify = jobs.find(j => j.name === "tests") ?? jobs.find(j => j.name === "verify");
     if (!verify) continue;
     const log = await gh("api", "--allow-escape-sequences", `repos/${repo}/actions/jobs/${verify.id}/logs`).catch(() => "");
     out.push(...scaleDiagReadings(log).map(r => ({ ...r, at: verify.started_at ?? run.created_at, sha: run.head_sha.slice(0, 8), run: run.id, attempt })));

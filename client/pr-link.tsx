@@ -310,7 +310,7 @@ function PreviewBody({ theme, compact, target, onLeave }: { theme: Theme; compac
       {isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} fontSize={t.meta.fontSize} />}
       <View style={{ flex: 1 }} />
       {openPage && <View style={{ flexShrink: 0 }}><Button theme={theme} compact={compact} kind="ghost" icon="PanelRightOpen" title="Open full page" onPress={() => { onLeave(); noteLinkPush(); openPage?.(target); }} /></View>}
-      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${site.site}`} tooltip onPress={() => { onLeave(); openLink(site.url); }} />
+      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${site.site}`} onPress={() => { onLeave(); openLink(site.url); }} />
     </View>
     {/* Invariant 819: an unread title is its line in skeleton (the headline's height), never "Reading #N…". */}
     {p || description.detail?.title || !description.loading ? <PrHeadline theme={theme} compact={compact} p={p} title={description.detail?.title ?? refOf(target.repo, target.number)} now={now} />
