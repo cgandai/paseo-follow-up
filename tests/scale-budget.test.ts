@@ -299,21 +299,24 @@ test("scale budget: the realistic idle budget is computed from its named terms, 
   assert.ok(xs.length >= b.MIN_READINGS && xs.every(Number.isFinite), `at least ${b.MIN_READINGS} CI readings, numbers only`);
   assert.ok(Math.abs(median(xs) - b.CI_IDLE_P50_MB) <= 1, `CI_IDLE_P50_MB ${b.CI_IDLE_P50_MB} vs the readings' median ${median(xs)}`);
   assert.ok(Math.abs(b.upperSpreadMb(xs) - b.CI_IDLE_UPPER_SD_MB) <= 0.5, `CI_IDLE_UPPER_SD_MB ${b.CI_IDLE_UPPER_SD_MB} vs the readings' ${b.upperSpreadMb(xs).toFixed(2)}`);
-  const rate = (readings: number[], step: number) => b.stepFailRate(readings, step, 1, b.DERIVED_IDLE_BUDGET_MB);
-  // over-budget-is-paired (2026-12-16): at IDLE_SPREAD_SDS 2 about 1 plain run in 30 reads over (the fixture: 1 of 36,
-  // 237). It doesn't fail verify by itself: it goes to one same-runner round against the PR's base (tests/scale-paired.test.ts).
-  assert.ok(rate(xs, 0) <= 0.05, `the readings it came from read over at most 1 run in 20: ${rate(xs, 0).toFixed(3)}`);
-  // ci-measures-a-capped-young-generation: a planted +10 MB (scale-check --retain-mb 10) is the step the capped gate
-  // must catch; +15 and +20 (scale-retain.cjs's synthetic regression) every run.
-  assert.ok(rate(xs, 10) >= 0.9, `a +10 MB step fails nearly every run: ${rate(xs, 10).toFixed(2)}`);
-  assert.equal(rate(xs, 15), 1, "+15 MB fails every run");
-  assert.equal(rate(xs, 20), 1, "+20 MB fails every run");
-  // Per runner image (idle-is-judged-per-runner-image), the per-run budget is one number for every image; under the cap
-  // the images read 2 MB apart and a +15 MB step fails every run on each.
+  const rate = (readings: number[], step: number, budgetMb: number) => b.stepFailRate(readings, step, 1, budgetMb);
+  // Today's gate (Tom Q336 12-19, re-measured on today's code): no plain run reads over the ruling's 250, and none over
+  // the derived budget either (over-budget-is-paired: those would go to the same-runner round).
+  assert.equal(rate(xs, 0, b.REALISTIC_IDLE_BUDGET_MB), 0, "no reading of today's tree is over the gate");
+  assert.ok(rate(xs, 0, b.DERIVED_IDLE_BUDGET_MB) <= 0.05, `the readings it came from read over at most 1 run in 20: ${rate(xs, 0, b.DERIVED_IDLE_BUDGET_MB).toFixed(3)}`);
+  // What one run catches at the gate: little under +20 MB (today's spread above the median is 6.3, the gate 19 MB over
+  // the median). The per-run gate is a ruling, not the step detector any more; it is said here so nobody reads it as one.
+  assert.ok(rate(xs, 10, b.REALISTIC_IDLE_BUDGET_MB) <= 0.2, `+10 MB: one run catches ${rate(xs, 10, b.REALISTIC_IDLE_BUDGET_MB).toFixed(2)}`);
+  assert.ok(rate(xs, 25, b.REALISTIC_IDLE_BUDGET_MB) >= 0.85, `+25 MB: one run catches ${rate(xs, 25, b.REALISTIC_IDLE_BUDGET_MB).toFixed(2)}`);
+  // The step detector is main's scale-drift (idle-budget-follows-main): today's readings judge clean, and the same
+  // readings +5 MB (and every larger step) go red, pooled and on each known image, with DRIFT_LIMIT_MB unchanged (3.8).
   const fixture = idleFixture(await readFile("tests/fixtures/ci-idle-rss.txt", "utf8"));
-  for (const image of new Set(fixture.map(r => r.image))) {
-    const ys = fixture.filter(r => r.image === image).map(r => r.idleMb);
-    assert.equal(rate(ys, 15), 1, `${image}: +15 MB fails every run`);
+  assert.equal(b.DRIFT_LIMIT_MB, 3.8);
+  assert.ok(b.idleDriftVerdicts(fixture).every(v => !v.over), "today's readings: scale-drift is green");
+  for (const step of [5, 10, 15, 20]) {
+    const vs = b.idleDriftVerdicts(fixture.map(r => ({ ...r, idleMb: r.idleMb + step })));
+    assert.ok(vs.every(v => v.readings < b.DRIFT_WINDOW || v.over), `+${step} MB: scale-drift goes red on ${JSON.stringify(vs)}`);
+    assert.ok(vs[0]!.over, `+${step} MB: the pooled window goes red`);
   }
   for (const [image, c] of Object.entries(b.CI_IDLE_IMAGES)) {
     const ys = fixture.filter(r => r.image === image).map(r => r.idleMb);
@@ -354,7 +357,7 @@ test("scale budget: the low tail barely moves the idle budget or the drift limit
     assert.ok(b.robustSdMb(more) - b.robustSdMb(ys) <= 1, `${image}: the drift limit's spread holds: ${b.robustSdMb(ys).toFixed(2)} -> ${b.robustSdMb(more).toFixed(2)}`);
   }
   const quarter = settled(0.25);
-  assert.ok(budget(quarter) - budget(xs) <= 5 && plain(quarter) - plain(xs) >= 25, `a quarter: ${(budget(quarter) - budget(xs)).toFixed(1)} vs the plain rule's ${(plain(quarter) - plain(xs)).toFixed(1)}`);
+  assert.ok(budget(quarter) - budget(xs) <= 5 && plain(quarter) - plain(xs) >= 20, `a quarter: ${(budget(quarter) - budget(xs)).toFixed(1)} vs the plain rule's ${(plain(quarter) - plain(xs)).toFixed(1)}`);
   // The high side still counts: readings spread wider above the median make a wider budget.
   const wider = xs.map(x => x >= median(xs) ? x + (x - median(xs)) : x);
   assert.ok(budget(wider) > budget(xs) + 5, "a wider high side widens the budget");
@@ -745,10 +748,12 @@ test("scale budget: the gates' budgets are repo constants, never read from CI at
   const b = await import("../scripts/scale-budget.mjs");
   assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 247.6);
   assert.equal(b.REALISTIC_CPU_BUDGET_PCT, 3.44);
-  // Tom Q336 12-19: the idle gate is a ruling, 250 MB, set over the derived 231 (DERIVED_IDLE_BUDGET_MB).
+  // Tom Q336 12-19: the idle gate is a ruling, 250 MB, set over the derived budget (DERIVED_IDLE_BUDGET_MB), which
+  // today's readings put at 243.6 (median 231 + 2 x 6.3); CI_IDLE_P50_MB 231 is scale-drift's baseline.
   assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 250);
   assert.equal(b.IDLE_BUDGET_RULING_MB, 250);
-  assert.equal(b.DERIVED_IDLE_BUDGET_MB, 231);
+  assert.equal(b.CI_IDLE_P50_MB, 231);
+  assert.equal(b.DERIVED_IDLE_BUDGET_MB, 243.6);
   assert.equal(b.peakBudgetMb("realistic"), 247.6); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
   const src = await readFile("scripts/scale-budget.mjs", "utf8");
   assert.doesNotMatch(src, /^\s*import\b|\bimport\(|\brequire\(|readFile|execFile|fetch\(/m, "scale-budget.mjs is pure: no imports, no reads, no network");

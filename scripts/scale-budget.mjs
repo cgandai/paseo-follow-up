@@ -39,7 +39,16 @@ export const CI_YOUNG_CAP_MB = 8;
 export const underCap = r => r.youngCapMb === CI_YOUNG_CAP_MB;
 /**
  * test:scale's idle budget (realistic seed), derived from CI's own distribution: test:scale runs on CI's runner, so its
- * budget comes from what that runner reads, not from harness terms. 2026-12-16 later (planted-steps-are-caught): 36
+ * budget comes from what that runner reads, not from harness terms. 2026-12-19 (Tom Q336 12-19: re-measure on today's
+ * code): 45 readings of main and PRs, every attempt, probe/* excluded, 2026-12-19 00:00 to 17:36 UTC (scale-readings
+ * --branch all --write, tests/fixtures/ci-idle-rss.txt): median 231, spread above it 6.3, derived budget 243.6 at
+ * IDLE_SPREAD_SDS 2; 40 on v24.24.0 7.0.0-1024-azure (median 230, robust SD 3.7), 5 on 7.0.0-1021-aws.
+ *   Why re-derived: main's scale-drift went red at +6 (c020ef4c: the last 15 read 232 against 226). The tree, not the
+ *   runner: beta.10 and main read the same locally (median 234 and 238 in idle-600 pairs), and every train since read
+ *   over 231. Today's code is the baseline now; DRIFT_LIMIT_MB stays 3.8, so a step of +5 MB over it still turns
+ *   scale-drift red (tests/scale-budget.test.ts). The per-run gate is Tom's 250 (IDLE_BUDGET_RULING_MB): a single
+ *   run no longer catches +10 MB (9 % at 250); main's drift and the paired round do.
+ *   2026-12-16 later (planted-steps-are-caught): 36
  * plain capped runs of #919's head 761939803 (main merged to v2.9.0-beta.8; scale-probe runs 49784023576, 49791560944,
  * 49799880158, tests/fixtures/ci-capped-runs.txt): median 226, spread above it 2.5, budget 231 at IDLE_SPREAD_SDS 2.
  *   Why re-derived: #919's planted run on that head (49773917931) caught +10 MB on 2 of 4 runners. The tree read lower
@@ -107,12 +116,13 @@ export const underCap = r => r.youngCapMb === CI_YOUNG_CAP_MB;
  *   tail can't loosen it.
  *   IDLE_SPREAD_SDS: how many of those the budget absorbs (2 × 2.5 = 5 MB since the cap; 3 before, and SPREAD_SDS (4)
  *   until idleDriftVerdict kept its median honest: its margin no longer has to absorb drift).
- * What it catches (stepFailRate over the capped fixture): +10 MB fails nearly every run, +15 and +20 every run; 1
- * plain reading in 36 is over and goes to the paired round. Uncapped (12-15), +20 MB failed 97 % and +10 under half.
+ * What it catches (stepFailRate over today's fixture): at the gate (250) one run catches +10 MB 9 % of the time, +20 51 %,
+ * +25 89 %; no plain reading is over it. Main's scale-drift catches +5 MB and up (the fixture shifted, DRIFT_LIMIT_MB
+ * 3.8). Before (12-16, the capped beta.8-era fixture at 231): +10 MB failed nearly every run, +15 and +20 every run.
  * tests/scale-budget.test.ts checks these constants against the fixture.
  */
-export const CI_IDLE_P50_MB = 226;
-export const CI_IDLE_UPPER_SD_MB = 2.5;
+export const CI_IDLE_P50_MB = 231;
+export const CI_IDLE_UPPER_SD_MB = 6.3;
 export const SPREAD_SDS = 4;
 export const IDLE_SPREAD_SDS = 2;
 /** The fewest CI readings a budget is derived from: a standard deviation from a couple of dozen understates the tail. */
@@ -127,11 +137,11 @@ export function robustSdMb(xs) {
   const m = median(xs);
   return 1.4826 * median(xs.map(x => Math.abs(x - m)));
 }
-/** The budget the CI readings above derive: their median plus IDLE_SPREAD_SDS spreads above it (231). */
+/** The budget the CI readings above derive: their median plus IDLE_SPREAD_SDS spreads above it (243.6). */
 export const DERIVED_IDLE_BUDGET_MB = CI_IDLE_P50_MB + IDLE_SPREAD_SDS * CI_IDLE_UPPER_SD_MB;
 /**
  * Tom Q336 12-19: 250 MB ("even increase to 250MB limit"; "241MB sounds perfectly fine lol, just have common sense").
- * The derived 231 came from the beta.8-era tree's 36 runs (median 226). Today's tree reads 231-238 at the median when idle: 21 CI
+ * The derived 231 came from the beta.8-era tree's 36 runs (median 226); re-derived on today's readings it is 243.6. Today's tree reads 231-238 at the median when idle: 21 CI
  * test:scale reads from 2026-12-19 10:00Z (scale-readings --branch all) had median 231, SD 5.6, and 217-243; today's
  * trains read 234-243 (#1080 243, #1082 234, #1083 236, #1084 236), #1082's same-runner legs 231-242; local idle-600
  * runs, beta.10 and main alike, read 230-244 (median beta.10 234, main 238). Same formula on that (236 + 2 x 2.5) is
@@ -181,9 +191,11 @@ export const DRIFT_LIMIT_MB = Math.round((CI_IDLE_IMAGE_GAP_MB + CI_IDLE_MIX_WIN
  * 2026-12-16 later: 7.0.0-1020-azure has 33 of the 36 capped readings of 761939803: median 226, robust SD 1.5 (1.4826 ×
  * a MAD of 1 MB: integer readings make it coarse). Its own limit would be 1.5 MB, which measures the rounding, so it is
  * judged at the pooled limit (imageLimitMb's floor, DRIFT_LIMIT_MB 3.8).
+ * 2026-12-19 (Tom Q336, re-measured on today's code): the pool moved to v24.24.0; 40 of the 45 readings ran on
+ * 7.0.0-1024-azure (median 230, robust SD 3.7, its limit 3.8 at the floor); 7.0.0-1021-aws has 5 (pooled only).
  */
 export const CI_IDLE_IMAGES = Object.freeze({
-  "v24.22.3 7.0.0-1020-azure": Object.freeze({ p50Mb: 226, robustSdMb: 1.5 }),
+  "v24.24.0 7.0.0-1024-azure": Object.freeze({ p50Mb: 230, robustSdMb: 3.7 }),
 });
 export function idleDriftVerdict(readingsMb, { p50Mb = CI_IDLE_P50_MB, window = DRIFT_WINDOW, limitMb = DRIFT_LIMIT_MB } = {}) {
   const last = readingsMb.slice(-window);

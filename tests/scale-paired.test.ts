@@ -146,24 +146,32 @@ test("scale planted: the planted runs parse per job and the table reads over bud
   assert.equal(b.plantedTable([job], { idleBudgetMb: 260, peakBudgetMb: 280 })[0].caughtRate, 0, "under budget is not caught");
 });
 
-test("scale planted: with today's budgets the fixture's planted +10 MB fails the PR on most runs and no plain run fails it", () => {
+/**
+ * The idle budget the fixture's planted runs were read against (2026-12-16, #919's head, the beta.8-era tree: median
+ * 226 + 2 x 2.5). Historical: these tests replay how the planted workflow judged those runs then. Today's gate is Tom's
+ * 250 (Q336 12-19, REALISTIC_IDLE_BUDGET_MB), where a single run no longer catches +10 MB; main's scale-drift does
+ * (tests/scale-budget.test.ts replays it on today's readings).
+ */
+const PLANTED_ERA_IDLE_BUDGET_MB = 231;
+
+test("scale planted (historical, the 231 MB budget of 12-16): the fixture's planted +10 MB fails the PR on most runs and no plain run fails it", () => {
   // The fixture's +10 MB runs (scale-check --retain-mb 10), read as the planted workflow reads them: over the leg's budget
   // AND over the paired limit against the job's own plain runs. A PR fails when either leg is both.
   const planted = jobs.map(job => job.map(r => ({ mb: r.kind === "retain" ? 10 : 0, idleMb: r.idleMb, peakMb: r.peakMb, inPhase: r.inPhase })));
-  const rows = b.plantedTable(planted, { idleBudgetMb: b.DERIVED_IDLE_BUDGET_MB, peakBudgetMb: b.REALISTIC_PEAK_BUDGET_MB }).filter(r => r.mb === 10);
+  const rows = b.plantedTable(planted, { idleBudgetMb: PLANTED_ERA_IDLE_BUDGET_MB, peakBudgetMb: b.REALISTIC_PEAK_BUDGET_MB }).filter(r => r.mb === 10);
   for (const r of rows) assert.ok(r.runs >= 12 && r.caughtRate! >= 0.75, `${r.leg}: +10 MB caught in ${r.caughtRate} of ${r.runs}`);
   let caught = 0, n = 0;
   for (const job of planted) {
     const plain = job.filter(r => r.mb === 0); const mean = (k: "idleMb" | "peakMb") => plain.reduce((t, r) => t + r[k], 0) / plain.length;
     for (const r of job.filter(r => r.mb === 10)) {
       n++;
-      if ((r.idleMb > b.DERIVED_IDLE_BUDGET_MB && r.idleMb - mean("idleMb") > b.PAIRED_IDLE_LIMIT_MB) || (r.peakMb > b.REALISTIC_PEAK_BUDGET_MB && r.peakMb - mean("peakMb") > b.PAIRED_PEAK_LIMIT_MB)) caught++;
+      if ((r.idleMb > PLANTED_ERA_IDLE_BUDGET_MB && r.idleMb - mean("idleMb") > b.PAIRED_IDLE_LIMIT_MB) || (r.peakMb > b.REALISTIC_PEAK_BUDGET_MB && r.peakMb - mean("peakMb") > b.PAIRED_PEAK_LIMIT_MB)) caught++;
     }
   }
   assert.ok(caught / n >= 0.9, `+10 MB fails the PR in ${caught} of ${n} runs`);
   // Plain runs: at most 1 in 20 over a budget, and those go to the round, where noise passes (tests above).
   const plain = runs.filter(r => r.kind === "plain");
-  assert.ok(plain.filter(r => r.idleMb > b.DERIVED_IDLE_BUDGET_MB || r.peakMb > b.REALISTIC_PEAK_BUDGET_MB).length / plain.length <= 0.05, "plain runs rarely read over");
+  assert.ok(plain.filter(r => r.idleMb > PLANTED_ERA_IDLE_BUDGET_MB || r.peakMb > b.REALISTIC_PEAK_BUDGET_MB).length / plain.length <= 0.05, "plain runs rarely read over");
 });
 
 test("scale-probe.yml caps both trees, so a base older than --young-cap is read under the same cap", async () => {
@@ -222,7 +230,7 @@ test("scale paired: verify's over-budget head, picked for reading high, never en
   for (const leg of ["idle", "peak"] as const) assert.equal(b.pairedVerdict(stepped, { leg }).over, true, `${leg}: +10 confirmed`);
 });
 
-test("scale planted: +10 and plain are judged through the round itself, so a plain run picked for reading high is no false alarm", async () => {
+test("scale planted (historical, the 231 MB budget of 12-16): +10 and plain are judged through the round itself, so a plain run picked for reading high is no false alarm", async () => {
   // #929's planted run on c45082638, the 9V74 job: plain read 233 against 231, its other plain 224.
   const diag = (idle: number, peak: number) => `scale-diag ${JSON.stringify({ idleMedianMb: idle, judgedPeakMb: peak, idleInPhase: true, youngCapMb: 8 })}`;
   const log = [
@@ -232,7 +240,7 @@ test("scale planted: +10 and plain are judged through the round itself, so a pla
   ].join("\n");
   const job = b.plantedRuns(log);
   assert.deepEqual(job.map(r => [r.role, r.mb]), [["verify", 0], ["verify", 10], ["verify", 15], ["verify", 20], ["base", 0], ["head", 10], ["head", 0], ["base", 0], ["head", 10], ["head", 0]]);
-  const rows = b.plantedTable([job], { idleBudgetMb: b.DERIVED_IDLE_BUDGET_MB, peakBudgetMb: b.REALISTIC_PEAK_BUDGET_MB });
+  const rows = b.plantedTable([job], { idleBudgetMb: PLANTED_ERA_IDLE_BUDGET_MB, peakBudgetMb: b.REALISTIC_PEAK_BUDGET_MB });
   const row = (mb: number, leg: string) => rows.find(r => r.mb === mb && r.leg === leg)!;
   assert.equal(row(0, "idle").overRate, 1, "the plain verify reading is over the idle budget");
   assert.equal(row(0, "idle").by, "round");
