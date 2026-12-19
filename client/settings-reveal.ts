@@ -45,9 +45,9 @@ export type Doc = { querySelector(s: string): Node | null; querySelectorAll?(s: 
 /**
  * The element that draws a setting's row inside `root`: the deepest element whose text is exactly the label (or one
  * of its other labels), widened to its row, the nearest ancestor that also holds its hint and control but no other
- * row. Exported for tests (a fake DOM).
+ * row. A section is never widened: its heading is the row. Exported for tests (a fake DOM).
  */
-export function findSettingRow(root: Node, entry: Pick<SettingEntry, "label" | "also" | "hint">, others: readonly string[] = OTHER_LABELS): Node | null {
+export function findSettingRow(root: Node, entry: Pick<SettingEntry, "label" | "also" | "hint"> & { kind?: string }, others: readonly string[] = OTHER_LABELS): Node | null {
   const labels = new Set([entry.label, ...(entry.also ?? [])].map(s => s.trim()));
   let found: Node | null = null;
   const visit = (n: Node) => {
@@ -59,6 +59,9 @@ export function findSettingRow(root: Node, entry: Pick<SettingEntry, "label" | "
   };
   visit(root);
   if (!found) return null;
+  // A section is its heading alone (invariant 427): widened, it took its whole card while the card was still loading,
+  // and the card filled in past the screen, so the centred block put the heading above the top.
+  if (entry.kind === "section") return found;
   // Widen to the row: as long as the parent adds no more than the row's own words (hint, value, a button).
   const room = (entry.hint?.length ?? 0) + 80;
   let row: Node = found;
@@ -83,7 +86,7 @@ function revealRow(entry: SettingEntry, doc: Doc | undefined, colors: Colors, or
   let row: ReturnType<typeof findSettingRow> = null; let at: Node | null = null;
   for (const root of roots) { row = findSettingRow(root, entry); if (row) { at = root; break; } }
   // Last try: the row never showed (a card still loading, a row inside a folded list), so its section instead.
-  if (!row && orSection && entry.section) for (const root of roots) { row = findSettingRow(root, { label: entry.section, hint: null }); if (row) { at = root; break; } }
+  if (!row && orSection && entry.section) for (const root of roots) { row = findSettingRow(root, { label: entry.section, hint: null, kind: "section" }); if (row) { at = root; break; } }
   if (!row || !at) return null;
   row.scrollIntoView?.({ block: "center", behavior: "smooth" });
   const mark = withAlpha(colors.accent, isLight(colors) ? 0.16 : 0.26);

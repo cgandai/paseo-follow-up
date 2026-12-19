@@ -155,6 +155,17 @@ test("the reveal finds the setting's row in the page: its label widened to the r
   assert.equal(findSettingRow(root as never, { label: "Nothing here", hint: null }), null);
 });
 
+test("a section is revealed by its heading alone, never widened to its card while the card is still loading (invariant 427)", () => {
+  // The Stats gear reveals the PR statistics section. Found while its repository list was still short, the heading
+  // widened to the whole section; the list filled in and the block outgrew the screen, so centring it put the heading
+  // above the top (prs-design gear-stats, phone and 1440, 2026-12-19).
+  const title = el("title", ["PR statistics"]);
+  const section = el("section", [title, el("card", [el("row", [el("label", ["acme/app"]), el("value", ["On"])])])]);
+  const root = el("root", [section]);
+  assert.equal(findSettingRow(root as never, { label: "PR statistics", hint: "Who opens PRs.", kind: "section" }), title.children[0], "the heading's own text, not the section");
+  assert.equal(findSettingRow(root as never, { label: "PR statistics", hint: "Who opens PRs." }), section, "without the kind it widens, as rows do");
+});
+
 test("on web a pick is revealed on the screen that shows it: the row scrolls to the middle and is marked", async () => {
   const entry = SETTINGS_INDEX.find(e => e.label === "Repairs at once")!;
   // The category's page as Paseo draws it after the switch: the previous screen's copy still mounted but hidden.
