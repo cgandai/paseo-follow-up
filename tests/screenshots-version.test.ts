@@ -22,7 +22,8 @@ const check = (version: string | null, only: string[], argv: string[] = []) => r
   });
 
 test("every screenshot group accepts later Paseo minors and majors", async () => {
-  for (const version of ["0.20.0", "0.100.0", "1.0.0", "10.0.0"]) {
+  // 0.21: the newest minimum a scene declares (open-in-terminal needs 0.21's plugin terminals).
+  for (const version of ["0.21.0", "0.100.0", "1.0.0", "10.0.0"]) {
     for (const group of groups) await assert.doesNotReject(() => check(version, [group]), `${group} on ${version}`);
     for (const flag of ["--sidebar-review", "--overseer-review", "--keys-review", "--parity-review"])
       await assert.doesNotReject(() => check(version, ["home"], [flag]));

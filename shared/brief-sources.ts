@@ -184,7 +184,7 @@ export function toolFor(matched: readonly Matched[], id: RecipeId, role: string,
   return m ? `${m.server}:${m.roles[role]}` : null;
 }
 
-/** The developer's own chat id, as a chat tool describes it ("Current logged in user's user_id is U…"). */
+/** The developer's own chat id, as a chat tool describes it ("Current logged in user's user_id is U..."). */
 export function selfIdFrom(tools: readonly ReadTool[]): string | null {
   for (const t of tools) { const m = /user_id is ([A-Z][A-Z0-9]{6,})/.exec(t.description); if (m) return m[1]; }
   return null;
@@ -242,8 +242,8 @@ export function parseEvents(text: string): BriefEvent[] {
     out.push({ title: title.slice(0, 160), start: start.slice(0, 40), url: httpUrl(firstStr(o, ["htmlLink", "url", "link", "meetingUrl", "hangoutLink"])), ...(others !== null ? { guests: others } : {}), ...(end ? { end: end.slice(0, 40) } : {}) });
   }
   if (!out.length) {
-    // Text form: "- 10:00–10:30 Standup" or "10:00 Standup".
-    for (const m of text.matchAll(/^\s*(?:[-*]\s*)?(?:\*\*)?(\d{1,2}:\d{2})(?:\s*[-–]\s*(\d{1,2}:\d{2}))?(?:\*\*)?\s*[:·-]?\s*(.{2,160})$/gm)) out.push({ title: m[3].trim(), start: m[1], url: null, ...(m[2] ? { end: m[2] } : {}) });
+    // Text form: "- 10:00-10:30 Standup" or "10:00 Standup".
+    for (const m of text.matchAll(/^\s*(?:[-*]\s*)?(?:\*\*)?(\d{1,2}:\d{2})(?:\s*[-\u2013]\s*(\d{1,2}:\d{2}))?(?:\*\*)?\s*[:·-]?\s*(.{2,160})$/gm)) out.push({ title: m[3].trim(), start: m[1], url: null, ...(m[2] ? { end: m[2] } : {}) });
   }
   return out.sort((a, b) => (a.start ?? "").localeCompare(b.start ?? "")).slice(0, 20);
 }
@@ -413,7 +413,7 @@ export function briefSources(input: {
 }
 
 /**
- * A built-in input as Settings → Compass lists it among the sources (one-place-for-priority-inputs): its name in the
+ * A built-in input as Settings -> Compass lists it among the sources (one-place-for-priority-inputs): its name in the
  * developer's words and the role it plays. The queue and review requests set priorities; the chat window, the
  * calendar, mail, Paseo and Ask servers are Background, read into AI priority with no notes.
  */
