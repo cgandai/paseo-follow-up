@@ -8,6 +8,7 @@ import { AlertAction } from "./alert-press";
 import { approvalIdOf } from "../shared/approvals";
 import { resyncLists } from "./live-copies";
 import { alertId, alertRowWords, type Alert } from "../shared/alerts";
+import { isSecretRowKey } from "../shared/secret-requests";
 import { age } from "../shared/inbox";
 import { PagedRows } from "./paged-list";
 import { Text } from "./text";
@@ -58,6 +59,8 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
     const when = age(a.since, now);
     // A row already gone (its plugin cleared it; this screen was behind): every list reads whole and the toast says so (invariant 290).
     const invite = a.source === "follow-up" && a.key === INVITE_KEY;
+    // A secret an agent asked for (shared/secret-requests.ts): the masked field and Write, with a key glyph.
+    const secret = a.source === "follow-up" && isSecretRowKey(a.key);
     const run = () => void startSetup();
     // An agent's request to install or start outside code (shared/approvals.ts, invariant 310): Approve runs it, Decline
     // drops it; both are the developer's only, and the row has no Remove of its own (Decline is its Remove).
@@ -76,10 +79,10 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
       : a.action
       ? <AlertAction theme={theme} compact={compact} id={id} action={a.action} workspaceId={a.workspaceId}
           after={r => onDismissed(!!r.gone)}
-          button={(press, busy, shape) => <BarBtn c={c} compact={compact} small primary={critical} disabled={busy} b={{ name: shape.label, icon: shape.link ? "ExternalLink" : shape.submits ? "Check" : critical ? "Zap" : "Wrench", key: null }} onPress={press} />} />
+          button={(press, busy, shape) => <BarBtn c={c} compact={compact} small primary={critical} disabled={busy} b={{ name: shape.label, icon: secret ? "KeyRound" : shape.link ? "ExternalLink" : shape.submits ? "Check" : critical ? "Zap" : "Wrench", key: null }} onPress={press} />} />
       : a.agentId && openAgent ? <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: tr("app.alertRows.openChat"), icon: "MessageSquare", key: null }} onPress={() => openAgent(a.agentId!)} /> : null;
     const x = approval ? null : <DismissX theme={theme} compact={compact} label={tr("app.alertRows.remove", { alert: a.title })} onArmed={invite ? setInviteArmed : undefined} onPress={() => dismiss({ alert: id }, { restore: { need: a as unknown as { key: string }, index: items.indexOf(a) } })} />;
-    const glyph = <View style={{ width: compact ? 18 : 16, alignItems: "center", paddingTop: compact ? 2 : 0 }}><Icon name={approval ? "ShieldQuestion" : invite ? "Plug" : critical ? "OctagonAlert" : "TriangleAlert"} size={compact ? 17 : 15} color={tone} /></View>;
+    const glyph = <View style={{ width: compact ? 18 : 16, alignItems: "center", paddingTop: compact ? 2 : 0 }}><Icon name={approval ? "ShieldQuestion" : invite ? "Plug" : secret ? "KeyRound" : critical ? "OctagonAlert" : "TriangleAlert"} size={compact ? 17 : 15} color={tone} /></View>;
     const failed = words.failed ? <Text numberOfLines={2} style={{ color: c.statusDanger, fontSize: compact ? 13 : 12, lineHeight: compact ? 18 : 16 }}>{words.failed}</Text> : null;
     return <RevealScope key={id} accessibilityLabel={tr("app.alertRows.needsYou", { alert: words.label })}
       style={{ flexDirection: "row", alignItems: stacked ? "flex-start" : "center", gap: 10, minHeight: compact ? 56 : 46, paddingLeft: compact ? 14 : stacked ? 12 : 16, paddingRight: stacked && !compact ? 12 : 16, paddingVertical: compact ? 12 : stacked ? 8 : 5,
@@ -90,7 +93,7 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
           <Text numberOfLines={2} style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: "500" }}>{words.title}</Text>
           <Text style={{ color: c.foregroundMuted, fontSize: 12, paddingTop: 2, fontVariant: ["tabular-nums"] }}>{when}</Text>
         </View>
-        {words.line && <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: compact ? 18 : 16 }}>{words.line}</Text>}
+        {words.line && <Text numberOfLines={secret ? undefined : 2} style={{ color: c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: compact ? 18 : 16 }}>{words.line}</Text>}
         {failed}
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: button ? "space-between" : "flex-end", marginTop: compact ? 6 : 4 }}>{button}{x}</View>
       </View> : <>
