@@ -12,8 +12,9 @@
    agent row has its own Open chat. The tab's index shows at most 5 rows a section (`capRows`: the 4 first and "Show
    all N", which opens the whole list in the reader; invariant 271).
    **Under the dock, invariant 343 owns the body:** the Overview's board in one column, with Needs you as one card
-   when there are asks, the main agent and the Overview's line ("Nothing needs you · …") when there are none, and the
-   board scrolling like any page. This invariant once filled the body with Needs you's rows ("N more", `fitCount`),
+   when there are asks, the Overview's line ("Nothing needs you · …") when there are none, with the main agent on a
+   phone (the side panel never draws the main agent's chat, even with nothing waiting: invariant 348), and the board
+   scrolling like any page. This invariant once filled the body with Needs you's rows ("N more", `fitCount`),
    never scrolling at rest, and a one-line "Nothing needs you" box; the developer's 2026-12-08 ruling recorded in 343
    (an overview that shows everything, one column on a phone and the side panel) replaced that body, and a full board
    has to scroll on a narrow surface (2026-12-17, the scene-class scan, after view-r-panel's rest checks had failed

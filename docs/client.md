@@ -455,8 +455,9 @@ same sheets and actions.
   cuts its words: a row whose one-line words don't fit puts each status under its name and count, `dockOneLine`); Resources counts
   the pinned ones, reads "Resources · 2 found" (muted) with none pinned, and is left out with nothing pinned or found. A tile opens its list in the board's place under the one plain Back,
   unsettled rows first and "Show all N" in place. Under the dock the Overview's board, one column (invariant 343): Needs
-  you as one card when there are asks, else the main agent and the Overview's line ("Nothing needs you · last activity
-  2h ago", `lastActivityWords`); the board scrolls like a page. A stack row opens its PRs in place; an agent row has its
+  you as one card when there are asks, else the Overview's line ("Nothing needs you · last activity 2h ago",
+  `lastActivityWords`) with the main agent on a phone (never in the side panel, invariant 348); the board scrolls like
+  a page. A stack row opens its PRs in place; an agent row has its
   own Open chat. A panel drawn without a board falls back to `NeedsFill` (`fitCount`, "N more"; `quietRows` when nothing
   waits).
 - **Agents** are a tree (invariant 221): an agent with unsettled subagents has a folded "N subagents" row (a closed
