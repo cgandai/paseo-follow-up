@@ -211,6 +211,16 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
 - **What the brief is.** The brief (`shared/brief.ts`) is one card appended to an agent's timeline when it needs
   the developer. `pickBrief` chooses its content by precedence: permission, paused, error, the agent's `needs_you`,
   Follow-up's PR state, extraction. It never invents an ask. States: open, answered, signed, superseded.
+- **An ask to run a command shows the command** (`ask-to-run-shows-the-command`, invariant 1001). An Action carries
+  the command as a field: `needs_you`'s `command` (kind action), or `update_obligation`'s `command` on a task blocked
+  with an action ask, which its Done card copies (`syncTaskQuestions`). One line only (`shared/terminal-command.ts`
+  refuses a newline, control characters and over 500 characters); a single one-line ```` ```sh ```` block in an older
+  agent's `context` becomes it (its "Run:" lead-in dropped). `CommandRow` (`client/command-row.tsx`), drawn by
+  `BriefBody` and `QuestionBody` right after the reason, shows it on every surface: the command verbatim, wrapped at
+  spaces and never cut, Copy, and Open in terminal, which creates a terminal tab named after the command in the
+  workspace on its own host (`ownerPaseoFor`, `hostIdFor`), writes the command without a newline, and focuses the tab
+  through the app (`openInTerminal`). The card then says it was typed; the developer presses Enter. A second press
+  focuses the same tab without typing again. Hosts that can't create or focus a terminal hide the button; phones keep it.
 - **A source line only when it says something** (`a-source-line-says-something`). `sourceLine` is null unless it
   says where to act (a permission's prompt, a subagent's view) or why Follow-up couldn't act (Session Guard found no
   account, no reviewers set). With one, phones show it right after the header row (no ⓘ) and desktop as the footer;
