@@ -21,7 +21,7 @@ import { taskSchedule } from "./task-trigger";
 import { agentFacts, lowerLead, nowOf, positionText, type NowWorkspace } from "./now";
 import { freshPriorities, priorityRow, type Priority, type PrioritySourceKind } from "./priorities";
 import { DEFAULT_SORT, sortItems, type SortMode } from "./sort";
-import { isAgentNote, messageSender, notificationText, senderLabel, workItems } from "./message-sender";
+import { forwardNote, isAgentNote, messageSender, notificationText, senderLabel, workItems } from "./message-sender";
 import { ANSWER_TIER, type ContextRequest } from "./catch-up";
 import { answerLine, questionLine, questionsByWorkspace } from "./your-questions";
 import { chipsSig, rowChips, type RowChips } from "./row-chips";
@@ -983,6 +983,8 @@ function projectedAgentStep(it: TimelineItem): TailStep | null {
 /** Either shape of a message that starts a turn, as its step: a user message (any sender) or a projected agent note. */
 export function itemStep(it: TimelineItem): TailStep | null {
   if (it.type === "user_message") return it.text ? userStep(it.text) : null;
+  const forward = forwardNote(it);
+  if (forward) return userStep(forward.text);
   return isAgentNote(it) ? projectedAgentStep(it) : null;
 }
 /**

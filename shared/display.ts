@@ -1,4 +1,5 @@
 import { defineSettings, settingsRpc } from "@getpaseo/plugin";
+import { triageSettingsSchema } from "./issue-triage";
 import { z } from "zod";
 import { DEFAULT_SORT, isSortMode, SORT_MODES, type SortMode } from "./sort";
 import { ACTIVE_WINDOWS, activeWindows, homeViewSchema, parseHomeView, type ActiveWindow, type HomeView, type Surface } from "./home-arrange";
@@ -133,7 +134,7 @@ export const displayPreferences = defineSettings({
     home_active: z.enum(ACTIVE_WINDOWS).optional(),
     sidebar_active: z.enum(ACTIVE_WINDOWS).optional(),
     // 2.6: one-time notices closed with Got it, once per host (Home's notice slot, shared/outside-run.ts runNotice):
-    // notice key → when. set_display merges it, so an agent's Got it keeps the others.
+    // notice key -> when. set_display merges it, so an agent's Got it keeps the others.
     notices_seen: z.record(z.string().min(1).max(60), z.string().max(40)).optional(),
     // 2.5: how Home and the sidebar view arrange their rows (shared/home-arrange.ts): Grouping, Title, Show, the Project
     // and Labels filters and Show background, the choices of Paseo's own sidebar menu. One value for both lists.
@@ -145,16 +146,16 @@ export const displayPreferences = defineSettings({
     // Absent means CATCH_UP_RAIL_DEFAULT.
     catch_up_rail_fraction: z.number().min(CATCH_UP_RAIL_MIN).max(CATCH_UP_RAIL_MAX).optional(),
     // 2.1: the key that opens Home with the cursor in its search from anywhere in Paseo (shared/search-key.ts).
-    // Absent means DEFAULT_SEARCH_SHORTCUT (⌘⇧K or Ctrl+Shift+K); "none" turns it off.
+    // Absent means DEFAULT_SEARCH_SHORTCUT (CmdShiftK or Ctrl+Shift+K); "none" turns it off.
     // The retired preset must not invalidate the entire saved Display document.
     search_shortcut: z.preprocess(value => value === "mod-slash" ? DEFAULT_SEARCH_SHORTCUT : value, z.enum(SEARCH_SHORTCUTS).optional()),
-    /** New from anywhere (docs/dispatch.md); absent: ⌘⇧N in Paseo's desktop app, ⌘⇧O in a browser tab. */
+    /** New from anywhere (docs/dispatch.md); absent: CmdShiftN in Paseo's desktop app, CmdShiftO in a browser tab. */
     new_shortcut: z.enum(NEW_SHORTCUTS).optional(),
-    // 2.4: the sidebar's New row (client/new-entry.tsx). Off removes the row; New stays on Home, in ⌘K and on its key
-    // (new-row-is-optional). Settings → New work and setup's tour show it; set_display sets it.
+    // 2.4: the sidebar's New row (client/new-entry.tsx). Off removes the row; New stays on Home, in CmdK and on its key
+    // (new-row-is-optional). Settings -> New work and setup's tour show it; set_display sets it.
     enable_new_sidebar_row: z.boolean().default(true),
     // 2.8 (invariant 332): the sidebar's Catch up row (client/sidebar-rows.tsx). Off removes only the row, and the
-    // Needs-you count moves back to Follow-up's row (invariant 333). Settings → Chats & display → In the sidebar.
+    // Needs-you count moves back to Follow-up's row (invariant 333). Settings -> Chats & display -> In the sidebar.
     enable_catch_up_sidebar_row: z.boolean().default(true),
     // 2.7 (invariant 242, one-switch-per-big-feature, shared/features.mjs): Dispatch and Compass each have one switch,
     // at the top of their Settings tab. Off: none of the feature's background work, surfaces or tools; its settings and
@@ -165,6 +166,11 @@ export const displayPreferences = defineSettings({
     // and its sidebar row has its own, like Dispatch's (enable_new_sidebar_row). Both default on.
     enable_prs: z.boolean().default(true),
     enable_prs_sidebar_row: z.boolean().default(true),
+    // 2.9 (invariant 1012): Issue triage, the Pull requests page's Issues tab, is off by default (shared/features.mjs
+    // `issues`), and its settings (repositories, what the queue holds, labels, which decisions show, look-alikes) are
+    // the developer's own, saved here so every device and agent reads the same (set_display takes them).
+    enable_issues: z.boolean().default(false),
+    issue_triage: triageSettingsSchema.optional(),
     // 2.9 (one-sidebar-row): one sidebar row instead of four. Follow-up's own row carries a button for each other row
     // that is on (Dispatch, Catch up, Pull requests) and Settings; the other rows are not registered. Off by default.
     enable_one_sidebar_row: z.boolean().default(false),
@@ -208,7 +214,8 @@ export const displayPreferences = defineSettings({
     language: z.string().min(1).max(35).optional(),
     // 2.9 (invariant 801): an agent's use_sidebar_view, when and who. Open clients on Paseo 0.21+ switch Follow-up's
     // sidebar view on once each (`sidebarRequestDue`, shared/sidebar-setup.ts); set_display refuses it.
-    sidebar_view_request: z.object({ at: z.string().max(40), by: z.string().max(120) }).optional() })),
+    // `view: "default"` asks for Paseo's own sidebar instead; absent is Follow-up's view, as before.
+    sidebar_view_request: z.object({ at: z.string().max(40), by: z.string().max(120), view: z.enum(["follow-up", "default"]).optional() }).optional() })),
 });
 
 /**
@@ -226,7 +233,7 @@ export const DISPLAY_KEYS: readonly string[] = [
   "enable_inbox_pr_closed", "enable_brief_nudge", "enable_overseer", "enable_ranker", "enable_trust_bypass",
   "home_sort", "sidebar_sort", "home_active", "sidebar_active", "notices_seen", "home_view", "home_detail_fraction",
   "catch_up_rail_fraction", "search_shortcut", "new_shortcut", "enable_new_sidebar_row",
-  "enable_catch_up_sidebar_row", "enable_dispatch", "enable_compass", "enable_prs", "enable_prs_sidebar_row",
+  "enable_catch_up_sidebar_row", "enable_dispatch", "enable_compass", "enable_prs", "enable_prs_sidebar_row", "enable_issues", "issue_triage",
   "enable_one_sidebar_row",   "prs_files_view", "view_choices", "open_workspace_on", "header_button_opens", "enable_dock_beside_chat",
   "enable_cards", "enable_chat_questions", "enable_summaries", "enable_chat_cards", "enable_workspace_view_beta",
   "language", "sidebar_view_request",
@@ -294,7 +301,7 @@ export function homeSortSync(client: DisplayClient, current: () => SortMode, ado
     const values = doc.values as { home_sort?: unknown; sidebar_sort?: unknown; home_view?: unknown };
     let stored = values.home_sort, storedSidebar = values.sidebar_sort;
     let storedView = values.home_view === undefined ? undefined : parseHomeView(values.home_view);
-    // "By project" was a sort until 2.5; it is Grouping › Project now, with Priority inside each project.
+    // "By project" was a sort until 2.5; it is Grouping > Project now, with Priority inside each project.
     const legacy = legacyProjectSort(values);
     if (legacy) { stored = legacy.home_sort; storedSidebar = legacy.sidebar_sort ?? storedSidebar; storedView = legacy.home_view; await writeDisplay(client, legacy); }
     let changed = false;
@@ -316,7 +323,7 @@ export function homeSortSync(client: DisplayClient, current: () => SortMode, ado
   return { read, write, writeSidebar, apply };
 }
 
-/** A saved `home_sort: "project"` (before 2.5) as the patch that replaces it: Grouping › Project, Priority inside. */
+/** A saved `home_sort: "project"` (before 2.5) as the patch that replaces it: Grouping > Project, Priority inside. */
 export function legacyProjectSort(values: { home_sort?: unknown; sidebar_sort?: unknown; home_view?: unknown }): { home_sort: SortMode; sidebar_sort?: SortMode; home_view: HomeView } | null {
   if (values.home_sort !== "project") return null;
   return { home_sort: DEFAULT_SORT, ...(values.sidebar_sort === "project" ? { sidebar_sort: DEFAULT_SORT } : {}), home_view: { ...parseHomeView(values.home_view), grouping: "project" } };
