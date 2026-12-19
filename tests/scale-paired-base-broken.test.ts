@@ -5,7 +5,7 @@ import { join } from "node:path";
 import * as b from "../scripts/scale-budget.mjs";
 import { clientBuildError } from "../scripts/client-size.mjs";
 import { tempDir } from "./support/store-temp-dir";
-import { ANCESTOR_WALK, firstParentAncestors, nearestBuildable } from "../scripts/paired-base.mjs";
+import { ANCESTOR_WALK, firstParentAncestors, nearestBuildable, pairedTrees } from "../scripts/paired-base.mjs";
 import { execFileSync } from "node:child_process";
 
 /**
@@ -158,4 +158,27 @@ test("firstParentAncestors: a shallow checkout whose base was fetched on its own
   // Git 2.43 deepens every shallow boundary on a plain --deepen; newer ones (2.56 in CodeRabbit's probe) only the refspec's,
   // so the fetch names the base itself.
   assert.match(readFileSync("scripts/paired-base.mjs", "utf8"), /"fetch", "--no-tags", `--deepen=\$\{ANCESTOR_WALK\}`, "origin", base\)/);
+});
+
+/**
+ * trees-prepared-alike (2026-12-19): the round read the base from a fresh worktree after npm ci and the head from the CI
+ * checkout itself. On #1072's round (a scripts-only change) the head's reads set up 3 to 5 min slower and showed idle
+ * activity the base's never did (daemon requests, a state write), and read +6 and +9 MB of idle against the base: a
+ * difference between the trees, not the change. Both trees are now fresh worktrees under the same temp dir, each after
+ * its own npm ci, and the round never reads the checkout itself. Each read's duration is kept, so a round shows it.
+ */
+test("pairedTrees: base and head are sibling worktrees under one temp dir, never the checkout", () => {
+  const trees = pairedTrees({ tmp: "/runner/temp", base: "b".repeat(40), head: "h".repeat(40) });
+  assert.deepEqual(trees, [
+    { tree: "base", dir: "/runner/temp/scale-paired-base", commit: "b".repeat(40) },
+    { tree: "head", dir: "/runner/temp/scale-paired-head", commit: "h".repeat(40) },
+  ]);
+});
+
+test("scale-paired prepares the head as it prepares the base and reads neither from the checkout", () => {
+  const src = readFileSync("scripts/scale-paired.mjs", "utf8");
+  assert.match(src, /pairedTrees\(/);
+  assert.doesNotMatch(src, /process\.cwd\(\)/, "no read runs in the CI checkout");
+  assert.match(src, /for \(const t of trees\) \{[\s\S]*?"worktree", "add", "--detach", t\.dir, t\.commit[\s\S]*?"npm", \["ci"/, "each tree: its own worktree, then its own npm ci");
+  assert.match(src, /readS:/, "each read keeps its duration");
 });
