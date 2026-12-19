@@ -1073,7 +1073,7 @@ takes away can be under the pointer.
 Invariant 1009 (`an-icon-says-what-it-is`). A control whose face is only an icon (a ×, a gear, a source's mark in the
 Assistant's row, a status glyph) says what it is: `{...hoverTitle(label)}` (`client/hover-title.ts`, the DOM side pure
 in `shared/hover-title.ts`) sets the node's `title` on desktop and shows the same text on a long-press where there is
-no hover (`showLabel`, `client/label-tip.tsx`, standing against the pressed control: `labelPlace` puts it under it, or above it
+no hover (`showLabel`, `client/label-store.ts`; `client/label-tip.tsx` draws it on native, standing against the pressed control: `labelPlace` puts it under it, or above it
 with no room, inside the window, touching within 3 px; on the web one element at the end of the body, above every layer; on
 native the topmost `LabelHost`, which every `Layer` and `ToastHost` mounts; never a toast, so it can't push out an
 Undo); with no words it returns no `onLongPress`; the same words are its `accessibilityLabel`. React Native Web drops a `title` prop on a Pressable or
@@ -1083,7 +1083,9 @@ always carries it, and `SmallButton` and `Segmented` in their icon-only forms. T
 there and its state; a server no product or recipe names wears an icon from a word in its name or its first letter,
 so two of them never look alike. `tests/icon-hover-label.test.ts` parses every client file and fails on an icon-only
 pressable (no words always drawn: a word behind `&&` doesn't count) without `hoverTitle` or an accessibility label,
-with a short allow list (the hint ?, a PR link's preview) that says why.
+with a short allow list (the hint ?, a PR link's preview) that says why. A control with an `accessibilityHint` shows that hint the same way (`withHint` in
+Follow-up's own `Pressable` and `Text`, `client/text.tsx`), after the label when it is icon-only, unless it passes
+`hintTitle={false}` because it opens its own preview on hover; `FooterLink` in the pill popover requires a hint.
 
 ## Cut lines on hover
 
