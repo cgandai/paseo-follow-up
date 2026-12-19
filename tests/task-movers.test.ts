@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { taskStatus, taskAgentStates, claimsWorking } from "../shared/task-status";
-import { jobEndedUnheard, moverAgentIds, movingView, taskBacking, waitsForText, ENDED_JOB_IDLE_MS } from "../shared/task-movers";
-import { EndedJobs } from "../server/task-movers";
+import { jobEndedUnheard, moverAgentIds, movingPage, movingView, taskBacking, waitsForText, ENDED_JOB_IDLE_MS, MOVING_MOVERS_MAX, MOVING_PAGE } from "../shared/task-movers";
+import { EndedJobs, ENDED_RETRY_MS } from "../server/task-movers";
 import { INVARIANTS } from "../shared/status-invariants";
 import { updateObligation } from "../server/obligations";
 import type { Obligation, Workspace } from "../shared/model";
@@ -169,4 +169,60 @@ test("update_obligation waitsFor: a link sets it, the same link keeps its time, 
   assert.equal(taskStatus(o, w, {}, now).text, "Waits for acme/engine#41");
   updateObligation(w, { id: o.id, status: "waiting", waitsFor: null } as never);
   assert.equal(o.waitsFor, undefined);
+});
+
+test("review fixes (#978): counted jobs, failed reads, traversal order, disabled check-backs, merged counts, bounded moving", async () => {
+  // Two jobs counted and one end at the tail: the other may still run, so the agent isn't ended; two ends are.
+  const end = { type: "tool_call", name: "task_notification" };
+  assert.equal(jobEndedUnheard([{ type: "assistant_message" }, end], 2), false);
+  assert.equal(jobEndedUnheard([{ type: "assistant_message" }, end, end], 2), true);
+  assert.equal(jobEndedUnheard([end, { type: "assistant_message" }], 1), false);
+
+  // A failed read isn't cached as "not ended": it is retried after ENDED_RETRY_MS, then the answer sticks.
+  let t = now, fail = true, reads = 0;
+  const row = { id: "render", status: "idle", title: "Render pass", updatedAt: ago(20), backgroundWork: { count: 1 }, labels: {}, pendingPermissions: [], activeTurn: null, lastUserMessageAt: null };
+  const jobs = new EndedJobs(async () => { reads++; if (fail) throw new Error("timeline unavailable"); return [end]; }, () => t);
+  const settle = async () => { while (jobs.busy) await new Promise(r => setImmediate(r)); };
+  jobs.ended([row]); await settle();
+  jobs.ended([row]); await settle();
+  assert.equal(reads, 1, "no retry before ENDED_RETRY_MS");
+  fail = false; t += ENDED_RETRY_MS;
+  jobs.ended([row]); await settle();
+  assert.equal(reads, 2);
+  assert.deepEqual([...jobs.ended([row])], ["render"]);
+
+  // An agent first met as a PR's registrant is still expanded when a later task names it owner (either order).
+  const children = (id: string) => (id === "x" ? ["y"] : []);
+  const shape = (first: Obligation, second: Obligation) => workspace({ prs: [pr({ key: "example/app#7", number: 7, registeredAgentId: "x" })], obligations: [first, second] });
+  const p = task("p", { workingAgentId: "other", afterPrs: ["example/app#7"] }), q = task("q", { workingAgentId: "x" });
+  assert.ok(moverAgentIds(shape(p, q), children).includes("y"));
+  assert.ok(moverAgentIds(shape(q, p), children).includes("y"));
+
+  // A check-back moves a task only while Follow-up for it is on.
+  const trigger = { at: ago(-30), sentAt: null } as never;
+  const agents = { coord: { title: "Coordinator", state: "idle" as const, since: ago(40) } };
+  const off = workspace({ prs: [], obligations: [task("t1", { workingAgentId: "coord", trigger, enable_follow_up: false })], taskAgents: agents });
+  assert.equal(taskStatus(off.obligations[0], off, agents, now).text, "Stopped 40m ago · Coordinator idle");
+  const on = workspace({ prs: [], obligations: [task("t1", { workingAgentId: "coord", trigger, enable_follow_up: true })], taskAgents: agents });
+  assert.equal(taskStatus(on.obligations[0], on, agents, now).text, "Check-back set");
+
+  // A complete OPEN read outranks a recorded MERGED claim in the progress count.
+  const build = { coord: { title: "Coordinator", state: "idle" as const }, b1: { title: "Builder", state: "working" as const, parentAgentId: "coord" } };
+  const claimed = workspace({ repo: "example/app", prs: [pr({ key: "example/app#7", number: 7, recordedState: "MERGED", snapshot: snapshot({ state: "OPEN" }) }), pr({ key: "example/app#8", number: 8 })], obligations: [task("t1", { workingAgentId: "coord", afterPrs: ["example/app#7", "example/app#8"], linked: [{ agentId: "b1", title: "Builder", at: ago(9) }] })], taskAgents: build });
+  assert.equal(taskStatus(claimed.obligations[0], claimed, build, now).text, "Builder working");
+
+  // moving is bounded: a few movers per task, a page of tasks, and a pointer to the rest.
+  const many = Array.from({ length: MOVING_PAGE + 5 }, (_, i) => ({ id: `t${i}` }));
+  const first = movingPage(many);
+  assert.equal(first.moving?.length, MOVING_PAGE);
+  assert.deepEqual(first.movingMore, { count: 5, next: `workspace_status detail="full" live="tasks" offset=${MOVING_PAGE}` });
+  const rest = movingPage(many, { offset: MOVING_PAGE, limit: 10 });
+  assert.equal(rest.moving?.length, 5);
+  assert.equal(rest.movingMore, undefined);
+  const kids = Array.from({ length: 6 }, (_, i) => `k${i}`);
+  const wide = workspace({ prs: [], obligations: [task("t1", { workingAgentId: "coord", linked: kids.map(agentId => ({ agentId, title: "B".repeat(200), at: ago(1) })) })], taskAgents: Object.fromEntries([["coord", { title: "Coordinator", state: "idle" }], ...kids.map(k => [k, { title: "B".repeat(200), state: "working", parentAgentId: "coord" }])]) as never });
+  const [entry] = movingView(wide, o => taskStatus(o, wide, wide.taskAgents ?? {}, now).text, now);
+  assert.equal(entry!.movers.length, MOVING_MOVERS_MAX);
+  assert.equal(entry!.moversMore, 3);
+  assert.ok(entry!.row.length <= 120 && entry!.movers.every(m => m.length <= 120));
 });

@@ -30,7 +30,9 @@ const ROLES = {
 const listed = (role: keyof typeof ROLES, overseer = false) => { const l = toolList(...ROLES[role]); return [...l, ...(overseer ? overseerList(l) : [])]; };
 
 // Budgets in tokens, with room for a sentence or two. Raising one is a decision: say why in the PR.
-const BUDGET = { main: 6200, contributor: 2450, recovery: 2800, untracked: 1500, overseer: 2500, nativeRoot: 6600 };
+// 2026-12-17, invariant 1001: overseer 2500 → 2550 for the `command` field on needs_you and update_obligation (~35
+// tokens): an action's command is a field so every surface can offer Copy and Open in terminal.
+const BUDGET = { main: 6200, contributor: 2450, recovery: 2800, untracked: 1500, overseer: 2550, nativeRoot: 6600 };
 
 test("each role's tool list stays inside its token budget", () => {
   const measured = {
@@ -53,7 +55,8 @@ test("each role's tool list stays inside its token budget", () => {
 // 2026-12-16 (working-means-something-is-moving): total 16,800 → 16,900 for update_obligation's waitsFor (an upstream
 // wait the task row says and that counts as moving it), 63 B over, and perTool 2,800 → 2,900 for the same field on
 // update_obligation, the largest tool; the field's description is two words.
-const TOOL_BYTES = { total: 16_900, perTool: 2_900, description: 850 };
+// 2026-12-17, invariant 1001: total 16,800 → 17,000 for the same `command` field (~140 B over two tools).
+const TOOL_BYTES = { total: 17_000, perTool: 2_900, description: 850 };
 const sent = (t: { name: string; description: string; inputSchema: unknown }) => JSON.stringify({ name: `mcp__paseo__follow_${t.name}`, description: t.description, input_schema: t.inputSchema }).length;
 
 test("agent-text-has-one-home: a main agent's tool definitions stay inside their byte budget", () => {
@@ -73,7 +76,7 @@ test("no role lists the action long tail; every action stays callable by the rol
     assert.ok(list.includes("find_action") && list.includes("run_action"), `${role} has the lookup`);
     assert.deepEqual(names(callableTools(...ROLES[role])).filter(n => actionTools.some(t => t[0] === n)).sort(), names(actionTools).sort(), `${role} may still run every action`);
   }
-  assert.deepEqual(names(callableTools(...ROLES.contributor)).filter(n => actionTools.some(t => t[0] === n)).sort(), ["agent_tree", "make_main_agent", "report_issue"]);
+  assert.deepEqual(names(callableTools(...ROLES.contributor)).filter(n => actionTools.some(t => t[0] === n)).sort(), ["agent_tree", "make_main_agent", "report_issue", "request_secrets"]);
   assert.deepEqual(names(callableTools(...ROLES.recovery)).filter(n => actionTools.some(t => t[0] === n) || n.endsWith("_action")), []);
   assert.ok(names(listed("contributor")).includes("run_action"), "a contributor reaches report_issue through the lookup");
   // Native: a session lists what its role could list for its lifetime; calls re-check the current role.
@@ -99,8 +102,9 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   // 21,300 (2026-12-17): the Telegram line's two actions (telegram_status, telegram_act; one act for its four buttons)
   // took it to ~21,120.
   // 21,500 (2026-12-17): telegram_send, the Assistant's answer on Telegram, took it to ~21,300.
-  assert.ok(JSON.stringify(all).length < 21_500, "the whole list stays a few thousand tokens");
-  assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 3, "a contributor sees only its own three");
+  // 21,800 (2026-12-17, secret requests): request_secrets adds ~250; an action, so it costs no role's list.
+  assert.ok(JSON.stringify(all).length < 21_800, "the whole list stays a few thousand tokens");
+  assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 4, "a contributor sees only its own four");
 });
 
 test("run_action errors name the action and say how to find it", () => {
@@ -194,8 +198,10 @@ for (const [name, s] of Object.entries(SCAN)) {
 // 2026-12-14, invariant 470: main 1000 → 1030 and contributor 520 → 550 for REPORT_LINE (~25 tokens: report plugin bugs
 // with the plugin's report tool, never gh issue create), which the developer asked for in every workspace's text.
 const TEXT_BUDGET = {
-  main: { start: 1030, perTurn: 0, resume: 0, stop: 200 },
-  contributor: { start: 550, perTurn: 0, resume: 0, stop: 100 },
+  // main 1030 → 1055 and contributor 550 → 575 (2026-12-16, secret requests): one "when X, call Y" line, since
+  // request_secrets is an action whose description an agent hasn't loaded when it first needs a key (~22 tokens).
+  main: { start: 1055, perTurn: 0, resume: 0, stop: 200 },
+  contributor: { start: 575, perTurn: 0, resume: 0, stop: 100 },
   untracked: { start: 350, perTurn: 0, resume: 0, stop: 120 },
   overseer: { start: 400, perTurn: null, resume: 0, stop: 0 },
 } as const;

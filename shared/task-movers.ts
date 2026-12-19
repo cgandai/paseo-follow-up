@@ -1,6 +1,6 @@
 import type { ListObligation as Obligation, ListWorkspace as Workspace } from "./list";
 import { checksState, mergeQueued, prReference } from "./pr-status";
-import { recordedSettled } from "./finished";
+import { finishedPr } from "./finished";
 import { fullRefOf } from "./forge";
 
 /**
@@ -63,17 +63,23 @@ export const movable = (o: Pick<Obligation, "status">) => o.status === "working"
  * that registered its PRs, then everything below the owners and linked agents. `children` maps a parent to its agents.
  */
 export function moverAgentIds(w: Pick<Workspace, "obligations" | "prs">, children: (id: string) => readonly string[]): string[] {
+  // What is returned and what is expanded are kept apart, so an agent first met as a PR's registrant is still
+  // expanded when a task names it as owner, whatever the task order (CodeRabbit on #978).
   const out = new Set<string>();
+  const expanded = new Set<string>();
   const roots: string[] = [];
   for (const o of w.obligations) {
     if (!movable(o)) continue;
-    for (const id of [o.workingAgentId, ...(o.linked ?? []).map(l => l.agentId)]) if (id && !out.has(id)) { out.add(id); roots.push(id); }
+    for (const id of [o.workingAgentId, ...(o.linked ?? []).map(l => l.agentId)]) if (id && !expanded.has(id)) { out.add(id); expanded.add(id); roots.push(id); }
     for (const key of o.afterPrs) { const p = w.prs.find(p => p.key === key); if (p?.registeredAgentId) out.add(p.registeredAgentId); }
   }
   let level = roots;
   for (let depth = 0; depth < MOVER_DEPTH && level.length && out.size < MOVER_AGENTS_MAX; depth++) {
     const next: string[] = [];
-    for (const id of level) for (const child of children(id)) if (!out.has(child) && out.size < MOVER_AGENTS_MAX) { out.add(child); next.push(child); }
+    for (const id of level) for (const child of children(id)) {
+      if (expanded.has(child) || out.size >= MOVER_AGENTS_MAX && !out.has(child)) continue;
+      out.add(child); expanded.add(child); next.push(child);
+    }
     level = next;
   }
   return [...out];
@@ -83,11 +89,18 @@ export function moverAgentIds(w: Pick<Workspace, "obligations" | "prs">, childre
  * waiting-is-working-only-while-the-wait-is-alive: whether an idle agent's background job ended with nothing after it.
  * Claude Code puts a job's end in the timeline as a `task_notification` tool call and answers it in a new turn; when
  * that turn never ran (Session Guard cancelled it, 2026-12-16) the end is the newest item, and Paseo can still count
- * the job. `items` is the timeline tail, oldest first.
+ * the job. `items` is the timeline tail, oldest first; `count` is how many jobs Paseo still counts.
  */
-export function jobEndedUnheard(items: readonly unknown[]): boolean {
-  const last = items.at(-1) as { type?: unknown; name?: unknown } | undefined;
-  return !!last && last.type === "tool_call" && last.name === "task_notification";
+export function jobEndedUnheard(items: readonly unknown[], count = 1): boolean {
+  // Every job Paseo still counts must have its end among the unanswered trailing notifications: with two counted and
+  // one end at the tail, the other job may still run, and the agent stays working (CodeRabbit on #978).
+  let ends = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i] as { type?: unknown; name?: unknown } | undefined;
+    if (it?.type !== "tool_call" || it.name !== "task_notification") break;
+    ends++;
+  }
+  return ends > 0 && ends >= count;
 }
 
 /** "owner/repo#12" for a GitHub or GitLab issue or PR link, else the link's host and path, short. */
@@ -136,7 +149,7 @@ export function taskBacking(o: Obligation, w: Pick<Workspace, "obligations" | "p
   for (const q of questions) movers.push({ kind: "question", text: `Waits on you (${q.id})` });
   for (const key of o.afterPrs) {
     const p = w.prs.find(p => p.key === key);
-    if (!p || recordedSettled(p) || p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") continue;
+    if (!p || finishedPr(p)) continue;
     const ref = `PR ${prReference(p, w.repo)}`;
     const owner = p.registeredAgentId ? agents[p.registeredAgentId] : undefined;
     if (p.snapshot && checksState(p.snapshot) === "running") movers.push({ kind: "pr", text: `${ref} · checks running` });
@@ -146,7 +159,8 @@ export function taskBacking(o: Obligation, w: Pick<Workspace, "obligations" | "p
   }
   const paused = candidates.find(c => agents[c.id]?.paused);
   if (paused) movers.push({ kind: "pause", text: "Paused by Session Guard", agentId: paused.id });
-  if (o.trigger && !o.trigger.sentAt && !o.trigger.notSent) movers.push({ kind: "time", text: "Check-back set" });
+  // A check-back moves a task only while it can fire: Follow-up for the task on (scheduled-tasks.ts runs no other).
+  if (o.enable_follow_up && o.trigger && !o.trigger.sentAt && !o.trigger.notSent) movers.push({ kind: "time", text: "Check-back set" });
   if (o.waitsFor) movers.push({ kind: "outside", text: `Waits for ${waitsForText(o.waitsFor.url)}` });
   const leaf = working[0]?.id ?? null;
   if (movers.length) return { movers, leaf, stopped: null };
@@ -170,11 +184,37 @@ export function movingView(w: Pick<Workspace, "obligations" | "prs" | "questions
   const agents = (w.taskAgents ?? {}) as Readonly<Record<string, MoverAgent>>;
   return w.obligations.filter(movable).map(o => {
     const b = taskBacking(o as Obligation, w, agents, now);
-    return { id: o.id.slice(0, 8), row: rowText(o as Obligation), movers: b.movers.map(m => m.text), ...(b.stopped ? { stoppedSince: b.stopped.since } : {}) };
+    const movers = b.movers.map(m => clip(m.text));
+    return {
+      id: o.id.slice(0, 8), row: clip(rowText(o as Obligation)), movers: movers.slice(0, MOVING_MOVERS_MAX),
+      ...(movers.length > MOVING_MOVERS_MAX ? { moversMore: movers.length - MOVING_MOVERS_MAX } : {}),
+      ...(b.stopped ? { stoppedSince: b.stopped.since } : {}),
+    };
   });
 }
 
 /** Every agent that may move a task (owner, linked agents and the agents below them), for checks outside the movers (a live check watch, shared/task-nudges.ts). */
 export function taskAgentIds(o: Obligation, w: Pick<Workspace, "obligations">, agents: Readonly<Record<string, MoverAgent>>): string[] {
   return agentsOf(o, w, agents).map(c => c.id);
+}
+
+/** workspace_status `moving` is bounded: a few movers per task (each line clipped), a page of tasks. */
+export const MOVING_MOVERS_MAX = 3;
+export const MOVING_TEXT_MAX = 120;
+export const MOVING_PAGE = 20;
+const clip = (t: string) => t.length <= MOVING_TEXT_MAX ? t : `${t.slice(0, MOVING_TEXT_MAX - 1)}…`;
+
+/**
+ * One page of `moving` (CodeRabbit on #978: it rode workspace_status as fixed extra data the budget couldn't shrink).
+ * The default is the first MOVING_PAGE; `live="tasks"` with offset/limit pages it like the live tasks, and
+ * `movingMore` says how many are left and how to read them.
+ */
+export function movingPage<T>(all: readonly T[], page: { offset?: number; limit?: number } = {}) {
+  const offset = Math.max(0, page.offset ?? 0), limit = Math.max(1, Math.min(page.limit ?? MOVING_PAGE, MOVING_PAGE));
+  const moving = all.slice(offset, offset + limit);
+  const left = all.length - offset - moving.length;
+  return {
+    ...(moving.length ? { moving } : {}),
+    ...(left > 0 ? { movingMore: { count: left, next: `workspace_status detail="full" live="tasks" offset=${offset + moving.length}` } } : {}),
+  };
 }

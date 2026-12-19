@@ -11,10 +11,13 @@ import { backgroundCount, isLoaded, LIVE_STATUSES, type LoadSignals } from "./ag
  */
 export const ENDED_READS_AT_ONCE = 3;
 export const ENDED_CACHE_MAX = 500;
+export const ENDED_RETRY_MS = 60_000;
 
 export type EndedAgent = LoadSignals & { id: string; updatedAt?: string | null };
 export class EndedJobs {
   private known = new Map<string, { stamp: string; ended: boolean }>();
+  /** A read that failed: retried after ENDED_RETRY_MS, never cached as "not ended" (CodeRabbit on #978). */
+  private failed = new Map<string, number>();
   private reading = new Set<string>();
   constructor(private tail: (agentId: string, limit: number) => Promise<readonly unknown[]>, private now = Date.now) {}
   /** Whether a candidate is worth a read: idle (not mid-turn), still counting a job, quiet long enough, and loaded. */
@@ -27,15 +30,22 @@ export class EndedJobs {
   ended(agents: readonly EndedAgent[]): Set<string> {
     const out = new Set<string>();
     for (const a of agents) {
-      if (!this.candidate(a)) { this.known.delete(a.id); continue; }
+      if (!this.candidate(a)) { this.known.delete(a.id); this.failed.delete(a.id); continue; }
       const stamp = a.updatedAt ?? "";
       const seen = this.known.get(a.id);
       if (seen?.stamp === stamp) { if (seen.ended) out.add(a.id); continue; }
       if (this.reading.has(a.id) || this.reading.size >= ENDED_READS_AT_ONCE) continue;
+      const failedAt = this.failed.get(a.id);
+      if (failedAt !== undefined && this.now() - failedAt < ENDED_RETRY_MS) continue;
       this.reading.add(a.id);
-      void this.tail(a.id, ENDED_JOB_TAIL).then(items => jobEndedUnheard(items), () => false).then(ended => {
+      const count = backgroundCount(a);
+      void this.tail(a.id, ENDED_JOB_TAIL).then(items => {
+        this.failed.delete(a.id);
         if (this.known.size >= ENDED_CACHE_MAX) this.known.delete(this.known.keys().next().value!);
-        this.known.set(a.id, { stamp, ended });
+        this.known.set(a.id, { stamp, ended: jobEndedUnheard(items, count) });
+      }, () => {
+        if (this.failed.size >= ENDED_CACHE_MAX) this.failed.delete(this.failed.keys().next().value!);
+        this.failed.set(a.id, this.now());
       }).finally(() => this.reading.delete(a.id));
     }
     return out;
