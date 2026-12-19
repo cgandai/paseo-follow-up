@@ -132,7 +132,7 @@ export function PrsCard({ title: prsTitle, blocks, theme, compact, deps, card }:
       <Text numberOfLines={1} style={{ color: all.state === "done" ? c.statusSuccess : c.foregroundMuted, fontSize: compact ? 14 : 12, fontWeight: "600" }}>{all.label}</Text>
     </View>;
   return <View testID="follow-up-prs-card" accessibilityLabel={prsTitle} style={{ width: "100%", maxWidth: compact ? undefined : 640, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, overflow: "hidden" }}>
-    <ToastHost theme={theme} compact={compact} />
+    <ToastHost theme={theme} compact={compact} labels={false} />
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: compact ? 14 : 12, paddingTop: compact ? 12 : 10, paddingBottom: 6 }}>
       <View style={{ width: compact ? 32 : 28, height: compact ? 32 : 28, borderRadius: 7, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}><Icon name="GitPullRequest" size={15} color={c.foregroundMuted} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>

@@ -51,6 +51,11 @@ export const snapshotSchema = lazySchema(() => z.object({
    * stack may land on like the default branch (invariant 419, `landingBranch`).
    */
   baseIsPr: z.boolean().optional(),
+  /**
+   * The base is a merged PR's branch (its tip still that PR's merged head, no open PR owning it): that PR and where it
+   * merged. Merge is refused and Retarget offered (invariant 1014, `mergedBase` in shared/pr-actions.ts). Absent: live.
+   */
+  baseMerged: z.object({ number: z.number().int(), into: z.string() }).optional(),
   conflict: z.boolean(), reviewDecision: z.string(),
   /**
    * The newest CHANGES_REQUESTED review (any author, a bot included): when it was submitted and the commit it reviewed.
@@ -177,6 +182,8 @@ export const obligationSchema = lazySchema(() => z.object({
    * (one-ask-one-item). Set by update_obligation `need`; without it Follow-up reads the ask (shared/questions.ts taskNeed).
    */
   need: z.enum(["decision", "action"]).optional(),
+  /** With need=action: the one line the developer runs (`ask-to-run-shows-the-command`); its card shows Copy and Open in terminal. */
+  command: z.string().max(2000).optional(),
   /** Background the task carries for whoever works it: Make a task from Your questions puts the question and its answer here. */
   note: z.string().max(2000).optional(),
   /**
@@ -237,6 +244,11 @@ export const obligationSchema = lazySchema(() => z.object({
    * at most TASK_LINKS_MAX. Each may call register_pr and update_obligation for this task; workspace_status lists them.
    */
   linked: z.array(z.object({ agentId: idSchema, title: z.string().max(200).nullable(), at: z.string() })).max(TASK_LINKS_MAX).optional(),
+  /**
+   * working-means-something-is-moving (shared/task-movers.ts): an outside wait the agent named, an upstream issue or PR
+   * link (update_obligation `waitsFor`). While set it counts as what moves the task; the row reads "Waits for owner/repo#12".
+   */
+  waitsFor: z.object({ url: z.string().url().max(500), at: z.string() }).optional(),
 }));
 // blockedOnDeveloper and waitsOnDeveloper live in shared/questions.ts (task-due reads them too; no import cycle).
 export const taskSchema = lazySchema(() => z.object({
@@ -370,7 +382,12 @@ export const workspaceSchema = lazySchema(() => z.object({
   mainBusy: z.enum(["turn", "jobs", "permission", "guard", "compacting"]).nullable().optional(),
   /** Live state of the agents this workspace's working tasks name, refreshed with runtimeBusy from Paseo's agent list
    * (metadata only). Every surface that says a task's agent is working reads this, never the stored status alone. */
-  taskAgents: z.record(z.string(), z.object({ title: z.string().nullable(), state: z.enum(["working", "idle", "closed", "archived"]) })).optional(),
+  taskAgents: z.record(z.string(), z.object({ title: z.string().nullable(), state: z.enum(["working", "idle", "closed", "archived"]),
+    /** working-means-something-is-moving (shared/task-movers.ts): Paseo's parent, the last activity, a Session Guard
+     * pause, and a background job that ended unheard (the agent then reads idle). Absent while What moves a task is off. */
+    parentAgentId: idSchema.nullable().optional(), since: z.string().nullable().optional(), paused: z.literal(true).optional(), jobEnded: z.literal(true).optional() })).optional(),
+  /** What moves a task (`enable_task_movers`) as the last pass read it; absent: on (unknown is not off). */
+  taskMovers: z.boolean().optional(),
   /** pr-events-go-to-the-pr-owner (shared/coordination.ts prRoutes): open PRs a coordinator owns in its own workspace, by
    * PR key, written by the engine's pass. Their repairs and check results go there; this workspace sends none. */
   prRoutes: z.record(z.string(), z.object({ agentId: idSchema, workspaceId: idSchema, title: z.string().nullable() })).optional(),

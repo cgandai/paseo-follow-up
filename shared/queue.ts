@@ -61,6 +61,12 @@ export const queueItemSchema = lazySchema(() => z.object({
   images: z.array(imageRefSchema).max(MAX_IMAGES).default([]),
   /** Ledger sender for this part: "developer" or "agent:<id>"; absent is Follow-up's own. */
   by: z.string().max(100).optional(),
+  /**
+   * The Paseo agent that sends this part, when it isn't Follow-up itself: the Assistant's own agent for its forwards
+   * (assistant-forwards-come-from-the-assistant), so the chat shows Paseo's "Sent by" bubble. Never shares an envelope
+   * with a part of another sender.
+   */
+  from: z.string().max(200).optional(),
   priority: z.enum(["now", "idle"]).default("now"),
   state: z.enum(QUEUE_STATES),
   /** Tries that never left (unreachable, no agent): they never end in failed. */
@@ -96,6 +102,11 @@ export const queueFileSchema = lazySchema(() => z.object({
   items: z.array(queueItemSchema).default([]),
   /** The newest settled items (text dropped), for follow_queue_list. */
   recent: z.array(queueItemSchema).default([]),
+  /**
+   * Hand-off keys already taken (`MessageQueue.enqueueOnce`, issue #998): a batch another store hands over goes once,
+   * kept apart from `recent` so a key outlives its item. The last QUEUE_HANDED.
+   */
+  handed: z.array(z.string()).default([]),
   /** One-time moves into the queue (answers from state.json, the old outbox in inbox.json). */
   migrations: z.array(z.string()).default([]),
 }));
@@ -124,6 +135,8 @@ export function envelopeParts(text: string): string[] {
 
 /** Settled items kept for the read; everything older is dropped, so queue.json stays a few KB. */
 export const QUEUE_RECENT = 20;
+/** How many hand-off keys queue.json keeps (`handed`): far more than any store keeps batches waiting to hand over. */
+export const QUEUE_HANDED = 2_000;
 /** The quiet window: an envelope goes out once its workspace has been quiet this long… */
 export const QUEUE_QUIET_MS = 2_000;
 /** …but never later than this after its first item, so a stream of clicks can't starve it. */

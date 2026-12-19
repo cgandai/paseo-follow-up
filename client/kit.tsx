@@ -12,6 +12,7 @@ import { FoldButton, PANEL_FOLDS, useFold, type PanelFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
 import { messageEnter, readSendShortcut } from "../shared/send-shortcut";
 import { labelWithKey, watchBadgeText } from "./anywhere-actions";
+import { hoverTitle } from "./hover-title";
 
 export type { Theme } from "./theme";
 
@@ -158,7 +159,7 @@ export function Button({ title, shortTitle, onPress, theme, kind = "secondary", 
   /** Focus and hover, for a surface that pauses while the button is in use (the Undo bar). */ onInteract?: (event: "focus" | "blur" | "hoverIn" | "hoverOut") => void;
   /** A DOM id on web, so focusSoon can move focus here after the control that had it goes away. */ nativeID?: string;
   /** Stable automation selector, forwarded to the underlying pressable on every platform. */ testID?: string;
-  title: string; onPress: () => void; theme: Theme; kind?: ButtonKind; disabled?: boolean; loading?: boolean; icon?: string; compact?: boolean; accessibilityLabel?: string; accessibilityHint?: string; grow?: boolean;
+  title: string; onPress: () => void; theme: Theme; kind?: ButtonKind; disabled?: boolean; loading?: boolean; icon?: string | PluginSvgIcon; compact?: boolean; accessibilityLabel?: string; accessibilityHint?: string; grow?: boolean;
   /** A whole shorter label for a narrow column ("Catch up · 2"), drawn before the button goes icon-only. */ shortTitle?: string;
   /** Where a smaller form sits in the room the whole label would take: "end" for a header's trailing control. */ iconAlign?: "start" | "end";
   /** The SubmitScope's action: shows a quiet ⌘↵ on desktop web. */ shortcut?: boolean;
@@ -201,7 +202,7 @@ export function Button({ title, shortTitle, onPress, theme, kind = "secondary", 
       : kind === "ghost" ? { backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" }
       : { ...raised(c), backgroundColor: pressed ? c.surface2 : hovered ? c.surface2 : c.surface1 }),
   });
-  const glyph = loading ? <View style={{ flexShrink: 0 }}><Spinner color={fg} size={12} /></View> : icon ? <View style={{ flexShrink: 0 }}><Icon name={icon} size={compact ? 16 : 14} color={fg} /></View> : null;
+  const glyph = loading ? <View style={{ flexShrink: 0 }}><Spinner color={fg} size={12} /></View> : icon ? <View style={{ flexShrink: 0 }}><Glyph icon={icon} size={compact ? 16 : 14} color={fg} /></View> : null;
   // A measured form never shrinks (flexShrink 0, its natural width), or a narrow clip would measure it short.
   const words = (text: string, measured = false) => <Text numberOfLines={1} style={{ color: fg, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16, fontWeight: "600", ...(measured ? { flexShrink: 0 } : { flexShrink: 1, minWidth: 0 }) }}>{text}</Text>;
   const hint = (measured = false) => showHint ? <Text accessibilityElementsHidden importantForAccessibility="no" numberOfLines={1} style={{ color: fg, opacity: 0.6, fontSize: 11, lineHeight: 16, fontWeight: "500", marginLeft: 2, ...(measured ? { flexShrink: 0 } : { flexShrink: KEY_HINT_SHRINK, minWidth: 0 }) }}>{shortcut ? submitHint() : keyHint}</Text> : null;
@@ -265,7 +266,7 @@ export function PrLinkButton({ link, theme, compact = false }: { link: { url: st
   // Hover previews the PR, a press opens its page in Pull requests (invariants 461, 462); the title would cover the preview.
   const pr = usePrLinkSeam(link.url, tip, () => open(link.url));
   useEffect(() => { if (Platform.OS === "web" && !pr) (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", tr("app.kit.openPr", { reference: link.ref })); }, [link.number, !pr, tr]);
-  return <View ref={tip}><PressScale accessibilityRole="link" accessibilityLabel={link.label} accessibilityHint={pr ? tr("app.kit.opensItInPullRequestsHoverTo") : tr("app.kit.opensInYourBrowser")} hitSlop={compact ? 0 : 6}
+  return <View ref={tip}><PressScale hintTitle={false} accessibilityRole="link" accessibilityLabel={link.label} accessibilityHint={pr ? tr("app.kit.opensItInPullRequestsHoverTo") : tr("app.kit.opensInYourBrowser")} hitSlop={compact ? 0 : 6}
     {...(Platform.OS === "web" ? { href: link.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } as object : {})}
     onLongPress={pr?.onLongPress}
     onPress={(e: { preventDefault?: () => void }) => { e?.preventDefault?.(); if (pr) pr.onPress(e); else open(link.url); }}
@@ -274,18 +275,19 @@ export function PrLinkButton({ link, theme, compact = false }: { link: { url: st
   </PressScale>{pr?.preview}</View>;
 }
 
-export function IconButton({ icon, label, onPress, theme, compact = false, disabled = false, spinning = false, color, tooltip = false, nativeID }: { icon: string; label: string; onPress: () => void; theme: Theme; compact?: boolean; disabled?: boolean; spinning?: boolean; color?: string; tooltip?: boolean; nativeID?: string }) {
+/** A Lucide name or Follow-up's own inline SVG (a row's icon, `ROW_ICONS`), drawn by the host's Icon either way. */
+export function Glyph({ icon, size, color }: { icon: string | PluginSvgIcon; size: number; color: string }) {
+  return typeof icon === "string" ? <Icon name={icon} size={size} color={color} /> : <Icon icon={icon} size={size} color={color} />;
+}
+
+/** An icon-only button: its label is its accessibility label, its hover title and its long-press text (an-icon-says-what-it-is). */
+export function IconButton({ icon, label, onPress, theme, compact = false, disabled = false, spinning = false, color, nativeID }: { icon: string; label: string; onPress: () => void; theme: Theme; compact?: boolean; disabled?: boolean; spinning?: boolean; color?: string; nativeID?: string }) {
   const c = theme.colors;
   const size = compact ? 44 : 28;
-  // tooltip: the label as the desktop hover title. React Native Web drops `title` on a Pressable, so it goes on a
-  // wrapper's DOM node (the client/linked.tsx pattern).
-  const tip = useRef<View | null>(null);
-  useEffect(() => { if (tooltip && Platform.OS === "web") (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", label); }, [tooltip, label]);
-  const button = <PressScale nativeID={nativeID} accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} hitSlop={compact ? 0 : 6}
+  return <PressScale {...hoverTitle(label)} nativeID={nativeID} accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} hitSlop={compact ? 0 : 6}
     style={({ pressed, hovered }) => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent", opacity: disabled && !spinning ? 0.45 : 1 })}>
     {spinning ? <Spinner color={color ?? c.foregroundMuted} size={14} label={label} /> : <Icon name={icon} size={compact ? 18 : 15} color={color ?? c.foregroundMuted} />}
   </PressScale>;
-  return tooltip ? <View ref={tip}>{button}</View> : button;
 }
 
 export type CardTone = "plain" | "attention" | "success";
@@ -450,7 +452,7 @@ export function Segmented<T extends string>({ theme, compact = false, value, opt
       const iconOnly = compact && !!o.iconOnlyCompact && !!o.icon;
       const heard = o.count === undefined ? o.label : `${o.label}, ${o.count}`;
       const selected = role === "tablist" ? { "aria-selected": on, accessibilityState: { selected: on } } : { "aria-checked": on, accessibilityState: { checked: on } };
-      return <Pressable key={o.value} accessibilityRole={role === "tablist" ? "tab" : "radio"} {...selected} accessibilityLabel={heard} onPress={() => onChange(o.value)}
+      return <Pressable {...hoverTitle(iconOnly ? heard : null)} key={o.value} accessibilityRole={role === "tablist" ? "tab" : "radio"} {...selected} accessibilityLabel={heard} onPress={() => onChange(o.value)}
         style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
           minHeight: compact ? 44 : 28, minWidth: compact ? 44 : undefined, paddingHorizontal: iconOnly || fill ? 10 : compact ? 14 : 12, borderRadius: 6, ...(fill ? { flexGrow: 1, flexShrink: 1, flexBasis: "auto" } : {}),
           backgroundColor: on ? c.surface0 : (state as { hovered?: boolean }).hovered ? withAlpha(c.foregroundMuted, 0.1) : "transparent",

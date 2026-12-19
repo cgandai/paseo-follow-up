@@ -10,6 +10,7 @@ import { DockedPane } from "./docked-pane";
 import { dialogBodyMax } from "../shared/dialog-fit";
 import type { DockState } from "./dock";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { hoverTitle } from "./hover-title";
 
 /**
  * The body of every Follow-up dialog and sheet that ends in a row of actions (`a-focused-field-and-its-send-stay-in-view`,
@@ -73,7 +74,7 @@ export function WideDialog({ theme, title, icon, open, onClose, width, footer, c
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 20, paddingRight: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.surface2 }}>
           {icon}
           <Text role="heading" numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 15, fontWeight: "600" }}>{title}</Text>
-          <Pressable ref={close} accessibilityRole="button" accessibilityLabel={tr("app.dialogFrame.close")} onPress={onClose} style={state => ({ padding: 8, borderRadius: 8, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+          <Pressable {...hoverTitle(tr("app.dialogFrame.close"), close)} accessibilityRole="button" accessibilityLabel={tr("app.dialogFrame.close")} onPress={onClose} style={state => ({ padding: 8, borderRadius: 8, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
             {state => <Icon name="X" size={16} color={state.pressed ? c.foreground : c.foregroundMuted} />}
           </Pressable>
         </View>

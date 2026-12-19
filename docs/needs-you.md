@@ -127,8 +127,14 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
     `workItems`. Because Paseo hides Claude's hook line, the Stop hook saves the reply it interrupted
     (`hook-state/bookkeeping-<agent>.json`) and the Finished reason uses it (`finishedReply`). An answer is usually the developer's click, which only
     the delivery ledger can tell (`ledgerSender`).
-  - `overseer-forward`: `From the developer via Overseer:` or the legacy `From Tom via Overseer:` (`FORWARD_PREFIXES`),
-    prefix stripped. It counts as the developer only through the ledger (the forwarded-message rule).
+  - `overseer-forward`: `From the developer via the Assistant:` or a legacy spelling (`FORWARD_PREFIXES`), prefix
+    stripped. It counts as the developer only through the ledger (the forwarded-message rule). The Assistant sends it
+    as its own Paseo agent (`assistant-forwards-come-from-the-assistant`), so it also arrives in Paseo's agent-message
+    shapes, where its line may be the shorter `From the developer:` (`SENT_FORWARD_PREFIX`, a forward only in these
+    shapes; typed by the developer it stays theirs): a marked user message (still `overseer-forward`, never `agent`) and the live projection, an `agent_message`
+    tool call that `forwardNote` reads back as the user message it stands for (its call id is the delivery id the
+    ledger matches, `agentNoteId`). `latestPrompt`, `turnPrompt`, Home's tail and linked items ask `forwardNote` before
+    `isAgentNote`.
   - `system`: Paseo's bare `<paseo-system>` (schedule fires) and unknown kinds, and the harness's wrappers (a text that
     opens and closes with a tag, AGENTS.md instructions, command caveats).
   - `developer`: everything else, including Paseo's `kind="user-message"` quoting envelope.
@@ -205,6 +211,16 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
 - **What the brief is.** The brief (`shared/brief.ts`) is one card appended to an agent's timeline when it needs
   the developer. `pickBrief` chooses its content by precedence: permission, paused, error, the agent's `needs_you`,
   Follow-up's PR state, extraction. It never invents an ask. States: open, answered, signed, superseded.
+- **An ask to run a command shows the command** (`ask-to-run-shows-the-command`, invariant 1001). An Action carries
+  the command as a field: `needs_you`'s `command` (kind action), or `update_obligation`'s `command` on a task blocked
+  with an action ask, which its Done card copies (`syncTaskQuestions`). One line only (`shared/terminal-command.ts`
+  refuses a newline, control characters and over 500 characters); a single one-line ```` ```sh ```` block in an older
+  agent's `context` becomes it (its "Run:" lead-in dropped). `CommandRow` (`client/command-row.tsx`), drawn by
+  `BriefBody` and `QuestionBody` right after the reason, shows it on every surface: the command verbatim, wrapped at
+  spaces and never cut, Copy, and Open in terminal, which creates a terminal tab named after the command in the
+  workspace on its own host (`ownerPaseoFor`, `hostIdFor`), writes the command without a newline, and focuses the tab
+  through the app (`openInTerminal`). The card then says it was typed; the developer presses Enter. A second press
+  focuses the same tab without typing again. Hosts that can't create or focus a terminal hide the button; phones keep it.
 - **A source line only when it says something** (`a-source-line-says-something`). `sourceLine` is null unless it
   says where to act (a permission's prompt, a subagent's view) or why Follow-up couldn't act (Session Guard found no
   account, no reviewers set). With one, phones show it right after the header row (no ⓘ) and desktop as the footer;
@@ -425,7 +441,9 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **Client:** `client/home.tsx`, `client/home-list.tsx`, `client/home-chrome.tsx`, `client/home-view.ts`,
   `client/home-data.ts` ([client.md](client.md)).
 - **The Assistant** is pinned on Home. Its own inbox row (`overseer`) stays out of every count
-  ([ai-roles.md](ai-roles.md)).
+  ([ai-roles.md](ai-roles.md)). Its open decision or action, flagged and not snoozed, is what its pinned row shows as
+  "Asks you" on Home, the sidebar view and phones (`overseerAsk`), and the panel draws the same card
+  (`overseerCard`): one list of asking kinds, `OVERSEER_ASK_KINDS` in `shared/overseer.ts`.
 - **Priority sort** reads `follow.priorities` ([ai-roles.md](ai-roles.md)).
 
 ## Filters
@@ -1007,6 +1025,8 @@ An agent that needs a secret the developer has (an API key, a token, a password,
   socket (a read tool or a shell read of a secret file is refused, with how to use it instead) and adds the core's
   rules to every session's system prompt. With Attach Secrets also on, only one of them does this. It stops
   accidental reads, not a determined agent: anything with a shell can read a file it can name.
+- **The other way.** An agent that made a secret for the developer gives it with a `show_card` block `secret`: the
+  value goes into the same store and the card shows it hidden, with an eye and Copy ([cards.md](cards.md#a-secret)).
 - **Codex and Claude.** The action and the rows are the same for both; the hook is Claude Code's, so Codex agents
   rely on the rules and the path-only message.
 

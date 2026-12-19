@@ -40,7 +40,7 @@ test("global-installs-are-age-gated: a job that checks out another revision take
   for (const { name, text } of workflows) {
     for (const job of jobs(text)) {
       if (!job.body.includes(".ci-tools/scripts/global-install.sh")) continue;
-      assert.match(job.body, /ref: \$\{\{ github\.workflow_sha \}\}\n\s+path: \.ci-tools\n\s+sparse-checkout: scripts\/global-install\.sh\n/, `${name} ${job.id}: .ci-tools is checked out at the workflow's sha`);
+      assert.match(job.body, /ref: \$\{\{ github\.workflow_sha \}\}\n\s+path: \.ci-tools\n\s+sparse-checkout: (scripts\/global-install\.sh\n|\|\n(?:\s+scripts\/[\w.-]+\n)*\s+scripts\/global-install\.sh\n)/, `${name} ${job.id}: .ci-tools is checked out at the workflow's sha`);
       assert.ok(job.body.indexOf("path: .ci-tools") < job.body.indexOf(".ci-tools/scripts/global-install.sh"), `${name} ${job.id}: checked out before use`);
     }
   }
