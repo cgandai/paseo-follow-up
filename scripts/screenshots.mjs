@@ -624,13 +624,15 @@ if (process.argv[2] === "tools" && process.argv[3] === "list") {
     ...(over.compass ? [t("team-chat", "read_channel", ["channel_id", "oldest", "limit", "cursor", "response_format"], "Reads a conversation's messages, newest first.")] : []),
     // Compass's doc places (--only compass-readers): a docs server found by its read and search tools.
     ...(over.docs ? [t("notes", "notes-fetch", ["id"], "Fetch a page or doc by its id."), t("notes", "notes-search", ["query"], "Search pages and docs in the workspace.")] : []),
+    // More servers no recipe fits (--only source-hover): each reads, so each is an Ask source with a generic mark.
+    ...(over.extra || []).flatMap(n => [t(n, "search_items", ["query", "limit"], "Search items."), t(n, "get_item", ["id"], "One item.")]),
   ].map(x => ({ ...x, server_name: rename(x.server_name) }))));
   process.exit(0);
 }
 if (process.argv[2] === "upstream" && process.argv[3] === "list") {
   if (over.none) { console.log("[]"); process.exit(0); }
   const up = raw => { const name = rename(raw); return { name, enabled: true, connected: true, authenticated: true, oauth: null, quarantined: false, tool_count: 4, health: { level: "healthy", summary: "Connected", action: null }, ...(over.upstreams || {})[name] }; };
-  console.log(JSON.stringify(["issues", "team-chat", "calendar", "warehouse", "notes", ...(over.mail ? ["mailbox"] : []), ...(over.ask ? ["tracker"] : [])].map(up)));
+  console.log(JSON.stringify(["issues", "team-chat", "calendar", "warehouse", "notes", ...(over.mail ? ["mailbox"] : []), ...(over.ask ? ["tracker"] : []), ...(over.extra || [])].map(up)));
   process.exit(0);
 }
 // The morning sweep, only for the Sources shots (over.linear): an empty queue, so the card reads Linear as fine. Other
@@ -1658,7 +1660,7 @@ const CC_STATES = [
 /**
  * pointer-ask only (invariant 302, a-pointer-ask-is-its-question): a main agent asks Q1 with ask_question, then ends its
  * turn with needs_you kind review "Waiting on your answer to Q1" (the pointer), and another ends with a mixed ask
- * ("Answer Q1, then merge #8841"). The pointer folds into Q1; the mixed ask keeps its own card beside its question.
+ * ("Merge #8841 once Q1 is answered"; one ask, the rule since 2c927dbee). The pointer folds into Q1; the mixed ask keeps its own card beside its question.
  * Run on main's code with `--pointer-ask-before` to name the shots `before-ptr-*`.
  */
 const PTR_STATES = [
@@ -1673,7 +1675,7 @@ const PTR_STATES = [
       rpc("follow.register-pr", { repo: "example/app", number: 8841, stack: "Invoice reminders" }),
       qlAsk("Reminder cadence", "How often should an unpaid invoice get a reminder?", "Weekly matches what support answers by hand today.", [], ["Weekly", "Every 3 days"]),
       msg("#8841 is approved and green. The cadence is the last call."),
-      rpc("follow.needs-you", { kind: "review", ask: "Answer Q1, then merge #8841", links: [{ label: "#8841", pr: "8841" }] })] },
+      rpc("follow.needs-you", { kind: "review", ask: "Merge #8841 once Q1 is answered", links: [{ label: "#8841", pr: "8841" }] })] },
 ];
 
 /**
@@ -6968,9 +6970,10 @@ function briefSinceQueue() {
  */
 /** `reviewers` (prs-reviewers, invariant 395): two more PRs with no reviewers, one on a repository nobody was asked on. */
 /** `stackMerged` (prs-stack-merged, invariant 488): a stack of four merged PRs under one open head, every string invented. */
+/** `staleBase` (prs-stale-base, invariant 1014): #2236 merged into main, its branch kept; #2237 still based on it. */
 /** `queue` (prs-queue, invariant 829): example/app on a Graphite merge queue (label merge-queue), example/web on GitHub's. */
 /** `assistant` (assistant-cards, docs/assistant-cards.md): eight ready PRs nobody was asked on and five still running checks; `later` adds the live changes (one asked elsewhere, one merged). */
-const PRS_FIXTURE = { empty: false, reviewers: false, drafts: false, stackMerged: only.includes("prs-stack-merged"), assistant: only.includes("assistant-cards"), later: false, queue: false, steady: { resort: false, gate: null } };
+const PRS_FIXTURE = { empty: false, reviewers: false, drafts: false, stackMerged: only.includes("prs-stack-merged"), staleBase: only.includes("prs-stale-base"), assistant: only.includes("assistant-cards"), later: false, queue: false, steady: { resort: false, gate: null } };
 /** The fake glab's fixture file when a GitLab flow (gitlab, prs-gitlab) shares the run, so the empty page can empty it too. */
 let GL_FIXTURE_FILE = null;
 /** prs only: the PRs left unread (the rest are marked read before the shots), so each section mixes read and unread rows. */
@@ -6982,10 +6985,10 @@ function prsSearchReply(variables = {}) {
   const green = [check("test"), check("lint"), check("build")];
   const person = (login, name) => ({ __typename: "User", login, name });
   const node = ({ repo = "example/app", n, title, author = ["kai-dev", "Kai Doe"], hours = 3, pushed = hours + 0.5, base = "main", head = `kai/change-${n}`, add = 120, del = 30, files = 6,
-    decision = "REVIEW_REQUIRED", merge = "BLOCKED", draft = false, checks = green, asked = [], reviews = [], threads = [], labels = [], merged = null, auto = false, permission = "WRITE", entry = null, events = [] }) => ({
+    decision = "REVIEW_REQUIRED", merge = "BLOCKED", draft = false, checks = green, asked = [], reviews = [], threads = [], labels = [], merged = null, auto = false, permission = "WRITE", entry = null, events = [], baseRef = null }) => ({
     number: n, title, url: `https://github.com/${repo}/pull/${n}`, state: merged ? "MERGED" : "OPEN", isDraft: draft,
     updatedAt: iso(hours), mergedAt: merged ? iso(merged) : null, additions: add, deletions: del, changedFiles: files, baseRefName: base, headRefName: head, headRefOid: `7d1e${n}a`,
-    author: { login: author[0], name: author[1] }, repository: { nameWithOwner: repo, viewerPermission: permission, mergeQueue: PRS_FIXTURE.queue && repo === "example/web" ? { id: "MQ_web" } : null, queueLabels: { nodes: PRS_FIXTURE.queue && repo === "example/app" ? [{ name: "merge-queue", description: "Graphite merge queue" }] : [] } },
+    author: { login: author[0], name: author[1] }, repository: { nameWithOwner: repo, viewerPermission: permission, defaultBranchRef: { name: "main" }, mergeQueue: PRS_FIXTURE.queue && repo === "example/web" ? { id: "MQ_web" } : null, queueLabels: { nodes: PRS_FIXTURE.queue && repo === "example/app" ? [{ name: "merge-queue", description: "Graphite merge queue" }] : [] } },
     reviewDecision: decision, mergeStateStatus: merge, mergeable: merge === "DIRTY" ? "CONFLICTING" : "MERGEABLE", isInMergeQueue: !!entry, autoMergeRequest: auto ? { enabledAt: iso(1) } : null,
     mergeQueueEntry: entry, queueEvents: { nodes: events.map(([kind, h, extra]) => ({ __typename: kind, createdAt: iso(h), ...extra })) },
     commits: { nodes: [{ commit: { committedDate: PRS_PUSHED[n] ? new Date(PRS_PUSHED[n]).toISOString() : iso(pushed), statusCheckRollup: { contexts: { nodes: checks } } } }] },
@@ -6993,6 +6996,7 @@ function prsSearchReply(variables = {}) {
     latestReviews: { nodes: reviews.map(([who, state, h]) => ({ state, submittedAt: iso(h), author: who })) },
     reviewThreads: { totalCount: threads.length, nodes: threads.map(([resolved, login]) => ({ isResolved: resolved, comments: { nodes: [{ author: { login } }] } })) },
     labels: { nodes: labels.map(name => ({ name })) },
+    ...(baseRef ? { baseRef } : {}),
   });
   const dana = person("dana-l", "Dana Lee"), rin = person("rin-q", "Rin Quill"), omar = person("omar-s", "Omar Saleh"), kai = person("kai-dev", "Kai Doe");
   const open = [
@@ -7079,7 +7083,11 @@ function prsSearchReply(variables = {}) {
   const seats = PRS_FIXTURE.stackMerged ? [
     ["Add a seats table", 30], ["Count seats per workspace", 26], ["Bill seats on the monthly invoice", 20], ["Email owners when seats run out", 9],
   ].map(([title, h], i) => node({ n: 2231 + i, title, hours: h, merged: h, base: i ? `kai/seats-${i}` : "main", head: `kai/seats-${i + 1}`, decision: "APPROVED", merge: "CLEAN", reviews: [[dana, "APPROVED", h + 1]], add: 40 + i * 11, del: 3 + i, files: 2 + i })) : [];
-  const merged = [...seats, node({ n: 2196, title: "Drop the old export endpoint", hours: 3, merged: 3, decision: "APPROVED", merge: "CLEAN", reviews: [[dana, "APPROVED", 5]], add: 0, del: 212, files: 6 })];
+  // prs-stale-base (invariant 1014): the branch kai/export-1 still points at #2236's merged head.
+  if (PRS_FIXTURE.staleBase) open.push(node({ n: 2237, title: "Stream invoice exports to storage", hours: 1, base: "kai/export-1", head: "kai/export-2", decision: "APPROVED", merge: "CLEAN", reviews: [[rin, "APPROVED", 1.5]], add: 132, del: 18, files: 5,
+    baseRef: { target: { oid: "7d1e2236a" }, associatedPullRequests: { nodes: [] }, mergedPrs: { nodes: [{ number: 2236, headRefOid: "7d1e2236a", baseRefName: "main" }] } } }));
+  const exports = PRS_FIXTURE.staleBase ? [node({ n: 2236, title: "Add the invoice export job", hours: 2, merged: 2, head: "kai/export-1", decision: "APPROVED", merge: "CLEAN", reviews: [[rin, "APPROVED", 3]], add: 96, del: 4, files: 4 })] : [];
+  const merged = [...seats, ...exports, node({ n: 2196, title: "Drop the old export endpoint", hours: 3, merged: 3, decision: "APPROVED", merge: "CLEAN", reviews: [[dana, "APPROVED", 5]], add: 0, del: 212, files: 6 })];
   const key = p => ({ repository: { nameWithOwner: p.repository.nameWithOwner }, number: p.number });
   const empty = PRS_FIXTURE.empty;
   // Custom sections (invariant 375): each alias cN answers its filter over the open PRs (label:, author:, base:,

@@ -1,7 +1,7 @@
 36. **A message is saved before it is sent and reaches its agent exactly once**
    (`a-message-is-saved-before-sent-and-arrives-once`). Every message Follow-up sends an agent (Q and brief answers,
    repairs, Done checks, recovery, Overseer forwards) is a `queue.json` item before anything
-   talks to Paseo (`server/message-queue.ts`). Everything due for one agent goes as one message, a part per item, each
+   talks to Paseo (`server/message-queue.ts`). Everything due for one agent goes as one message (except a part sent as another agent, the Assistant's forward, which goes alone: invariant 1016), a part per item, each
    with its own header, separated by a line holding only `---`; answers first, and repairs only to an idle agent. The action
    replies once it is saved, never after a Paseo call, and so does Retry or Try now on a queued item: a channel's
    projection writes the record and anything that reaches Paseo (the brief's chat card) runs after the reply. The sender waits for the write that marks it `sending`, then
