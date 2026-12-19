@@ -1,6 +1,6 @@
 1041. **A task's agent updates its task** (`a-task-s-agent-updates-its-task`). The agent named as a task's working agent
    (`workingAgentId`), when it isn't a root agent, or any agent it started at any depth, may update that one task's
-   status, evidence, recheck and afterPrs through `update_obligation`, and a linked agent (invariant 977) may do the
+   status, evidence, recheck, afterPrs and waitsFor through `update_obligation`, and a linked agent (invariant 977) may do the
    same for its linked task. The owner chain stops below the first root agent and leaves it out, so a task whose
    working agent is a root agent stays that root's: an agent under it is refused with the call that works, and gets no
    tools from it. Such an agent may never create, reassign or waive, nor set status blocked: blocked puts an item in

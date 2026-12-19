@@ -252,6 +252,11 @@ export const obligationSchema = lazySchema(() => z.object({
    * status it set and when, oldest first, at most TASK_AUDIT_MAX.
    */
   audit: z.array(z.object({ agentId: idSchema, via: z.enum(["linked", "owner"]), status: z.string().max(20), at: z.string() })).max(TASK_AUDIT_MAX).optional(),
+  /**
+   * working-means-something-is-moving (shared/task-movers.ts): an outside wait the agent named, an upstream issue or PR
+   * link (update_obligation `waitsFor`). While set it counts as what moves the task; the row reads "Waits for owner/repo#12".
+   */
+  waitsFor: z.object({ url: z.string().url().max(500), at: z.string() }).optional(),
 }));
 // blockedOnDeveloper and waitsOnDeveloper live in shared/questions.ts (task-due reads them too; no import cycle).
 export const taskSchema = lazySchema(() => z.object({
@@ -385,7 +390,12 @@ export const workspaceSchema = lazySchema(() => z.object({
   mainBusy: z.enum(["turn", "jobs", "permission", "guard", "compacting"]).nullable().optional(),
   /** Live state of the agents this workspace's working tasks name, refreshed with runtimeBusy from Paseo's agent list
    * (metadata only). Every surface that says a task's agent is working reads this, never the stored status alone. */
-  taskAgents: z.record(z.string(), z.object({ title: z.string().nullable(), state: z.enum(["working", "idle", "closed", "archived"]) })).optional(),
+  taskAgents: z.record(z.string(), z.object({ title: z.string().nullable(), state: z.enum(["working", "idle", "closed", "archived"]),
+    /** working-means-something-is-moving (shared/task-movers.ts): Paseo's parent, the last activity, a Session Guard
+     * pause, and a background job that ended unheard (the agent then reads idle). Absent while What moves a task is off. */
+    parentAgentId: idSchema.nullable().optional(), since: z.string().nullable().optional(), paused: z.literal(true).optional(), jobEnded: z.literal(true).optional() })).optional(),
+  /** What moves a task (`enable_task_movers`) as the last pass read it; absent: on (unknown is not off). */
+  taskMovers: z.boolean().optional(),
   /** pr-events-go-to-the-pr-owner (shared/coordination.ts prRoutes): open PRs a coordinator owns in its own workspace, by
    * PR key, written by the engine's pass. Their repairs and check results go there; this workspace sends none. */
   prRoutes: z.record(z.string(), z.object({ agentId: idSchema, workspaceId: idSchema, title: z.string().nullable() })).optional(),
