@@ -108,11 +108,12 @@ async function viewRPanelShots({ shoot: shootAny, call, seeded, out }) {
     const b = f.board;
     if (!b) throw new Error(`${name}: no Overview board under the dock (invariant 343)`);
     if (!b.tiles.length && !b.nothing) throw new Error(`${name}: the board is a blank box`);
-    // One column: no tile sits beside another's left edge past the board, and the lead tile spans the board's width.
+    // One column: every tile stays inside the board, starts at its left edge and spans its width (a full-width card
+    // over two half-width tiles is the paired layout, client/view-r.tsx, not one column).
     const out = b.tiles.filter(t => t.left < b.box.left - 1 || t.right > b.box.right + 1);
     if (out.length) throw new Error(`${name}: tiles past the board's edges: ${out.map(t => t.t).join(", ")}`);
-    const lead = b.tiles[0];
-    if (lead && lead.width < b.box.width - 4) throw new Error(`${name}: the board isn't one column (its first tile, ${lead.t}, is ${lead.width} of ${b.box.width} px)`);
+    const side = b.tiles.filter(t => t.left > b.box.left + 4 || t.width < b.box.width - 4);
+    if (side.length) throw new Error(`${name}: the board isn't one column (${side.map(t => `${t.t} at ${t.left}, ${t.width} of ${b.box.width} px`).join("; ")})`);
     if (asks) {
       if (b.needsCards !== 1) throw new Error(`${name}: Needs you is ${b.needsCards} cards, want one (invariant 343)`);
     } else {

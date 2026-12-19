@@ -29,7 +29,7 @@ async function configOptionShots({ shoot, call, seeded }) {
   const OFF = { enable_summaries: false, enable_chat_cards: false, enable_composer_pill: false };
   const vis = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
   // Follow-up's own layout must not widen the page. A failure names Follow-up's elements past the right edge (inside a
-  // follow-up-* testid, no ancestor clipping it). The host's own elements are logged, not failed:
+  // follow-up-* testid, no ancestor inside the viewport clipping it). The host's own elements are logged, not failed:
   // the phone shots open the chat at desktop width and then narrow, and Paseo's composer textarea keeps its desktop
   // width under the view (2026-12-17: about twice the phone's width, no Follow-up ancestor, no Follow-up element
   // past the edge).
@@ -42,7 +42,8 @@ async function configOptionShots({ shoot, call, seeded }) {
       const past = [...document.querySelectorAll("body *")].filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > w + 1; });
       const ours = past.filter(el => {
         const root = el.closest('[data-testid^="follow-up"]'); if (!root) return false;
-        for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) if (getComputedStyle(a).overflowX !== "visible") return false;
+        // A clipper counts only inside the viewport: one that is itself past the edge still lets the page scroll to it.
+        for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) if (getComputedStyle(a).overflowX !== "visible" && a.getBoundingClientRect().right <= w + 1) return false;
         return true;
       }).sort((a, b) => a.getBoundingClientRect().width - b.getBoundingClientRect().width);
       return { ours: ours.slice(0, 5).map(say), host: past.filter(el => !el.closest('[data-testid^="follow-up"]')).sort((a, b) => a.getBoundingClientRect().width - b.getBoundingClientRect().width).slice(0, 3).map(say) };
