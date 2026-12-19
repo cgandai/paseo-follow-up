@@ -624,13 +624,15 @@ if (process.argv[2] === "tools" && process.argv[3] === "list") {
     ...(over.compass ? [t("team-chat", "read_channel", ["channel_id", "oldest", "limit", "cursor", "response_format"], "Reads a conversation's messages, newest first.")] : []),
     // Compass's doc places (--only compass-readers): a docs server found by its read and search tools.
     ...(over.docs ? [t("notes", "notes-fetch", ["id"], "Fetch a page or doc by its id."), t("notes", "notes-search", ["query"], "Search pages and docs in the workspace.")] : []),
+    // More servers no recipe fits (--only source-hover): each reads, so each is an Ask source with a generic mark.
+    ...(over.extra || []).flatMap(n => [t(n, "search_items", ["query", "limit"], "Search items."), t(n, "get_item", ["id"], "One item.")]),
   ].map(x => ({ ...x, server_name: rename(x.server_name) }))));
   process.exit(0);
 }
 if (process.argv[2] === "upstream" && process.argv[3] === "list") {
   if (over.none) { console.log("[]"); process.exit(0); }
   const up = raw => { const name = rename(raw); return { name, enabled: true, connected: true, authenticated: true, oauth: null, quarantined: false, tool_count: 4, health: { level: "healthy", summary: "Connected", action: null }, ...(over.upstreams || {})[name] }; };
-  console.log(JSON.stringify(["issues", "team-chat", "calendar", "warehouse", "notes", ...(over.mail ? ["mailbox"] : []), ...(over.ask ? ["tracker"] : [])].map(up)));
+  console.log(JSON.stringify(["issues", "team-chat", "calendar", "warehouse", "notes", ...(over.mail ? ["mailbox"] : []), ...(over.ask ? ["tracker"] : []), ...(over.extra || [])].map(up)));
   process.exit(0);
 }
 // The morning sweep, only for the Sources shots (over.linear): an empty queue, so the card reads Linear as fine. Other
@@ -1658,7 +1660,7 @@ const CC_STATES = [
 /**
  * pointer-ask only (invariant 302, a-pointer-ask-is-its-question): a main agent asks Q1 with ask_question, then ends its
  * turn with needs_you kind review "Waiting on your answer to Q1" (the pointer), and another ends with a mixed ask
- * ("Answer Q1, then merge #8841"). The pointer folds into Q1; the mixed ask keeps its own card beside its question.
+ * ("Merge #8841 once Q1 is answered"; one ask, the rule since 2c927dbee). The pointer folds into Q1; the mixed ask keeps its own card beside its question.
  * Run on main's code with `--pointer-ask-before` to name the shots `before-ptr-*`.
  */
 const PTR_STATES = [
@@ -1673,7 +1675,7 @@ const PTR_STATES = [
       rpc("follow.register-pr", { repo: "example/app", number: 8841, stack: "Invoice reminders" }),
       qlAsk("Reminder cadence", "How often should an unpaid invoice get a reminder?", "Weekly matches what support answers by hand today.", [], ["Weekly", "Every 3 days"]),
       msg("#8841 is approved and green. The cadence is the last call."),
-      rpc("follow.needs-you", { kind: "review", ask: "Answer Q1, then merge #8841", links: [{ label: "#8841", pr: "8841" }] })] },
+      rpc("follow.needs-you", { kind: "review", ask: "Merge #8841 once Q1 is answered", links: [{ label: "#8841", pr: "8841" }] })] },
 ];
 
 /**
