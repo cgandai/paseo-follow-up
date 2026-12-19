@@ -11,7 +11,7 @@ import { until } from "./support/until";
 import { act, colors, create } from "./support/render";
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
-type Rendered = { root: Node & { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
+type Rendered = { root: Node & { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void; update(e: unknown): void };
 const host = await import("./support/native/plugin-client.mjs" as string) as { paseoHost: { set(api: unknown): void }; rpc: { reply: (name: string, input: unknown) => unknown } };
 const uiStub = await import("./support/native/plugin-ui.mjs" as string) as { setHostChat(c?: { agentChat?: unknown; timelineMessage?: unknown }): void };
 const { resetTurnCache } = await import("../client/turn-view");
