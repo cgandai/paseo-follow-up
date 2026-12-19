@@ -22,9 +22,10 @@ export function hoverTitle<T = unknown>(text: string | null | undefined, outer?:
     if (Platform.OS === "web") applyTitle(node as TitleNode | null, text);
   };
   const t = text?.trim();
-  // No words, no handler: an onLongPress, even an empty one, makes a held press skip onPress (a labeled button).
-  // The label stands against the pressed control (labelPlace), so it reads as that control's.
-  return t ? { ref, onLongPress: () => { if (noHover()) boxOf(held, box => showLabel(t, box)); } } : { ref };
+  // An onLongPress, even an empty one, makes a held press skip onPress. So none without words (a labeled button), and
+  // none where there is hover (a held click on Close still closes); decided when the control renders. The label stands
+  // against the pressed control (labelPlace), so it reads as that control's.
+  return t && noHover() ? { ref, onLongPress: () => boxOf(held, box => showLabel(t, box)) } : { ref };
 }
 
 const noHover = () => Platform.OS !== "web" || !!(globalThis as { matchMedia?(q: string): { matches: boolean } }).matchMedia?.("(hover: none)")?.matches;

@@ -22,7 +22,8 @@ export const LABEL_ID = "follow-up-label-tip";
  * shadow, so it reads as raised above whatever it covers (the composer) in both themes. Never translucent: the
  * composer's placeholder showed through a 94 % fill on dark (2026-12-17).
  */
-export type LabelPalette = { fill: string; text: string; border: string };
+/** `fontPx`: the text size at the surface's Interface size (useScaledSize(13)); 13 when not given. */
+export type LabelPalette = { fill: string; text: string; border: string; fontPx?: number };
 export const DEFAULT_LABEL_PALETTE: LabelPalette = { fill: "#f4f4f5", text: "#18181b", border: "rgba(0,0,0,.18)" };
 export const labelPalette = (c: { foreground: string; surface0: string; border: string }): LabelPalette =>
   ({ fill: c.foreground, text: c.surface0, border: c.border });
@@ -62,7 +63,7 @@ export function labelTouches(control: LabelRect, box: LabelRect, slop = LABEL_TO
 
 const labelCss = (p: LabelPalette) => "position:fixed;box-sizing:border-box;max-width:min(320px, calc(100vw - 16px));padding:8px 12px;border-radius:8px;" +
   `background:${p.fill};color:${p.text};border:1px solid ${p.border};box-shadow:${LABEL_SHADOW};` +
-  "font:500 13px/1.35 system-ui,-apple-system,sans-serif;text-align:center;z-index:2147483647;" +
+  `font:500 ${p.fontPx ?? 13}px/1.35 system-ui,-apple-system,sans-serif;text-align:center;z-index:2147483647;` +
   "pointer-events:none;transition:opacity .15s;";
 /** No control to stand by (a label shown without one): bottom centre, the old place. */
 const LOOSE = "left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);";

@@ -403,6 +403,20 @@ the cold start's spawns and compares).
   Children are retargeted to that branch as their parents merge, and Graphite gets it as the trunk. Once parents
   have merged, the branch is the one the stack's bottom tracked PR landed on (`stackLanding`), never a merged parent's
   old branch; a confirm refuses when its reads disagree on it.
+- **A merged PR's branch is never a landing branch** (invariant 1014, `a-pr-never-merges-into-a-merged-branch`). A
+  parent that merged while its branch stayed leaves its child based on a dead branch no open PR owns, which used to
+  read as an integration branch. `mergedBase` (`shared/pr-actions.ts`) is the one rule: no open PR owns the base, and
+  a merged PR had it as head with the branch's tip still that PR's merged head (`baseRef { target { oid } }` and
+  `mergedPrs`, `MERGED_BASE_FIELDS`, inside the requests GitHub's full read and the Pull requests page already make).
+  A `dev` that once merged through a PR has moved on since, so it stays a landing branch. Such a PR's snapshot and page
+  row carry `baseMerged` (`{ number, into }`): `landingBranch` returns null, `mergeBlockers` says "Base #12 merged:
+  retarget to main" first (`baseMergedLine`), so the workspace merge, the page's merge (`inboxAct`), `pr_batch` and every
+  agent merge refuse with that reason: an agent has no button, so it says what to do. The page says what happened,
+  "Base #12 merged" (`baseMergedStatus`), on the row, the pane head, the merge fact and the stack rail's pill, and the
+  Retarget button beside it says what to do (2026-12-17 review: the status never repeats the button). It offers Retarget
+  (row button, pane, rail header, row menu; `pr_batch` `retarget`) in place of Merge: `gh pr edit --base <into>`
+  through `Github.retarget`, the write that retargets a child after its parent merges. Its Undo (`unretarget`) moves it back to the branch it left, which the worker
+  keeps with its own write for `WRITE_KEEP_MS`. GitLab merge requests aren't read this way yet.
 - **Add reviewers is one click** (`a-click-on-add-reviewers-asks`, `a-clicked-row-holds-its-place`). A Needs-you row
   "Add reviewers to #240: Ravi and Mina", Catch up's card and a brief's Add reviewers move ask exactly the people the
   row names at once (`follow.request-reviewers` with no `reviewers`: the saved list, minus the author), through
