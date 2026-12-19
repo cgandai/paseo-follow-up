@@ -80,7 +80,7 @@ if (process.env.NODE_TEST_CONTEXT?.startsWith("child")) {
   const root = new URL("../", import.meta.url);
   const mtime = path => statSync(new URL(path, root)).mtimeMs;
   // shared/list-fingerprint.ts and shared/settings-index.mjs are built too (scripts/generated-files.mjs, invariant
-  // GENINV): the fingerprint hashes the list schemas (shared/), the index reads the settings screens (client/), so any
+  // 1073): the fingerprint hashes the list schemas (shared/), the index reads the settings screens (client/), so any
   // change there rebuilds them (build.mjs takes ~2 s).
   const { BUILT_FILES } = await import("../scripts/generated-files.mjs");
   const outputs = BUILT_FILES.filter(p => /\.(ts|mjs)$/.test(p));

@@ -1,4 +1,4 @@
-// Generated files are never committed (invariant GENINV, scripts/generated-files.mjs). A committed generated file is a
+// Generated files are never committed (invariant 1073, scripts/generated-files.mjs). A committed generated file is a
 // line every PR touching its source rewrites, so two such PRs conflict on it even when their sources merge cleanly.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

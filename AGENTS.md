@@ -34,7 +34,7 @@ short page Paseo's plugin listing shows (invariant 122), and [docs/data-access.m
   (`npm run prepare`), `npm run typecheck` and every test run (`tests/hermetic-env.mjs`, when one is missing or older
   than a source) build them, and `npm pack` ships them. Edit the source; a worktree that links another checkout's
   `node_modules` gets them on its first test run, or run `node scripts/build.mjs`.
-- **No generated file is committed** (invariant GENINV, `generated-files-are-never-committed`). Every file a build step
+- **No generated file is committed** (invariant 1073, `generated-files-are-never-committed`). Every file a build step
   writes is listed in `scripts/generated-files.mjs` and `.gitignore`: the `server/*-source.ts` above,
   `shared/list-fingerprint.ts` (invariant 908), `shared/settings-index.mjs` (invariant 268), `invariants/INDEX.md`,
   the packed `index.client.ts` and the `locales/en*.json` export. A committed one is a line every PR touching its source

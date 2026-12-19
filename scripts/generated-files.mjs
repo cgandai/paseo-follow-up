@@ -1,4 +1,4 @@
-// Every file a build step writes into the checkout (invariant GENINV). None is committed: each is in .gitignore and
+// Every file a build step writes into the checkout (invariant 1073). None is committed: each is in .gitignore and
 // built where it's needed (npm install's prepare, npm run typecheck, every test run through tests/hermetic-env.mjs, and
 // npm pack's prepack, so the package ships them). A committed generated file is one line (or a block) that every PR
 // touching its source rewrites, so two such PRs conflict on it even when their sources merge cleanly: on 2026-12-18 each
