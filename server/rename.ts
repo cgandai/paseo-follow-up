@@ -21,7 +21,7 @@ export const renameRunner = (command = "claude", args: (input: RunInput) => stri
 
 /** Paseo's workspace title, read and written. The only daemon calls a rename makes (renameDaemon). */
 export type WorkspaceTitles = {
-  get(workspaceId: string): Promise<{ title: string | null; name: string } | null>;
+  get(workspaceId: string): Promise<{ title: string | null; name: string; project?: WorkspaceProject } | null>;
   set(workspaceId: string, title: string | null): Promise<void>;
 };
 
@@ -29,7 +29,9 @@ export type WorkspaceTitles = {
  * The daemon side of WorkspaceTitles: workspace list reads paged until the exact id is found, and set_workspace_title. Nothing else is
  * reachable from here: no agent fetch, no timeline (rename-never-wakes-an-agent, tests/rename.test.ts).
  */
-type WorkspaceTitleRow = { id: string; name: string; title?: string | null };
+type WorkspaceTitleRow = { id: string; name: string; title?: string | null; projectId?: string | null; projectRootPath?: string | null; projectCustomName?: string | null };
+/** The project a workspace sits in, as the same row carries it: Paseo's header shows its name beside the title. */
+export type WorkspaceProject = { id: string; rootPath: string | null; customName: string | null };
 type TitleDaemon = {
   supportsBackgroundWorkspaces?(): boolean;
   findWorkspace?(workspaceId: string): Promise<WorkspaceTitleRow | null>;
@@ -52,7 +54,10 @@ export function renameDaemon(connect: <T>(work: (client: TitleDaemon) => Promise
           cursor = page.pageInfo.nextCursor ?? undefined;
         } while (cursor);
       }
-      return row ? { title: typeof row.title === "string" && row.title.trim() ? row.title : null, name: row.name } : null;
+      if (!row) return null;
+      const title = typeof row.title === "string" && row.title.trim() ? row.title : null;
+      const project = typeof row.projectId === "string" && row.projectId ? { id: row.projectId, rootPath: row.projectRootPath ?? null, customName: row.projectCustomName?.trim() || null } : undefined;
+      return { title, name: row.name, ...(project ? { project } : {}) };
     }),
     set: async (id, title) => { await connect(client => client.setWorkspaceTitle(id, title)); onChange?.(); },
   };

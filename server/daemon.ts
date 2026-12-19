@@ -110,6 +110,8 @@ export interface Daemon {
   invokePluginRpc(id: string, method: string, input: unknown): Promise<unknown>;
   listPlugins?(): Promise<{ id: string; path: string; status?: string; error?: string; source?: string; installation?: { identity: { kind: string; registry?: unknown }; currentRevision?: string } }[]>;
   updateAgent(id: string, updates: { name?: string; labels?: Record<string, string> }): Promise<void>;
+  /** Paseo's project label (project.rename.request): customName only, the folder never moves. Absent on an older Paseo. */
+  renameProject?(projectId: string, customName: string | null): Promise<unknown>;
   clearAgentAttention?(agentId: string | string[]): Promise<void>;
   createAgent(options: RecoveryAgentOptions): Promise<Agent>;
   /** Loads an unloaded agent to answer: call only for a loaded one (server/agent-commands.ts). */
