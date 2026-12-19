@@ -44,7 +44,7 @@ export const SETTING_SCOPE = {
     enable_trust_bypass: "yours", home_sort: "yours", view_choices: "yours", sidebar_sort: "yours", home_active: "yours", sidebar_active: "yours",
     notices_seen: "yours", home_view: "yours", home_detail_fraction: "yours", catch_up_rail_fraction: "yours", search_shortcut: "yours",
     new_shortcut: "yours", enable_new_sidebar_row: "yours", enable_catch_up_sidebar_row: "yours", enable_dispatch: "yours",
-    enable_compass: "yours", enable_prs: "yours", enable_prs_sidebar_row: "yours", prs_files_view: "yours", open_workspace_on: "yours",
+    enable_compass: "yours", enable_prs: "yours", enable_prs_sidebar_row: "yours", enable_issues: "yours", issue_triage: "yours", prs_files_view: "yours", open_workspace_on: "yours",
     header_button_opens: "yours", enable_dock_beside_chat: "yours", enable_cards: "yours", enable_chat_questions: "yours",
     enable_summaries: "yours", enable_chat_cards: "yours", enable_workspace_view_beta: "yours", language: "yours",
     // An agent's use_sidebar_view (invariant 801): a one-time request each open client acts on, not a preference.
@@ -52,7 +52,7 @@ export const SETTING_SCOPE = {
   },
   /** Paseo host settings document `questions` (shared/questions.ts). */
   questions: { mode: "yours", secret_lifetime: "yours" },
-  /** `state.json` (shared/model.ts `stateSchema`): Settings → Following's fields; the rest is tracked work. */
+  /** `state.json` (shared/model.ts `stateSchema`): Settings -> Following's fields; the rest is tracked work. */
   state: {
     version: "record", workspaces: "record", projectDefaults: "project", enable_follow_every: "yours", enable_auto_sends_default: "yours",
     workspaceOptOuts: "workspace", migrations: "record", activeWindowDays: "yours", maxAutoSends: "yours", autoSendsParked: "workspace",
@@ -93,7 +93,7 @@ export function parseKey(key: string): { store: SettingStore; field: string; par
   if (!m || !(m[1]! in SETTING_SCOPE)) return null;
   return { store: m[1] as SettingStore, field: m[2]!, part: m[3] ?? null };
 }
-/** The family a key belongs to (`agents.roles:overseer` → `agents.roles`): a copy takes only families it knows. */
+/** The family a key belongs to (`agents.roles:overseer` -> `agents.roles`): a copy takes only families it knows. */
 export const familyOf = (key: string) => key.split(":")[0]!;
 
 /** JSON with sorted keys, so the same value always hashes the same. `undefined` is `null` (unset). */
@@ -147,7 +147,7 @@ export type Difference = {
 };
 
 export type CatchUp = {
-  /** What to write to each host: field key → the value with its stamp. */
+  /** What to write to each host: field key -> the value with its stamp. */
   writes: Map<string, Record<string, SyncWrite>>;
   /** Fields set differently on two hosts with no stamp to go on: they wait for the first-meeting choice. */
   unsettled: Difference[];

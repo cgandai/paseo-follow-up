@@ -2,6 +2,7 @@
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
 import { openHomeRow } from "../ui-home.mjs";
+import { HIDDEN_MEASURER } from "../harness-browser.mjs";
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
@@ -44,7 +45,7 @@ async function instantRemoveShots({ shoot, call, seeded, out, home }) {
    * that reads `done` (what the developer sees), `long` main-thread tasks over 50 ms since the click. When `dom` is a few
    * ms and `shown` ≈ `frame`, the change was on the click and any wait is the browser's frame, not the code.
    */
-  const arm = (page, handle, src, arg) => page.evaluate(([node, src, a]) => {
+  const arm = (page, handle, src, arg) => page.evaluate(([node, src, a, measurer]) => {
     const done = new Function("node", "a", `return (${src})(node, a)`).bind(null, node, a);
     const w = window.__w = { t0: null, dom: null, frame: null, shown: null, long: 0 };
     document.addEventListener("click", () => { w.t0 ??= performance.now(); }, { capture: true, once: true });
@@ -53,11 +54,12 @@ async function instantRemoveShots({ shoot, call, seeded, out, home }) {
     w.loaf = null;
     try { window.__lf?.disconnect(); window.__lf = new PerformanceObserver(l => { for (const e of l.getEntries()) if (w.t0 != null && e.startTime + e.duration >= w.t0 && !w.loaf) w.loaf = { start: Math.round(e.startTime - w.t0), duration: Math.round(e.duration), render: Math.round(e.renderStart ? e.startTime + e.duration - e.renderStart : 0), layout: Math.round(e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0), blocking: Math.round(e.blockingDuration ?? 0), scripts: (e.scripts ?? []).slice(0, 3).map(x => `${x.invokerType}:${x.invoker} ${Math.round(x.duration)}`) }; }); window.__lf.observe({ type: "long-animation-frame" }); } catch {}
     window.__mo?.disconnect();
-    window.__mo = new MutationObserver(() => { if (w.t0 != null && w.dom == null && done()) { w.dom = performance.now() - w.t0; window.__mo.disconnect(); } });
+    // A measurer's style records come from the harness's own width read (harness-browser.mjs), never from the click.
+    window.__mo = new MutationObserver(records => { if (records.every(r => r.target.matches?.(measurer))) return; if (w.t0 != null && w.dom == null && done()) { w.dom = performance.now() - w.t0; window.__mo.disconnect(); } });
     window.__mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
     const look = () => { if (w.t0 != null && w.frame == null) w.frame = performance.now() - w.t0; if (w.t0 != null && done()) { w.shown = performance.now() - w.t0; w.dom ??= w.shown; return; } requestAnimationFrame(look); };
     requestAnimationFrame(look);
-  }, [handle, src, arg]);
+  }, [handle, src, arg, HIDDEN_MEASURER]);
   const settleWatch = async page => { await page.waitForFunction(() => window.__w?.shown != null, null, { timeout: 15_000 }).catch(() => undefined); return page.evaluate(() => ({ ...window.__w })); };
   const goneSrc = (node => !node.isConnected || !node.checkVisibility()).toString();
   /** Arms the watch on `el` (a handle), clicks `click`, and returns the watch for the node gone or hidden. */

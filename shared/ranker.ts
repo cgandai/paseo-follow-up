@@ -21,7 +21,7 @@ export type SourceHealth = "ok" | "failed" | "off";
 
 /** `row`: the Home row it was read from. Not in the prompt or the stable inputs; the reply's priority keeps it. */
 export type RankWorkstream = { id: string; row?: string; title: string; branch: string | null; group: string; ask: string | null; prs: string[]; keys: string[]; dormant: boolean };
-/** `change`: what moved since the last workday's sweep ("raised Low → High", "new"), from the Morning brief's queue. */
+/** `change`: what moved since the last workday's sweep ("raised Low -> High", "new"), from the Morning brief's queue. */
 export type RankIssue = { key: string; title: string; priority: string | null; status: string | null; due: string | null; project: string | null; milestone: string | null; url: string | null; change?: string | null };
 export type RankMessage = { where: string; who: string | null; text: string; at: string | null; url?: string | null };
 export type RankReview = { repo: string; number: number; title: string; url: string | null; author: string | null };
@@ -138,7 +138,7 @@ export function rankPrompt(inputs: RankInputs, today: string, maxChars: number, 
 const sourceOut = lazySchema(() => z.object({ kind: z.enum(PRIORITY_SOURCES), label: z.string().trim().min(1).max(60), url: z.string().url().max(2000).optional().catch(undefined) }));
 /**
  * One ranked workspace. The required fields are the id and a score: a number, or a number written as text, held to
- * 0–100. Everything else is lenient (a bad reason reads as empty and gets the reasons retry; bad sources are dropped).
+ * 0-100. Everything else is lenient (a bad reason reads as empty and gets the reasons retry; bad sources are dropped).
  */
 const rankItem = lazySchema(() => z.object({
   workspace: z.string().trim().min(1).max(200),
@@ -211,7 +211,7 @@ export function paseoReason(w: RankWorkstream): string {
   return w.group === "running" ? "Agent working" : "Recent activity in Paseo";
 }
 
-/** "Slack: ", "Plan: "…: the source chip already says it. */
+/** "Slack: ", "Plan: "...: the source chip already says it. */
 const SOURCE_PREFIX = /^(slack|plan|planning|linear|github|paseo)\s*[:·-]\s*/i;
 export type NotStarted = { key: string; title: string; url: string | null; reason: string };
 
@@ -246,7 +246,7 @@ export function toPriorities(reply: RankReply, inputs: RankInputs, at: string): 
  */
 export function notStartedFrom(inputs: Pick<RankInputs, "workstreams" | "linear">): NotStarted[] {
   const covered = new Set(inputs.workstreams.flatMap(w => w.keys.map(k => k.toUpperCase())));
-  const raised = (i: RankIssue) => /(^|, )raised [^,]*→ (Urgent|High)(,|$)/.test(i.change ?? "");
+  const raised = (i: RankIssue) => /(^|, )raised [^,]*\u2192 (Urgent|High)(,|$)/.test(i.change ?? "");
   return inputs.linear.filter(i => !covered.has(i.key.toUpperCase()) && (i.priority === "Urgent" || raised(i))).slice(0, 10)
     .map(i => ({ key: i.key, title: i.title, url: i.url, reason: [i.priority, i.change, i.due ? `due ${i.due}` : null].filter(Boolean).join(" · ") }));
 }
@@ -254,7 +254,7 @@ export function notStartedFrom(inputs: Pick<RankInputs, "workstreams" | "linear"
 // ---------- when it runs ----------
 
 /**
- * The automatic runs: the developer's workdays, 08:00–20:00, in their zone (the brief's clock: its setting, else the
+ * The automatic runs: the developer's workdays, 08:00-20:00, in their zone (the brief's clock: its setting, else the
  * device's zone, else the host's; workdays from the zone's usual week). "Re-rank now" works any time.
  */
 export function inRankWindow(now: number, clock: Clock): boolean {
@@ -274,7 +274,7 @@ const FOOTER_MAX = 80;
  * The sort menu's footer (Home and the sidebar view): only when the ranking last ran, "Ranked 1h ago". It never says
  * what a run cost; agents read that from `rank_status`. Never ran: "Not ranked yet" (nothing when the ranker is off, the
  * Priority row's hint already says "By urgency"). A run in flight keeps the standing ranking's age (the menu item says
- * "Ranking…"), or "Ranking now" before the first one. A failed last run adds its short reason, which the developer can
+ * "Ranking..."), or "Ranking now" before the first one. A failed last run adds its short reason, which the developer can
  * act on. Null: no footer.
  */
 export function rankFooter(input: { rankedAt: string | null; now: number; rank: { enabled: boolean; running: boolean; error: string | null } | null }): string | null {

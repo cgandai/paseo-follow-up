@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import * as b from "../scripts/scale-budget.mjs";
 
 // over-budget-is-paired and ci-measures-a-capped-young-generation. tests/fixtures/ci-capped-runs.txt: test:scale under
@@ -374,4 +375,45 @@ test("round-peak-is-the-cold-start-mean: on the planted run's real rounds, +10 i
     // On the judged peak (the median of the cold starts) the same plain pairs read as far as -9 and +10 as low as +6.
     assert.ok(ten.stepMb! >= 10, `${job}: +10 reads at least +10 on the cold-start mean (${ten.stepMb})`);
   }
+});
+
+// measurement-steps-say-where-they-stuck (invariant 1038): a round reading more stops after its third pair when the
+// fourth can't change any leg's verdict (moreSettled), so it gives the verdict all four pairs give, in every case.
+test("scale paired: a round reading more stops once the last pair can't change the verdict, with the verdict four pairs give", () => {
+  const R = (tree: "base" | "head", v: number): b.PairedReading => ({ tree, idleMb: v, peakMb: v, roundPeakMb: v, inPhase: true });
+  const seqOf = (values: number[]) => values.map((v, i) => R(i % 2 ? "head" : "base", v));
+  // #1024 (run 50144439018): pairs +3 and +2 read close under 6.9, so it read more; the third, -11, settles it.
+  const reads1024 = seqOf([232, 235, 221, 223, 238, 227]);
+  assert.equal(b.pairedVerdict(reads1024.slice(0, 4), { leg: "idle" }).more, true);
+  assert.equal(b.moreSettled(reads1024.slice(0, 5), ["idle"]), false, "never mid-pair");
+  assert.equal(b.moreSettled(reads1024, ["idle"]), true, "six reads settle #1024's round");
+  assert.equal(b.pairedVerdict(reads1024, { leg: "idle" }).over, false);
+  // A third pair over the limit leaves the fourth to decide.
+  assert.equal(b.moreSettled(seqOf([232, 235, 221, 223, 221, 229]), ["idle"]), false);
+  // The fixture's same-runner reads, resampled (a fixed seed): plain heads and planted (+10) heads, both legs.
+  let seed = 1038; const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  let rounds = 0, more = 0, settled = 0;
+  for (const leg of ["idle", "peak"] as const) for (const job of jobs) {
+    const key = leg === "idle" ? "idleMb" : "peakMb";
+    const plain = plainOf(job).map(r => r[key]), planted = job.filter(r => r.kind !== "plain").map(r => r[key]);
+    for (let k = 0; k < 300; k++) {
+      const heads = k % 2 && planted.length ? planted : plain;
+      const seq = seqOf(Array.from({ length: 8 }, (_, i) => { const from = i % 2 ? heads : plain; return from[Math.floor(rand() * from.length)]!; }));
+      rounds++;
+      if (!b.pairedVerdict(seq.slice(0, 4), { leg }).more) continue;
+      more++;
+      const full = b.pairedVerdict(seq, { leg }).over;
+      for (let n = 5; n < 8; n++) {
+        if (!b.moreSettled(seq.slice(0, n), [leg])) continue;
+        settled++;
+        assert.equal(b.pairedVerdict(seq.slice(0, n), { leg }).over, full, `settled at ${n} reads gives the verdict of all 8`);
+        // And the same verdict whatever the fourth pair reads.
+        for (const x of [-50, -5, 0, 5, 50]) assert.equal(b.pairedVerdict([...seq.slice(0, 6), R("base", 0), R("head", x)], { leg }).over, full);
+        break;
+      }
+    }
+  }
+  assert.ok(more > 100 && settled > more / 4, `${rounds} rounds, ${more} read more, ${settled} settled at six reads`);
+  // The script reads the extra pairs one read at a time and stops when settled.
+  assert.match(readFileSync("scripts/scale-paired.mjs", "utf8"), /await read\(pairOrder\(\), \(\) => moreSettled\(roundReadings\(first, reads\), legs\)\)/);
 });
