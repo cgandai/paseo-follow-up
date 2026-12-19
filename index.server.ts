@@ -244,6 +244,7 @@ import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
 import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
 import { imageSupport, trustHarnessImageProviders } from "./server/image-support";
+import { TRIAGE_DEFAULTS, triageSettingsOf } from "./shared/issue-triage";
 import { forgeOf, gitlabParts, prOfUrl, repoOfKey, prKeyOf, refOf } from "./shared/forge";
 
 /** Agent calls that only the main agent makes: one of these from a successor means the handover is in use. */
@@ -691,7 +692,7 @@ export default function contribute(server: PluginServerContext) {
   // plugin or agent can reach the write (server/secret-requests.ts withSecretWrites).
   const callAlertPlugin = withSecretWrites(callPlugin, secretRequests);
   const alerts = new Alerts(directory, store, callAlertPlugin, Date.now, writeHealth);
-  const queue = new MessageQueue(directory, { deliverTo: (target, text, messageId, by, images) => gateway.deliverTo(target, text, messageId, by, images), arrived: (agentId, messageId, since, marker) => gateway.arrivedMessage(agentId, messageId, since, marker), probe: () => gateway.probe() }, { health: writeHealth, images: imageStore });
+  const queue = new MessageQueue(directory, { deliverTo: (target, text, messageId, by, images, from) => gateway.deliverTo(target, text, messageId, by, images, from), arrived: (agentId, messageId, since, marker) => gateway.arrivedMessage(agentId, messageId, since, marker), probe: () => gateway.probe() }, { health: writeHealth, images: imageStore });
   engine.attachQueue(queue);
   // A message the agent asked for or another agent sent is its own use; a repair, a recovery or a turn-end check
   // alone marks Follow-up's turn (sentTurn). A delivery confirmed late never clears a turn that runs now.
@@ -740,9 +741,9 @@ export default function contribute(server: PluginServerContext) {
       });
     },
   });
-  const enqueueMessage = (agentId: string, text: string, messageId: string, by?: string, images: ImageRef[] = []) => {
+  const enqueueMessage = (agentId: string, text: string, messageId: string, by?: string, images: ImageRef[] = [], from?: string) => {
     const key = gateway.directory.cached(agentId)?.workspaceId ?? `agent:${agentId}`;
-    queue.enqueue({ id: `message:${agentId}:${messageId}`, kind: "message", key, ref: { agentId }, messageId, text, ...(by ? { by } : {}), ...(images.length ? { images } : {}), priority: "now", state: "queued" });
+    queue.enqueue({ id: `message:${agentId}:${messageId}`, kind: "message", key, ref: { agentId }, messageId, text, ...(by ? { by } : {}), ...(from ? { from } : {}), ...(images.length ? { images } : {}), priority: "now", state: "queued" });
   };
   onDaemonReconnect(() => queue.reconnected());
   // One connection try per probe while Paseo is down, on the queue's (harness-scaled) clock.
@@ -815,7 +816,7 @@ export default function contribute(server: PluginServerContext) {
   const writeBriefState = async () => {
     const values = await inboxSettings();
     const path = join(directory, "brief.json");
-    await writeFileAtomic(path, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_prs: values.enable_prs, enable_summaries: values.enable_summaries, enable_dispatch: values.enable_dispatch, enable_compass: values.enable_compass, pending: inbox.pendingPermissions(), at: Date.now() }));
+    await writeFileAtomic(path, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_prs: values.enable_prs, enable_issues: values.enable_issues, enable_summaries: values.enable_summaries, enable_dispatch: values.enable_dispatch, enable_compass: values.enable_compass, pending: inbox.pendingPermissions(), at: Date.now() }));
   };
   let inboxError: string | null = null;
   let inboxTimer: ReturnType<typeof setTimeout> | null = null;
@@ -2003,7 +2004,7 @@ export default function contribute(server: PluginServerContext) {
     },
     // Invariant 327: a tracked PR's merge, auto-merge and reviewers go through its workspace, so its panel, Home and
     // Needs you move with it; anything else goes through the page's own inventory, read fresh first.
-    act: async (action, chain, heads, workspace, reviewers) => {
+    act: async (action, chain, heads, workspace, reviewers, base) => {
       const target = chain.at(-1)!;
       if (workspace && (action === "merge" || action === "auto_merge" || action === "auto_merge_off")) {
         const plan = await actions.prepare(workspace, target.key, action === "merge" ? "merge" : action === "auto_merge" ? "enable_mwr" : "disable_mwr");
@@ -2013,7 +2014,8 @@ export default function contribute(server: PluginServerContext) {
         return actions.confirm(plan.id, action === "merge" && plan.prs.length > 1 ? "downstack" : "target");
       }
       if (workspace && action === "add_reviewers") return actions.requestReviewers(workspace, target.key, reviewers);
-      return actions.inboxAct(action, chain, heads, reviewers);
+      // Retarget (invariant 1014) goes straight to the forge for a tracked PR too: its next read moves the workspace.
+      return actions.inboxAct(action, chain, heads, reviewers, base);
     },
   }));
   // Invariant 398 (`the-pr-page-opens-on-its-last-list`): with the page on, the worker keeps its list warm every 10
@@ -2041,6 +2043,7 @@ export default function contribute(server: PluginServerContext) {
   });
   let gitlabReviewMade: Promise<import("./server/gitlab-review").GitlabReview> | null = null;
   let prInboxKept: import("./server/pr-inbox").PrInbox | null = null;
+  let issueTriageMade: Promise<import("./server/issue-triage").IssueTriage> | null = null;
   handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
   handle(rpc.prDetailRpc, async ({ key, after, filesAfter, head }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", ...await p.threadsPage(key, after) } : filesAfter ? { key, body: "", images: {}, ...await p.filesPage(key, filesAfter) } : { ...await p.detail(key, { head }), review: await (await prReviews()).view(key) }; });
@@ -2061,6 +2064,35 @@ export default function contribute(server: PluginServerContext) {
     },
   }))).then(a => a.read(keys)) }));
   handle(rpc.prSeenRpc, async ({ key, updatedAt }) => (await prInbox()).markSeen(key, updatedAt));
+  // Issue triage (the Pull requests page's Issues view, docs/prs.md#issues): read only while the view is on screen.
+  const issueTriage = () => issueTriageMade ??= import("./server/issue-triage").then(({ IssueTriage }) => new IssueTriage({
+    dir: directory, api: githubApi(),
+    // Off by default; every read and write asks first (invariant 1012).
+    on: () => gate("issues:read"),
+    settings: async () => triageSettingsOf((await inboxSettings()).issue_triage),
+    signedIn: () => { githubSetup().current().catch(() => undefined); return githubSetup().off() === null; },
+    repos: async () => {
+      const fromPrs = (prInboxKept?.lastPrs() ?? []).map(p => p.repo);
+      const tracked = (await store.snapshot()).workspaces.filter(w => !w.archived).flatMap(w => [w.repo ?? "", ...w.prs.map(p => p.repo)]);
+      return [...new Set([...fromPrs, ...tracked].filter(r => r && forgeOf(r) === "github"))].sort();
+    },
+    workspaceOf: async key => { const h = (await issueHolders()).get(key.toUpperCase()); return h ? { id: h.workspaceId, title: h.title } : null; },
+  }));
+  handle(rpc.issueTriageRpc, async ({ repo, fresh }) => {
+    await requireReady();
+    // Off: the view says so without loading the module or asking GitHub anything (invariant 1012).
+    if (!await gate("issues:read")) return { off: true, settings: TRIAGE_DEFAULTS, repo: null, repos: [], queue: [], decided: [], at: null, reading: false, error: null, total: null };
+    return (await issueTriage()).read(repo ?? null, !!fresh);
+  });
+  // decide_issue (planned, audited): the same path with by "agent"; off refuses before the worker module loads.
+  handle(rpc.issueDecideRpc, async ({ undo, by, ...input }) => {
+    await requireReady(); if (!await gate("issues:read")) throw new Error(featureOffMessage("issues"));
+    const t = await issueTriage(); return undo ? t.undo(input) : t.decide({ ...input, by: by ?? "developer" });
+  });
+  handle(rpc.issueDecidePlanRpc, async input => {
+    await requireReady(); if (!await gate("issues:read")) throw new Error(featureOffMessage("issues"));
+    return (await issueTriage()).plan(input);
+  });
   handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
   handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));
   handle(rpc.prBatchPlanRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).plan(action, keys, reviewers); });
@@ -2103,7 +2135,7 @@ export default function contribute(server: PluginServerContext) {
   };
   const overseerOn = () => gate("overseer:run");
   overseer = new Overseer({ directory, store, inbox,
-    fleet: { elsewhere: () => oneHost() ? null : fleet.record()?.assistantLabel || fleet.record()?.assistantHost || null, merged: rows => fleet.merged(rows), hostOfAgent: id => fleet.hostOfAgent(id) as never, queue: (host, agentId, text, by) => fleet.queue(host, agentId, text, by), record: () => fleet.record(), queueDispatch: (host, input, text) => fleet.queueDispatch(host, input, text) }, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), renameProject: async (projectId, name) => { if (await withDaemon(async c => { if (typeof c.renameProject !== "function") return false; await c.renameProject(projectId, name); return true; })) gateway.directory.markDirty(); }, enqueue: enqueueMessage, sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, linearTeams: async () => knownTeams(await linkedStore.read()), catalog: () => providerCatalog.read(), paseoHome, tight: async () => !governor.allowsBackground(),
+    fleet: { elsewhere: () => oneHost() ? null : fleet.record()?.assistantLabel || fleet.record()?.assistantHost || null, merged: rows => fleet.merged(rows), hostOfAgent: id => fleet.hostOfAgent(id) as never, queue: (host, agentId, text, by) => fleet.queue(host, agentId, text, by), record: () => fleet.record(), queueDispatch: (host, input, text) => fleet.queueDispatch(host, input, text) }, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), renameProject: async (projectId, name) => { if (await withDaemon(async c => { if (typeof c.renameProject !== "function") return false; await c.renameProject(projectId, name); return true; })) gateway.directory.markDirty(); }, enqueue: (agentId, text, messageId, by, from) => enqueueMessage(agentId, text, messageId, by, [], from), sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, linearTeams: async () => knownTeams(await linkedStore.read()), catalog: () => providerCatalog.read(), paseoHome, tight: async () => !governor.allowsBackground(),
     windowMs: async () => activeWindowMs(await store.snapshot()), agent: () => agentSettings.role("overseer"),
     // Compass's digest block (compass-without-the-overseer): built only with the digest, only when a note is live.
     filters: async () => filterOf((await filtersNow()).view)?.name ?? null,

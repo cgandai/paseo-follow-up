@@ -403,6 +403,20 @@ the cold start's spawns and compares).
   Children are retargeted to that branch as their parents merge, and Graphite gets it as the trunk. Once parents
   have merged, the branch is the one the stack's bottom tracked PR landed on (`stackLanding`), never a merged parent's
   old branch; a confirm refuses when its reads disagree on it.
+- **A merged PR's branch is never a landing branch** (invariant 1014, `a-pr-never-merges-into-a-merged-branch`). A
+  parent that merged while its branch stayed leaves its child based on a dead branch no open PR owns, which used to
+  read as an integration branch. `mergedBase` (`shared/pr-actions.ts`) is the one rule: no open PR owns the base, and
+  a merged PR had it as head with the branch's tip still that PR's merged head (`baseRef { target { oid } }` and
+  `mergedPrs`, `MERGED_BASE_FIELDS`, inside the requests GitHub's full read and the Pull requests page already make).
+  A `dev` that once merged through a PR has moved on since, so it stays a landing branch. Such a PR's snapshot and page
+  row carry `baseMerged` (`{ number, into }`): `landingBranch` returns null, `mergeBlockers` says "Base #12 merged:
+  retarget to main" first (`baseMergedLine`), so the workspace merge, the page's merge (`inboxAct`), `pr_batch` and every
+  agent merge refuse with that reason: an agent has no button, so it says what to do. The page says what happened,
+  "Base #12 merged" (`baseMergedStatus`), on the row, the pane head, the merge fact and the stack rail's pill, and the
+  Retarget button beside it says what to do (2026-12-17 review: the status never repeats the button). It offers Retarget
+  (row button, pane, rail header, row menu; `pr_batch` `retarget`) in place of Merge: `gh pr edit --base <into>`
+  through `Github.retarget`, the write that retargets a child after its parent merges. Its Undo (`unretarget`) moves it back to the branch it left, which the worker
+  keeps with its own write for `WRITE_KEEP_MS`. GitLab merge requests aren't read this way yet.
 - **Add reviewers is one click** (`a-click-on-add-reviewers-asks`, `a-clicked-row-holds-its-place`). A Needs-you row
   "Add reviewers to #240: Ravi and Mina", Catch up's card and a brief's Add reviewers move ask exactly the people the
   row names at once (`follow.request-reviewers` with no `reviewers`: the saved list, minus the author), through
@@ -945,6 +959,36 @@ record names the picture, fetched only from that host or Gravatar), checks it is
 memory for hours, at most 8 MB of pictures in all (the oldest dropped first); the client asks for the faces on screen in batches (`follow.avatars`, `client/face.tsx`) and draws the
 `data:` URL, so it never loads a remote image itself. The initials show while a picture loads and whenever there is none
 or it fails; a team request keeps the team glyph.
+
+## Issues
+
+Issue triage is the Pull requests page's third tab (List · Stats · Issues), **off by default** (feature `issues`,
+Display `enable_issues`; Tom, 2026-12-17: "Sure, just make it all configurable and off by default, for example I have
+no need for the issues page"). While it is off there is no Issues tab, `triage_issues` and `decide_issue` are not
+offered, and nothing about issues is read from GitHub (invariant 1012, `tests/issue-triage-off.test.ts`).
+
+- **The queue.** One repository at a time (the page's repository menu, without All): its open issues, newest first,
+  read with one GitHub search (`follow.issue-triage`, `server/issue-triage.ts`), kept 60 s per repository. Settings
+  (Settings → Pull requests → Issue triage, `client/issue-triage-settings.tsx`, Display `issue_triage`, yours on
+  every host) choose the repositories (none: the ones Follow-up already knows), what the queue holds (unassigned only,
+  the default, or all open), label filters, which decision buttons show and whether "Looks like" suggests a
+  duplicate.
+- **Decisions.** One key each, on a one-line bar: F mine (assigns the developer), D duplicate (asks which issue), N
+  not planned, C done, H to an agent (starts a workspace through Dispatch with the issue's link, then records it). The
+  cursor moves to the next issue; a decided row stays where it was, dimmed, with its word and Undo (U), for 10 minutes.
+  Closing asks nothing beyond GitHub's own reason. Decisions are kept in `issue-triage.json`.
+- **Looks like.** Only a confident match: at least two shared words and 40 % of the shorter title's
+  (`likelyDuplicates`); otherwise nothing shows.
+- **Steady rows.** A background read never moves rows under the pointer: while the pointer is on the list, a newer
+  read waits behind an "N updates" pill.
+- **Keys.** J/K walk, Enter or O opens the issue, S opens the keys sheet (`triageKeysSheet`).
+- **Without a GitHub sign-in** the tab says so and links to Settings; without a repository it says how to add one.
+- **Agents.** `triage_issues` reads the queue; `decide_issue` makes one decision or takes one back, planned then
+  confirmed, recorded with `by: "agent"` (a hand-off needs the workspace `dispatch` started). `set_feature issues`
+  turns the feature on or off.
+- Shared logic and copy: `shared/issue-triage.ts` (decisions, keys, the search words, look-alikes), text
+  `shared/text/issues.ts`, the view `client/issue-triage.tsx`. Renders: `scripts/shots/issue-triage.mjs` against the
+  fake GitHub's issues in `scripts/issue-fixture.mjs`.
 
 ## Reviewers
 
