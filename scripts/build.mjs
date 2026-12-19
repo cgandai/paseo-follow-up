@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,11 +37,19 @@ const settingsIndex = await import("./settings-index.mjs").catch(() => null);
   const out = fileURLToPath(at("shared/list-fingerprint.ts"));
   // The script imports the list schemas, and shared/list-trust.ts imports this file: on a fresh clone it doesn't exist
   // yet, so a stand-in lets the import resolve (no schema reads the value, so it can't change the hash). The stand-in
-  // never stays: the script overwrites it, or it's removed when the script fails.
-  const standIn = tsx && !existsSync(out);
-  if (standIn) writeFileAtomicSync(out, `// Stand-in while scripts/list-fingerprint.ts runs (scripts/build.mjs).\nexport const LIST_FINGERPRINT = "unbuilt";\n`);
+  // never stays: the script overwrites it, or it's removed when the script fails. It is placed exclusively and whole (a
+  // temp file hard-linked in, which fails if the file appeared meanwhile, e.g. a parallel build wrote the real one), and
+  // removed only while it is still the stand-in, so a concurrent build's real fingerprint is never clobbered or deleted.
+  const STAND_IN = `// Stand-in while scripts/list-fingerprint.ts runs (scripts/build.mjs).\nexport const LIST_FINGERPRINT = "unbuilt";\n`;
+  let standIn = false;
+  if (tsx && !existsSync(out)) {
+    const temp = `${out}.${process.pid}.stand-in`;
+    writeFileSync(temp, STAND_IN);
+    try { linkSync(temp, out); standIn = true; } catch (error) { if (error?.code !== "EEXIST") throw error; } finally { rmSync(temp, { force: true }); }
+  }
+  const dropStandIn = () => { try { if (readFileSync(out, "utf8") === STAND_IN) rmSync(out, { force: true }); } catch { /* already gone */ } };
   if (tsx) try { execFileSync(process.execPath, [tsx, fileURLToPath(at("scripts/list-fingerprint.ts")), "--write"], { stdio: "pipe" }); }
-  catch (error) { if (standIn) rmSync(out, { force: true }); throw new Error(`scripts/build.mjs: scripts/list-fingerprint.ts failed:\n${String(error.stderr ?? error.message)}`); }
+  catch (error) { if (standIn) dropStandIn(); throw new Error(`scripts/build.mjs: scripts/list-fingerprint.ts failed:\n${String(error.stderr ?? error.message)}`); }
   else needs("shared/list-fingerprint.ts", "tsx (a dev dependency)");
 }
 // The invariants' index (scripts/invariants.mjs): generated, not committed, so a new clone or worktree gets it at install.

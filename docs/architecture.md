@@ -112,7 +112,8 @@ Answers that the client polls are kept small:
   the shape check and carries this build's fingerprint is used as is, with no zod parse; anything else (another host's
   Follow-up, an older kept record, a bad shape) is parsed in full. Tests and dev builds also run the full parse beside
   every trusted payload and throw on a difference; only the packed client (`scripts/build-client.mjs`) turns that off.
-  Change a list schema, run the build, and commit the new fingerprint with it.
+  Change a list schema and commit only the schema: the fingerprint is ignored and stays untracked (invariant 1073,
+  `tests/generated-files.test.ts`); the next build, test run or pack computes the new one.
 - `follow.list` and `follow.workspaces-feed` carry each workspace's **list form** (`shared/list.ts`, invariant
   `a-list-carries-only-what-lists-draw`): what Home, the pill, the sidebar, header dots and search draw. It is the
   stored schema minus named detail fields: deployment evidence and commits; a snapshot's base, trunk and head branch;

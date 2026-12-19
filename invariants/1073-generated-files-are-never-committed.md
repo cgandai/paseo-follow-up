@@ -1,10 +1,13 @@
 1073. **No generated file is committed** (`generated-files-are-never-committed`). Every file a build step writes into
    the checkout is listed in `scripts/generated-files.mjs` and in `.gitignore`, and none is tracked: the
    `server/*-source.ts` modules, `shared/list-fingerprint.ts` (invariant 908), `shared/settings-index.mjs` (invariant
-   268), `invariants/INDEX.md`, the packed `index.client.ts` and the translators' `locales/en*.json`. They are built
-   where they are needed: npm install's prepare, `npm run typecheck`, every test run (`tests/hermetic-env.mjs`, when one
-   is missing or older than its sources) and npm pack's prepack, which builds before it bundles the client, so the
-   package always ships fresh copies and a stale fingerprint can't ship. `scripts/build.mjs` fails, naming the file,
+   268), `invariants/INDEX.md`, the packed `index.client.ts` and the translators' `locales/en*.json`. Each is built
+   where it is needed, by its own trigger: `scripts/build.mjs` writes the first five kinds (`BUILT_FILES`) on npm
+   install's prepare, `npm run typecheck` and npm pack's prepack, which builds before it bundles the client, so the
+   package always ships fresh copies and a stale fingerprint can't ship; every test run (`tests/hermetic-env.mjs`)
+   rebuilds those modules when one is missing or older than its sources (the invariants' index is not part of that
+   check); `index.client.ts` is built only by prepack (postpack removes it); `locales/en*.json` only by
+   `npm run i18n:export`. `scripts/build.mjs` fails, naming the file,
    when one is missing and its dev dependency is too. GitHub ignores custom merge drivers, so `.gitattributes merge=`
    can't make a committed generated file merge on a PR. 2026-12-18: every merge to main left 3 to 5 open PRs
    conflicting, mostly on `shared/list-fingerprint.ts`'s one hash line alone; each owner merged main, regenerated and
