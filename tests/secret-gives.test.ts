@@ -167,8 +167,8 @@ test("the eye and Copy explain themselves on hover, and Copy confirms on the but
   assert.equal(s.copied, "Copied", "the button's own confirmation");
   const { readFile } = await import("node:fs/promises");
   const block = await readFile(join(import.meta.dirname, "../client/secret-block.tsx"), "utf8");
-  // The repo's hover title (IconButton, Catch up's Tip): set on a wrapping web View, since react-native-web drops `title`.
-  assert.match(block, /setAttribute\?\.\("title", tip\)/, "each button's wrapper carries its hover title");
+  // The repo's hover title (client/hover-title.ts, invariant 1009) on each button itself.
+  assert.match(block, /<Pressable \{\.\.\.hoverTitle\(tip\)\}/, "each button carries its hover title");
   assert.match(block, /const eyeTip = tr\(shown \? "cards\.secret\.hideTip" : "cards\.secret\.showTip"\), copyTip = tr\("cards\.secret\.copyTip"\)/, "the eye's tip follows what it will do");
   assert.match(block, /COPIED_MS = 1500/, "Copied shows on the button for about 1.5 s");
   assert.doesNotMatch(block, /notice\(/, "no toast repeating what the button already says");
