@@ -142,6 +142,8 @@ export class PrActions {
         // The bottom unmerged PR lands where its stack does: the default branch or a long-lived one such as `dev`, never
         // on another PR's branch, nor on a merged parent's old branch (invariant 419).
         const expectedBase = i ? prs[i - 1].snapshot?.headBranch : stackLanding(w.prs, prs[0].key);
+        // A base that is a merged PR's branch already says so, with where to retarget (invariant 1014).
+        if (s?.baseMerged) continue;
         if (!s || !expectedBase || s.base !== expectedBase) rows[i].blockers.push("Refresh the stack's parent relationships");
       }
     } else if (forgeMerges(prs.at(-1)!.snapshot)) {
@@ -286,12 +288,12 @@ export class PrActions {
    * mergeBlockers, the maintainers' refusal, the stack's bases, githubExecute's bottom-up merge, Graphite for Graphite
    * repositories. Approve is pinned to the head the row showed (`heads`), so a push since is refused, never approved.
    */
-  inboxAct(action: InboxAction, chain: Pr[], heads: Record<string, string>, logins?: string[]): Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; merge?: MergeStage; asked?: string[] }> {
-    const work = this.executeInbox(action, chain, heads, logins); this.running.add(work);
+  inboxAct(action: InboxAction, chain: Pr[], heads: Record<string, string>, logins?: string[], base?: string): Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; merge?: MergeStage; asked?: string[]; from?: string }> {
+    const work = this.executeInbox(action, chain, heads, logins, base); this.running.add(work);
     void work.finally(() => this.running.delete(work)).catch(() => undefined);
     return work;
   }
-  private async executeInbox(action: InboxAction, chain: Pr[], heads: Record<string, string>, logins?: string[]) {
+  private async executeInbox(action: InboxAction, chain: Pr[], heads: Record<string, string>, logins?: string[], base?: string) {
     if (!chain.length) throw new Error("Nothing to act on.");
     // A GitLab merge request is never gated by GitHub's off state (invariant 336).
     await this.needGithub(INBOX_WORDS[action], true, chain.at(-1)!.repo);
@@ -346,6 +348,21 @@ export class PrActions {
           if (!logins?.length) throw new Error("Name the reviewers whose request to take back.");
           await gh.removeReviewers(target, logins);
           return { state: "submitted" as const, result: `Took back the review request${logins.length > 1 ? "s" : ""} on ${refOf(target.repo, target.number)}.` };
+        }
+        case "retarget": {
+          // Invariant 1014: a PR whose base is a merged PR's branch moves to where that PR merged, read fresh here.
+          if (!gh.retarget) throw new Error("Retargeting isn't available here.");
+          if (!s.baseMerged) throw new Error(`${refOf(target.repo, target.number)}'s base ${s.base} isn't a merged PR's branch, so there is nothing to retarget.`);
+          await gh.retarget(target, s.baseMerged.into);
+          return { state: "submitted" as const, result: english("prs.baseMerged.done", { pr: refOf(target.repo, target.number), branch: s.baseMerged.into }), from: s.base };
+        }
+        case "unretarget": {
+          // Retarget's Undo (invariant 372): back to the branch it left, named by the page's write record.
+          if (!gh.retarget) throw new Error("Retargeting isn't available here.");
+          if (!base) throw new Error("Name the branch to put it back on.");
+          if (s.base === base) return { state: "submitted" as const, result: `${refOf(target.repo, target.number)} is already on ${base}.` };
+          await gh.retarget(target, base);
+          return { state: "submitted" as const, result: `Moved ${refOf(target.repo, target.number)} back to ${base}.` };
         }
         case "auto_merge":
           if (s.draft) throw new Error("Draft");
@@ -600,8 +617,8 @@ export class PrActions {
 }
 
 /** What the Pull requests page can do to a PR in no workspace (`inboxAct`). */
-export type InboxAction = "merge" | "dequeue" | "fast_track" | "approve" | "unapprove" | "auto_merge" | "auto_merge_off" | "ready" | "draft" | "add_reviewers" | "remove_reviewers";
-const INBOX_WORDS: Record<InboxAction, string> = { merge: "Merging", dequeue: "Removing from the merge queue", fast_track: "Fast-track", approve: "Approving", unapprove: "Taking an approval back", auto_merge: "Auto-merge", auto_merge_off: "Turning auto-merge off", ready: "Marking ready", draft: "Marking as draft", add_reviewers: "Adding reviewers", remove_reviewers: "Taking back review requests" };
+export type InboxAction = "merge" | "dequeue" | "fast_track" | "approve" | "unapprove" | "auto_merge" | "auto_merge_off" | "ready" | "draft" | "add_reviewers" | "remove_reviewers" | "retarget" | "unretarget";
+const INBOX_WORDS: Record<InboxAction, string> = { merge: "Merging", dequeue: "Removing from the merge queue", fast_track: "Fast-track", approve: "Approving", unapprove: "Taking an approval back", auto_merge: "Auto-merge", auto_merge_off: "Turning auto-merge off", ready: "Marking ready", draft: "Marking as draft", add_reviewers: "Adding reviewers", remove_reviewers: "Taking back review requests", retarget: "Retargeting", unretarget: "Retargeting" };
 /**
  * Where an action's PRs come from (invariant 327): a tracked workspace (today's path, keyed by its id) or the Pull
  * requests page's search (PRs in no workspace).

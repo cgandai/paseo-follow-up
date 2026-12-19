@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal as RNModal, Platform, View } from "react-native";
+import { LabelHost } from "./label-tip";
 
 /**
  * Every Follow-up layer that sits on top of the page (our dialogs, the setup popup, What's new, the image and notes
@@ -26,7 +27,7 @@ export function Layer({ visible = true, animationType = "fade", onRequestClose, 
     return node && typeof node.contains === "function" ? holdLayer(node) : undefined;
   }, [visible]);
   return <RNModal transparent visible={visible} animationType={animationType} statusBarTranslucent={statusBarTranslucent} onRequestClose={onRequestClose}>
-    <View ref={mark} {...LAYER_PROPS} style={{ flex: 1 }}>{children}</View>
+    <View ref={mark} {...LAYER_PROPS} style={{ flex: 1 }}>{children}<LabelHost /></View>
   </RNModal>;
 }
 

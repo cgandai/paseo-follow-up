@@ -15,6 +15,7 @@ import { useText, textNow } from "./i18n";
 import { EngineSession, canRecord, canSaveFiles, openMic, type EngineView, type OpenMic } from "./dictation-engine";
 import { dictationCheckRpc, dictationRpc } from "../shared/contracts";
 import { engineBar, hostDictationHook, insertDictated, micView, type UseHostDictation } from "../shared/dictation";
+import { hoverTitle } from "./hover-title";
 
 /** Paseo's dictation hook when this host has one (read per render, so a test host can add or remove it). */
 export const hostDictation = (): UseHostDictation | null => hostDictationHook(pluginClient);
@@ -147,11 +148,9 @@ function MicButton({ theme, compact, label, state, disabled, onPress, small = fa
   /** In a one-line bar or composer row: as tall as its neighbours. */ small?: boolean }) {
   const c = theme.colors;
   const size = compact ? MIC.phone : small ? 24 : MIC.desktop;
-  const tip = useRef<View | null>(null);
-  useEffect(() => { if (Platform.OS === "web" && !compact) (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", label); }, [label, compact]);
   const live = state === "live";
-  return <View ref={tip} {...({ dataSet: { dictate: "1" } } as object)}>
-    <PressScale accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, busy: state === "busy" }} disabled={disabled} onPress={onPress}
+  return <View {...({ dataSet: { dictate: "1" } } as object)}>
+    <PressScale {...hoverTitle(label)} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, busy: state === "busy" }} disabled={disabled} onPress={onPress}
       hitSlop={compact ? (44 - size) / 2 : 4}
       style={({ pressed, hovered }) => ({ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center",
         backgroundColor: live ? (pressed ? withAlpha(c.statusDanger, 0.85) : c.statusDanger) : pressed || hovered ? c.surface2 : "transparent",
@@ -293,13 +292,13 @@ function EngineBar({ view, theme, compact, session }: { view: EngineView; theme:
     {bar.clock && <Text style={[t.meta, { color: c.foreground, fontVariant: ["tabular-nums"] }]}>{bar.clock}</Text>}
     <Text numberOfLines={compact || bar.tone !== "live" ? 2 : 1} style={[t.meta, { flexGrow: 1, flexShrink: 1, flexBasis: BAR_WORDS_MIN, minWidth: 0, color: bar.tone === "live" ? c.foregroundMuted : c.foreground }]}>{bar.words}</Text>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginLeft: "auto" }}>
-      {bar.actions.includes("cancel") && <IconButton icon="X" label={tr("app.dictation.cancel")} onPress={() => void session.cancel()} theme={theme} compact={compact} tooltip />}
+      {bar.actions.includes("cancel") && <IconButton icon="X" label={tr("app.dictation.cancel")} onPress={() => void session.cancel()} theme={theme} compact={compact} />}
       {bar.actions.includes("done") && <Button title={tr("app.dictation.done")} icon="Check" kind="primary" compact={compact} onPress={() => void session.stop()} theme={theme} accessibilityLabel={tr("app.dictation.doneLabel")} />}
       {bar.actions.includes("retry") && <Button title={tr("app.dictation.retry")} icon="RotateCw" compact={compact} onPress={() => void session.retry()} theme={theme} accessibilityLabel={tr("app.dictation.retryLabel")} />}
       {bar.actions.includes("download") && engineMic.canSave() && (compact
         ? <IconButton icon="Download" label={tr("app.dictation.downloadLabel")} onPress={() => void session.download()} theme={theme} compact />
         : <Button title={tr("app.dictation.download")} icon="Download" kind="ghost" onPress={() => void session.download()} theme={theme} accessibilityLabel={tr("app.dictation.downloadLabel")} />)}
-      {bar.actions.includes("dismiss") && <IconButton icon="X" label={tr(view.phase === "failed" ? "app.dictation.closeFailed" : "app.dictation.close")} onPress={() => session.dismiss()} theme={theme} compact={compact} tooltip />}
+      {bar.actions.includes("dismiss") && <IconButton icon="X" label={tr(view.phase === "failed" ? "app.dictation.closeFailed" : "app.dictation.close")} onPress={() => session.dismiss()} theme={theme} compact={compact} />}
     </View>
   </View>;
 }
@@ -325,12 +324,10 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic, w
   // Red is recording (the dot, the Stop button) and failure; the listening words stay neutral.
   const lineColor = view.tone === "live" ? c.foreground : view.tone === "danger" ? c.statusDanger : c.foregroundMuted;
   const size = compact ? MIC.phone : MIC.desktop;
-  // The desktop hover title names the key; React Native Web drops `title` on a Pressable, so it goes on a wrapper.
-  const tip = useRef<View | null>(null);
-  useEffect(() => { if (Platform.OS === "web" && !compact) (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", view.label); }, [view.label, compact]);
+  // The hover title names the key (hoverTitle).
   const inactive = disabled || view.disabled;
-  const button = <View ref={tip} {...({ dataSet: { dictate: "1" } } as object)} style={{ position: "absolute", right: 6, bottom: 6 }}>
-    <PressScale accessibilityRole="button" accessibilityLabel={view.label} accessibilityState={{ disabled: inactive, busy: view.state === "transcribing" }} disabled={inactive} onPress={press}
+  const button = <View {...({ dataSet: { dictate: "1" } } as object)} style={{ position: "absolute", right: 6, bottom: 6 }}>
+    <PressScale {...hoverTitle(view.label)} accessibilityRole="button" accessibilityLabel={view.label} accessibilityState={{ disabled: inactive, busy: view.state === "transcribing" }} disabled={inactive} onPress={press}
       hitSlop={compact ? (44 - size) / 2 : 4}
       style={({ pressed, hovered }) => ({ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center",
         backgroundColor: live ? (pressed ? withAlpha(c.statusDanger, 0.85) : c.statusDanger) : pressed ? c.surface2 : hovered ? c.surface2 : "transparent",
