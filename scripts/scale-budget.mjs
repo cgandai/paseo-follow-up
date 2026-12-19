@@ -585,7 +585,9 @@ export function roundReadings(first, reads) {
 /**
  * One leg's paired verdict over the round's readings in the order they ran ({ tree, idleMb, peakMb, inPhase }).
  * Pairs are consecutive head/base readings; for idle, an out-of-phase reading is dropped before pairing (a settle moves
- * it ~40 MB). Fewer than PAIRS pairs: incomplete, which fails. The first PAIRS pairs judge by their mean, unless they
+ * it ~40 MB). Fewer than PAIRS pairs: incomplete. While the round has read fewer than 2 × SPLIT_PAIRS times, an
+ * incomplete leg sets `more` and the round reads another base/head batch, as a split one does (incomplete-reads-more);
+ * only a round out of reads stays incomplete, which fails. The first PAIRS pairs judge by their mean, unless they
  * split (further apart than PAIR_SPLIT_*_MB, pairs-that-disagree-read-more): then the median of up to SPLIT_PAIRS pairs
  * judges, or, before the round has read more, the mean stands with `more` set (the round reads more pairs and judges
  * again; a round that can't read more keeps the mean, as before).
@@ -601,7 +603,12 @@ export function pairedVerdict(readings, { leg, limitMb = leg === "peak" ? PAIRED
   }
   const all = pairs.map(p => p.head - p.base);
   const firstDiffs = all.slice(0, want);
-  if (firstDiffs.length < want) return { leg, state: "incomplete", pairs: firstDiffs.length, diffsMb: firstDiffs, stepMb: null, meanMb: null, limitMb, over: true, split: false, more: false, reason: null, by: null, spreadMb: null, splitMb };
+  if (firstDiffs.length < want) {
+    // incomplete-reads-more (2026-12-18): one base read out of phase left a round 1 pair of 2 and failed the PR on its
+    // own over-budget reading, though both pairs it could read put the head under its base. Read more first.
+    const more = readings.length < 2 * SPLIT_PAIRS;
+    return { leg, state: "incomplete", pairs: firstDiffs.length, diffsMb: firstDiffs, stepMb: null, meanMb: null, limitMb, over: true, split: false, more, reason: more ? "incomplete" : null, by: null, spreadMb: null, splitMb };
+  }
   const avg = xs => Math.round(xs.reduce((n, d) => n + d, 0) / xs.length * 10) / 10;
   const spreadMb = Math.max(...firstDiffs) - Math.min(...firstDiffs);
   const firstMean = avg(firstDiffs);
@@ -722,9 +729,37 @@ export function budgetLine({ leg, mb, budgetMb }) {
   const what = leg === "peak" ? "Worker peak memory (median of cold starts)" : "Worker idle memory (median of the idle window)";
   return `${what}: ${mb} MB, budget ${budgetMb} MB: ${mb > budgetMb ? `over by ${Math.round((mb - budgetMb) * 10) / 10} MB` : "within"}.`;
 }
+/**
+ * a-base-that-does-not-build-is-judged-by-the-cap (invariant 1068): when the PR's base doesn't build, the round has no
+ * base to pair with, so it reads the head alone and judges each leg by the median of those reads against the same
+ * absolute budget (idle drops reads out of phase; the peak takes each read's cold-start mean). No reading never passes,
+ * and neither does a head read that exited nonzero or by a signal (`exit` null): with no base to pair it with, its failure is the round's.
+ */
+export function headOnlyVerdict(reads, { leg, budgetMb }) {
+  const value = r => (leg === "peak" ? r.roundPeakMb ?? r.peakMb : r.idleMb);
+  const heads = reads.filter(r => r.tree === "head");
+  // exit null: the read ended by a signal, a failure too; a reading with no exit at all (a test's) isn't one.
+  const failedReads = heads.filter(r => r.exit === null || (typeof r.exit === "number" && r.exit !== 0)).length;
+  const xs = heads.filter(r => !(leg === "idle" && r.inPhase === false) && typeof value(r) === "number").map(value);
+  const medianMb = xs.length ? Math.round(median(xs) * 10) / 10 : null;
+  return { leg, reads: xs.length, readingsMb: xs, medianMb, budgetMb, failedReads, over: failedReads > 0 || medianMb === null || medianMb > budgetMb };
+}
+/** The one line a round prints when it pairs against the nearest buildable ancestor of a base that doesn't build. */
+export function ancestorLine(base, error, { commit, back }) {
+  return `The base ${base.slice(0, 8)} does not build (${error}); paired against its nearest buildable ancestor ${commit.slice(0, 8)}, ${back} commit${back === 1 ? "" : "s"} back.`;
+}
+/** The one line a round over a base that doesn't build prints: why, and what the head was judged on. */
+export function baseBrokenLine(error, verdicts, walked = 0) {
+  const legs = verdicts.map(v => v.medianMb === null
+    ? `${v.leg}: no reading, budget ${v.budgetMb} MB: over`
+    : `${v.leg} ${v.medianMb} MB (${v.reads} reads), budget ${v.budgetMb} MB${v.failedReads ? `, but ${v.failedReads} head read${v.failedReads === 1 ? "" : "s"} failed` : ""}: ${v.over ? "over" : "within"}`);
+  return `The base does not build (${error})${walked ? `, nor do its ${walked} nearest ancestors` : ""}; judged this commit by the median of its own reads against the absolute budget: ${legs.join("; ")}.`;
+}
 export function pairedLine(v) {
   const what = v.leg === "peak" ? "peak" : "idle";
-  if (v.state === "incomplete") return `Same-runner check (${what}): only ${v.pairs} of ${PAIRS} base/head pairs could be read, so the over-budget ${what} reading stands.`;
+  if (v.state === "incomplete") return v.more
+    ? `Same-runner check (${what}): only ${v.pairs} of ${PAIRS} base/head pairs could be read so far (a reading out of phase or missing), so the round reads more pairs.`
+    : `Same-runner check (${what}): only ${v.pairs} of ${PAIRS} base/head pairs could be read, so the over-budget ${what} reading stands.`;
   const why = v.reason === "split" ? `the first ${PAIRS} disagree by ${v.spreadMb} MB (same-runner noise allows ${v.splitMb})` : v.reason === "close" ? `the first ${PAIRS} read close under the limit` : "";
   const how = v.by === "median" ? `the median of ${v.pairs} pairs (mean ${signed(v.meanMb)}), read because ${why}` : v.more ? `${why}, so the round reads more pairs` : null;
   return `Same-runner check (${what}): this PR reads ${signed(v.stepMb)} against its base on this runner (pairs ${v.diffsMb.map(signed).join(", ")}${how ? `; ${how}` : ""}), limit ${v.limitMb} MB: ${v.over ? "a real step, the change grew memory" : "within, so the over-budget reading was this runner's level, not the change"}.`;
@@ -797,10 +832,15 @@ export function busyVerdict(samplesMb, budgetMb) {
  * 219-271 MB on the same server code and failed a client-only PR at 270 against the old absolute 260; the floor over
  * the baseline read 26-58 MB (mean 37.7, sd 5.9). Harness 2026-11-16: 2.1.0-beta.2 without the settler held its gaps
  * at 320-369 MB over a ~190 MB settled floor, +130 or more. 2026-12-15 the after side became the settler's own floor
- * too (below). Without a baseline (no settle reported before the bursts) the floor is judged against
- * BURST_RETURN_BUDGET_MB, the old level, now read at the floor (CI's floors: 214-257).
+ * too (below).
+ *
+ * The baseline is always the run's own (`burst-return-has-a-baseline`): with no settle before the bursts it is the
+ * settler's floor the heartbeat reports (`floorMb`: the lowest RSS since start-up's compaction, which is where the
+ * settler measures growth from), and a run with neither fails as unmeasured, never against a fixed level. Until
+ * 2026-12-18 such a run was judged against an absolute 260 MB at the gap's lower quartile: the settler settles only 48 MB
+ * over its floor, so whether a settle landed before the bursts was chance, and #978 failed at 263 while its base, run
+ * back to back on the same host, read gap medians of 265 and 276 (the PR's own 238 and 255).
  */
-export const BURST_RETURN_BUDGET_MB = 260;
 /**
  * The settler's floor after the bursts is judged against its floor before them (`burst-return-is-settle-to-settle`):
  * the lowest `after` of the settles from the last gap on (`burstSettleMb`) over the baseline settle's `after`, the same
@@ -813,7 +853,10 @@ export const BURST_RETURN_BUDGET_MB = 260;
  * --leak-mb-per-min and memory kept after the bursts still fail.
  *
  * A last gap with no settle is judged at its trough (`burst-return-reads-a-return-without-a-settle`): the gap's lowest
- * sample over the baseline, against the same budget. The settler runs only once RSS is 48 MB over its last settle
+ * sample over the baseline, against the same budget. Since 2026-12-18 the settler settles the first quiet minute after a
+ * burst whenever RSS is 8 MB over its floor (`settle-after-a-burst`, server/memory.ts), so a gap without a settle is one
+ * the burst left within 8 MB of the floor; one whose trough is over the budget means the settler missed that settle, and
+ * fails as such, never as a reading of the burst's return (#978, run 50214581935: a 255 MB trough no collection touched). The settler runs only once RSS is 48 MB over its last settle
  * (server/memory.ts, HeapSettler.observe), and V8 sometimes gives a burst back on its own at the gap's start, before the
  * settler's quiet minute opens: 2026-12-16/17 three runs (main 49931034112 among them) dropped 473 -> 230 MB ~20 s into
  * the last gap and never again reached the trigger, so no settle was due and "no settle" failed a daemon whose memory
@@ -825,38 +868,49 @@ export const CI_BURST_SETTLE_SD_MB = 4.43;
 export const BURST_SETTLE_SDS = 4;
 export const BURST_RETURN_GROWTH_MB = Math.ceil(CI_BURST_SETTLE_P50_MB + BURST_SETTLE_SDS * CI_BURST_SETTLE_SD_MB);
 const quantile = (xs, p) => { const a = [...xs].sort((x, y) => x - y); return a.length ? a[Math.floor(p * (a.length - 1))] : 0; };
-/** The pre-burst baseline: the last settle before the first burst (`s` < 0, seconds from the first burst). */
-export function burstBaselineMb(settles) {
-  const before = (settles ?? []).filter(x => x.s < 0 && Number.isFinite(x.after)).sort((a, b) => a.s - b.s);
-  return before.length ? before[before.length - 1].after : null;
+/**
+ * The pre-burst baseline: the last settle's `after` before the first burst, or without one the settler's floor in the
+ * last heartbeat beat before it (`floor`, heartbeat.json's `floorMb`); null with neither. Before is `pre` (scale-check
+ * compares exact times; `s` is rounded to the second, so one under half a second before reads 0), else `s` < 0.
+ */
+export function burstBaselineMb(settles, beats = []) {
+  const isPre = x => x.pre === true || x.s < 0;
+  const last = xs => xs.length ? xs.sort((a, b) => a.s - b.s)[xs.length - 1] : null;
+  const settle = last((settles ?? []).filter(x => isPre(x) && Number.isFinite(x.after)));
+  if (settle) return settle.after;
+  return last((beats ?? []).filter(x => isPre(x) && Number.isFinite(x.floor)))?.floor ?? null;
 }
-/** The settler's floor after the bursts: the lowest `after` of the settles from the last gap's start on (`s`, seconds from the first burst), or null with none. */
-export function burstSettleMb(settles, lastGapS) {
-  const after = (settles ?? []).filter(x => x.s >= lastGapS && Number.isFinite(x.after)).map(x => x.after);
+/**
+ * The settler's floor after the bursts: the lowest `after` of the settles from the last gap's start on, or null with
+ * none. On exact offsets (`ms`, `lastGapMs`) when both are there: a forced settle (the 10-minute fallback needs no quiet
+ * minute) can land in a burst's last half second, which the rounded `s` would put in the gap.
+ */
+export function burstSettleMb(settles, lastGapS, lastGapMs) {
+  const inGap = x => Number.isFinite(x.ms) && Number.isFinite(lastGapMs) ? x.ms >= lastGapMs : x.s >= lastGapS;
+  const after = (settles ?? []).filter(x => inGap(x) && Number.isFinite(x.after)).map(x => x.after);
   return after.length ? Math.min(...after) : null;
 }
 /**
- * The burst-return verdict: each gap's median and the last gap's floor (its lower quartile) are reported. With a
- * baseline it judges `settleMb` (the settler's floor after the last burst, burstSettleMb) over it against
- * `growthBudgetMb`; a last gap with no settle (`noSettle`) is judged at its lowest sample (`troughMb`) instead
- * (`returnFrom` says which); without a baseline, the floor against the absolute `budgetMb`. `opts` may be a number
- * (the old absolute budget, kept for --burst-return-budget).
+ * The burst-return verdict: each gap's median and the last gap's floor (its lower quartile) are reported. It judges
+ * `settleMb` (the settler's floor after the last burst, burstSettleMb) over the baseline against `growthBudgetMb`; a
+ * last gap with no settle (`noSettle`) is judged at its lowest sample (`troughMb`) instead (`returnFrom` says which).
+ * Without a baseline it is over and `noBaseline` (burst-return-has-a-baseline): unmeasured is not a pass.
  */
 export function burstReturnVerdict(gapsMb, opts = {}) {
-  const { baselineMb = null, settleMb = null, growthBudgetMb = BURST_RETURN_GROWTH_MB, budgetMb = BURST_RETURN_BUDGET_MB } = typeof opts === "number" ? { budgetMb: opts } : opts;
+  const { baselineMb = null, settleMb = null, growthBudgetMb = BURST_RETURN_GROWTH_MB } = opts;
   const medians = gapsMb.map(g => Math.round(median(g)));
   const last = gapsMb.length ? gapsMb[gapsMb.length - 1] : [];
   const lastMb = medians.length ? medians[medians.length - 1] : 0;
   const floorMb = Math.round(quantile(last, 0.25));
   const troughMb = last.length ? Math.round(Math.min(...last)) : null;
-  const relative = baselineMb !== null;
-  const noSettle = relative && last.length > 0 && settleMb === null;
-  const returnFrom = !relative ? null : settleMb !== null ? "settle" : noSettle ? "trough" : null;
+  const judged = last.length > 0 && !!growthBudgetMb;
+  const noBaseline = judged && baselineMb === null;
+  const noSettle = judged && !noBaseline && settleMb === null;
+  const returnFrom = !judged || noBaseline ? null : noSettle ? "trough" : "settle";
   const afterMb = returnFrom === "settle" ? settleMb : returnFrom === "trough" ? troughMb : null;
   const returnMb = afterMb !== null ? Math.round(afterMb - baselineMb) : null;
-  const judged = last.length > 0 && (relative ? !!growthBudgetMb : !!budgetMb);
-  const over = judged && (relative ? returnMb > growthBudgetMb : floorMb > budgetMb);
-  return { gapMediansMb: medians, lastMb, floorMb, troughMb, baselineMb, settleMb, returnMb, returnFrom, noSettle, growthBudgetMb, budgetMb, over };
+  const over = judged && (noBaseline || returnMb > growthBudgetMb);
+  return { gapMediansMb: medians, lastMb, floorMb, troughMb, baselineMb, settleMb, returnMb, returnFrom, noSettle, noBaseline, growthBudgetMb, over };
 }
 
 /** The idle verdict: the window's median against the budget. The peak is reported, never judged. */
@@ -988,4 +1042,22 @@ export function feedIdleVerdict(events, windowMs, budgetKb = FEED_IDLE_BUDGET_KB
   const kb = diffs.reduce((a, e) => a + e.bytes, 0) / 1024;
   const kbPerMin = Math.round(kb / Math.max(windowMs, 1) * 60_000 * 10) / 10;
   return { pushes: diffs.length, fullPushes: events.length - diffs.length, kbPerMin, maxPushKb: Math.round(Math.max(0, ...diffs.map(e => e.bytes)) / 1024), budgetKb, over: kbPerMin > budgetKb };
+}
+/**
+ * pairs-that-disagree-read-more, stopped once settled (invariant 1038): a round reading more stops after its third pair
+ * when the fourth can't change any leg's verdict. pairedVerdict only moves toward "over" as one more pair reads higher
+ * (the median, the mean and the count of pairs over the limit all rise with it), so the verdict is the same for every
+ * fourth pair when one read at -∞ and one at +∞ agree, and agree with the round that never forms it (judged on three).
+ * Same verdict as reading all four, in every case, so neither the false-pass nor the false-fail rate moves; it only
+ * saves two test:scale reads (~16 to 25 min) on the rounds it settles. Only after an exact pair boundary (every read
+ * paired), so the stand-in pair is the fourth pair itself.
+ */
+export function moreSettled(readings, legs) {
+  const BIG = 1e6;
+  const stand = x => [...readings, { tree: "base", idleMb: 0, peakMb: 0, roundPeakMb: 0, inPhase: true }, { tree: "head", idleMb: x, peakMb: x, roundPeakMb: x, inPhase: true }];
+  return legs.every(leg => {
+    const now = pairedVerdict(readings, { leg });
+    if (now.state === "incomplete" || now.more || now.pairs !== SPLIT_PAIRS - 1 || readings.length !== 2 * now.pairs) return false;
+    return pairedVerdict(stand(-BIG), { leg }).over === now.over && pairedVerdict(stand(BIG), { leg }).over === now.over;
+  });
 }
