@@ -80,7 +80,7 @@ test("the busy window is judged on growth: last fifth's median over the first fi
 });
 
 test("memory-returns-after-a-burst: the settler's floor after the bursts is judged against its floor before them", async () => {
-  const { burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_BUDGET_MB, BURST_RETURN_GROWTH_MB } = await import("../scripts/scale-budget.mjs");
+  const { burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB } = await import("../scripts/scale-budget.mjs");
   // Harness 2026-11-16, live-sized, 3-minute bursts: 2.1.0-beta.2's gaps 320-369 MB over a ~190 MB settled floor.
   const kept = [Array.from({ length: 36 }, (_, i) => 325 + (i % 5)), Array.from({ length: 36 }, (_, i) => 329 + (i % 4))];
   const returned = [Array.from({ length: 36 }, (_, i) => (i < 12 ? 316 : 197) + (i % 3)), Array.from({ length: 36 }, (_, i) => (i < 12 ? 318 : 199) + (i % 3))];
@@ -101,13 +101,103 @@ test("memory-returns-after-a-burst: the settler's floor after the bursts is judg
   const v = burstReturnVerdict(returned, { baselineMb: 190, settleMb: 199 });
   assert.deepEqual([v.floorMb, v.gapMediansMb.length, v.returnMb], [200, 2, 9]);
   assert.equal(burstReturnVerdict([], { baselineMb: 190, settleMb: null }).over, false, "no cycles, no verdict");
-  // No settle before the bursts: the floor against the old absolute level.
-  assert.equal(burstReturnVerdict(kept).over, true); assert.equal(burstReturnVerdict(returned).over, false);
-  assert.equal(burstReturnVerdict(returned, BURST_RETURN_BUDGET_MB).over, false, "the old numeric argument still reads as the absolute budget");
   assert.equal(burstBaselineMb([{ s: -321, after: 188 }, { s: -40, after: 192 }, { s: 174, after: 203 }]), 192, "the last settle before the first burst");
+  assert.equal(burstBaselineMb([{ s: -40, after: 192 }], [{ s: -19, floor: 185 }]), 192, "a settle before the bursts wins over the floor");
   assert.equal(burstBaselineMb([{ s: 174, after: 203 }]), null);
   assert.equal(burstSettleMb([{ s: -40, after: 192 }, { s: 174, after: 203 }, { s: 480, after: 226 }, { s: 600, after: 231 }], 420), 226, "the lowest settle from the last gap on");
   assert.equal(burstSettleMb([{ s: -40, after: 192 }, { s: 174, after: 203 }], 420), null);
+});
+
+// burst-return-has-a-baseline. 2026-12-18: with no settle before the bursts the check judged the gap's lower quartile
+// against an absolute 260 MB. The settler settles only 48 MB over its floor, so whether a settle landed first was
+// chance, and #978 failed at 263 while its base, back to back on the same host, read higher still. The baseline is now
+// the settler's floor from the heartbeat (where it measures growth from), and a run with neither fails as unmeasured.
+// The numbers below are invented, in that run's shape.
+test("burst-return-has-a-baseline: with no settle before the bursts the settler's floor is the baseline, never a fixed level", async () => {
+  const { burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB } = await import("../scripts/scale-budget.mjs");
+  // A base and a head with no settle before the bursts: V8 gave each burst back on its own (510 -> 240), then the
+  // quiet worker regrew short of the settler's trigger, so the last gap has no settle either and sits over 260.
+  const gap = (high: number, low: number) => Array.from({ length: 36 }, (_, i) => (i < 3 ? high : i === 3 ? low : low + 30 + (i % 5)));
+  const gaps = (low: number) => [gap(500, low), gap(510, low + 4)];
+  const runs = { base: { floor: 236, gapsMb: gaps(238) }, head: { floor: 229, gapsMb: gaps(230) } };
+  for (const [id, r] of Object.entries(runs)) {
+    const settles = [{ s: 196, after: r.floor + 2 }];
+    const beats = [{ s: -79, floor: r.floor + 6 }, { s: -19, floor: r.floor }, { s: 41, floor: r.floor }];
+    const baselineMb = burstBaselineMb(settles, beats); const settleMb = burstSettleMb(settles, 300);
+    assert.equal(baselineMb, r.floor, `${id}: the last floor before the first burst`);
+    const v = burstReturnVerdict(r.gapsMb, { baselineMb, settleMb });
+    assert.ok(v.floorMb > 260, `${id}: the gap's lower quartile (${v.floorMb}) is over the old absolute 260, so both used to fail`);
+    assert.ok(!v.over && !v.noBaseline && v.returnFrom === "trough", `${id}: memory came back (${v.returnMb} MB over the floor)`);
+    // Memory kept is judged against the same floor: kept just over the budget, or the bug's 130 MB, fails.
+    const last = r.gapsMb.at(-1)!;
+    for (const kept of [BURST_RETURN_GROWTH_MB + 1, 130]) assert.equal(burstReturnVerdict([r.gapsMb[0]!, last.map(x => Math.max(x, r.floor + kept))], { baselineMb, settleMb }).over, true, `${id}: kept +${kept} fails`);
+  }
+  // Neither a settle nor a floor before the bursts: unmeasured fails, whatever the level.
+  const none = burstReturnVerdict(runs.head.gapsMb, { baselineMb: burstBaselineMb([{ s: 196, after: 230 }], [{ s: 41, floor: 229 }]), settleMb: null });
+  assert.ok(none.over && none.noBaseline && none.returnMb === null && none.returnFrom === null, "no baseline fails as unmeasured");
+  assert.equal(burstReturnVerdict([], { baselineMb: null }).over, false, "no cycles, no verdict");
+  // Under half a second before the first burst, `s` rounds to 0: `pre` (exact times) still makes it the baseline.
+  assert.equal(burstBaselineMb([], [{ s: 0, pre: true, floor: 221 }]), 221, "a floor 0.1 s before the first burst");
+  assert.equal(burstBaselineMb([{ s: 0, pre: true, after: 219 }], [{ s: -40, floor: 221 }]), 219, "a settle 0.1 s before the first burst");
+  assert.equal(burstBaselineMb([{ s: 0, after: 219 }], [{ s: 0, floor: 221 }]), null, "at or after the first burst is never the baseline");
+  // A forced settle 0.3 s before the last gap rounds into it; on exact offsets it stays in the burst.
+  assert.equal(burstSettleMb([{ s: 420, ms: 419_700, after: 230 }], 420, 420_000), null, "a settle in the burst's last half second isn't the gap's");
+  assert.equal(burstSettleMb([{ s: 420, ms: 419_700, after: 230 }, { s: 470, ms: 470_000, after: 236 }], 420, 420_000), 236);
+  assert.equal(burstSettleMb([{ s: 420, after: 230 }], 420), 230, "without exact offsets, the rounded second as before");
+  const checkSrc = await readFile("scripts/scale-check.mjs", "utf8");
+  assert.equal(checkSrc.match(/\.\.\.\((m|x)\.at < cyclesFrom \|\| (beats|settles)\.get\(\1\.at\)\?\.pre \? \{ pre: true \} : \{\}\)/g)?.length, 2, "beats and settles carry pre from exact times, and a later read of the same entry keeps it");
+  // That readBeat, run on a heartbeat stamped the bursts' very millisecond: read before them it stays pre; first read after, never.
+  const fileAt = 1_000_000; let cyclesFrom = fileAt; const beats = new Map<number, { s: number; pre?: true; floor: number }>();
+  const read = () => { const m = { at: fileAt, floorMb: 220 }; beats.set(m.at, { s: Math.round((m.at - cyclesFrom) / 1000), ...(m.at < cyclesFrom || beats.get(m.at)?.pre ? { pre: true as const } : {}), floor: m.floorMb }); };
+  read(); for (const [, x] of beats) x.pre = true; read();
+  assert.equal(burstBaselineMb([], [...beats.values()]), 220, "the pre-burst beat keeps pre on a later read");
+  beats.clear(); read();
+  assert.equal(burstBaselineMb([], [...beats.values()]), null, "a beat first read after the bursts started, at the same millisecond, isn't the baseline");
+  // The burst's start is taken after the pre-burst read, and everything read by then is marked before it.
+  const pre = checkSrc.indexOf("await cycleDiag.readBeat();"); const restart = checkSrc.indexOf("cyclesFrom = cycleDiag.from = Date.now();", pre);
+  assert.ok(pre > 0 && restart > pre && restart < checkSrc.indexOf("for (let k = 1; k <= n; k++)", pre), "the bursts' start follows the pre-burst read");
+  assert.match(checkSrc, /gapMs: gapFrom - cycleDiag\.from/); assert.match(checkSrc, /cycleDiag\.edges\.at\(-1\)\.gapS, cycleDiag\.edges\.at\(-1\)\.gapMs\)/);
+  // scale-check reads the heartbeat once before the first burst, so a beat replaced in the burst's first moments can't lose the floor.
+  const src = await readFile("scripts/scale-check.mjs", "utf8");
+  const setup = src.indexOf("cycleDiag = { beats, settles, readBeat"); const first = src.indexOf("await cycleDiag.readBeat();", setup); const loop = src.indexOf("for (let k = 1; k <= n; k++)", setup);
+  assert.ok(setup > 0 && first > setup && first < loop, "the pre-burst beat is read before the burst loop");
+});
+
+// settle-after-a-burst. 2026-12-18 scale-live on #978 (run 50214581935): a settle before the bursts (211 MB) and one in
+// the first gap (225 MB); in the last gap V8 gave the burst back on its own (469 -> 255 MB) and the quiet worker regrew
+// to 272, under the settler's growth trigger (225 + 48), so nothing settled and the check judged a trough no collection
+// had touched: 255 MB, 44 over, "didn't come back". Replayed through HeapSettler, the old growth-only rule leaves the
+// gap unsettled and fails; the first quiet minute after the burst now settles it, and the gap is judged settle to settle.
+test("settle-after-a-burst: a last gap V8 half-returned on its own gets a settle, and is judged on it, not on its trough", async () => {
+  const { burstReturnVerdict, burstSettleMb } = await import("../scripts/scale-budget.mjs");
+  const { HeapSettler } = await import("../server/memory");
+  // The first gap: V8's own drop, regrowth, the settle to 225 MB and regrowth again (its role here is only reported).
+  const gap1 = Array.from({ length: 37 }, (_, i) => (i < 2 ? 420 : i === 12 ? 225 : 224 + Math.min(i, 30)));
+  const last = [455, 469, 469, 255, 255, 255, 258, 264, 264, 258, 258, 258, 258, 258, 258, 259, 265, 265, 265, 269, 269, 269, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270];
+  const baselineMb = 211; const lastGapS = 420; const compactedMb = 226;
+  const replay = (opts: { burstMb?: number }) => {
+    let now = 176_000; let rss = 225; const settles: { s: number; after: number }[] = [{ s: -24, after: 211 }, { s: 176, after: 225 }];
+    const s = new HeapSettler({ growthMb: 48, minGapMs: 120_000, ...opts, now: () => now, rssMb: () => rss, cpuMs: () => 0, compact: () => { rss = compactedMb; return true; } });
+    const feed = (mb: number, u: number) => { now += 5_000; rss = mb; const x = s.observe(mb, u); if (x) settles.push({ s: x.at / 1000, after: x.afterMb }); };
+    s.observe(225, 0.002);
+    for (let t = 181; t < 300; t += 5) feed(250, 0.002);
+    for (let t = 300; t < lastGapS; t += 5) feed(420, 0.05);
+    for (const mb of last) feed(mb, 0.002);
+    return settles;
+  };
+  // Before: the growth trigger alone (burstMb off) never fires in the last gap, and the trough fails the run.
+  const before = replay({ burstMb: Infinity });
+  assert.equal(burstSettleMb(before, lastGapS), null, "the growth-only settler leaves the last gap unsettled");
+  const old = burstReturnVerdict([gap1, last], { baselineMb, settleMb: null });
+  assert.ok(old.over && old.returnFrom === "trough" && old.troughMb === 255, `judged on a trough no collection touched (${old.returnMb} over)`);
+  // After: the first quiet minute after the burst settles, and the return is read settle to settle.
+  const after = replay({});
+  const settleMb = burstSettleMb(after, lastGapS);
+  assert.equal(settleMb, compactedMb, "a settle in the last gap");
+  const v = burstReturnVerdict([gap1, last], { baselineMb, settleMb });
+  assert.ok(!v.over && v.returnFrom === "settle", `settle to settle: ${v.returnMb} MB`);
+  // Memory a burst keeps still fails: a compaction that can't return it leaves the settle over the budget.
+  assert.equal(burstReturnVerdict([gap1, last], { baselineMb, settleMb: 270 }).over, true);
 });
 
 // burst-return-reads-a-return-without-a-settle. 2026-12-16/17: scale-live failed "No HeapSettler settle in the quiet gap
@@ -350,7 +440,7 @@ test("ci.yml checks main's idle drift after every push to main", async () => {
   const { readFile } = await import("node:fs/promises");
   const job = (await readFile(".github/workflows/ci.yml", "utf8")).split(/^  scale-drift:$/m)[1]?.split(/^  \S/m)[0] ?? "";
   assert.match(job, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
-  assert.match(job, /needs: verify/);
+  assert.match(job, /needs: tests/);
   assert.match(job, /actions: read/);
   assert.match(job, /- run: node scripts\/scale-readings\.mjs --drift$/m);
 });

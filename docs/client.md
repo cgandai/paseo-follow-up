@@ -1068,6 +1068,23 @@ row's Unpin). DOM `mouseenter`/`mouseleave` never fire between an element's desc
 leaves the View. `tests/hover-reveal.test.ts` lists every Pressable `onHoverOut` left in the client with why nothing it
 takes away can be under the pointer.
 
+## Icons say what they are
+
+Invariant 1009 (`an-icon-says-what-it-is`). A control whose face is only an icon (a ×, a gear, a source's mark in the
+Assistant's row, a status glyph) says what it is: `{...hoverTitle(label)}` (`client/hover-title.ts`, the DOM side pure
+in `shared/hover-title.ts`) sets the node's `title` on desktop and shows the same text on a long-press where there is
+no hover (`showLabel`, `client/label-tip.tsx`, standing against the pressed control: `labelPlace` puts it under it, or above it
+with no room, inside the window, touching within 3 px; on the web one element at the end of the body, above every layer; on
+native the topmost `LabelHost`, which every `Layer` and `ToastHost` mounts; never a toast, so it can't push out an
+Undo); with no words it returns no `onLongPress`; the same words are its `accessibilityLabel`. React Native Web drops a `title` prop on a Pressable or
+View, so it is set on the node through a callback ref; it is not a hook, so it works in a list's `map`. `IconButton`
+always carries it, and `SmallButton` and `Segmented` in their icon-only forms. The Assistant's source icons read
+`sourceTip` (`shared/source-display.ts`): the source's name, its server's when they differ, what the Assistant reads
+there and its state; a server no product or recipe names wears an icon from a word in its name or its first letter,
+so two of them never look alike. `tests/icon-hover-label.test.ts` parses every client file and fails on an icon-only
+pressable (no words always drawn: a word behind `&&` doesn't count) without `hoverTitle` or an accessibility label,
+with a short allow list (the hint ?, a PR link's preview) that says why.
+
 ## Cut lines on hover
 
 Invariant 258 (`a-cut-ask-line-shows-itself-whole`). A Needs-you ask line or an option chip cut with "…" shows its whole
