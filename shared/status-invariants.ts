@@ -1379,11 +1379,24 @@ export function violations(w: Workspace, now: number): { id: string; detail: str
   // One reading: every invariant asks needsYou and batchView of the same workspace and clock (shared/status.ts perSnapshot).
   return oneReading(() => checkAll(w, now));
 }
+/**
+ * A check that takes no parameters reads neither the workspace nor the clock (it proves the code on a fixture), so its
+ * answer is the same for every workspace and tick: it runs once per process and the answer is reused
+ * (a-workspace-free-check-runs-once). 2026-12-18: #1017's fixture check ran per workspace on every worker tick and
+ * sweep, and the same-runner idle check read the churn as +10 MB.
+ */
+const fixtureAnswers = new Map<Invariant, string | null>();
+const run = (inv: Invariant, w: Workspace, now: number): string | null => {
+  try { return inv.check(w, now); } catch (error) { return `check threw: ${error instanceof Error ? error.message : String(error)}`; }
+};
 function checkAll(w: Workspace, now: number): { id: string; detail: string }[] {
   const out: { id: string; detail: string }[] = [];
   for (const inv of INVARIANTS) {
     let detail: string | null;
-    try { detail = inv.check(w, now); } catch (error) { detail = `check threw: ${error instanceof Error ? error.message : String(error)}`; }
+    if (inv.check.length === 0) {
+      if (!fixtureAnswers.has(inv)) fixtureAnswers.set(inv, run(inv, w, now));
+      detail = fixtureAnswers.get(inv)!;
+    } else detail = run(inv, w, now);
     if (detail) out.push({ id: inv.id, detail });
   }
   return out;
