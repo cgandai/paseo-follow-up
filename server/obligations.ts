@@ -1,4 +1,5 @@
 import { finishedTask } from "../shared/finished";
+import { checkedCommand } from "../shared/terminal-command";
 import { randomUUID } from "node:crypto";
 import type { Obligation, Workspace } from "../shared/model";
 import { lifecycleWrite } from "../shared/follow-up";
@@ -17,6 +18,8 @@ type Update = {
   question?: string;
   /** While blocked: what the ask wants of the developer, a decision or an action they take and report back. */
   need?: "decision" | "action";
+  /** With an action ask: the one line the developer runs (Copy, Open in terminal). Kept like need; "" clears it. */
+  command?: string;
   /** Background for whoever works it (Make a task: the question and its answer). Kept when an update leaves it out. */
   note?: string;
   dependencyStage?: "merged" | "deployed"; enable_follow_up?: boolean; communication?: Pick<Communication, "threadUrl" | "recipient"> & Partial<Communication>;
@@ -70,6 +73,12 @@ export function updateObligation(w: Workspace, input: Update): Obligation {
   // Kept like the ask across blocked updates that leave it out; a new ask without need is read afresh.
   const need = ask ? input.need ?? (existing?.status === "blocked" && !input.ask && !input.question ? existing.need : undefined) : undefined;
   if (input.need && !ask) throw new Error("need goes with a blocked task's ask (or question).");
+  // ask-to-run-shows-the-command: an action's command is one line, kept like need while the same task stays blocked.
+  const givenCommand = input.command === undefined || input.command === "" ? input.command : checkedCommand(input.command);
+  if (givenCommand && (!ask || pointed)) throw new Error("command goes with a blocked task's own ask (status=blocked, ask, need=action), not with question.");
+  if (givenCommand && input.need === "decision") throw new Error("command goes with need=action: something the developer runs and reports back.");
+  const command = !ask || pointed ? undefined : givenCommand !== undefined ? givenCommand || undefined : input.need === "decision" || (input.ask && input.ask.trim() !== existing?.ask) ? undefined : existing?.status === "blocked" ? existing.command : undefined;
+  const needWithCommand = command ? "action" as const : need;
   if (finishedTask({ status }) && !(existing?.status === status ? evidence.trim() : input.evidence?.trim())) throw new Error("Completed or waived work requires result evidence.");
   if (afterPrs.some(key => !w.prs.some(p => p.key === key))) throw new Error("Register dependency PRs before referencing them.");
   if (lifecycleWrite(existing, { title, afterPrs })) throw new Error("PR approval, merging and deployment belong in Pull requests. Record a concrete follow-up action such as verifying behavior after deployment, with afterPrs and dependencyStage=deployed.");
@@ -104,12 +113,13 @@ export function updateObligation(w: Workspace, input: Update): Obligation {
   Object.assign(record, { updatedAt: new Date(now).toISOString() });
   if (existing) {
     const reopened = ["done", "waived", "blocked"].includes(existing.status) && ["pending", "waiting"].includes(status);
-    if (reopened || existing.title !== title || JSON.stringify(existing.afterPrs) !== JSON.stringify(afterPrs) || existing.dependencyStage !== stage || JSON.stringify(existing.communication) !== JSON.stringify(destination) || JSON.stringify(existing.trigger) !== JSON.stringify(trigger) || existing.enable_follow_up !== followUp || (existing.ask ?? "") !== (ask ?? "") || existing.need !== need || existing.recheckAt !== recheckAt) existing.revision++;
+    if (reopened || existing.title !== title || JSON.stringify(existing.afterPrs) !== JSON.stringify(afterPrs) || existing.dependencyStage !== stage || JSON.stringify(existing.communication) !== JSON.stringify(destination) || JSON.stringify(existing.trigger) !== JSON.stringify(trigger) || existing.enable_follow_up !== followUp || (existing.ask ?? "") !== (ask ?? "") || existing.need !== needWithCommand || existing.recheckAt !== recheckAt) existing.revision++;
     // A changed ask is a new decision: what covered the old one doesn't cover it (syncTaskQuestions looks again).
     if ((existing.ask ?? "") !== (ask ?? "")) delete existing.coveredBy;
     Object.assign(existing, record);
     if (ask) existing.ask = ask; else delete existing.ask;
-    if (need) existing.need = need; else delete existing.need;
+    if (needWithCommand) existing.need = needWithCommand; else delete existing.need;
+    if (command) existing.command = command; else delete existing.command;
     if (recheckAt) existing.recheckAt = recheckAt; else delete existing.recheckAt;
     if (finishedAt) existing.finishedAt = finishedAt; else delete existing.finishedAt;
     if (blockedAt) existing.blockedAt = blockedAt; else delete existing.blockedAt;
@@ -119,7 +129,7 @@ export function updateObligation(w: Workspace, input: Update): Obligation {
     if (input.touches) { if (input.touches.length) existing.touches = [...new Set(input.touches)]; else delete existing.touches; }
     return existing;
   }
-  const added = { ...record, ...(recheckAt ? { recheckAt } : {}), ...(finishedAt ? { finishedAt } : {}), ...(blockedAt ? { blockedAt } : {}), ...(ask ? { ask } : {}), ...(need ? { need } : {}), ...(pointed && ask ? { coveredBy: pointed.id } : {}), ...(input.caller ? { createdBy: input.caller } : {}), ...(input.note ? { note: input.note } : {}), ...(input.touches?.length ? { touches: [...new Set(input.touches)] } : {}), id: randomUUID(), revision: 0 };
+  const added = { ...record, ...(recheckAt ? { recheckAt } : {}), ...(finishedAt ? { finishedAt } : {}), ...(blockedAt ? { blockedAt } : {}), ...(ask ? { ask } : {}), ...(needWithCommand ? { need: needWithCommand } : {}), ...(command ? { command } : {}), ...(pointed && ask ? { coveredBy: pointed.id } : {}), ...(input.caller ? { createdBy: input.caller } : {}), ...(input.note ? { note: input.note } : {}), ...(input.touches?.length ? { touches: [...new Set(input.touches)] } : {}), id: randomUUID(), revision: 0 };
   w.obligations.push(added); return added;
 }
 

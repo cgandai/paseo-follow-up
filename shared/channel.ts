@@ -35,16 +35,64 @@ export type TransportStatus = {
 export const TRANSPORT_OFF: TransportStatus = { state: "off", failures: 0, lastError: null, lastOkAt: null, retryInMs: null };
 
 /** The Telegram channel as Settings and agents see it: never the token (docs/channels.md#settings-and-tools). */
+export const REDACTION_PATTERN_MAX = 200;
+/**
+ * Patterns that can backtrack catastrophically (ReDoS): a quantified group whose body is itself quantified or has
+ * alternatives (`(a+)+`, `(a|aa)*`, `(\w+\s?)*`), or a backreference. Refused when a rule is set; the worker also
+ * runs each rule under a time limit (server/telegram.ts), since no static check catches every case.
+ */
+export function riskyPattern(pattern: string): boolean {
+  if (/\\[1-9]|\\k</.test(pattern)) return true;
+  // Find each group's body (innermost first is enough: nesting repeats the test outward) followed by a quantifier.
+  const plain = pattern.replace(/\\./g, "x").replace(/\[(?:[^\]\\]|\\.)*\]/g, "x");
+  const stack: number[] = [];
+  for (let i = 0; i < plain.length; i++) {
+    if (plain[i] === "(") stack.push(i);
+    else if (plain[i] === ")" && stack.length) {
+      const open = stack.pop()!;
+      const body = plain.slice(open + 1, i).replace(/^\?[:=!]|^\?<[=!]|^\?<\w+>/, "");
+      const quantified = /^(?:[*+]|\{\d*,?\d*\})/.test(plain.slice(i + 1));
+      if (quantified && (/[*+]|\{\d*,\d*\}|\{\d+,\}/.test(body) || body.includes("|"))) return true;
+    }
+  }
+  return false;
+}
+
+/** One redaction rule: a JavaScript regular expression (always global), and what replaces each match. */
+export const REDACTION_RULES_MAX = 20;
+export const redactionRuleSchema = lazySchema(() => z.strictObject({
+  // Zod runs refinements even after .max fails: the compile and the scan check the length first, so an oversized
+  // pattern is refused for its length alone and never compiled or scanned.
+  pattern: z.string().min(1).max(REDACTION_PATTERN_MAX)
+    .refine(p => p.length > REDACTION_PATTERN_MAX || (() => { try { new RegExp(p, "g"); return true; } catch { return false; } })(), "Not a valid regular expression.")
+    .refine(p => p.length > REDACTION_PATTERN_MAX || !riskyPattern(p), "That pattern can take exponential time (a repeated group that repeats inside, or a backreference). Write it without nesting, e.g. ACME-\\d+."),
+  ignoreCase: z.boolean().optional(),
+  replace: z.string().max(80).default("[redacted]"),
+}));
+export type RedactionRule = { pattern: string; ignoreCase?: boolean; replace: string };
+export const redactionSchema = lazySchema(() => z.object({ enable_redaction: z.boolean(), rules: z.array(redactionRuleSchema).max(REDACTION_RULES_MAX) }));
+export type Redaction = { enable_redaction: boolean; rules: RedactionRule[] };
+export const REDACTION_OFF: Redaction = { enable_redaction: false, rules: [] };
+
+
 export const telegramStatusSchema = lazySchema(() => z.object({
   connected: z.boolean(),
   /** The bot's @username while connected. */
   bot: z.string().nullable(),
   paired: z.array(z.object({ name: z.string(), at: z.number() })),
   /** The open one-time code and its t.me link, while one is open. */
-  pairing: z.object({ code: z.string(), link: z.string(), expiresAt: z.number() }).nullable(),
-  /** Messages from anyone not paired (and wrong codes), dropped unanswered. */
+  pairing: z.object({ code: z.string(), link: z.string(), expiresAt: z.number(),
+    /** What to tell the developer, word for word: the link to tap, and the code to send if it doesn't open. */
+    say: z.string() }).nullable(),
+  /** Messages from anyone not paired that didn't pair (wrong or expired codes, anything else). */
   dropped: z.number(),
   transport: z.object({ state: z.enum(["off", "polling", "backoff", "conflict", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable() }),
+  /** The redaction setting (docs/channels.md#redaction): off by default; when on, each rule rewrites outgoing text. */
+  redaction: redactionSchema,
+  /** Whether the bot reacts to messages (eyes saved, writing-hand transcribing, thumbs-up delivered). On by default. */
+  reactions: z.boolean(),
+  /** What the chat is: Telegram bot chats are cloud chats, not end-to-end encrypted (Settings shows it as written). */
+  privacy: z.string(),
 }));
 
 /** Where a channel's messages go: the Assistant, or one agent (a workspace's main agent, picked with `/to`). */
