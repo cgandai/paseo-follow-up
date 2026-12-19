@@ -94,7 +94,7 @@ test("a picture card linked from a question draws at the column's width, on a ph
   assert.equal(isPictureCard([{ id: "b1", type: "media", items: [{ src: { hash: "a".repeat(64), mime: "image/png", bytes: 1, name: "a.png", path: "a.png" } }] }] as never), true);
   assert.equal(isPictureCard([{ id: "b1", type: "text", md: "hi" }] as never), false);
   assert.deepEqual(pictureBox(358), { width: 358, height: 222 }, "a 390-wide phone's card column");
-  assert.deepEqual(pictureBox(1000), { width: 1000, height: 240 });
+  assert.deepEqual(pictureBox(1440), { width: 1440, height: 240 }, "a wide column caps the height");
   // The picture drawn above the title row is its only copy: no 48 px thumbnail of the same image beside the title.
   const one = [{ id: "b1", type: "media", items: [{ src: { hash: "a".repeat(64), mime: "image/png", bytes: 1, name: "a.png", path: "a.png" } }] }] as never;
   assert.equal(cardLinkLead(one, "a.png"), "picture");
