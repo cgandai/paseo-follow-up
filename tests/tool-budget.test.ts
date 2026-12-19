@@ -59,7 +59,10 @@ test("each role's tool list stays inside its token budget", () => {
 // 2026-12-17 (every-developer-turn-has-a-disposition): total 16,900 → 17,000 for sync_workspace's `answered` and
 // update_obligation's `fromTurn` (the one-call clear and the turn a task records, named by the turn-end line), 79 B over;
 // each field's description is two or three words and the line says the rest.
-const TOOL_BYTES = { total: 17_000, perTool: 2_900, description: 850 };
+// 2026-12-19 (merging main into the stack): main's `command` and this stack's `answered`/`fromTurn` were each budgeted
+// to 17,000 from different bases; together 17,113 B, update_obligation 2,926. Raised to cover both (next 100 / 50),
+// not to restore headroom.
+const TOOL_BYTES = { total: 17_200, perTool: 2_950, description: 850 };
 const sent = (t: { name: string; description: string; inputSchema: unknown }) => JSON.stringify({ name: `mcp__paseo__follow_${t.name}`, description: t.description, input_schema: t.inputSchema }).length;
 
 test("agent-text-has-one-home: a main agent's tool definitions stay inside their byte budget", () => {
