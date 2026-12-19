@@ -127,7 +127,7 @@ async function briefDesignShots({ shoot, call, home }) {
     await until(`sources for ${state}`, async () => { const v = await call("follow.brief-sources", {}); return !v.checking; }, { tries: 120, every: 250 });
     const m = build(state);
     await write(m);
-    const tapChip = chip ? async page => { await visible(page.getByRole("button", { name: new RegExp(`^${chip}, `) })).click(); await visible(page.getByTestId("follow-up-source-detail")).waitFor({ timeout: 10_000 }); } : null;
+    const tapChip = chip ? async page => { await visible(page.getByRole("button", { name: new RegExp(`^${chip}: `) })).click(); await visible(page.getByTestId("follow-up-source-detail")).waitFor({ timeout: 10_000 }); } : null;
     for (const theme of ["light", "dark"]) {
       await shoot(`brief-${state}-desktop-${theme}`, DESKTOP, theme, open(m));
       await shoot(`brief-${state}-panel-${theme}`, PANEL, theme, open(m, null, PANEL));
