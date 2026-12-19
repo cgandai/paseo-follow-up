@@ -89,7 +89,7 @@ export const telegramStatusSchema = lazySchema(() => z.object({
   transport: z.object({ state: z.enum(["off", "polling", "backoff", "conflict", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable() }),
   /** The redaction setting (docs/channels.md#redaction): off by default; when on, each rule rewrites outgoing text. */
   redaction: redactionSchema,
-  /** Whether the bot reacts to messages (👀 saved, ✍ transcribing, 👍 delivered). On by default. */
+  /** Whether the bot reacts to messages (eyes saved, writing-hand transcribing, thumbs-up delivered). On by default. */
   reactions: z.boolean(),
   /** What the chat is: Telegram bot chats are cloud chats, not end-to-end encrypted (Settings shows it as written). */
   privacy: z.string(),

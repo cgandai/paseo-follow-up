@@ -68,6 +68,7 @@ import {
   compactRef, rowSubLine, threadsShort, wideLayout, slackBefore, reviewerName, linkedRow,
 } from "../shared/pr-inbox";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { IssuesView } from "./issue-triage";
 import { PrsFleetRouter, prsPageKey, usePrsFleet, type PrsCopy, type PrsFleet } from "./prs-fleet";
 
 /**
@@ -80,7 +81,7 @@ export type PrsParams = { item?: string; view?: string; repo?: string;
   /** Opened from a PR link (invariant 462): "link", the press's time (a new press reopens it) and how the link's PR ships. */
   from?: string; n?: string; via?: string };
 export type PrsDeps = {
-  openPr?: (key: string) => void; openSettings?: () => void; onView?: (view: "list" | "stats") => void;
+  openPr?: (key: string) => void; openSettings?: () => void; onView?: (view: PrsView) => void;
   /** Opens a workspace's view; `hostId`: the host it is on, when another host's copy tracks it (several hosts). */
   openWorkspace?: (workspaceId: string, hostId?: string | null) => void;
   /**
@@ -95,6 +96,7 @@ export type PrsDeps = {
   waitingForPr?: (key: string) => boolean;
 };
 
+export type PrsView = "list" | "stats" | "issues";
 export type Waiting = { word: string | null; line: string; open: () => void };
 
 const NO_COPIES: readonly PrsCopy[] = [];
@@ -113,7 +115,7 @@ const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 /** The page's outcome words take the actions a row shows; Undo's two (draft, auto_merge_off) read as their opposite's. */
 /** How long a queued batch waits for an outcome that is missing from a same-boot read: past the server's 10-minute keep. */
 const QUEUED_KEEP_MS = 11 * 60_000;
-const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks", dequeue: "dequeue", fast_track: "fast_track" };
+const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks", dequeue: "dequeue", fast_track: "fast_track", retarget: "retarget" };
 export function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
   const action = OUTCOME_ACTION[o.action];
   if (!action) return null;
@@ -140,7 +142,9 @@ export function PrsPage(props: PrsPageProps) {
 function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProps & { fleet: PrsFleet | null }) {
   const c = theme.colors;
   const on = useFeatureOn("prs");
-  const view: "list" | "stats" = params.view === "stats" ? "stats" : "list";
+  // Issue triage starts off (invariant 1012): no Issues tab, and a saved or linked "issues" opens the list.
+  const issuesOn = useFeatureOn("issues");
+  const view: PrsView = params.view === "stats" || (params.view === "issues" && issuesOn) ? params.view : "list";
   // Both views read the list: Stats keeps its sections column, so the header holds its place (invariant 428).
   const query = useInboxRead(on, fleet);
   const pageKey = prsPageKey(PRS_KEY, fleet);
@@ -168,6 +172,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   // One repository for List and Stats (invariant 428), saved per developer (invariant 500): a link's own repo shows for
   // its visit only, and a saved one with no open PRs any more reads as all repositories.
   const [chosenRepo, setRepo] = useViewChoice<string | null>("prs_repo", null, params.repo, params.n);
+  const [issueRepos, setIssueRepos] = useState<{ choices: string[]; shown: string | null } | null>(null);
   const [statsRepos, setStatsRepos] = useState<{ choices: RepoChoice[]; shown: string | null } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(params.item ?? null);
@@ -434,8 +439,12 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
   const toasts = <ToastHost theme={theme} compact={compact} />;
-  const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos}
+  const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos} issueRepos={issueRepos}
     selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onSearch={openSearch} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
+  if (view === "issues") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
+    <IssuesView theme={theme} compact={compact} repo={repo} header={header} onRepos={setIssueRepos} openLink={openLink} openWorkspace={openWorkspace} />
+    {toasts}
+  </View>;
   if (view === "stats") {
     const body = <View style={{ flex: 1 }}>{stats?.({ repo, onRepo: setRepo, onChoices: setStatsRepos })}</View>;
     // The list's sections column stays (a press shows that section's list), so the header sits where List has it.
@@ -596,23 +605,30 @@ function CursorMark({ ctx, row }: { ctx: RowCtx; row: Row }) {
 // ---------- header, sections column, count line ----------
 
 /** The page's two-way switch: List or Stats (the host bar and the heading already name the page; say it once). */
-function ViewSwitch({ theme, compact, view, onView }: { theme: Theme; compact: boolean; view: "list" | "stats"; onView?: (v: "list" | "stats") => void }) {
-  return <Segmented theme={theme} compact={compact} value={view} onChange={v => onView?.(v)} options={[{ value: "list", label: "List" }, { value: "stats", label: "Stats" }]} />;
+function ViewSwitch({ theme, compact, view, onView, issues }: { theme: Theme; compact: boolean; view: PrsView; onView?: (v: PrsView) => void; issues: boolean }) {
+  const tr = useText();
+  const options: { value: PrsView; label: string }[] = [{ value: "list", label: tr("prs.views.list") }, { value: "stats", label: tr("prs.views.stats") }];
+  if (issues) options.push({ value: "issues", label: tr("prs.views.issues") });
+  return <Segmented theme={theme} compact={compact} value={view} onChange={v => onView?.(v)} options={options} />;
 }
 
-function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
+function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, issueRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
   /** The repositories Stats reads and the one it shows (its picker, invariant 428); null until Stats has read. */ statsRepos: { choices: RepoChoice[]; shown: string | null } | null;
+  /** The Issues view's repositories and the one it shows (docs/prs.md#issues); null until it has read. */ issueRepos?: { choices: string[]; shown: string | null } | null;
   /** Opens the page's search ("/" from the keyboard). */ onSearch: () => void;
-  ctx: RowCtx; view: "list" | "stats"; meta: string | null; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
+  ctx: RowCtx; view: PrsView; meta: string | null; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
   selecting: boolean; onSelecting: () => void; refreshing: boolean; onRefresh: () => void;
   /** The keys sheet's way in for the mouse (S from the keyboard), as on Home. */ onKeys?: () => void;
 }) {
   const { theme, compact, inbox } = ctx; const c = theme.colors; const t = text(c, compact);
+  const issuesOn = useFeatureOn("issues"); const tr = useText();
   const noun = inbox.noun.Many;
   const repos = inbox.repos;
   // A menu of All and each repository (invariant 421): a press opens it, only a pick filters.
   // Stats has no All: it reads one repository at a time, so its menu lists the repositories with stats (invariant 428).
-  const picker = view === "stats"
+  const picker = view === "issues"
+    ? issueRepos && issueRepos.choices.length > 0 && <RepoMenu theme={theme} compact={compact} icon="BookMarked" value={issueRepos.shown} choices={issueRepos.choices.map(value => ({ value }))} onPick={r => { if (r) onRepo(r); }} />
+    : view === "stats"
     ? statsRepos && statsRepos.choices.length > 0 && <RepoMenu theme={theme} compact={compact} icon="BookMarked" value={statsRepos.shown} choices={statsRepos.choices} onPick={r => { if (r) onRepo(r); }} />
     : repos.length > 1 && <RepoMenu theme={theme} compact={compact} value={repo} all="All repositories" choices={repos.map(value => ({ value }))} onPick={onRepo} />;
   // A GitHub limit or a failed read: "See GitHub use →" opens Follow-up activity's GitHub section (what spent it, since when).
@@ -624,7 +640,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, sel
       : <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>}
     {!compact && useLink}
   </View>;
-  const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} />;
+  const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} issues={issuesOn} />;
   if (compact) return <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <View style={{ flex: 1, minWidth: 0 }}>{sw}</View>
@@ -637,7 +653,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, sel
   </View>;
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : noun}</Text>
+      <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : view === "issues" ? tr("issues.title") : noun}</Text>
       {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} icon="Search" label="Search (/)" tooltip onPress={onSearch} />}
       {view === "list" && onKeys && <IconButton theme={theme} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
       {view === "list" && <IconButton theme={theme} icon="RefreshCw" label={`Read ${inbox.noun.site} now`} tooltip spinning={refreshing} disabled={refreshing} onPress={onRefresh} />}
@@ -938,7 +954,7 @@ function GlyphIcon({ theme, g, p, me, touch = false, size = 14 }: { theme: Theme
   return <View ref={node} accessible accessibilityLabel={tip} style={{ width: 20, alignItems: "center" }}>{icon}</View>;
 }
 
-const PRIMARY_ICON: Partial<Record<Action, string>> = { merge: "GitMerge", approve: "Check", add_reviewers: "UserPlus", open: "ExternalLink", send_fix: "Send" };
+const PRIMARY_ICON: Partial<Record<Action, string>> = { merge: "GitMerge", approve: "Check", add_reviewers: "UserPlus", open: "ExternalLink", send_fix: "Send", retarget: "GitBranch" };
 
 /** Runs a row's primary: Open opens the PR on its forge, every other one goes through follow.pr-batch. */
 function runPrimary(ctx: RowCtx, row: Row, action: Action) {
@@ -1401,6 +1417,8 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
     // Someone else than whom the row names: the picker, one click away beside it.
     if (row.preset) add("add_reviewers", { title: "Pick others…", inMenu: true, run: () => ctx.setPicking(row.key) });
   }
+  // A PR on a merged PR's branch (invariant 1014): Retarget is the one way forward, in place of Merge.
+  if (row.primary?.action === "retarget") add("retarget", { title: row.primary.label, icon: "GitBranch", primary: true, run: () => ctx.act("retarget", [row.key]) });
   if (row.section === "drafts" && row.mine) add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
   // Its workspace has the fix queued (invariant 397): send it to the main agent from here, beside Open workspace.
   if (refuseWhy("send_fix", row) === null) add("send_fix", { title: "Send fix to its agent", icon: "Send", primary: !b.some(x => x.primary), run: () => ctx.act("send_fix", [row.key]) });
@@ -1487,6 +1505,8 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
   const highestRow = open.map(p => inbox.rows.get(prKey(p))).filter(r => r?.primary?.action === "merge").pop();
   const highest = highestRow?.key;
   const count = highestRow ? open.findIndex(p => prKey(p) === highestRow.key) + 1 : 0;
+  // A stack whose bottom sits on a merged PR's branch (invariant 1014): Retarget it in place of Merge stack.
+  const stale = open.map(p => inbox.rows.get(prKey(p))).find(r => r?.primary?.action === "retarget");
   // A narrow rail (a phone, a slim pane) puts each PR's pill under its title (invariant 448): side by side, the pill
   // took the row and cut titles to a few letters.
   const [w, setW] = useState(0);
@@ -1495,6 +1515,7 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingBottom: 4 }}>
       <Icon name="Layers" size={13} color={c.foregroundMuted} />
       <Text style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{`Stack · ${open.length} open${merged ? `, ${merged} merged` : ""}`}</Text>
+      {stale?.primary && <SmallButton theme={theme} compact={compact} title={stale.primary.label} icon="GitBranch" kind="secondary" onPress={() => ctx.act("retarget", [stale.key])} />}
       {highest && <SmallButton theme={theme} compact={compact} title={count === open.length ? `Merge stack · ${count}` : `Merge ${count} of ${open.length}`} icon="GitMerge" kind="secondary" onPress={() => ctx.act("merge", [highest])} />}
       <IconButton theme={theme} compact={compact} icon="Copy" label="Copy stack" tooltip onPress={() => void runAction({ label: "Copy stack", run: () => copyText(stackLines(prs)), success: "Stack copied", failure: "Couldn't copy the stack" })} />
     </View>

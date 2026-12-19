@@ -15,7 +15,7 @@ import { botText } from "./telegram-text";
  *   (3 s). One that follows another within `quietMs` makes it a stream: they collect until it's been quiet for
  *   `quietMs`, and while a voice note is still being transcribed; then they go as ONE message, so the receiver answers
  *   once. `/send` sends what's collected now.
- * - **Acks.** Each message gets a reaction as soon as it's saved (👀), a voice note ✍ while it's transcribed, and 👍
+ * - **Acks.** Each message gets a reaction as soon as it's saved (eyes), a voice note writing-hand while it's transcribed, and thumbs-up
  *   once its batch is delivered, never before. A reaction that fails on the network goes again (backoff), and only the
  *   latest one for a message is sent. The reactions setting turns them off. A voice note's transcript comes back as a
  *   reply under it.
@@ -277,7 +277,7 @@ export class TelegramInbound {
         const chat = s.chats.find(c => c.items.some(i => i.state === "transcribing"));
         const item = chat?.items.find(i => i.state === "transcribing");
         if (!chat || !item) return;
-        // The note stays "transcribing" (so no batch is sent without it) until its echo and ack are out: its 👍 from
+        // The note stays "transcribing" (so no batch is sent without it) until its echo and ack are out: its thumbs-up from
         // the delivery must be the last reaction it gets. `heard` keeps a transcript across a restart.
         let echo: string | null = null;
         let settled: Item["state"] = "ready";
@@ -437,8 +437,8 @@ export class TelegramInbound {
 
   /**
    * A message's reaction (unless the setting is off). It never holds up the caller: a send that fails on the network
-   * goes again with backoff, and only the latest reaction asked for a message is sent (a 👍 is never undone by a late
-   * 👀). The latest is recorded before anything is awaited, and the setting is read before every attempt: turned off,
+   * goes again with backoff, and only the latest reaction asked for a message is sent (a thumbs-up is never undone by a late
+   * eyes). The latest is recorded before anything is awaited, and the setting is read before every attempt: turned off,
    * nothing more is sent. Resolves once this one is sent or given up (tests wait on it).
    */
   private async react(chatId: number, messageId: number, emoji: string | null): Promise<void> {
