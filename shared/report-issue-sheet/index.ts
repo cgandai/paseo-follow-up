@@ -1,4 +1,4 @@
-// Vendored from paseo-plugin-kit v0.5.1-beta.0 (report-issue-sheet/index.ts). Do not edit; change the kit and run `paseo-kit vendor report-issue-sheet <dir>`.
+// Vendored from paseo-plugin-kit v0.5.1-beta.2 (report-issue-sheet/index.ts). Do not edit; change the kit and run `paseo-kit vendor report-issue-sheet <dir>`.
 /**
  * The Report an issue sheet's words, for the plugin's client and server alike: what the report is about, the line saying
  * where it goes, and the title its workspace gets. Its own module, apart from `report-issue`, so a plugin vendors it
@@ -12,7 +12,7 @@ export const KIND_WORD: Record<ReportKind, string> = { bug: "Bug", feature: "Ide
 export const WORKSPACE_TITLE_MAX = 60;
 
 /**
- * A report's new workspace: "<Kind>: <first words>", at most 60 characters, cut at a word with "…". The words are the
+ * A report's new workspace: "<Kind>: <first words>", at most 60 characters, cut at a word with "...". The words are the
  * first line's first sentence of what the developer typed, or of the error when they typed nothing. No AI call.
  */
 export function reportWorkspaceTitle(kind: ReportKind, text: string, error?: string | null): string {

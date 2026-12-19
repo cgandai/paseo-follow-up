@@ -230,19 +230,40 @@ export function followAdapter(store: { snapshot(): Promise<Record<string, any>>;
   };
 }
 
-/** Settings → Agents (`agents.json`): each role's pick, Wait and Progress runs. */
-export function agentsAdapter(store: { load(): Promise<{ file: { roles: Record<string, unknown>; enable_wait?: boolean; enable_outside_runs?: boolean } }>; save(role: never, entry: never): Promise<unknown>; setWait(on: boolean): Promise<unknown>; setOutsideRuns(on: boolean): Promise<unknown> }, after?: () => void): SyncAdapter {
+/** Settings → Agents (`agents.json`): each role's pick, its feature switches and the load threshold. */
+type AgentsFile = { roles: Record<string, unknown>; enable_wait?: boolean; enable_outside_runs?: boolean; enable_coordination_tips?: boolean; enable_task_links?: boolean; enable_task_movers?: boolean; enable_task_wakes?: boolean; task_wakes?: Record<string, unknown>; agent_messages_per_hour?: number };
+type AgentsStore = {
+  load(): Promise<{ file: AgentsFile }>; save(role: never, entry: never): Promise<unknown>;
+  setWait(on: boolean): Promise<unknown>; setOutsideRuns(on: boolean): Promise<unknown>; setCoordinationTips(on: boolean): Promise<unknown>;
+  setTaskLinks(on: boolean): Promise<unknown>; setTaskMovers(on: boolean): Promise<unknown>; setAgentMessagesPerHour(value: number | null): Promise<unknown>;
+  setTaskWakes(on: boolean): Promise<unknown>; setTaskWakeSettings(change: never): Promise<unknown>;
+};
+/** Each feature switch in agents.json (absent means on, so only a false is synced) and the store's setter for it. */
+const AGENT_SWITCHES = {
+  enable_wait: "setWait", enable_outside_runs: "setOutsideRuns", enable_coordination_tips: "setCoordinationTips",
+  enable_task_links: "setTaskLinks", enable_task_movers: "setTaskMovers", enable_task_wakes: "setTaskWakes",
+} as const satisfies Partial<Record<keyof AgentsFile, keyof AgentsStore>>;
+export function agentsAdapter(store: AgentsStore, after?: () => void): SyncAdapter {
+  const switches = Object.keys(AGENT_SWITCHES) as (keyof typeof AGENT_SWITCHES)[];
   return {
-    store: "agents", families: [fieldKey("agents", "roles"), fieldKey("agents", "enable_wait"), fieldKey("agents", "enable_outside_runs")],
+    store: "agents", families: [fieldKey("agents", "roles"), ...switches.map(f => fieldKey("agents", f)), fieldKey("agents", "agent_messages_per_hour"), fieldKey("agents", "task_wakes")],
     async read() {
       const { file } = await store.load();
-      return { ...entries("agents", "roles", file.roles, false), [fieldKey("agents", "enable_wait")]: file.enable_wait === false ? false : undefined, [fieldKey("agents", "enable_outside_runs")]: file.enable_outside_runs === false ? false : undefined };
+      return {
+        ...entries("agents", "roles", file.roles, false),
+        ...Object.fromEntries(switches.map(f => [fieldKey("agents", f), file[f] === false ? false : undefined])),
+        [fieldKey("agents", "agent_messages_per_hour")]: file.agent_messages_per_hour,
+        // A stopped task's wakes: dry run and thresholds, only what differs from the defaults (absent: every default).
+        [fieldKey("agents", "task_wakes")]: file.task_wakes && Object.keys(file.task_wakes).length ? file.task_wakes : undefined,
+      };
     },
     async write(values) {
       for (const [field, list] of byField(values)) for (const { part, value } of list) {
         if (field === "roles" && part) await store.save(part as never, (value ?? null) as never);
-        if (field === "enable_wait") await store.setWait(value !== false);
-        if (field === "enable_outside_runs") await store.setOutsideRuns(value !== false);
+        if (field in AGENT_SWITCHES) await store[AGENT_SWITCHES[field as keyof typeof AGENT_SWITCHES]](value !== false);
+        if (field === "agent_messages_per_hour") await store.setAgentMessagesPerHour(typeof value === "number" ? value : null);
+        // Replaced whole: clear to the defaults, then save the other host's differences.
+        if (field === "task_wakes") { await store.setTaskWakeSettings(null as never); if (value && typeof value === "object") await store.setTaskWakeSettings(value as never); }
       }
       after?.();
     },
