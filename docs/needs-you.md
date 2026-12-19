@@ -127,8 +127,14 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
     `workItems`. Because Paseo hides Claude's hook line, the Stop hook saves the reply it interrupted
     (`hook-state/bookkeeping-<agent>.json`) and the Finished reason uses it (`finishedReply`). An answer is usually the developer's click, which only
     the delivery ledger can tell (`ledgerSender`).
-  - `overseer-forward`: `From the developer via Overseer:` or the legacy `From Tom via Overseer:` (`FORWARD_PREFIXES`),
-    prefix stripped. It counts as the developer only through the ledger (the forwarded-message rule).
+  - `overseer-forward`: `From the developer via the Assistant:` or a legacy spelling (`FORWARD_PREFIXES`), prefix
+    stripped. It counts as the developer only through the ledger (the forwarded-message rule). The Assistant sends it
+    as its own Paseo agent (`assistant-forwards-come-from-the-assistant`), so it also arrives in Paseo's agent-message
+    shapes, where its line may be the shorter `From the developer:` (`SENT_FORWARD_PREFIX`, a forward only in these
+    shapes; typed by the developer it stays theirs): a marked user message (still `overseer-forward`, never `agent`) and the live projection, an `agent_message`
+    tool call that `forwardNote` reads back as the user message it stands for (its call id is the delivery id the
+    ledger matches, `agentNoteId`). `latestPrompt`, `turnPrompt`, Home's tail and linked items ask `forwardNote` before
+    `isAgentNote`.
   - `system`: Paseo's bare `<paseo-system>` (schedule fires) and unknown kinds, and the harness's wrappers (a text that
     opens and closes with a tag, AGENTS.md instructions, command caveats).
   - `developer`: everything else, including Paseo's `kind="user-message"` quoting envelope.
