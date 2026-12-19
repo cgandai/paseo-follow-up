@@ -57,7 +57,7 @@ Talk to the Assistant from Telegram, act on pull requests from anywhere, see wha
 
 ![Setup's Works well with step: Navigator and Smart Session, what each adds next to Follow-up, with Install](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/dbb37fe072a6a4f79e33ccb44132b194725b2a04/docs/screenshots/follow-up-notes-290-works-well.png#900x563)
 
-![An answer box recording with the Dictation plugin, the words showing as they're spoken](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/dbb37fe072a6a4f79e33ccb44132b194725b2a04/docs/screenshots/follow-up-notes-290-dictation.png#900x563)
+![An answer box recording with the Dictation plugin, the words showing as they're spoken](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/7ee2991da03eaba28c7f5b0386a118fa1826ea4b/docs/screenshots/follow-up-notes-290-dictation.png#900x563)
 
 ### Your sidebar, and faster on a phone
 
