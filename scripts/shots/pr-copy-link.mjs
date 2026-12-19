@@ -35,7 +35,7 @@ async function prCopyLinkShots({ shoot }) {
     boxes[name] = { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height), viewport: s };
   };
   for (const theme of ["light", "dark"]) {
-    for (const [size, vp] of [["phone", PHONE], ["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }]]) {
+    for (const [size, vp] of [["phone", PHONE], ["1440", { width: 1440, height: 960 }], ["2560", { width: 2560, height: 1440 }]]) {
       await shoot(`pr-copy-link-idle-${size}-${theme}`, vp, theme, async page => { await open(page, vp); const w = page.viewportSize().width; await box(`pr-copy-link-idle-${size}-${theme}${w === vp.width ? "" : `-w${w}`}`, page, "Copy link"); });
       await shoot(`pr-copy-link-after-${size}-${theme}`, vp, theme, async page => {
         await open(page, vp);
