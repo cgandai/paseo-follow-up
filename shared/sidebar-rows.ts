@@ -13,7 +13,15 @@ import { followUpRowOn } from "./display";
 /** A Lucide icon name, or Follow-up's own glyph as inline SVG in `currentColor` (the host's Icon draws either). */
 export type RowIcon = string | { svg: string };
 
-export const ROW_ICONS: { catchUp: RowIcon; dispatch: typeof NEW_ICON; prs: string } = { catchUp: "Layers", dispatch: NEW_ICON, prs: "GitPullRequest" } as const;
+/**
+ * Catch up's icon: a card in front, the next one tilted behind it, the two the same card (same size, corners, stroke
+ * and caps; the back one is the front rect turned 14 degrees, drawn only where it shows). Drawn on Lucide's grid in
+ * Lucide's stroke, so it sits with the icon-set rows beside it. Tom picked it 2026-12-19 (Q329), asking that the back
+ * card have the front one's curved corners.
+ */
+export const CATCH_UP_ICON = { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7.5" width="11.5" height="13.5" rx="2"/><path d="M8.92 7.5L9.92 3.49A2 2 0 0 1 12.34 2.03L19.62 3.85A2 2 0 0 1 21.07 6.27L18.78 15.49A2 2 0 0 1 16.35 16.95L14.5 16.49"/></svg>' } as const;
+
+export const ROW_ICONS: { catchUp: RowIcon; dispatch: typeof NEW_ICON; prs: string } = { catchUp: CATCH_UP_ICON, dispatch: NEW_ICON, prs: "GitPullRequest" } as const;
 
 /**
  * Every row Follow-up registers in Paseo's sidebar, each with the one Display field that switches it (invariant 332):
