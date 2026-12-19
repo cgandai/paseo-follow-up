@@ -709,5 +709,9 @@ export default texts(() => ({
       orphaned: ["Your dictation finished after its box closed. It's saved in Settings → Dictation.",
         "Toast when dictated words arrive after the box they were for closed."],
     },
+    iconLabel: {
+      notesOnGitHub: ["Release notes on GitHub",
+        "Hover, long-press and screen-reader name of the link icon in What's new: opens every version's changelog."],
+    },
   },
 }));

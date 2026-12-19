@@ -318,7 +318,8 @@ test("287: a resource row opens the resource; one … on the row's DOM hover hol
   try {
     await p.press(/^Resources /);
     assert.ok(p.probe.presses.some(x => x.label === "Actions for Payments data model"), "touch: the … always shows");
-    await p.gesture("onLongPress", /Payments data model/);
+    // The row itself, not its … (an icon button, whose long-press shows its name: an-icon-says-what-it-is).
+    await p.gesture("onLongPress", /^(?!Actions for ).*Payments data model/);
     const restore = p.lift();
     try {
       const before = p.probe.rpcs["follow.set-linked-items"] ?? 0;

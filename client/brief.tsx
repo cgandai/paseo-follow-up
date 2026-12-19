@@ -46,8 +46,11 @@ import { DismissX, RevealScope, useDismiss } from "./dismiss";
 import { clearPendingAnswer, confirmPendingAnswer, failPendingAnswer, markSentHere, setPendingAnswer } from "./pending-answers";
 import { DictatedField } from "./dictation";
 import type { Theme } from "./theme";
+import { CommandRow } from "./command-row";
 import { NoteLink } from "./note-link";
 import { askEnded } from "../shared/ask-ended";
+import { hoverTitle } from "./hover-title";
+import { useText } from "./i18n";
 
 /**
  * The brief card (design §2): the ask in one line, decisions as option rows, only the context needed, and the one
@@ -130,6 +133,7 @@ function OptionRow({ option, recommended, sending, disabled, tight, open, onTogg
   /** A single-decision card with a note typed: the tap sends this letter with it, and the row says so. */
   withNote?: boolean;
 }) {
+  const tr = useText();
   // The shared option row (client/option-list.tsx), as every surface draws it; this adds the card's own modes.
   const showDetail = !!option.consequence && (!tight || open);
   const readonly = mode === "readonly";
@@ -152,7 +156,7 @@ function OptionRow({ option, recommended, sending, disabled, tight, open, onTogg
     role={radio ? "radio" : readonly ? "text" : "button"} a11yLabel={label} a11yHint={mode === "select" && selected ? "Tap again to clear" : option.consequence ?? undefined}
     a11yState={radio ? { checked: selected, disabled } : { disabled: disabled || readonly, busy: sending }} onPress={onPress}
     below={compact ? chip : null} aside={compact ? null : chip}
-    trailing={tight && !!option.consequence ? <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${open ? "Hide" : "Show"} what ${option.letter} means`} onPress={onToggle}
+    trailing={tight && !!option.consequence ? <Pressable {...hoverTitle(tr(open ? "home.iconLabel.hideMeaning" : "home.iconLabel.showMeaning", { letter: option.letter }))} accessibilityRole="button" aria-expanded={open} accessibilityLabel={tr(open ? "home.iconLabel.hideMeaning" : "home.iconLabel.showMeaning", { letter: option.letter })} onPress={onToggle}
       style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => ({ ...ring(focused, c), width: 44, alignItems: "center", justifyContent: "center", borderLeftWidth: 1, borderLeftColor: c.border, backgroundColor: pressed ? c.surface2 : "transparent" })}>
       <View style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}><Icon name="ChevronDown" size={16} color={c.foregroundMuted} /></View>
     </Pressable> : null} />;
@@ -257,6 +261,9 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
     </View>}
     {/* Clamped by lines (a word boundary, with an ellipsis), never cut in the data; long context opens in full. */}
     {showExtra && !readonly && clamps(b.context, CONTEXT_LINES, contextWidth) && <Reveal label="Show more" openLabel="Show less" open={fullContext} onPress={() => setFullContext(v => !v)} c={c} compact={compact} />}
+
+    {/* ask-to-run-shows-the-command: an Action's command after its reason, verbatim with Copy and Open in terminal, while it asks. */}
+    {!readonly && !!b.command && <CommandRow command={b.command} workspaceId={b.workspaceId ?? workspace?.id ?? null} theme={{ colors: c } as Theme} compact={compact} />}
 
     {showExtra && (b.facts.length > 0 || b.links.length > 0) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
       {b.facts.slice(0, 3).map((f, i) => { const col = factTone(f.tone, c); return <View key={`f${i}`} style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, minHeight: 24, borderRadius: 6, backgroundColor: f.tone === "muted" ? c.surface2 : withAlpha(col, isLight(c) ? 0.1 : 0.14) }}>
