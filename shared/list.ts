@@ -34,7 +34,7 @@ const WORKSPACE_DETAIL = { inventory: true, excludedStacks: true, nextMessage: t
  * and its deploy state (stack bars, "N more merged", deploy waits, search), never its checks, threads or reviewers.
  * Optional in the list type, so a list view that reads one must handle a merged PR without it.
  */
-const OPEN_ONLY = { head: true, draft: true, graphiteMergeStatus: true, conflict: true, reviewDecision: true, changesRequested: true, mine: true, reviewers: true, mergeWhenReady: true, threads: true, failedChecks: true, otherFailedChecks: true, checksPending: true, checksRunning: true, mergeStateStatus: true, inMergeQueue: true, queueEntry: true, labels: true, queueEvents: true } as const;
+const OPEN_ONLY = { head: true, draft: true, graphiteMergeStatus: true, conflict: true, reviewDecision: true, changesRequested: true, mine: true, reviewers: true, mergeWhenReady: true, threads: true, failedChecks: true, otherFailedChecks: true, checksPending: true, checksRunning: true, mergeStateStatus: true, inMergeQueue: true, queueEntry: true, labels: true, queueEvents: true, baseMerged: true } as const;
 export const listSnapshotSchema = lazySchema(() => snapshotSchema.omit(SNAPSHOT_DETAIL).partial(OPEN_ONLY).extend({
   // Read stamps travel apart from the entry (splitReadStamps, read-stamps-never-count): optional on the wire, filled
   // back in by the client store before any reader sees the entry.
@@ -188,7 +188,9 @@ export function provisionalWorkspace(entry: ListWorkspace): Workspace {
   // folds and orders every PR as the read will; their checks, deploy and reviews wait for it (drawn as nothing). The
   // settled tasks come back too ("N tasks done", the Tasks card's finished and this week). Settled questions don't:
   // their chat cards read the link form (shared/moments.ts), and the view's question lists wait for the read.
-  const { settled: _counts, settledPrs = [], settledTasks = [], settledQuestions: _questions, ...rest } = entry;
+  // `settled` and `settledQuestions` stay on the frame (in `rest`): they say it is a lite copy, so a brief's question in
+  // neither list is on its way, not settled (shared/ask-ended.ts askEnded); the read replaces the frame whole.
+  const { settledPrs = [], settledTasks = [], ...rest } = entry;
   return {
     ...rest,
     inventory: null, excludedStacks: [], nextMessage: undefined,

@@ -19,6 +19,7 @@ import { realPrError } from "../shared/pr-error";
 import { RERUN_CONCLUSIONS } from "../shared/rerun-checks";
 import { queueEventsOf, requeue, resolveQueue, type MergeQueueSetting } from "../shared/merge-queue";
 import type { Gitlab } from "./gitlab";
+import { MERGED_BASE_FIELDS, mergedBase } from "../shared/pr-actions";
 const exec = promisify(execFile);
 type Node = Record<string, any>;
 export type Observation = { snapshot: Snapshot | null; error: string | null };
@@ -189,7 +190,7 @@ author{login}
 ${QUEUE_FIELDS}
 reviewRequests(first:100){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Team{slug}}}}
 latestReviews(first:100){pageInfo{hasNextPage} nodes{state submittedAt commit{oid} author{__typename login}}}
-baseRef{branchProtectionRule{requiredStatusCheckContexts} ${RULES} associatedPullRequests(first:100,states:[OPEN]){nodes{number headRefName state headRepository{nameWithOwner}}}}
+baseRef{branchProtectionRule{requiredStatusCheckContexts} ${RULES} associatedPullRequests(first:100,states:[OPEN]){nodes{number headRefName state headRepository{nameWithOwner}}} ${MERGED_BASE_FIELDS}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved first:comments(first:1){nodes{author{login} viewerDidAuthor}} comments(last:1){nodes{updatedAt viewerDidAuthor}}}}
 commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS} pageInfo{hasNextPage} nodes{
 ...on CheckRun{name status conclusion databaseId startedAt} ...on StatusContext{context state}
@@ -198,7 +199,7 @@ commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS}
 /**
  * An open PR's changed paths (coordination's lanes and hot files, `Snapshot.files`). Asked only of a PR that needs them
  * (`needsFiles`): only a push changes them, and asking on every full read cost up to a point more per chunk (measured
- * with rateLimit(dryRun:true): 15 PRs 31 → 32 points, one PR 2 → 2).
+ * with rateLimit(dryRun:true): 15 PRs 31 -> 32 points, one PR 2 -> 2).
  */
 export const FILES_FIELD = "files(first:100){nodes{path}}";
 /**
@@ -305,7 +306,7 @@ export class Github {
    * a test injects one.
    */
   constructor(run?: (args: string[], repo: string) => Promise<string>, private graphite?: Pick<Graphite, "observe" | "status">, private deployments?: Pick<Deployments, "observe">, api?: GithubApi, private now = Date.now) {
-    // Writes through gh count with the rest (invariant 439): `gh api` spends REST, `gh pr …` GraphQL; the account is the repository's owner.
+    // Writes through gh count with the rest (invariant 439): `gh api` spends REST, `gh pr ...` GraphQL; the account is the repository's owner.
     this.run = run ?? (async (args, repo) => {
       const record = (outcome: "ok" | "failed") => githubUsage().record({ path: "pr-actions", bucket: args[0] === "api" ? "core" : "graphql", account: repo.split("/")[0] ?? "", outcome });
       try { const out = (await exec("gh", args, { env: await ghWriteEnvironment(repo, r => githubApi().tokenFor(r)), timeout: 25_000, maxBuffer: 4 * 1024 * 1024 })).stdout; record("ok"); return out; } catch (error) { record("failed"); throw error; }
@@ -347,7 +348,7 @@ export class Github {
     try { await this.run(args, repo); } catch (error) { throw writeError(error, uncertain); }
   }
   /**
-   * The GitLab module for a write on a GitLab merge request (`glab api …/merge`, `glab mr update`), loaded on demand like its reader
+   * The GitLab module for a write on a GitLab merge request (`glab api .../merge`, `glab mr update`), loaded on demand like its reader
    * (invariant 335): every write funnels through here, so pr-actions never imports GitLab code. Tests replace it.
    */
   gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers" | "removeReviewers" | "approve" | "unapprove" | "retryPipeline" | "readNow" | "bytesNow" | "writeOn">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
@@ -734,6 +735,8 @@ export class Github {
             if (!data.files) { const kept = keptFiles(p.snapshot, data); if (kept) snapshot.files = kept; }
             // Whether the base is another open PR's branch: a stack may land on a base no PR owns (invariant 419).
             if (data.baseRefName !== trunk && data.baseRef?.associatedPullRequests) snapshot.baseIsPr = !!stacked(data);
+            // Or a merged PR's branch, which a merge must never land in (invariant 1014).
+            if (open && !snapshot.baseIsPr) { const dead = mergedBase(data, trunk); if (dead) snapshot.baseMerged = dead; }
             const print = fingerprint(data);
             if (print) this.fingerprints.set(p.key, print); else this.fingerprints.delete(p.key);
             this.fullAt.set(p.key, this.now());

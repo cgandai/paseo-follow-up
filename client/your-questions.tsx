@@ -180,7 +180,7 @@ export function AnswerActions({ r, theme, compact, onRead, onReply, onTask, onAs
       {!!r.answer && !failed && <Button theme={theme} compact={compact} icon={tight ? undefined : "ListTodo"} title={`${bar || narrow ? tr("needsYou.yourQuestions.task") : tr("needsYou.yourQuestions.makeATask")}${k("T")}`} accessibilityLabel={tr("needsYou.yourQuestions.makeATask2", { detail: k("T") })} accessibilityHint={tr("needsYou.yourQuestions.addsATaskForTheAgentThat")} loading={busy === "task"} disabled={!!busy} onPress={onTask} />}
       {!r.answer && r.state === "chat" && openChat && <Button theme={theme} compact={compact} icon="MessageSquare" title={tr("needsYou.yourQuestions.openChat", { detail: k("O") })} accessibilityLabel={tr("needsYou.yourQuestions.openChat", { detail: k("O") })} onPress={openChat} />}
     </View>
-      <IconButton theme={theme} compact={compact} icon="Ellipsis" label={more ? tr("needsYou.yourQuestions.fewerActions") : tr("needsYou.yourQuestions.moreActions")} tooltip={!compact} onPress={() => setMore(v => !v)} />
+      <IconButton theme={theme} compact={compact} icon="Ellipsis" label={more ? tr("needsYou.yourQuestions.fewerActions") : tr("needsYou.yourQuestions.moreActions")} onPress={() => setMore(v => !v)} />
     </View>
     {menu}
     {/* A question asked in the chat was meant to be answered there: no note that it came from the chat. */}
@@ -324,7 +324,7 @@ function AskField({ workspaceId, theme, compact, folded = false }: { workspaceId
     // The words and images stay unless the question is recorded.
     acts.ask({ workspaceId, ask: words.trim(), via: "field", images: img.uploads() }).then(() => { setWords(""); img.clear(); }, e => setError(errorText(e))).finally(() => setBusy(false));
   };
-  const sendButton = (words.trim() || busy) ? <IconButton theme={theme} compact={compact} icon="Send" label={tr("needsYou.yourQuestions.askTheMainAgent")} tooltip={!compact} spinning={busy} disabled={!words.trim() || busy || !!img.blocked} color={c.foreground} onPress={send} /> : null;
+  const sendButton = (words.trim() || busy) ? <IconButton theme={theme} compact={compact} icon="Send" label={tr("needsYou.yourQuestions.askTheMainAgent")} spinning={busy} disabled={!words.trim() || busy || !!img.blocked} color={c.foreground} onPress={send} /> : null;
   // Folded: one quiet row, so the pane shows one text field (the dock's) until you choose to ask.
   if (!open && !words) return <View style={{ paddingHorizontal: compact ? 14 : 12, paddingBottom: 12 }}>
     <Pressable accessibilityRole="button" accessibilityLabel={tr("needsYou.yourQuestions.askTheMainAgent")} accessibilityHint={tr("needsYou.yourQuestions.opensAFieldForAQuestionTo")} onPress={() => setOpen(true)}
