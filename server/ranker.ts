@@ -27,7 +27,7 @@ import { isGithubOff } from "../shared/github-setup";
 export const inputsHash = (inputs: RankInputs) => createHash("sha256").update(stableInputs(inputs)).digest("hex").slice(0, 32);
 /**
  * What decides whether the model runs again: the inputs, plus who ranks and how (provider, model, effort, the
- * prompt). Switching the ranker to another model in Settings → Agents re-ranks at the next run.
+ * prompt). Switching the ranker to another model in Settings -> Agents re-ranks at the next run.
  */
 export const rankKey = (inputs: RankInputs, role: Pick<RankerRole, "provider" | "model" | "thinking">) =>
   createHash("sha256").update(stableInputs(inputs)).update(JSON.stringify([role.provider, role.model, role.thinking, RANK_SYSTEM, RANK_STRICT, REASON_SYSTEM])).digest("hex").slice(0, 32);
@@ -35,7 +35,7 @@ export const rankKey = (inputs: RankInputs, role: Pick<RankerRole, "provider" | 
 // ---------- role ----------
 
 /**
- * The ranker's provider, model and limits, from the ranker role in Settings → Agents. These defaults match its
+ * The ranker's provider, model and limits, from the ranker role in Settings -> Agents. These defaults match its
  * ROLE_DEFAULTS.ranker and fill any limit the role leaves unset. Never a hardcoded model at the call site.
  */
 export type RankerRole = { provider: string; model: string | null; thinking: string | null; dailyCap: number; maxPromptChars: number | null; cadenceMinutes: number };
@@ -68,7 +68,7 @@ export function rankIssue(i: QueueIssue & { change: string | null }): RankIssue 
 }
 
 /**
- * A chat search's reply: the concise form ("1. DM with Dana, Lee Park - Lee Park: text… 2026-11-09 18:12:18 IST"), or
+ * A chat search's reply: the concise form ("1. DM with Dana, Lee Park - Lee Park: text... 2026-11-09 18:12:18 IST"), or
  * a JSON message list (chatJsonMessages: Slack's own server and the search API's `results.messages`). The developer's own
  * messages and bots are dropped.
  */
@@ -93,7 +93,7 @@ export function parseSlackSearch(text: string, self: string | null): RankMessage
     const link = /\s*(https:\/\/[^\s]+\/archives\/[^\s]+)\s*/.exec(at ? item.slice(0, at.index) : item);
     const rest = (at ? item.slice(0, at.index) : item).replace(link?.[0] ?? "\u0000", " ").trim();
     const head = /^(.*?),\s*([^:]{1,80}?)\s*-\s*([^:]{1,80}?):\s*([\s\S]*)$/.exec(rest);
-    const where = head ? head[1] : "Slack"; const who = head ? head[3].trim() : null; const msg = (head ? head[4] : rest).replace(/…$/, "").trim();
+    const where = head ? head[1] : "Slack"; const who = head ? head[3].trim() : null; const msg = (head ? head[4] : rest).replace(/\u2026$/, "").trim();
     if (!msg || (who && self && who.toLowerCase() === self.toLowerCase()) || bot(who)) continue;
     out.push({ where, who, text: msg, at: at ? at[1] : null, ...(link ? { url: link[1] } : {}) });
   }
@@ -125,10 +125,10 @@ export const planArgs = (input: RunInput) => {
 /** The Artifact tool needs CLAUDE_CODE_ARTIFACT=1, and Claude Code drops it when nonessential traffic is off. */
 export const PLAN_ENV = { CLAUDE_CODE_ARTIFACT: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "" };
 
-/** Moved to shared/morning-brief.ts (Settings → Morning brief owns the plan link); kept here for older imports. */
+/** Moved to shared/morning-brief.ts (Settings -> Morning brief owns the plan link); kept here for older imports. */
 export { canonicalArtifactUrl };
 
-/** A source the developer turned off in Settings → Morning brief: the ranker reads it as "off", not failed. */
+/** A source the developer turned off in Settings -> Morning brief: the ranker reads it as "off", not failed. */
 export class SourceOffError extends Error { constructor(label: string) { super(`${label} is off in the brief.`); this.name = "SourceOffError"; } }
 /** The brief's switches for one source: whether it's on, and which mcpproxy servers it may read. */
 export type SourceGate = (id: "chat" | "calendar" | "mail" | "github") => Promise<{ on: boolean; allowed?: (server: string) => boolean }>;
@@ -218,7 +218,7 @@ export const rankerStateSchema = z.object({
   /** Each ranked workspace's last score and the fingerprint of its own inputs, for damping. */
   prev: z.record(z.string(), z.object({ score: z.number(), fp: z.string() })).default({}),
   slackSince: z.number().nullable(),
-  /** Each failed source's one-line error from the last run (Settings → Morning brief shows it under the source). */
+  /** Each failed source's one-line error from the last run (Settings -> Morning brief shows it under the source). */
   errors: z.record(z.string(), z.string()).default({}),
   planning: z.object({ url: z.string(), at: z.string(), value: z.object({ title: z.string().nullable(), url: z.string().nullable(), items: z.array(z.object({ level: z.string(), title: z.string(), keys: z.array(z.string()) })) }) }).nullable(),
   /**
@@ -253,7 +253,7 @@ export type RankerDeps = {
   /** Where the developer's day is (the brief's clock). Default: the host's zone and its usual week. */
   clock?: () => Promise<Clock>;
   now?: () => number;
-  /** The brief's windows (Settings → Morning brief): chat hours, and calendar days from the start of today. */
+  /** The brief's windows (Settings -> Morning brief): chat hours, and calendar days from the start of today. */
   windows?: () => Promise<{ chatHours: number; calendarDays: number }>;
   /** Why a source failed (one short line). Defaults to console.warn, the daemon log. */
   log?: (line: string) => void;
@@ -269,7 +269,7 @@ const RESTAMP_MS = 4 * 3_600_000;
  */
 export class Ranker {
   private running: Promise<RankResult> | null = null;
-  /** Whether a ranking is running now (Settings → General waits for it). */
+  /** Whether a ranking is running now (Settings -> General waits for it). */
   isRunning(): boolean { return this.running != null; }
   /** A run started or finished (the Home feed pushes the ranker's status). */
   onRunChange: () => void = () => {};
@@ -278,7 +278,7 @@ export class Ranker {
   private clock(): Promise<Clock> { return this.d.clock?.() ?? Promise.resolve(clockFor(BRIEF_SETTINGS_DEFAULT, null)); }
   private get path() { return join(this.d.directory, "ranker.json"); }
   /**
-   * Read a plan now (Settings → Morning brief, `set_brief_plan`'s dry run): one artifact read, kept as the ranker's
+   * Read a plan now (Settings -> Morning brief, `set_brief_plan`'s dry run): one artifact read, kept as the ranker's
    * plan for the day, so the next ranking doesn't read it again.
    */
   async readPlan(url: string): Promise<RankPlanning> {

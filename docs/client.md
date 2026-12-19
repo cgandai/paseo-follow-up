@@ -136,7 +136,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/row-menu.tsx`, `client/menu-item.tsx`, `client/row-actions.ts`, `shared/row-menu.ts`, `client/panel-menu.tsx`, `client/rename.tsx` | The row menu: right-click, long-press or the menu key (Shift+F10) on a Home row or search result. See [Row menu](#row-menu). |
 | `client/home-view.ts` | Home's derived model: sort choice, priorities, titles for search, limits. |
 | `client/home-data.ts` | Paseo's own workspace list, for untracked rows (Quiet) and header buttons; `useHomeModel`, Home's model for every surface that draws it (Home, Catch up, the sidebar view, the sidebar rows' count), built once per store change and shared (`sharedHome`, invariant 141). |
-| `client/sidebar-view.tsx`, `client/sidebar-visibility.ts`, `shared/sidebar-hosts.ts` | Home's list as Paseo's sidebar (on hosts that support it), and its registration. With two hosts or more it draws one list over every host: each host's copy registers its fleet entry (`registerSidebarSection`, placed by `assignHostSections`), `client/fleet.ts` merges them into one `HomeSources` and routes every action to the owning copy, a host without a compatible copy adds its workspaces as plain Quiet rows, and rows from hosts other than the main one carry the host's label (AGENTS.md invariants 356, 363, 364). `client/fleet-view.tsx` is the gate: the registry, the last-seen memory and `WithFleet`, through which Home, the Catch up it draws and the sidebar rows' badges read the same merged sources (one host: their own copy's, unchanged), with every action routed to the owning host and the detail pane naming the host (invariants 401-403). |
+| `client/sidebar-view.tsx`, `client/sidebar-visibility.ts`, `shared/sidebar-hosts.ts` | Home's list as Paseo's sidebar (on hosts that support it), and its registration. With two hosts or more it draws one list over every host: each host's copy registers its fleet entry (`registerSidebarSection`, placed by `assignHostSections`), `client/fleet.ts` merges them into one `HomeSources` and routes every action to the owning copy, a host without a compatible copy adds its workspaces as plain Quiet rows, and rows from hosts other than the main one carry the host's label (AGENTS.md invariants 356, 363, 364). `client/fleet-view.tsx` is the gate: the registry, the last-seen memory and `WithFleet`, through which Home, the Catch up it draws and the sidebar rows' badges read the same merged sources (one host: their own copy's, unchanged), with every action routed to the owning host and the detail pane naming the host (invariants 401-403). On a phone the list ends with room for Paseo's floating controls only where they float over the view: `FrameGuard` reports the window under the view's frame and `phoneEnd` drops the room on Paseo 0.21.2+, which bounds the view above them itself (invariant 413). |
 | `client/tab-showing.ts` | Whether a workspace's Follow-up tab is on screen (`useTabShowing`) and whether the side panel's column is (`useColumnShowing`); each reports its own root (web only). Beside the tab the side panel draws the new view's column, which drives the tab's reader (`tabLink`: the tab publishes its row, the panel sends picks); the tab gives the reader its whole width while the column shows (invariant 278). Pure part: `shared/tab-showing.ts`. |
 | `client/open-steps.ts` | Runs a picked row's open steps (`rowOpenSteps`, invariant 135): the workspace view's tab alone, or the agent's chat with the view docked in the side panel; `openRowChat` is Open chat's plan wherever it's offered (the view's More, the tab's Open chat). |
 | `client/row-badges.tsx`, `shared/row-badges.ts` | Paseo 0.17.1+: Follow-up's badges on Paseo's own sidebar workspace rows (`addWorkspaceRowBadgeItem`). One item, "Follow-up: Done" in the sidebar's Show menu: a green Done where Home shows the workspace as Done, read from the live store (no poll of its own). It replaces the worker's Done label there; older hosts register nothing and keep the label (invariant 113). |
@@ -1067,6 +1067,23 @@ control vanished as the pointer reached it, and with it gone nothing brought the
 row's Unpin). DOM `mouseenter`/`mouseleave` never fire between an element's descendants, and focus counts until it
 leaves the View. `tests/hover-reveal.test.ts` lists every Pressable `onHoverOut` left in the client with why nothing it
 takes away can be under the pointer.
+
+## Icons say what they are
+
+Invariant 1009 (`an-icon-says-what-it-is`). A control whose face is only an icon (a ×, a gear, a source's mark in the
+Assistant's row, a status glyph) says what it is: `{...hoverTitle(label)}` (`client/hover-title.ts`, the DOM side pure
+in `shared/hover-title.ts`) sets the node's `title` on desktop and shows the same text on a long-press where there is
+no hover (`showLabel`, `client/label-tip.tsx`, standing against the pressed control: `labelPlace` puts it under it, or above it
+with no room, inside the window, touching within 3 px; on the web one element at the end of the body, above every layer; on
+native the topmost `LabelHost`, which every `Layer` and `ToastHost` mounts; never a toast, so it can't push out an
+Undo); with no words it returns no `onLongPress`; the same words are its `accessibilityLabel`. React Native Web drops a `title` prop on a Pressable or
+View, so it is set on the node through a callback ref; it is not a hook, so it works in a list's `map`. `IconButton`
+always carries it, and `SmallButton` and `Segmented` in their icon-only forms. The Assistant's source icons read
+`sourceTip` (`shared/source-display.ts`): the source's name, its server's when they differ, what the Assistant reads
+there and its state; a server no product or recipe names wears an icon from a word in its name or its first letter,
+so two of them never look alike. `tests/icon-hover-label.test.ts` parses every client file and fails on an icon-only
+pressable (no words always drawn: a word behind `&&` doesn't count) without `hoverTitle` or an accessibility label,
+with a short allow list (the hint ?, a PR link's preview) that says why.
 
 ## Cut lines on hover
 

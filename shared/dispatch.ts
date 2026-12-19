@@ -71,7 +71,7 @@ export const dispatchActionSchema = lazySchema(() => z.strictObject({
   icon: z.enum(ACTION_ICONS),
   description: z.string().trim().max(80),
   instructions: z.string().min(1).max(INSTRUCTIONS_MAX),
-  /** null: New's default agent (Settings → Agents). */
+  /** null: New's default agent (Settings -> Agents). */
   agent: actionAgentSchema.nullable(),
   workspace: z.enum(["worktree", "local"]),
   branch: z.enum(["source-or-title", "title"]),
@@ -91,7 +91,7 @@ const builtin = (a: Omit<DispatchAction, "builtin" | "by" | "agent" | "hidden" |
   branch: a.branch ?? "source-or-title", follow: a.follow, appliesTo: a.appliesTo ?? ["issue"], hidden: a.hidden ?? false, builtin: a.id as DispatchAction["builtin"],
 });
 
-/** The built-in set, in order. The first visible one is ↵, the second ⌥↵. Nothing here names a team, repo or person. */
+/** The built-in set, in order. The first visible one is Enter, the second Option+Enter. Nothing here names a team, repo or person. */
 export const BUILTIN_ACTIONS: readonly DispatchAction[] = [
   builtin({ id: "pr", name: "Create PR", icon: "git-pull-request", description: "Build it and open a PR",
     instructions: "Work on {key} “{title}” ({url}).\nRead {key} yourself, all of it: comments, attachments, linked docs and threads.\nBuild it and open a PR from {branch} against {base} in {repo}; register it with Follow-up.\n\n{why}\n\n{words}",
@@ -138,7 +138,7 @@ export function effectiveActions(saved: readonly DispatchAction[] | null): Dispa
   const ids = new Set(saved.map(a => a.id));
   return [...saved.map(currentBuiltin), ...BUILTIN_ACTIONS.filter(a => !ids.has(a.id) && !(a.builtin && saved.some(s => s.builtin === a.builtin)))];
 }
-/** The actions a source offers, visible ones first in list order: the first is ↵, the second ⌥↵. */
+/** The actions a source offers, visible ones first in list order: the first is Enter, the second Option+Enter. */
 export function actionsFor(actions: readonly DispatchAction[], kind: SourceKind): DispatchAction[] {
   const applies = kind === "pr" ? "pr" : "issue";
   return actions.filter(a => !a.hidden && a.appliesTo.includes(applies));
@@ -158,7 +158,7 @@ export function validateAction(raw: unknown): { ok: true; action: DispatchAction
   return { ok: true, action: parsed.data };
 }
 
-/** `text` cut to at most `max` UTF-8 bytes at a character boundary, with "…" when cut. */
+/** `text` cut to at most `max` UTF-8 bytes at a character boundary, with "..." when cut. */
 export function clipBytes(text: string, max: number): string {
   if (utf8Length(text) <= max) return text;
   let out = "", used = 0;
@@ -179,7 +179,7 @@ const TEXT_VALUES = ["title", "words", "body", "why"] as const;
 const NAMES_WORK = ["title", "key", "url", "words", "body"] as const;
 /** From this many characters a value is a link or a sentence, said once (a-prompt-says-each-thing-once). */
 const LONG_VALUE = 24;
-const flatText = (s: string) => s.replace(/\s+/g, " ").replace(/…$/, "").trim().toLowerCase();
+const flatText = (s: string) => s.replace(/\s+/g, " ").replace(/\u2026$/, "").trim().toLowerCase();
 /**
  * a-prompt-says-each-thing-once (invariant 117): a text placeholder whose value another placeholder in the same
  * template already holds in full (typed words' title is their first sentence; a Linear description may open with its
@@ -197,7 +197,7 @@ export function repeatedValues(used: readonly string[], value: (name: string) =>
 /**
  * The agent's first message: the action's template with each placeholder filled (`{body}` clipped to BODY_MAX_BYTES),
  * plus the developer's note. An empty placeholder renders as nothing; a line whose every placeholder is empty is
- * dropped, and what an empty value leaves behind (`()`, `“”`, doubled spaces) is tidied. Unknown placeholders are left
+ * dropped, and what an empty value leaves behind (`()`, `""`, doubled spaces) is tidied. Unknown placeholders are left
  * as written (saving refuses them, `validateAction`). One function for the preview, the dry run and the dispatch.
  */
 export function renderAction(action: Pick<DispatchAction, "instructions">, values: RenderValues, note?: string | null): string {
@@ -226,10 +226,10 @@ export function renderAction(action: Pick<DispatchAction, "instructions">, value
     const names = [...line.matchAll(/\{([^{}\s]{1,40})\}/g)].map(m => m[1]);
     const known = names.filter(n => (PLACEHOLDERS as readonly string[]).includes(n));
     // A line about text said in full further down (a-prompt-says-each-thing-once) and nothing else points at it
-    // instead: `Work on “{title}”` for typed words becomes "Work on the task below".
+    // instead: `Work on "{title}"` for typed words becomes "Work on the task below".
     // A key or a link on the line already names the work; only without one does the line need the pointer.
     const pointer = known.some(n => repeated.has(n)) && known.every(n => repeated.has(n) || !(NAMES_WORK as readonly string[]).includes(n) || !raw(n));
-    const rendered = line.replace(/(“|")?\{([^{}\s]{1,40})\}(”|")?/g, (whole, open: string | undefined, name: string, close: string | undefined) => {
+    const rendered = line.replace(/(\u201c|")?\{([^{}\s]{1,40})\}(\u201d|")?/g, (whole, open: string | undefined, name: string, close: string | undefined) => {
       if (pointer && repeated.has(name)) return "the task below";
       const v = value(name);
       if (v === null) return whole;
@@ -237,10 +237,10 @@ export function renderAction(action: Pick<DispatchAction, "instructions">, value
       return w === "it" ? "it" : `${open ?? ""}${w}${close ?? ""}`;
     });
     for (const k of onLine) said.add(k);
-    // A line whose every placeholder is empty is about a value this source doesn't have: "Read {key} yourself…"
+    // A line whose every placeholder is empty is about a value this source doesn't have: "Read {key} yourself..."
     // goes for typed words, which have no key.
     if (!pointer && names.length > 0 && known.length === names.length && known.every(n => !value(n))) continue;
-    lines.push(rendered.replace(/\(\s*\)|“\s*”|"\s*"/g, "").replace(/[ \t]{2,}/g, " ").replace(/ +([.,;:])/g, "$1").trimEnd());
+    lines.push(rendered.replace(/\(\s*\)|\u201c\s*\u201d|"\s*"/g, "").replace(/[ \t]{2,}/g, " ").replace(/ +([.,;:])/g, "$1").trimEnd());
   }
   let text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   const n = note?.trim();
@@ -337,7 +337,7 @@ export function cutAtWord(slug: string, max: number): string {
 }
 /**
  * The branch: Linear's own branch name when the action allows it and Linear gave one, else `<key>-<title slug>`;
- * at most BRANCH_MAX characters. A name already taken gets `-2`, `-3`… (`taken` holds the repo's branch names).
+ * at most BRANCH_MAX characters. A name already taken gets `-2`, `-3`... (`taken` holds the repo's branch names).
  */
 export function branchFor(source: Pick<DispatchSource, "kind" | "key" | "title" | "branchHint" | "number">, rule: DispatchAction["branch"], taken: Iterable<string> = []): string {
   const hint = rule === "source-or-title" && source.branchHint && /^[\w./-]{1,200}$/.test(source.branchHint) ? source.branchHint.slice(0, 200) : null;
@@ -375,9 +375,9 @@ export type WhereInput = {
   projects: readonly WhereProject[];
   /** The developer's or an agent's explicit choice for this dispatch. */
   picked?: string | null;
-  /** Team key → project id (Settings → New work, or saved by a pick in the ambiguous picker). */
+  /** Team key -> project id (Settings -> New work, or saved by a pick in the ambiguous picker). */
   rules: Readonly<Record<string, string>>;
-  /** Team key → project id → workspaces with that team's issue linked. */
+  /** Team key -> project id -> workspaces with that team's issue linked. */
   learned: Readonly<Record<string, Readonly<Record<string, number>>>>;
   lastProjectId: string | null;
   /** The project the source's live workspace is in: a source already being worked on goes where that work is. */
@@ -499,15 +499,15 @@ export function projectsNamed(text: string, projects: readonly WhereProject[]): 
 }
 
 /**
- * What `resolveWhere`'s learned step reads: team → project → workspaces that took that team's issues. A workspace counts
+ * What `resolveWhere`'s learned step reads: team -> project -> workspaces that took that team's issues. A workspace counts
  * once per team, from its linked Linear items and from the keys its own record names (goal, title, PR titles and
  * branches, `workspaceRefs`), so it counts from the moment it names an issue. D-P3-4 (2026-11-29): counting only the
  * linked items, which the linked loop confirms 90 s after start and every 10 min after, flipped a row from "which
- * project?" to "→ app" mid-session with nothing on screen changed. A key Linear rejected never counts.
+ * project?" to "-> app" mid-session with nothing on screen changed. A key Linear rejected never counts.
  */
 export function learnedTeams(input: {
-  /** Workspace id → its linked Linear keys. */ linked: Iterable<readonly [string, readonly string[]]>;
-  /** Workspace id → the raw references its record names (`workspaceRefs(w).map(r => r.raw)`). */ records: Iterable<readonly [string, readonly string[]]>;
+  /** Workspace id -> its linked Linear keys. */ linked: Iterable<readonly [string, readonly string[]]>;
+  /** Workspace id -> the raw references its record names (`workspaceRefs(w).map(r => r.raw)`). */ records: Iterable<readonly [string, readonly string[]]>;
   projectOf: (workspaceId: string) => string | null | undefined;
   rejected?: Readonly<Record<string, unknown>>;
 }): Record<string, Record<string, number>> {
@@ -574,9 +574,9 @@ export const dispatchFileSchema = lazySchema(() => z.object({
   version: z.literal(1),
   /** null: the built-ins, untouched. */
   actions: z.array(dispatchActionSchema).max(ACTIONS_MAX).nullable(),
-  /** Linear team key → project id. */
+  /** Linear team key -> project id. */
   rules: z.record(z.string().max(30), z.string().max(200)),
-  /** Project id → base branch. */
+  /** Project id -> base branch. */
   bases: z.record(z.string().max(200), z.string().max(200)),
   noTeam: z.enum(["last", "ask"]),
   lastProjectId: z.string().max(200).nullable(),
@@ -604,7 +604,7 @@ export type SourceRoute = { project: string | null; guess: boolean; existing: Ex
 export type DispatchPlan = {
   source: DispatchSource;
   action: { id: string; name: string } | null;
-  /** The actions this source offers, in order: the first is ↵, the second ⌥↵. */
+  /** The actions this source offers, in order: the first is Enter, the second Option+Enter. */
   actions: { id: string; name: string; icon: string; description: string }[];
   where: Where;
   base: { name: string; reason: string } | null;

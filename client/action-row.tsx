@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -24,7 +24,7 @@ type Hover = { hovered?: boolean; pressed?: boolean };
  * sits on top (invariant 866, `PickSearch`): typing filters by the choice's words, the arrows and Enter pick, Escape
  * clears, then closes (`onClose`).
  */
-export function Choices<T extends string>({ items, onPick, onClose, c, compact }: { items: { id: T; label: string; hint?: string; on?: boolean }[]; onPick: (id: T) => void; onClose?: () => void; c: Colors; compact: boolean }) {
+export function Choices<T extends string>({ items, onPick, onClose, c, compact }: { items: { id: T; label: string; hint?: string; on?: boolean; /** Drawn before the label (a project's icon). */ lead?: ReactNode }[]; onPick: (id: T) => void; onClose?: () => void; c: Colors; compact: boolean }) {
   const list = usePickList(items.map(it => ({ ...it, key: it.id })), { onPick, onClose: () => onClose?.() });
   // The highlighted choice stays in view as the arrows walk a long list (focus stays in the field), as RepoMenu's does.
   const nodes = useRef<({ scrollIntoView?(o: object): void } | null)[]>([]);
@@ -34,6 +34,7 @@ export function Choices<T extends string>({ items, onPick, onClose, c, compact }
     {list.shown.map((it, i) => <Pressable key={it.id} ref={(n: unknown) => { nodes.current[i] = n as { scrollIntoView?(o: object): void } | null; }} accessibilityRole="button" accessibilityState={{ selected: !!it.on }} onPress={() => onPick(it.id)}
       onHoverIn={list.searchable ? () => list.setActive(i) : undefined}
       style={(s: Hover) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderTopWidth: i || list.searchable ? 1 : 0, borderTopColor: c.border, backgroundColor: (list.searchable ? i === list.active : s.hovered) || s.pressed ? c.surface2 : "transparent" })}>
+      {it.lead}
       <Text numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 14 : 13, flexShrink: 1 }}>{it.label}</Text>
       {it.hint && <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, flexShrink: 1 }}>{it.hint}</Text>}
       <View style={{ flex: 1 }} />

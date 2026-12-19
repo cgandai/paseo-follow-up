@@ -14,7 +14,7 @@ import { sidebarVisibility } from "./sidebar-visibility";
 import { featureOnNow } from "./features";
 import { useHomeCounts, type HomeSources } from "./home-data";
 import { selectSidebarView, useSidebarViewActive, useSidebarViewOffered, useSidebarViewSelectable } from "./inbox";
-import { Button } from "./kit";
+import { Button, Glyph } from "./kit";
 import { isLight } from "./theme";
 import { SIDEBAR_SETUP_IMAGE, SIDEBAR_SETUP_PLACE, sidebarSetupShown, sidebarSetupWay } from "../shared/sidebar-setup";
 import { useReducedMotion } from "./motion";
@@ -22,9 +22,10 @@ import { FOLLOW_UP_ICON } from "./follow-up-icon";
 import { EndMark, OwnedSidebarRow } from "./sidebar-mark";
 import { NEW_NAME } from "../shared/new-name";
 import { MODE } from "../shared/catch-up";
-import { ROW_ICONS, SIDEBAR_CARD_ROWS, catchUpRowOn, countRow, oneRowOn, ownedTitle, rowRegistered, sidebarBadges } from "../shared/sidebar-rows";
+import { ROW_ICONS, type RowIcon, SIDEBAR_CARD_ROWS, catchUpRowOn, countRow, oneRowOn, ownedTitle, rowRegistered, sidebarBadges } from "../shared/sidebar-rows";
 import { PRS_NAME } from "../shared/pr-inbox";
 import type { Theme } from "./kit";
+import { hoverTitle } from "./hover-title";
 
 /**
  * Follow-up's sidebar rows (invariants 332 and 333): Follow-up (Home), Catch up and Dispatch, each its own Display
@@ -54,7 +55,7 @@ export function CountBadge({ theme, count, label }: { theme: PluginSidebarItemPr
 export function SidebarGear({ theme, compact, onPress }: { theme: PluginSidebarItemProps["theme"]; compact: boolean; onPress: () => void }) {
   const tr = useText();
   const c = theme.colors;
-  return <Pressable accessibilityRole="button" accessibilityLabel={tr("app.sidebarRows.followUpSettings")} hitSlop={compact ? 10 : 4} onPress={onPress}
+  return <Pressable {...hoverTitle(tr("app.sidebarRows.followUpSettings"))} accessibilityRole="button" accessibilityLabel={tr("app.sidebarRows.followUpSettings")} hitSlop={compact ? 10 : 4} onPress={onPress}
     style={state => ({ alignItems: "center", justifyContent: "center", width: compact ? 28 : 20, height: compact ? 28 : 20, borderRadius: 4, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
     <Icon name="Settings" size={compact ? 16 : 13} color={c.foregroundMuted} />
   </Pressable>;
@@ -112,7 +113,7 @@ export const rowHints = (tr: Tr = english) => ({
 
 /** One row of the picture: slides open and fades in when switched on, folds away when off. */
 /** `marked`: a Follow-up row other than Follow-up's own, drawn with the sidebar's mark (invariant 429). */
-function PreviewRow({ theme, on, icon, label, count, gear, marked, reduced, buttons }: { theme: Theme; on: boolean; icon: string | typeof FOLLOW_UP_ICON; label: string; count?: number; gear?: boolean; marked?: boolean; reduced: boolean; buttons?: { icon: string; count?: number }[] }) {
+function PreviewRow({ theme, on, icon, label, count, gear, marked, reduced, buttons }: { theme: Theme; on: boolean; icon: string | typeof FOLLOW_UP_ICON; label: string; count?: number; gear?: boolean; marked?: boolean; reduced: boolean; buttons?: { icon: RowIcon; count?: number }[] }) {
   const c = theme.colors;
   const v = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => { Animated.timing(v, { toValue: on ? 1 : 0, duration: reduced ? 0 : 220, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [on, reduced]);
@@ -124,7 +125,7 @@ function PreviewRow({ theme, on, icon, label, count, gear, marked, reduced, butt
       <Text numberOfLines={1} style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "500" }}>{label}</Text>
       {!!count && <View style={{ minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}><Text style={{ color: c.surface0, fontSize: 10, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{count}</Text></View>}
       {buttons?.map((b, i) => <View key={i} style={{ marginLeft: i ? 2 : 0 }}>
-        <Icon name={b.icon} size={13} color={c.foregroundMuted} />
+        <Glyph icon={b.icon} size={13} color={c.foregroundMuted} />
         {!!b.count && <View style={{ position: "absolute", top: -4, right: -6, minWidth: 12, height: 12, paddingHorizontal: 2, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}><Text style={{ color: c.surface0, fontSize: 8, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{b.count}</Text></View>}
       </View>)}
       {gear && <Icon name="Settings" size={12} color={c.foregroundMuted} />}
