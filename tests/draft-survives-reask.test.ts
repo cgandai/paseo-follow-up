@@ -10,6 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
+import { until } from "./support/until";
 import { questionSchema, type Question } from "../shared/questions";
 import { briefSchema, type Brief } from "../shared/brief";
 import { clock, workspace } from "./fixtures";
@@ -48,17 +49,25 @@ test.after(() => { for (const c of clients) c.clear(); });
 async function mount(el: unknown) {
   let r!: Rendered;
   const orig = console.error; console.error = () => {};
-  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: clients[clients.push(testQueryClient({ defaultOptions: { queries: { retry: false } } })) - 1] }, el)); await new Promise(res => setTimeout(res, 20)); }); }
+  const client = clients[clients.push(testQueryClient({ defaultOptions: { queries: { retry: false } } })) - 1];
+  try { await act(async () => { r = create(createElement(QueryClientProvider, { client }, el)); }); await settle(); }
   finally { console.error = orig; }
   const all = (f: (n: Node) => boolean) => r.root.findAll(n => typeof n.type !== "string" && f(n)).concat(r.root.findAll(f));
-  const press = async (label: RegExp) => { const n = all(x => typeof x.props.onPress === "function" && label.test(String(x.props.accessibilityLabel ?? "")))[0]; assert.ok(n, `a control labelled ${label}`); await act(() => { n.props.onPress(); }); };
+  // A card's controls wait until the server confirms it is the open one ("checking"): press once that has landed.
+  const control = (label: RegExp) => all(x => typeof x.props.onPress === "function" && label.test(String(x.props.accessibilityLabel ?? "")))[0];
+  const press = async (label: RegExp) => {
+    await act(() => until(() => { const n = control(label); return !!n && !n.props.disabled && !n.props.accessibilityState?.disabled; }, `an enabled control labelled ${label}`));
+    const n = control(label); await act(() => { n.props.onPress(); });
+  };
   const type = async (text: string) => { const n = all(x => typeof x.props.onChangeText === "function")[0]; assert.ok(n, "the answer field"); await act(() => { n.props.onChangeText(text); }); };
   const field = () => all(x => typeof x.props.onChangeText === "function")[0]?.props.value as string | undefined;
   const checked = () => all(x => (x.props.accessibilityRole === "radio" || x.props.accessibilityState?.selected !== undefined) && (x.props.accessibilityState?.checked || x.props.accessibilityState?.selected)).map(x => String(x.props.accessibilityLabel ?? ""));
   return { press, type, field, checked, unmount: () => { const orig = console.error; console.error = () => {}; try { r.unmount(); } finally { console.error = orig; } } };
 }
-// Lets the cards' live-brief reads land, so a history card has read that it is history.
-const settle = () => act(async () => { await new Promise(res => setTimeout(res, 60)); });
+// Lets the cards' live-brief reads land (every enabled query has its data and none is fetching), so a history card has
+// read that it is history and a fresh card knows it is the open one.
+const landed = (c: QueryClient) => c.isFetching() === 0 && c.getQueryCache().getAll().every(q => q.isDisabled() || q.state.status !== "pending");
+const settle = () => act(() => until(() => clients.every(landed), "the cards' live-brief reads"));
 const body = () => mount(createElement(QuestionBody, { workspace: w, question, theme, now: clock, compact: false }));
 const card = (b: Brief) => mount(createElement(BriefCard, { item: { data: b }, theme: { colors }, layout: { compact: false }, agentId: "main-agent", deps }));
 
