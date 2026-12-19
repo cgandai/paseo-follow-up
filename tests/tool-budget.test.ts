@@ -104,7 +104,9 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   // took it to ~21,120.
   // 21,500 (2026-12-17): telegram_send, the Assistant's answer on Telegram, took it to ~21,300.
   // 21,800 (2026-12-17, secret requests): request_secrets adds ~250; an action, so it costs no role's list. turn_on_paseo_tools (tools-turn-on-waits-for-a-person, landed 2026-12-17) adds ~120.
-  assert.ok(JSON.stringify(all).length < 21_800, "the whole list stays a few thousand tokens");
+  // 22,000 (2026-12-19, landed work closes itself): reopen_task, the way back for a task closed because its PRs landed,
+  // took it from ~21,800 to ~21,910; an action, so it costs no role's list.
+  assert.ok(JSON.stringify(all).length < 22_000, "the whole list stays a few thousand tokens");
   assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 4, "a contributor sees only its own four");
 });
 
