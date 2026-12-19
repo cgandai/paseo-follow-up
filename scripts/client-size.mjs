@@ -53,15 +53,45 @@ export function growthBase({ env = process.env, root }) {
   return { base: parents[0], from: "the PR's base (the merge ref's first parent)" };
 }
 
-/** The base commit's compiled client: its tree (no docs, tests or video) in a temp dir, this checkout's node_modules. */
-export async function compiledClientAt(root, commit) {
+/** The base commit's tree (no docs, tests or video) in a temp dir with this checkout's node_modules, for `use`. */
+async function inBaseTree(root, commit, use) {
   const dir = mkdtempSync(join(tmpdir(), "follow-up-client-base-"));
   try {
     const tar = execFileSync("git", ["archive", "--format=tar", commit, "--", ".", ":(exclude)docs", ":(exclude)tests", ":(exclude)video"], { cwd: root, maxBuffer: 1 << 30 });
     execFileSync("tar", ["-x", "-C", dir], { input: tar });
     symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "dir");
-    return await compiledClient(dir);
+    return await use(dir);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** The base commit's compiled client: its tree (no docs, tests or video) in a temp dir, this checkout's node_modules. */
+export async function compiledClientAt(root, commit) {
+  return inBaseTree(root, commit, dir => compiledClient(dir));
+}
+
+/**
+ * The client built in `dir`, or why it doesn't build (`{ broken }`: the build's first error line, past esbuild's "Build failed with N errors:" header, invariant 1068). Only the
+ * build itself is caught.
+ */
+async function buildOrBroken(dir) {
+  try { return { code: await compiledClient(dir) }; }
+  catch (e) { return { broken: String(e?.message ?? e).split("\n").map(l => l.trim()).find(l => l && !/^Build failed with \d+ errors?:$/.test(l))?.slice(0, 200) ?? "build failed" }; }
+}
+
+/**
+ * The base's size, or why its client doesn't build (`{ broken }`, invariant 1068). Only the build itself is caught: a
+ * commit git can't find, tar, the node_modules link or the temp dir still throw, so the growth check never goes quiet.
+ */
+export async function baseSizeAt(root, commit) {
+  return inBaseTree(root, commit, async dir => {
+    const built = await buildOrBroken(dir);
+    return built.broken ? { broken: built.broken } : { size: sizeOf(built.code) };
+  });
+}
+
+/** Why the client in `dir` (a checked-out tree with its own node_modules) doesn't build, or null when it builds. */
+export async function clientBuildError(dir) {
+  return (await buildOrBroken(dir)).broken ?? null;
 }
 
 /**
@@ -90,14 +120,16 @@ const kb = n => `${n >= 0 ? "+" : ""}${n.toLocaleString("en-US")}`;
  * is reported, not judged (another PR can move main past it, and that is main's failure, on main). Without a base:
  * the size against main's cap.
  */
-export function judgeClientSize({ head, base = null, cap, allowance = GROWTH_ALLOWANCE, reasons = [] }) {
+export function judgeClientSize({ head, base = null, baseBroken = null, cap, allowance = GROWTH_ALLOWANCE, reasons = [] }) {
   const bad = reasons.filter(r => r.error);
   if (bad.length) return { ok: false, lines: bad.map(r => r.error) };
   if (!base) {
+    // A base whose client doesn't build (a broken main the PR repairs, invariant 1068) has no size to grow from: the head,
+    // which must build, answers to the absolute cap alone. A broken base never excuses a head over the cap.
     const over = ["raw", "gzip"].filter(k => head[k] > cap[k]);
     return {
       ok: over.length === 0,
-      lines: [`Compiled client ${head.raw} raw / ${head.gzip} gzip bytes, main's cap ${cap.raw} / ${cap.gzip}: ${over.length ? `over (${over.join(", ")}). Raise CLIENT_BUDGET in one PR, to main + CAP_HEADROOM, with the reason in its PR` : "within"}.`],
+      lines: [...(baseBroken ? [`The base does not build; judged by the absolute cap (${baseBroken}).`] : []), `Compiled client ${head.raw} raw / ${head.gzip} gzip bytes, main's cap ${cap.raw} / ${cap.gzip}: ${over.length ? `over (${over.join(", ")}). Raise CLIENT_BUDGET in one PR, to main + CAP_HEADROOM, with the reason in its PR` : "within"}.`],
     };
   }
   const growth = { raw: head.raw - base.raw, gzip: head.gzip - base.gzip };

@@ -61,6 +61,7 @@ import { agentCommandSchema, COMMAND_SOURCES } from "./agent-commands";
 import { FIELD_VALUE_MAX, alertSchema, attentionSetInput, attentionSetOutput } from "./alerts";
 import { GITHUB_REPO, prKeySchema, repoSchema } from "./forge";
 import { AVATARS_PER_READ, avatarKeySchema } from "./avatars";
+import { decisionRecordSchema, decisionSchema, triageViewSchema } from "./issue-triage";
 /** Each workspace's first live Compass note as one line (shared/compass.ts noteLines). */
 const compassLinesSchema = lazySchema(() => z.record(z.string(), z.string().max(200)));
 
@@ -149,7 +150,7 @@ export const workspaceNowRpc = defineRpc({ name: "follow.workspace-now", input: 
 export const enrollRpc = defineRpc({ name: "follow.enroll", input: lazySchema(() => z.strictObject({ workspaceId: idSchema.optional(), agentId: idSchema, goal: textSchema })), output: workspaceSchema });
 /** `url` (a GitHub, Graphite or GitLab merge request link) stands in for repo and number. The reply names the PR it registered (`registered`). */
 export const registerPrRpc = defineRpc({ name: "follow.register-pr", input: lazySchema(() => z.strictObject({ agentId: idSchema, repo: repoSchema.optional(), number: z.number().int().positive().optional(), url: z.string().trim().max(2000).optional(), stack: textSchema, parentNumber: z.number().int().positive().nullable().optional(), disposition: z.string().max(2000).optional(), state: z.enum(["open", "merged", "closed"]).optional(), agentMerges: z.boolean().optional() })), output: lazySchema(() => workspaceSchema.extend({ registered: z.string().optional() })) });
-export const obligationRpc = defineRpc({ name: "follow.obligation", input: lazySchema(() => z.strictObject({ agentId: idSchema, workingAgentId: idSchema.optional(), id: idSchema.optional(), /** Required for a new task; by id the stored one is kept. */ title: textSchema.optional(), status: z.enum(["pending", "waiting", "working", "blocked", "done", "waived"]), afterPrs: z.array(idSchema).optional(), dependencyStage: z.enum(["merged", "deployed"]).optional(), evidence: z.string().max(4000).optional(), ask: z.string().trim().min(1).max(1000).optional(), question: z.string().regex(/^Q\d+$/).optional(), need: z.enum(["decision", "action"]).optional(), enable_follow_up: z.boolean().optional(), communication: agentCommunicationSchema.optional(), trigger: taskTriggerInputSchema.strict().nullable().optional(), recheck: z.string().trim().min(1).max(40).optional(), new: z.boolean().optional(), /** Files or globs the task edits ([] clears; left out keeps). */ touches: z.array(z.string().trim().min(1).max(300)).max(50).optional() })), output: lazySchema(() => workspaceSchema.extend({ updatedObligationId: idSchema, note: z.string().optional() })) });
+export const obligationRpc = defineRpc({ name: "follow.obligation", input: lazySchema(() => z.strictObject({ agentId: idSchema, workingAgentId: idSchema.optional(), id: idSchema.optional(), /** Required for a new task; by id the stored one is kept. */ title: textSchema.optional(), status: z.enum(["pending", "waiting", "working", "blocked", "done", "waived"]), afterPrs: z.array(idSchema).optional(), dependencyStage: z.enum(["merged", "deployed"]).optional(), evidence: z.string().max(4000).optional(), ask: z.string().trim().min(1).max(1000).optional(), question: z.string().regex(/^Q\d+$/).optional(), need: z.enum(["decision", "action"]).optional(), /** With an action ask: the one line the developer runs ("" clears). */ command: z.string().max(2000).optional(), enable_follow_up: z.boolean().optional(), communication: agentCommunicationSchema.optional(), trigger: taskTriggerInputSchema.strict().nullable().optional(), recheck: z.string().trim().min(1).max(40).optional(), new: z.boolean().optional(), /** Files or globs the task edits ([] clears; left out keeps). */ touches: z.array(z.string().trim().min(1).max(300)).max(50).optional() })), output: lazySchema(() => workspaceSchema.extend({ updatedObligationId: idSchema, note: z.string().optional() })) });
 export const declareDoneRpc = defineRpc({ name: "follow.done", input: lazySchema(() => z.strictObject({ agentId: idSchema, summary: textSchema })), output: lazySchema(() => z.object({ workspace: workspaceSchema, blockers: z.array(z.string()), unconfirmed: z.array(z.string()).default([]), alreadyDone: z.boolean().default(false), next: z.string().default("") })) });
 export const acknowledgeRpc = defineRpc({ name: "follow.acknowledge", input: lazySchema(() => z.strictObject({ agentId: idSchema, batchId: idSchema, /** in_progress: the agent or its own subagent is already on it (Batch.inProgress). */ outcome: z.enum(["completed", "blocked", "in_progress"]), result: textSchema, /** With blocked: only a person can move what is still open (Batch.humanOnly). */ humanOnly: z.boolean().optional(), /** The part only a person can move, with any outcome (Batch.waitingOn). */ waitingOn: z.string().max(500).optional() })), output: workspaceSchema });
 export const controlRpc = defineRpc({ name: "follow.control", input: lazySchema(() => z.object({ workspaceId: idSchema, /** Add to repairs (invariant 222): a failing optional check joins the PR's checks repair. */ repairCheck: z.strictObject({ prKey: idSchema, check: z.string().trim().min(1).max(200) }).optional(), enable_auto_sends: z.boolean().optional(), clearHold: z.boolean().optional(), retryBatchId: idSchema.optional(), /** Retry one capped task (Q49): its key. */ retryTask: z.string().max(400).optional(), /** Auto per task: a task key and whether Follow-up sends it. */ taskAuto: z.object({ key: z.string().max(400), auto: z.boolean() }).optional(), /** The developer's "Make main agent": one of the workspace's other root agents. */ mainAgentId: idSchema.optional(),
@@ -375,6 +376,8 @@ export const needsYouRpc = defineRpc({ name: "follow.needs-you", input: lazySche
   questions: z.array(z.string()).optional(),
   context: z.string().optional(),
   links: z.array(z.strictObject({ label: z.string(), url: z.string().optional(), path: z.string().optional(), pr: z.string().optional() })).optional(),
+  /** kind action: the one line the developer runs (Copy, Open in terminal); validated in validateNeedsYou. */
+  command: z.string().max(2000).optional(),
 })), output: lazySchema(() => z.object({ ok: z.literal(true), briefId: z.string(), /** The caller's due tasks (invariant 246). */ due: z.string().optional(), /** Decisions the developer had dismissed: left off the card, and why. */ note: z.string().optional() })) });
 /** Home's detail pane: the full stored brief for one agent (the list carries only its one-liner). */
 // The message queue (server/message-queue.ts): what waits to go to agents, and Retry or Cancel on one item.
@@ -870,3 +873,16 @@ export const dictationRpc = defineRpc({ name: "follow.dictation",
     /** `warm`: why the model couldn't load, or null. */
     problem: z.string().nullable().optional(),
   })) });
+
+// Issue triage (the Pull requests page's Issues view, docs/prs.md#issues).
+export const issueTriageRpc = defineRpc({ name: "follow.issue-triage", input: lazySchema(() => z.object({ repo: z.string().max(200).nullable().optional(), fresh: z.boolean().optional() })), output: triageViewSchema });
+export const issueDecideRpc = defineRpc({ name: "follow.issue-decide", input: lazySchema(() => z.object({
+  repo: z.string().min(3).max(200), number: z.number().int().positive(), decision: decisionSchema,
+  duplicateOf: z.number().int().positive().optional(), workspaceId: z.string().max(200).optional(), undo: z.boolean().optional(),
+  by: z.enum(["developer", "agent"]).optional(),
+})), output: decisionRecordSchema });
+/** decide_issue's dry run: what the decision does on GitHub, or why it is refused. */
+export const issueDecidePlanRpc = defineRpc({ name: "follow.issue-decide-plan", input: lazySchema(() => z.object({
+  repo: z.string().min(3).max(200), number: z.number().int().positive(), decision: decisionSchema,
+  duplicateOf: z.number().int().positive().optional(), workspaceId: z.string().max(200).optional(), undo: z.boolean().optional(),
+})), output: lazySchema(() => z.object({ repo: z.string(), number: z.number(), title: z.string(), decision: decisionSchema, does: z.string().nullable(), refused: z.string().nullable() })) });
