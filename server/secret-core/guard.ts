@@ -1,15 +1,15 @@
-// Vendored from paseo-plugin-kit v0.5.1-beta.0 (secret-core/guard.ts). Do not edit; change the kit and run `paseo-kit vendor secret-core <dir>`.
+// Vendored from paseo-plugin-kit v0.5.1-beta.2 (secret-core/guard.ts). Do not edit; change the kit and run `paseo-kit vendor secret-core <dir>`.
 // Secret core: the guard. Decides whether an agent's tool call would put a secret's value into its
 // own context. Pure apart from the `secretFor` lookup it is given. Imports only core files.
 //
-// What it is: a stop for accidental reads (Read on the file, `cat` of it, `echo "$(cat …)"`).
+// What it is: a stop for accidental reads (Read on the file, `cat` of it, `echo "$(cat ...)"`).
 // What it is not: a sandbox. An agent that can run commands can always find a way to print a
 // value it is allowed to use. `findLeaks` is the backstop for that.
 import type { SecretRef } from "./store.ts";
 import { usageLines } from "./text.ts";
 
 export interface ToolCall {
-  /** The tool's name as the harness reports it: Read, Bash, Grep, Edit, … */
+  /** The tool's name as the harness reports it: Read, Bash, Grep, Edit, ... */
   tool: string;
   input: Record<string, unknown>;
   cwd?: string;
@@ -70,7 +70,7 @@ function commandWord(segment: string): string {
   return "";
 }
 
-/** Splits a shell command at `;`, `&&`, `||`, `|` and newlines, outside `$( … )`. Crude by design. */
+/** Splits a shell command at `;`, `&&`, `||`, `|` and newlines, outside `$( ... )`. Crude by design. */
 function segments(command: string): string[] {
   const out: string[] = [];
   let depth = 0;

@@ -1,4 +1,5 @@
 import { writeFileAtomic } from "./atomic-write";
+import { sweptNativeCount } from "./session-tools";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { applyOnboarding, repairReopened, classifyGhError, holdsAutoSends, classifyInstall, ghCheck, glabCheck, initialOnboarding, offerVisible, onboardingFileSchema, onboardingView, providerChecks, toolsCheck,
@@ -125,7 +126,12 @@ export class ReadinessChecks {
   }
 }
 
-/** Agents that got Follow-up's tools natively: one `hook-state/native-<agent>.json` per agent (see index.server.ts). */
+/**
+ * Agents that got Follow-up's tools natively: one `hook-state/native-<agent>.json` per agent (see index.server.ts), plus
+ * the ones the worker swept once their agent was gone (server/session-tools.ts sweepSessionFiles), so the count only grows.
+ */
 export async function nativeAgentCount(directory: string): Promise<number> {
-  try { return (await readdir(join(directory, "hook-state"))).filter(n => /^native-[\w-]+\.json$/.test(n)).length; } catch { return 0; }
+  const hookState = join(directory, "hook-state");
+  const files = await readdir(hookState).then(names => names.filter(n => /^native-[\w-]+\.json$/.test(n)).length, () => 0);
+  return files + await sweptNativeCount(hookState);
 }

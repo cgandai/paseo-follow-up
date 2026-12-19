@@ -9,3 +9,6 @@
    reached the settler's trigger, so the settler rightly did nothing (troughs 13-16 MB over the baseline). Guarded by
    `tests/scale-budget.test.ts` (the three runs' recorded gaps, `tests/fixtures/ci-burst-no-settle.json`, pass; replayed
    through `HeapSettler` they owe no settle; the same gaps with the burst kept, or kept just over the budget, fail).
+   Since 2026-12-18 (`settle-after-a-burst`) a burst that leaves RSS 8 MB or more over the floor gets a settle on the
+   first quiet minute, so a gap without one came back within that margin; a trough over the budget with no settle fails
+   as a missed settle, not as memory the burst kept.

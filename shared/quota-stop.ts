@@ -14,11 +14,11 @@ const ACTS = /credit balance|out of (?:extra )?usage credits|out of extra usage|
 const CLAUDE = [
   /\bclaude(?: ai)? usage limit reached\b/i,
   /\b(?:5-hour|five-hour|session|weekly|opus weekly|sonnet weekly) limit reached\b/i,
-  /\byou(?:'|’)ve hit your (?:session |weekly |opus |sonnet )?limit\b/i,
+  /\byou(?:'|\u2019)ve hit your (?:session |weekly |opus |sonnet )?limit\b/i,
 ];
-/** Codex's usage-limit stops: "You've hit your usage limit. … try again in 2 hours", its `usage_limit_reached` code. */
+/** Codex's usage-limit stops: "You've hit your usage limit. ... try again in 2 hours", its `usage_limit_reached` code. */
 const CODEX = [
-  /\byou(?:'|’)ve hit your usage limit\b/i,
+  /\byou(?:'|\u2019)ve hit your usage limit\b/i,
   /\busage_limit_reached\b/i,
   /\busage ?limit ?exceeded\b/i,
 ];
