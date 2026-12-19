@@ -43,18 +43,31 @@ export type AskOutcome = {
  * of a second card, and a changed version (other options) supersedes it, so two versions are never open at once.
  * `supersedes` names the question to replace explicitly. See findOpenMatch for which questions can match.
  */
+/**
+ * What's wrong with an ask's input before it touches a workspace, or null: letters A, B, C… in order and unique, one
+ * recommended option, each link one target. askQuestion refuses with it, and tests/screenshot-seeds-valid.test.ts runs
+ * every scene's literal ask through it, so a rule change fails a test, not a render (invariant 1023).
+ */
+export function askInputProblem(input: Pick<AskInput, "options" | "recommend" | "links">): string | null {
+  const options = input.options ?? [];
+  const letters = options.map(o => o.letter);
+  if (new Set(letters).size !== letters.length) return "Option letters must be unique.";
+  if (letters.some((letter, i) => letter !== String.fromCharCode(65 + i))) return "Letter options A, B, C… in order.";
+  const recommend = input.recommend?.trim() || null;
+  if (options.length && !recommend) return "Recommend one option with recommend=<letter>.";
+  if (options.length && recommend && !letters.includes(recommend)) return `recommend must be one of ${letters.join(", ")}.`;
+  for (const link of input.links ?? []) if ([link.url, link.path, link.card].filter(Boolean).length !== 1) return "Each link needs a url or a path or a card (a show_card id), just one.";
+  return null;
+}
+
 export function askQuestion(w: Workspace, agentId: string, input: AskInput, mode: QuestionMode, now: number, opts: { via?: "ask" | "needs_you"; supersedes?: string } = {}): AskOutcome {
   // Decisions belong to the main agent, like goal, tasks and completion. Contributors keep PR tools only.
   if (w.mainAgentId !== agentId) throw new Error("Only this workspace's main agent can ask the developer questions. Ask the main agent to raise it.");
+  const problem = askInputProblem(input);
+  if (problem) throw new Error(problem);
   const options = input.options ?? [];
-  const letters = options.map(o => o.letter);
-  if (new Set(letters).size !== letters.length) throw new Error("Option letters must be unique.");
-  if (letters.some((letter, i) => letter !== String.fromCharCode(65 + i))) throw new Error("Letter options A, B, C… in order.");
   const recommend = input.recommend?.trim() || null;
-  if (options.length && !recommend) throw new Error("Recommend one option with recommend=<letter>.");
-  if (options.length && recommend && !letters.includes(recommend)) throw new Error(`recommend must be one of ${letters.join(", ")}.`);
   const taskId = input.task ? resolveTask(w, input.task).id : null;
-  for (const link of input.links ?? []) if ([link.url, link.path, link.card].filter(Boolean).length !== 1) throw new Error("Each link needs a url or a path or a card (a show_card id), just one.");
   const shape = { title: input.title.trim(), question: input.question.trim(), options };
   let replace: Question | null = null;
   if (opts.supersedes) {

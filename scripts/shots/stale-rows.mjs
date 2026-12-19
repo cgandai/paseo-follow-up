@@ -41,7 +41,10 @@ async function staleRowsShots({ shoot: shootAny, call, seeded }) {
   for (const theme of ["light", "dark"]) {
     for (const [vp, tag] of [[size, "1440"], [PHONE, "390"]]) {
       // Each shot's rows are its `setup`: a wide copy (invariant 301) starts from them again, not from what the base left.
-      const two = { setup: async () => { await send([first, second]); await held(2); } };
+      // An item keeps its `since` only while it stays; one the base shot cleared comes back newer and sorts after the
+      // other (the card shows "Check the staging deploy" as 1 of 2). Clear both, then send them together, so the wide
+      // copy starts with the order the first shot had.
+      const two = { setup: async () => { await send([]); await held(0); await send([first, second]); await held(2); } };
       const one = { setup: async () => { await send([second]); await held(1); } };
       // 1. Two rows that say which message each was and when it was due.
       await shoot(`sr-two-rows-${tag}-${theme}`, vp, theme, async page => {

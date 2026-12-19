@@ -142,15 +142,16 @@ async function switchesShots({ shoot, call, seeded, home }) {
       await openHome(page); await page.setViewportSize(size);
       await nobody(page).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
       await reason(page).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
-      if (device === "desktop") await page.getByText(/your Linear queue$/i).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      // No Since block to wait for: the brief pane that drew "Since Friday · your Linear queue" became the Overseer panel
+      // (f4ada81328, invariant 338); a match came only from the daily message's "N changes in your Linear queue" line,
+      // drawn when the day's message was built after the Linear seed (2026-12-19: "Nothing new since yesterday", 30 s timeout).
       await page.waitForTimeout(600);
       await shoot.now(`sw-home-compass-on-${device}-${theme}`, page, theme);
       await setFeature("compass", false);
       await gone(nobody(page), "a Nobody's-on-it row");
       await gone(page.getByText(/nobody's on it/i), "Nobody's on it");
-      // A saved priority's Compass reason and the brief pane's Since block go too (shownPriorities, invariant 242).
+      // A saved priority's Compass reason goes too (shownPriorities, invariant 242).
       await gone(reason(page), "AI priority's Compass reason line");
-      await gone(page.getByText(/your Linear queue$/i), "the brief pane's Since block");
       await page.waitForTimeout(600); await noSideways(page, "sw-home-compass-off");
     }, compassOn);
   }

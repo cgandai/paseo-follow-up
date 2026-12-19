@@ -60,7 +60,7 @@ async function enterSendShots({ shoot, call, home, out, seeded }) {
   const reopen = { setup: async () => {
     if (!answered) return;
     const agentId = seeded.workspaces.find(w => w.key === "ny-lone").agentId;
-    await call("follow.ask-question", { agentId, title: "Missing keys", question: "When a key is missing in both the regional and the base language, what should show?", options: [{ letter: "A", label: "The English text" }, { letter: "B", label: "The key itself" }] });
+    await call("follow.ask-question", { agentId, title: "Missing keys", question: "When a key is missing in both the regional and the base language, what should show?", options: [{ letter: "A", label: "The English text" }, { letter: "B", label: "The key itself" }], recommend: "A" });
     answered = false;
   } };
   await shoot("enter-send-check", DESKTOP, "dark", async page => {
