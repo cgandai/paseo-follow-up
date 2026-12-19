@@ -20,13 +20,13 @@ test("a re-render, an inbox tick or a remount keeps the note: it lives in the dr
   forgetDrafts();
   let calls = 0;
   const off = subscribeDrafts(() => { calls++; });
-  setDraft(decisionDraftKey("workspace", "brief:t1", "D1"), { choice: "A", words: "keep the BOM off", noteOpen: true });
+  setDraft(decisionDraftKey("workspace", { id: "D1", question: "Which encoding?" }), { choice: "A", words: "keep the BOM off", noteOpen: true });
   off(); // the card unmounts (a refetch replaced the list) …
   subscribeDrafts(() => undefined); // … and mounts again
-  assert.equal(getDraft(decisionDraftKey("workspace", "brief:t1", "D1"))?.words, "keep the BOM off");
+  assert.equal(getDraft(decisionDraftKey("workspace", { id: "D1", question: "Which encoding?" }))?.words, "keep the BOM off");
   assert.equal(calls, 1);
-  setDraft(decisionDraftKey("workspace", "brief:t1", "D1"), { choice: null, words: "", noteOpen: false });
-  assert.equal(getDraft(decisionDraftKey("workspace", "brief:t1", "D1")), undefined, "a draft that holds nothing is forgotten");
+  setDraft(decisionDraftKey("workspace", { id: "D1", question: "Which encoding?" }), { choice: null, words: "", noteOpen: false });
+  assert.equal(getDraft(decisionDraftKey("workspace", { id: "D1", question: "Which encoding?" })), undefined, "a draft that holds nothing is forgotten");
   // The card reads its drafts through that store and never keeps them in useState.
   assert.match(source, /cardDrafts\(b, where\)/);
   assert.doesNotMatch(source, /useState<Record<string, string>>\(\{\}\)[^\n]*note/i);
@@ -62,8 +62,8 @@ test("a sent answer clears that card's drafts: every send path ends in clearCard
     const line = source.split("\n").find(l => l.trimStart().startsWith(path)) ?? "";
     assert.match(line, /clearCard\(b, where\)/, `${path} clears the card after the answer lands`);
   }
-  setDraft(decisionDraftKey("workspace", "brief:t1", "D1"), { words: "note", noteOpen: true }); clearDraft(decisionDraftKey("workspace", "brief:t1", "D1"));
-  assert.equal(getDraft(decisionDraftKey("workspace", "brief:t1", "D1")), undefined);
+  setDraft(decisionDraftKey("workspace", { id: "D1", question: "Which encoding?" }), { words: "note", noteOpen: true }); clearDraft(decisionDraftKey("workspace", { id: "D1", question: "Which encoding?" }));
+  assert.equal(getDraft(decisionDraftKey("workspace", { id: "D1", question: "Which encoding?" })), undefined);
 });
 
 test("the copy: a labelled field, a placeholder that says what it does, and only Remove note under it", () => {

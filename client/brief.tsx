@@ -36,8 +36,8 @@ import { PrLinksProvider, RichText } from "./rich-text";
 import { useMergeButtons } from "./merge-button";
 import { useReviewerButtons } from "./reviewers-button";
 import { prLinksByNumber } from "../shared/presentation";
-import { clearDraft, getDraft, setDraft, useDrafts } from "./question-draft";
-import { decisionDraftKey, questionDraftKey } from "../shared/question-draft";
+import { clearDraft, getDraft, setDraft, useDraft, useDrafts } from "./question-draft";
+import { cardReplyKey, decisionDraftKey, draftsToDrop, questionDraftKey } from "../shared/question-draft";
 import { PrSheet } from "./pr-sheet";
 import { disabledPrimary, isLight, withAlpha, type Colors } from "./theme";
 import { dismissToast, notice, runAction, runUndoable } from "./toasts";
@@ -102,11 +102,13 @@ function Btn({ label, icon, primary, onPress, c, compact, disabled, shortcut = f
  * The card's picks, Something else's words and notes live in the one draft store (client/question-draft.ts,
  * an-answer-in-progress-is-never-lost): a decision that is a tracked question shares its draft with every other surface
  * showing that question (the view's Needs you, Home, the pill), keyed by the question; a brief-only decision is keyed by
- * the brief. The one text field is Something else's answer once Something else is picked, else the note.
+ * what it asks, never by the brief, so the same decision re-sent on a newer brief keeps its draft
+ * (a-re-sent-ask-keeps-its-draft). The one text field is Something else's answer once Something else is picked, else the note.
  */
 type Where = { workspaceId?: string | null; agentId: string };
-const draftKeyOf = (b: Pick<Brief, "id" | "questionIds">, where: Where, decisionId: string) =>
-  where.workspaceId && b.questionIds.includes(decisionId) ? questionDraftKey(where.workspaceId, decisionId) : decisionDraftKey(where.workspaceId ?? where.agentId, b.id, decisionId);
+const draftKeyOf = (b: Pick<Brief, "id" | "questionIds" | "decisions">, where: Where, decisionId: string) =>
+  where.workspaceId && b.questionIds.includes(decisionId) ? questionDraftKey(where.workspaceId, decisionId)
+    : decisionDraftKey(where.workspaceId ?? where.agentId, b.decisions.find(d => d.id === decisionId) ?? { id: decisionId, question: "" });
 function cardDrafts(b: Pick<Brief, "id" | "questionIds" | "decisions">, where: Where) {
   const picks: Record<string, string> = {}, words: Record<string, string> = {}, notes: Record<string, string> = {}, notesOpen: Record<string, string> = {};
   for (const d of b.decisions) {
@@ -464,21 +466,35 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const [sent, setSent] = useState(false);
   // A brief-only decision answered from this card: drawn answered at once, until the server's answered brief replaces it.
   const [answering, setAnswering] = useState<Brief | null>(null);
-  // Invariant 280: the card's Reply field (null: closed). Sending it settles the card as "You replied".
-  const [reply, setReply] = useState<string | null>(null);
   const dismiss = useDismiss();
   const where = { workspaceId: row.workspaceId, agentId };
+  // Invariant 280: the card's Reply field (null: closed). Sending it settles the card as "You replied". Its words live in
+  // the draft store under what the card asks (a-re-sent-ask-keeps-its-draft), so a remount or the same ask re-sent on a
+  // newer brief keeps them; Send and Cancel clear it.
+  const replyKey = cardReplyKey(row.workspaceId ?? agentId, b);
+  const [replyDraft, setReplyDraft] = useDraft(replyKey);
+  const reply = replyDraft?.noteOpen ? replyDraft.words : null;
+  const setReply = (next: string | null) => next === null ? clearDraft(replyKey) : setReplyDraft({ words: next, noteOpen: true });
   useDrafts(b.decisions.map(d => draftKeyOf(b, where, d.id)));
   const { picks, words, notes, notesOpen } = cardDrafts(b, where);
-  // A brief that's no longer open, or a decision whose question was answered, withdrawn or removed: its draft goes.
-  const settled = b.state !== "open" ? b.decisions.map(d => d.id) : b.decisions.filter(d => {
-    // A question in the list reads isOpen; one that left it reads askEnded (link form: ended; in neither list on a lite
-    // entry: not here yet, so its typed draft stays).
-    if (!workspace || !b.questionIds.includes(d.id)) return false;
-    const q = workspace.questions.find(x => x.id === d.id);
-    return q ? !isOpen(q) : askEnded(workspace, d.id);
-  }).map(d => d.id);
-  useEffect(() => { for (const id of settled) clearDraft(draftKeyOf(b, where, id)); }, [settled.join(","), b.id, row.workspaceId, agentId]);
+  // a-re-sent-ask-keeps-its-draft: a draft goes only when what it answers is over (draftsToDrop). A question's when that
+  // question was answered, withdrawn or removed, whatever this brief's state: a brief that is only no longer the open
+  // one (the agent re-stated the ask, kept going) shares the question with the newer card, the view and Home, and
+  // clearing it here wiped what the developer was typing there (2026-12-19). A question in the list reads isOpen; one
+  // that left it reads askEnded (link form: ended; in neither list on a lite entry: not here yet, so its draft stays).
+  const drop = draftsToDrop(b, id => {
+    if (!workspace) return false;
+    const q = workspace.questions.find(x => x.id === id);
+    return q ? !isOpen(q) : askEnded(workspace, id);
+  });
+  const settled = drop.decisions.map(d => d.id);
+  // A card settled on its own (a brief-only decision, the Reply) takes only drafts from before it settled: the same ask
+  // re-sent since, on a newer card, keeps what is typed there.
+  const settledAt = b.outcomeAt ? Date.parse(b.outcomeAt) : NaN;
+  useEffect(() => {
+    for (const d of drop.decisions) clearDraft(draftKeyOf(b, where, d.id), b.questionIds.includes(d.id) || !Number.isFinite(settledAt) ? {} : { before: settledAt });
+    if (drop.reply) clearDraft(replyKey, Number.isFinite(settledAt) ? { before: settledAt } : {});
+  }, [settled.join(","), drop.reply, b.id, row.workspaceId, agentId]);
   const keyOf = (decisionId: string) => draftKeyOf(b, where, decisionId);
   // Picking the picked letter again clears it, so a decision can be skipped on a multi-decision card.
   const pick = (decisionId: string, letter: string) => setDraft(keyOf(decisionId), { choice: getDraft(keyOf(decisionId))?.choice === letter ? null : letter });

@@ -80,9 +80,13 @@ export function setDraft(key: string, patch: Partial<Omit<QuestionDraft, "at">>,
   emit();
 }
 
-/** Sent (or answered elsewhere): the draft goes. */
-export function clearDraft(key: string): void {
-  if (!load(key)) return;
+/**
+ * Sent (or answered elsewhere): the draft goes. `before`: only a draft last changed by then, so a card settled earlier
+ * never takes a draft started since for the same ask re-sent (a-re-sent-ask-keeps-its-draft).
+ */
+export function clearDraft(key: string, { before }: { before?: number } = {}): void {
+  const d = load(key);
+  if (!d || before !== undefined && d.at > before) return;
   save(key, undefined);
   emit();
 }
