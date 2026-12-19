@@ -45,7 +45,7 @@ import { PROVIDER_TOOLS, daemonCrashes, harnessEnv, harnessConfig } from "./harn
 import { fakeGithub } from "./fake-github.mjs";
 // shared/onboarding.ts imports without extensions, which plain node can't load: read its step list as text.
 const ONBOARDING_STEPS = JSON.parse((await fs.readFile(new URL("../shared/onboarding.ts", import.meta.url), "utf8")).match(/ONBOARDING_STEPS = (\[[^\]]*\])/)[1]);
-import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } from "./ui-home.mjs";
+import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp, prRowName } from "./ui-home.mjs";
 import { openAsk } from "./view-ask.mjs";
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
@@ -3897,7 +3897,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     const panel = async page => {
       await openChat(page, billing.title, billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor({ timeout: 60000 });
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor({ timeout: 60000 });
     };
     /** Opens a section's search, types the query, and brings that card to the top of the panel. */
     const searchIn = (placeholder, query, wait) => async page => {
@@ -4753,7 +4753,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "panel") await shoot("panel", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor();
       await checkNeedDot(page);
     });
     // Repairs (Q49, Q141): Onboarding email's PR #160 has a conflict and review threads. With Auto on, the strip
@@ -4805,7 +4805,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "pr-sheet") await shoot("pr-sheet", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request #?142: / }).first().click();
+      await page.getByRole("button", { name: prRowName(142) }).first().click();
       await page.getByText("Pull request #142").first().waitFor();
       await page.getByText(/check.*failed.*test/i).first().waitFor();
     });
@@ -4863,10 +4863,10 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "notes-panel") await shoot("notes-panel", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor();
       // A taller window shows more of the panel; it stays 320 CSS px wide (its real width at 1440), shot at 3x.
       await page.setViewportSize({ width: DESKTOP.width, height: 1400 });
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor();
       return { x: 1120, y: 0, width: 320, height: Number(process.env.NOTES_PANEL_HEIGHT ?? 910) };
     }, { scale: 3 });
     if (name === "whats-new") {

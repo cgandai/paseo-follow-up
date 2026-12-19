@@ -115,3 +115,10 @@ export async function openCatchUp(page, { timeout = 15_000, failShot, click = tr
   catch { throw new Error(`openCatchUp: clicked the entry but no Catch up heading showed within ${timeout} ms. url=${page.url()}`); }
   return entry;
 }
+
+/**
+ * A PR row's accessible name as the product writes it (client/stacks.tsx): the forge's noun and ref, then a colon —
+ * "Pull request #142: …" on GitHub, "Merge request !142: …" on GitLab (shared/forge.ts refOf). Scenes look PR rows up
+ * through this, so a change to the ref's spelling is one edit here, not a dozen timeouts.
+ */
+export const prRowName = n => new RegExp(`^(Pull|Merge) request [#!]?${n}: `);
