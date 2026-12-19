@@ -59,7 +59,7 @@ export class CheckWatches {
     const all = await this.load();
     return agentId ? all.filter(w => w.agentId === agentId) : all;
   }
-  /** PR key → when its oldest watch began: github.ts reads it at the running-checks cadence, and once after that time. */
+  /** PR key -> when its oldest watch began: github.ts reads it at the running-checks cadence, and once after that time. */
   watched(): Map<string, number> {
     const out = new Map<string, number>();
     for (const w of this.value ?? []) { const at = Date.parse(w.createdAt); out.set(w.prKey, Math.min(out.get(w.prKey) ?? at, at)); }
