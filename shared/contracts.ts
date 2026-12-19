@@ -2,6 +2,7 @@ import { activityPageSchema, JOB_IDS } from "./activity-page";
 import { PERIODS as USAGE_PERIODS, usageStatsSchema } from "./usage-stats";
 import { githubUsageSchema } from "./github-usage";
 import { approvalActInput, approvalActOutput } from "./approvals";
+import { TURN_ON_TARGETS } from "./tools-off";
 import { FEATURE_CATEGORIES, FEATURE_IDS, type FeatureCategory, type FeatureId } from "./features.mjs";
 import { workspaceBundleSchema } from "./workspace-transfer";
 import { lazySchema } from "./lazy-schema";
@@ -317,6 +318,11 @@ export const showRpc = defineRpc({ name: "follow.show", input: lazySchema(() => 
   card: z.object({ id: z.string(), title: z.string(), blocks: z.array(z.record(z.string(), z.unknown())) }).optional() })) });
 export const cardsRpc = defineRpc({ name: "follow.cards", input: lazySchema(() => z.strictObject({ workspaceId: idSchema })), output: lazySchema(() => z.object({ cards: z.array(cardOut), removed: z.array(z.object({ id: z.string(), title: z.string(), removedAt: z.string() })) })) });
 export const cardMediaRpc = defineRpc({ name: "follow.card-media", input: lazySchema(() => z.strictObject({ workspaceId: idSchema, hash: z.string().regex(/^[a-f0-9]{64}$/) })), output: lazySchema(() => z.object({ mime: z.string(), data: z.string(), bytes: z.number() })) });
+/**
+ * A given secret's value for the one client that pressed the eye or Copy (docs/cards.md#a-secret, invariant 1020):
+ * read from the store on the agent's host at that moment, never kept. No agent tool reaches it (PARITY exempt).
+ */
+export const secretRevealRpc = defineRpc({ name: "follow.secret-reveal", input: lazySchema(() => z.strictObject({ workspaceId: idSchema, card: z.string().min(1).max(40), block: z.string().min(1).max(40) })), output: lazySchema(() => z.discriminatedUnion("state", [z.object({ state: z.literal("shown"), name: z.string(), value: z.string() }), z.object({ state: z.literal("expired"), name: z.string() })])) });
 export const cardActRpc = defineRpc({ name: "follow.card-act", input: lazySchema(() => z.strictObject({ workspaceId: idSchema, id: z.string().min(1).max(40), action: z.enum(["remove", "undo", "keep", "unkeep"]) })), output: lazySchema(() => z.object({ ok: z.boolean(), message: z.string() })) });
 export const workspaceSpecRpc = defineRpc({ name: "follow.workspace-spec", input: lazySchema(() => z.discriminatedUnion("action", [
   z.object({ workspaceId: idSchema, action: z.literal("set"), url: z.string().trim().min(1).max(2000), title: z.string().trim().max(120).nullable().optional() }),
@@ -537,6 +543,14 @@ export const setAgentSettingRpc = defineRpc({ name: "follow.set-agent-setting", 
   .refine(i => i.role ? i.entry !== undefined : i.entry === undefined && (i.agent_messages_per_hour !== undefined || i.task_wakes !== undefined || i.landed_closes !== undefined || i.turn_dispositions !== undefined), { message: "Give role with entry, agent_messages_per_hour, task_wakes, landed_closes, or turn_dispositions." })), output: agentSettingsViewSchema });
 /** Settings -> Agents -> Wait for background jobs (1.4.0-beta.24). Applies to sessions opened afterwards. */
 export const setWaitRpc = defineRpc({ name: "follow.set-wait", input: lazySchema(() => z.strictObject({ enable_wait: z.boolean() })), output: agentSettingsViewSchema });
+/**
+ * Turn on Paseo's tools (tools-turn-on-waits-for-a-person): the person's button next to the reason an agent got none of
+ * Follow-up's tools. `turn_on` names the switches it flips (the host's Enable tools, this provider's Paseo tools); only
+ * those still off in Paseo's config are written. An agent reaches it only through a Needs-you approval (OUTSIDE_CODE).
+ */
+export const turnOnToolsRpc = defineRpc({ name: "follow.turn-on-tools", input: lazySchema(() => z.strictObject({ provider: z.string().trim().min(1).max(120), turn_on: z.array(z.enum(TURN_ON_TARGETS)).min(1).max(TURN_ON_TARGETS.length) })),
+  // pending: Paseo's patch is still running past the reply-fast wait; ask again with the same input (server/tools-turn-on.ts TurnOnRuns).
+  output: lazySchema(() => z.object({ changed: z.array(z.enum(["host", "provider"])), text: z.string(), pending: z.literal(true).optional() })) });
 /** Settings -> Agents -> "Show Progress runs" (agents.json `enable_outside_runs`, docs/outside-runs.md). */
 export const setOutsideRunsRpc = defineRpc({ name: "follow.set-outside-runs", input: lazySchema(() => z.strictObject({ progress: z.boolean() })), output: agentSettingsViewSchema });
 /**
