@@ -50,6 +50,7 @@ import { inFlight } from "../shared/optimistic-answers";
 import { CONTEXT_MAX, CONTEXT_MIN, MEASURE_PX, READER_TEXT_MAX, STACK_MAX, consequenceLines, estLines, footPin, questionLayout } from "../shared/question-layout";
 import { Field } from "./field";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { hoverTitle } from "./hover-title";
 
 const who = (w: Pick<ListWorkspace, "mainAgentId">, agentId: string | null) => !agentId || agentId === w.mainAgentId ? "the main agent" : "a root session";
 
@@ -483,7 +484,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       {/* More context and the quiet ways out (Put in chat, Copy) are icons at the row's end, never rows of their own. */}
       {open && !doneOnly && <View style={{ flex: 1 }} />}
       {open && !doneOnly && moreContext && <MoreContextButton workspace={w} question={q} theme={theme} compact={compact} open={asking} onOpen={() => setAsking(true)} />}
-      {open && !doneOnly && <IconButton theme={theme} compact={compact} icon="Ellipsis" label={more2 ? "Fewer ways to answer" : "More ways to answer"} tooltip={!compact} onPress={() => setMore2(v => !v)} />}
+      {open && !doneOnly && <IconButton theme={theme} compact={compact} icon="Ellipsis" label={more2 ? "Fewer ways to answer" : "More ways to answer"} onPress={() => setMore2(v => !v)} />}
       {q.answer && resendTitle(q.answer.delivery) && <Button theme={theme} compact={compact} kind={q.answer.delivery.state === "failed" ? "primary" : undefined} icon="RotateCcw" title={resendTitle(q.answer.delivery)!} accessibilityLabel={q.answer.delivery.state === "failed" ? `Send the ${q.id} answer again` : `Try sending the ${q.id} answer now`} loading={run.isPending} onPress={() => run.mutate("resend")} />}
       {q.answer && (q.answer.delivery.state === "failed" || q.answer.delivery.state === "cancelled") && <Button theme={theme} compact={compact} kind="ghost" icon="Copy" title="Copy" accessibilityLabel={`Copy the ${q.id} answer`} onPress={() => { void copyText(answerTextOf(q, q.answer!.choice, q.answer!.words) ?? "").then(() => toast.show("Copied", { variant: "success" }), () => toast.error("Couldn't copy here")); }} />}
       {(q.answer?.delivery.state === "failed" || q.answer?.delivery.state === "unconfirmed") && openAgent && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquare" title="Open agent" onPress={() => openAgent(q.askedBy ?? w.mainAgentId)} />}
@@ -600,7 +601,7 @@ export function QuestionStepper({ workspace: w, theme, compact, openAgent, onAns
   const at = Math.min(index, open.length - 1);
   const q = open[at];
   const step = (by: number) => setIndex((at + by + open.length) % open.length);
-  const arrow = (icon: string, label: string, by: number) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => step(by)} hitSlop={6}
+  const arrow = (icon: string, label: string, by: number) => <Pressable {...hoverTitle(label)} accessibilityRole="button" accessibilityLabel={label} onPress={() => step(by)} hitSlop={6}
     style={state => ({ width: compact ? 40 : 26, height: compact ? 40 : 26, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     <Icon name={icon} size={15} color={c.foregroundMuted} />
   </Pressable>;
