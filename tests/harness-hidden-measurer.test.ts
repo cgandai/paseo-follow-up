@@ -43,7 +43,13 @@ test("the page width leaves a hidden measurer out, counts what is drawn, and res
   let drawn = 100;
   const measurer = { style: { props: new Map<string, [string, string]>([["position", ["absolute", ""]]]),
     getPropertyValue(k: string) { return this.props.get(k)?.[0] ?? ""; }, getPropertyPriority(k: string) { return this.props.get(k)?.[1] ?? ""; },
-    setProperty(k: string, v: string, p = "") { this.props.set(k, [v, p]); }, removeProperty(k: string) { this.props.delete(k); } } };
+    setProperty(k: string, v: string, p = "") { this.props.set(k, [v, p]); measurer.attr = "visibility: hidden; position: " + v + (p ? " !important" : "") + ";"; },
+    removeProperty(k: string) { this.props.delete(k); measurer.attr = "visibility: hidden;"; } },
+    // The page's own style text, as written: any style write reserializes it (CodeRabbit on #1025).
+    attr: "visibility: hidden;position:absolute;width:200px" as string | null,
+    getAttribute(k: string) { return k === "style" ? this.attr : null; },
+    setAttribute(k: string, v: string) { if (k === "style") { this.attr = v; this.style.props.set("position", [/position:\s*fixed/.test(v) ? "fixed" : "absolute", ""]); } },
+    removeAttribute(k: string) { if (k === "style") { this.attr = null; this.style.props.delete("position"); } } };
   class Element { clientWidth = 100; }
   Object.defineProperty(Element.prototype, "scrollWidth", { configurable: true,
     get() { return Math.max(this.clientWidth, drawn, measurer.style.getPropertyValue("position") === "fixed" ? 0 : 200); } });
@@ -54,6 +60,7 @@ test("the page width leaves a hidden measurer out, counts what is drawn, and res
     fn("SEL");
     assert.equal((root as any).scrollWidth, 100, "the measurer alone doesn't widen the page");
     assert.equal(measurer.style.getPropertyValue("position"), "absolute", "the node is put back as it was");
+    assert.equal(measurer.attr, "visibility: hidden;position:absolute;width:200px", "its style attribute is put back as written");
     drawn = 150;
     assert.equal((root as any).scrollWidth, 150, "drawn content past the edge still counts");
     assert.equal((new Element() as any).scrollWidth, 200, "any other element reads its own width unchanged");

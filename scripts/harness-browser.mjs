@@ -27,8 +27,9 @@ export const HIDDEN_MEASURER = 'body > textarea[style*="visibility: hidden"]';
 
 /**
  * Runs in the page before the app (addInitScript): the page's scrollWidth, as every "scrolls sideways" check reads it,
- * leaves hidden measurers out. Within the one synchronous read they are made fixed, measured past, and put back, so
- * the page never paints, lays out or observes the change; nothing else in the page is touched.
+ * leaves hidden measurers out. Within the one synchronous read they are made fixed, measured past, and their exact style
+ * attribute put back, so the page never paints or lays out the change; nothing else in the page is touched. A page's
+ * MutationObserver still gets the style records: harness watches skip records on a measurer (instant-remove).
  */
 export const WIDTH_WITHOUT_MEASURERS = selector => {
   try {
@@ -41,9 +42,10 @@ export const WIDTH_WITHOUT_MEASURERS = selector => {
         if (this !== document.documentElement || native <= this.clientWidth + 1) return native;
         const nodes = [...document.querySelectorAll(selector)];
         if (!nodes.length) return native;
-        const kept = nodes.map(n => [n, n.style.getPropertyValue("position"), n.style.getPropertyPriority("position")]);
+        // The exact style text goes back (a style write reserializes the whole attribute).
+        const kept = nodes.map(n => [n, n.getAttribute("style")]);
         try { for (const [n] of kept) n.style.setProperty("position", "fixed", "important"); return own.get.call(this); }
-        finally { for (const [n, v, p] of kept) v ? n.style.setProperty("position", v, p) : n.style.removeProperty("position"); }
+        finally { for (const [n, text] of kept) text == null ? n.removeAttribute("style") : n.setAttribute("style", text); }
       },
     });
   } catch {}
