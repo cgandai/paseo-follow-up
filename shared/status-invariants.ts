@@ -302,8 +302,9 @@ export const INVARIANTS: Invariant[] = [
           if (drop.decisions.length) return `a ${state} brief drops open ${q.id}'s draft`;
         }
       }
-      const d = { id: "D1", question: w.title };
-      if (decisionDraftKey(w.id, d) !== decisionDraftKey(w.id, { ...d })) return "the same decision re-sent gets another draft key";
+      const d = { id: "D1", question: w.title, options: [{ letter: "A", label: "Yes" }, { letter: "B", label: "No" }] };
+      if (decisionDraftKey(w.id, d) !== decisionDraftKey(w.id, { ...d, id: "D2" })) return "the same decision re-sent gets another draft key";
+      if (decisionDraftKey(w.id, d) === decisionDraftKey(w.id, { ...d, options: [...d.options].reverse().map((o, i) => ({ ...o, letter: d.options[i].letter })) })) return "a kept pick could change meaning when the options are reordered";
       if (cardReplyKey(w.id, { kind: "review", ask: w.title, questionIds: [] }) !== cardReplyKey(w.id, { kind: "review", ask: w.title, questionIds: [] })) return "the same ask re-sent gets another Reply key";
       if (draftsToDrop({ state: "superseded", questionIds: [], decisions: [d] }, () => true).decisions.length) return "a superseded brief drops a brief-only decision's draft";
       return null;

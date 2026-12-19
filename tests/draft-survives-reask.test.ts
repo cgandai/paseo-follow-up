@@ -17,7 +17,7 @@ import { clock, workspace } from "./fixtures";
 import { act, colors, create, createElement, theme } from "./support/render";
 
 type Node = { type: unknown; props: Record<string, any> };
-type Rendered = { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
+type Rendered = { root: { findAll(f: (n: Node) => boolean): Node[] }; update(el: unknown): void; unmount(): void };
 const { QuestionBody } = await import("../client/questions");
 const { BriefCard } = await import("../client/brief");
 const { forgetDrafts, getDraft } = await import("../client/question-draft");
@@ -62,7 +62,8 @@ async function mount(el: unknown) {
   const type = async (text: string) => { const n = all(x => typeof x.props.onChangeText === "function")[0]; assert.ok(n, "the answer field"); await act(() => { n.props.onChangeText(text); }); };
   const field = () => all(x => typeof x.props.onChangeText === "function")[0]?.props.value as string | undefined;
   const checked = () => all(x => (x.props.accessibilityRole === "radio" || x.props.accessibilityState?.selected !== undefined) && (x.props.accessibilityState?.checked || x.props.accessibilityState?.selected)).map(x => String(x.props.accessibilityLabel ?? ""));
-  return { press, type, field, checked, unmount: () => { const orig = console.error; console.error = () => {}; try { r.unmount(); } finally { console.error = orig; } } };
+  const update = async (next: unknown) => { await act(async () => { r.update(createElement(QueryClientProvider, { client }, next)); }); await settle(); };
+  return { update, press, type, field, checked, unmount: () => { const orig = console.error; console.error = () => {}; try { r.unmount(); } finally { console.error = orig; } } };
 }
 // Lets the cards' live-brief reads land (every enabled query has its data and none is fetching), so a history card has
 // read that it is history and a fresh card knows it is the open one.
@@ -185,4 +186,59 @@ test("draftsToDrop: a brief's own state never drops a tracked question's draft",
   }
   assert.deepEqual(draftsToDrop({ state: "superseded", questionIds: [], decisions }, () => true), { decisions: [], reply: false }, "superseded drops nothing of its own");
   assert.deepEqual(draftsToDrop({ state: "answered", questionIds: [], decisions }, () => true).reply, true, "settled by the developer: its own drafts go");
+});
+
+// CodeRabbit on #1084: the daemon's clock decides when a card settled, the device's when a draft was typed. Clean-up
+// compares the brief each draft was typed on (the daemon's time for both), so a device clock behind the daemon's never
+// lets an old settled card take a newer card's draft.
+test("an old settled card keeps a newer card's draft even when the daemon's clock is ahead of the device's", async () => {
+  forgetDrafts({ device: true });
+  const ahead = new Date(Date.now() + 3_600_000).toISOString(); // the daemon, an hour ahead of this device, says it settled then
+  const answeredEarlier = briefSchema.parse({ ...own("brief:own-1", at), state: "answered", outcome: "You picked A", outcomeAt: ahead });
+  live = own("brief:own-2", later);
+  const fresh = await card(live);
+  await fresh.press(/^Something else/);
+  await fresh.type("enable_importer_cache");
+  const history = await card(answeredEarlier);
+  assert.equal(fresh.field(), "enable_importer_cache", "the old answered card leaves the new card's draft alone");
+  history.unmount(); fresh.unmount();
+});
+
+test("a brief-only draft never comes back on a decision whose options changed meaning", async () => {
+  const { decisionDraftKey } = await import("../shared/question-draft");
+  const q = "Which cache?";
+  const ab = [{ letter: "A", label: "Memory" }, { letter: "B", label: "Disk" }];
+  const ba = [{ letter: "A", label: "Disk" }, { letter: "B", label: "Memory" }];
+  assert.equal(decisionDraftKey("w", { id: "D1", question: q, options: ab }), decisionDraftKey("w", { id: "D2", question: q, options: ab }), "word for word, at another position: the same draft");
+  assert.notEqual(decisionDraftKey("w", { id: "D1", question: q, options: ab }), decisionDraftKey("w", { id: "D1", question: q, options: ba }), "options reordered: another draft");
+});
+
+test("a send clears only what was drafted before it started", async () => {
+  forgetDrafts({ device: true });
+  const { setDraft, clearDraft } = await import("../client/question-draft");
+  const key = questionDraftKey(w.id, "Q99");
+  setDraft(key, { words: "typed in another copy while the send was in flight" }, 2_000);
+  clearDraft(key, { before: 1_000 });
+  assert.equal(getDraft(key)?.words, "typed in another copy while the send was in flight");
+  clearDraft(key, { before: 2_000 });
+  assert.equal(getDraft(key), undefined);
+});
+
+// CodeRabbit on #1084: a pane keeps one card mounted while its brief changes (keepAgentBrief), so what that card drew
+// for the old brief (answered here, Done pressed) must not stand for the new one, and the card's live check must re-read.
+test("a card kept mounted for a newer brief drops the old brief's answered state and checks the newer one", async () => {
+  forgetDrafts({ device: true });
+  live = review("brief:rv-1", at);
+  const props = (b: Brief) => ({ item: { data: b }, theme: { colors }, layout: { compact: false }, agentId: "main-agent", deps });
+  const c = await mount(createElement(BriefCard, props(live)));
+  await c.press(/^Reply to this card/);
+  await c.type("Rename the flag first");
+  await c.press(/^Send reply/);
+  // The next read already holds the agent's newer ask; the pane hands the same card the newer brief.
+  const next = briefSchema.parse({ ...review("brief:rv-2", later), ask: "Look over the importer change again" });
+  live = next;
+  await c.update(createElement(BriefCard, props(next)));
+  await c.press(/^Reply to this card/);
+  assert.equal(c.field(), "", "the newer ask is open, with its own empty Reply");
+  c.unmount();
 });

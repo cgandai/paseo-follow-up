@@ -15,6 +15,12 @@ export type QuestionDraft = {
   noteOpen: boolean;
   /** When the developer last changed it (ms): the newer of two copies wins. */
   at: number;
+  /**
+   * The brief it was last written on, as that brief's own time (the daemon's clock, ms): only for a card's brief-only
+   * decisions and its Reply, so a settled card takes only drafts written on it or an older brief, never on a newer one,
+   * whatever the device's clock says (a-re-sent-ask-keeps-its-draft).
+   */
+  on?: number;
 };
 
 /** Words are capped like the field (maxLength). */
@@ -39,12 +45,13 @@ export function wordsPrint(text: string): string {
 
 /**
  * A brief's decision with no tracked question behind it (the chat card's brief-only decisions), scoped by the brief's
- * workspace, else its agent, like a question's: ids that repeat elsewhere never share a draft. Keyed by what the
- * decision asks, never by the brief (a-re-sent-ask-keeps-its-draft): an agent that re-states the same decision at its
- * next turn end makes a new brief, and the draft typed on the old card is the new card's draft. A decision that asks
- * something else under the same id starts empty.
+ * workspace, else its agent, like a question's. Keyed by what the decision asks, its words and its options in order, never
+ * by the brief or the decision's position (a-re-sent-ask-keeps-its-draft): an agent that re-states the same decision at
+ * its next turn end makes a new brief, and the draft typed on the old card is the new card's draft. A decision that asks
+ * something else, or whose letters now mean other options, starts empty, so a kept pick never changes meaning.
  */
-export const decisionDraftKey = (scope: string, decision: { id: string; question: string }) => `b:${scope}:${decision.id}:${wordsPrint(decision.question.trim())}`;
+export const decisionDraftKey = (scope: string, decision: { id?: string; question: string; options: readonly { letter: string; label: string }[] }) =>
+  `b:${scope}:${wordsPrint([decision.question.trim(), ...decision.options.map(o => `${o.letter}=${o.label.trim()}`)].join("\n"))}`;
 
 /**
  * The card's own Reply (invariant 280): its words and whether its field is open, kept like a question's draft (`words`,
@@ -75,7 +82,7 @@ export const emptyDraft = (d: Pick<QuestionDraft, "choice" | "words" | "noteOpen
 
 /** A change to a draft; the time is the caller's clock. */
 export function patchDraft(prev: QuestionDraft | undefined, patch: Partial<Omit<QuestionDraft, "at">>, at: number): QuestionDraft {
-  const next = { choice: prev?.choice ?? null, words: prev?.words ?? "", noteOpen: prev?.noteOpen ?? false, ...patch, at };
+  const next: QuestionDraft = { choice: prev?.choice ?? null, words: prev?.words ?? "", noteOpen: prev?.noteOpen ?? false, ...(prev?.on !== undefined ? { on: prev.on } : {}), ...patch, at };
   return { ...next, words: next.words.slice(0, DRAFT_WORDS_MAX) };
 }
 
@@ -90,5 +97,5 @@ export function readDraft(raw: unknown): QuestionDraft | undefined {
   const r = raw as Record<string, unknown>;
   if (r.choice !== null && typeof r.choice !== "string") return undefined;
   if (typeof r.words !== "string" || typeof r.at !== "number") return undefined;
-  return { choice: r.choice as string | null, words: r.words.slice(0, DRAFT_WORDS_MAX), noteOpen: r.noteOpen === true, at: r.at };
+  return { choice: r.choice as string | null, words: r.words.slice(0, DRAFT_WORDS_MAX), noteOpen: r.noteOpen === true, at: r.at, ...(typeof r.on === "number" ? { on: r.on } : {}) };
 }
