@@ -1,3 +1,4 @@
+import type { TreeCounts } from "./agent-tree";
 import { realPrError } from "./pr-error";
 import { z } from "zod";
 import { briefAsks, briefSchema, cardHoldsRow, BRIEF_KINDS, BRIEF_SOURCES, BRIEF_STATES, reviewersBriefPr, reviewersBriefWithdrawn } from "./brief";
@@ -198,7 +199,7 @@ function add(e: Entry, reason: Reason, detail: string, dedupeKey: string, at: st
   reasons.push({ reason, at, detail, dedupeKey, ...(extra.prKey ? { prKey: extra.prKey } : {}), ...(extra.title ? { title: extra.title } : {}) });
   e.needs = { reasons, since: e.needs?.since ?? at };
 }
-/** A PR flag's dedupe key ("owner/repo#7:<head>:checks", "…#7:MERGED"), split into its PR, flag kind and state. */
+/** A PR flag's dedupe key ("owner/repo#7:<head>:checks", "...#7:MERGED"), split into its PR, flag kind and state. */
 export function prNotice(key: string): { pr: string; kind: string; value: string } | null {
   const m = new RegExp(`^(${KEY_PREFIX_SOURCE}):(.+)$`).exec(key);
   if (!m) return null;
@@ -391,7 +392,7 @@ export function reduce(prev: Entry, event: InboxEvent, now: string): Entry {
         if (event.delegated && !e.lastTomMessageAt) break;
         flag("finished", event.detail, "finished");
       } else if (event.outcome === "failed") flag("error", event.detail, "error"); // #2
-      else if (event.guard === "attention") flag("paused", event.detail, "paused"); // #3b → #7
+      else if (event.guard === "attention") flag("paused", event.detail, "paused"); // #3b -> #7
       // #3: the developer's own interrupt, or a Session Guard pause that will resume by itself.
       break;
     case "message":
@@ -547,7 +548,7 @@ export function isTimeZone(timeZone: string | null | undefined): timeZone is str
 }
 
 /**
- * Snooze presets offered by "Later…". Times are local to the device that picks them, or, given `timeZone`, to that
+ * Snooze presets offered by "Later...". Times are local to the device that picks them, or, given `timeZone`, to that
  * zone: the daemon resolves an agent tool's "tonight"/"tomorrow" in the developer's timezone (the one their Follow-up
  * client last reported), not the host's, which is often UTC.
  */
@@ -637,7 +638,7 @@ export const inboxRowSchema = lazySchema(() => z.object({
   workspaceId: z.string().nullable(),
   title: z.string(),
   workspaceTitle: z.string().nullable(),
-  /** The workspace has more than one root agent, so the row reads "Workspace › Agent". */
+  /** The workspace has more than one root agent, so the row reads "Workspace > Agent". */
   multiRoot: z.boolean(),
   status: z.string(),
   delegatedFrom: z.string().nullable(),
@@ -748,8 +749,8 @@ export function nextAfter(rows: InboxRow[], currentAgentId: string | null, now: 
 }
 
 /**
- * Title for a row: "Workspace › Agent" only when the workspace has more than one root agent, and only when the agent's
- * name says something the workspace's doesn't ("Retry failed card payments › Retry failed card payments" said it twice).
+ * Title for a row: "Workspace > Agent" only when the workspace has more than one root agent, and only when the agent's
+ * name says something the workspace's doesn't ("Retry failed card payments > Retry failed card payments" said it twice).
  */
 export function rowTitle(row: Pick<InboxRow, "title" | "workspaceTitle" | "multiRoot">): { primary: string; agent: string | null } {
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -804,7 +805,12 @@ export const DISMISSED_ASK_NOTE = "The developer dismissed this ask: it no longe
  * idle unload ends a finished subagent, never archives it; invariant 271), `all` every live (not archived) one, closed
  * ones included (the "Show all N" count). follow.agent-tree lists them.
  */
-export const subagentCountSchema = lazySchema(() => z.object({ live: z.number().int().nonnegative(), all: z.number().int().positive() }));
+export const subagentCountSchema = lazySchema(() => z.object({ live: z.number().int().nonnegative(), all: z.number().int().positive(),
+  /**
+   * How many descendants (any depth) are in each of Paseo's live states (shared/agent-tree.ts `stateOf`): the agents
+   * pill's counts, read from the list the pill already polls. Absent on older workers and when none is live.
+   */
+  states: z.object({ needs_input: z.number().int().positive().optional(), failed: z.number().int().positive().optional(), working: z.number().int().positive().optional(), waiting: z.number().int().positive().optional() }).optional() }));
 /**
  * Every agent's subagent counts by agent id (follow.inbox-list `subagents`); an agent with none is absent. Kept apart
  * from the inbox rows (invariant 316, a-subagent-count-is-the-tree-s): a row exists only while its agent is flagged,
@@ -819,8 +825,19 @@ export function subagentsOf(counts: SubagentCounts | null | undefined, agentId: 
   const c = counts?.[agentId];
   return c ? { live: c.live, all: Math.max(c.live, c.all) } : { live: 0, all: 0 };
 }
+/** One agent's tree counts for the agents pill (every depth, by state), from a list's `subagents`. */
+export function treeCountsOf(counts: SubagentCounts | null | undefined, agentId: string): TreeCounts {
+  const c = counts?.[agentId];
+  return c ? { ...c.states, all: Math.max(c.live, c.all) } : { all: 0 };
+}
 /** The most subagents follow.agent-tree lists for one agent (the rest are counted, not listed). */
 export const AGENT_TREE_MAX = 200;
 /** One subagent under a root agent (follow.agent-tree): its parent, its depth under the root (1 = a child) and its state. */
-export const agentTreeNodeSchema = lazySchema(() => z.object({ agentId: z.string(), parentAgentId: z.string(), depth: z.number().int().positive(), title: z.string().nullable(), status: z.string(), workspaceId: z.string().nullable(), lastActivityAt: z.string().nullable() }));
+export const agentTreeNodeSchema = lazySchema(() => z.object({ agentId: z.string(), parentAgentId: z.string(), depth: z.number().int().positive(), title: z.string().nullable(), status: z.string(), workspaceId: z.string().nullable(), lastActivityAt: z.string().nullable(),
+  /** A permission prompt is open for it (the tree's "needs input"); absent when none. */
+  permission: z.boolean().optional(),
+  /** Shells and monitors it left running (the tree's "waiting"); absent when none. */
+  backgroundWork: z.number().int().nonnegative().optional(),
+  /** What it is doing now (asked with `lines`): the first source that has one, never a model call (server/agent-tree-lines.ts). */
+  line: z.string().nullable().optional() }));
 export type AgentTreeNode = z.infer<typeof agentTreeNodeSchema>;

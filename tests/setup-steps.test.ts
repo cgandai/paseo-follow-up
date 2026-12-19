@@ -11,14 +11,14 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 const onboarding = read("client/onboarding.tsx");
 const between = (src: string, from: string, to: string) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
 
-test("setup-does-it-in-place: two more steps after Choose, counted 1 of 4 to 4 of 4, reachable by set_onboarding", () => {
-  assert.deepEqual(ONBOARDING_STEPS.slice(-2), ["sidebar", "send"]);
-  assert.equal(ONBOARDING_STEPS.length - 1, 4, "four counted steps after the welcome page");
+test("setup-does-it-in-place: two more steps after Choose, then Works well with, counted 1 of 5 (1 of 4 once both plugins are installed), reachable by set_onboarding", () => {
+  assert.deepEqual(ONBOARDING_STEPS.slice(-3), ["sidebar", "send", "works"]);
+  assert.equal(ONBOARDING_STEPS.length - 1, 5, "five counted steps after the welcome page (works-well-with-is-optional drops the last when both are installed)");
   for (const step of ["sidebar", "send"]) {
     assert.equal(stepSchema.parse(step), step);
     assert.equal(setOnboardingRpc.input.parse({ action: "step", step }).step, step);
   }
-  assert.match(read("server/mcp.mjs"), /\["set_onboarding", "[^"]*step \(intro, connect, choose, sidebar or send\)/);
+  assert.match(read("server/mcp.mjs"), /\["set_onboarding", "[^"]*step \(intro, connect, choose, sidebar, send or works\)/);
 });
 
 test("setup-does-it-in-place: In your sidebar uses Settings' one sidebar component, with the sidebar-view picture below", () => {
@@ -43,7 +43,7 @@ test("setup-does-it-in-place: Send to Paseo has its own page with Settings' card
   assert.match(page, /Chrome extension/);
   assert.match(page, /a small Paseo plugin and a Chrome extension/);
   assert.doesNotMatch(page + read("client/send-to-paseo.tsx"), /bridge/, "no term a newcomer doesn't know (ruling 9)");
-  assert.match(onboarding, /\{step !== "send" && skipLink\}/, "the last step has one way out: Finish, with its plain line");
+  assert.match(onboarding, /\{!last && skipLink\}/, "the last step has one way out: Finish, with its plain line");
   assert.match(onboarding, /SEND_SKIP_LINE/);
   assert.match(read("shared/onboarding.ts"), /export const SEND_SKIP_LINE = "[^"]*nothing is installed[^"]*"/i);
 });

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { usePrRpc } from "./prs-fleet";
 import { useRaiseWhile } from "./raise-over";
 import { Image, Platform, View } from "react-native";
 import { useRoutedRpc as useRpc } from "./fleet";
@@ -43,7 +44,7 @@ export const reviewKey = (key: string) => ["follow-up", "pr-review", key] as con
 
 /** One PR's review: the pending comments and summary (no GitHub read), and one change at a time. */
 export function useReview(s: Pick<PrSubject, "key" | "repo" | "headSha">, enabled = true) {
-  const read = useRpc(prReviewRpc); const write = useRpc(prReviewActRpc);
+  const read = usePrRpc(prReviewRpc); const write = usePrRpc(prReviewActRpc);
   const queryClient = useQueryClient();
   // GitHub and GitLab (invariants 384, 410): one store, one review box; the server sends each its forge's way.
   const on = enabled && (forgeOf(s.repo) === "github" || forgeOf(s.repo) === "gitlab");
@@ -306,8 +307,8 @@ function PendingCard({ ctx, n, comment: cm, act }: { ctx: Ctx; n: number; commen
         : <RichText markdown={c} style={t.body}>{cm.body}</RichText>}
     </View>
     {!editing && <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
-      <IconButton theme={theme} compact={compact} icon="Pencil" label="Edit comment" tooltip disabled={busy} onPress={() => setEditing(true)} />
-      <IconButton theme={theme} compact={compact} icon="Trash2" label="Delete comment" tooltip disabled={busy} onPress={() => void run({ op: "remove", id: cm.id }, "Not deleted")} />
+      <IconButton theme={theme} compact={compact} icon="Pencil" label="Edit comment" disabled={busy} onPress={() => setEditing(true)} />
+      <IconButton theme={theme} compact={compact} icon="Trash2" label="Delete comment" disabled={busy} onPress={() => void run({ op: "remove", id: cm.id }, "Not deleted")} />
     </View>}
   </View>;
 }
@@ -334,7 +335,7 @@ export function ReviewButton({ ctx, pr, approve, dock = false, open, setOpen, bu
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 2, ...(dock ? { flex: 1 } : {}) }}>
     <View style={dock ? { flex: 1 } : undefined}>{main}</View>
     <View style={{ position: "relative" }}>
-      <IconButton theme={theme} compact={dock} icon="ChevronDown" label="More ways to review" tooltip onPress={() => setMenu(true)} />
+      <IconButton theme={theme} compact={dock} icon="ChevronDown" label="More ways to review" onPress={() => setMenu(true)} />
       {menu && <FloatingSurface width={220} onClose={() => setMenu(false)} role="menu" label="Review" style={{ backgroundColor: c.surface0, borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: 4 }}>
         {(["request_changes", "comment", ...(written && approve ? ["approve" as const] : [])] as ReviewEvent[]).map(e => <Pressable key={e} accessibilityRole="menuitem" onPress={() => { setMenu(false); setOpen(e); }}
           style={st => ({ ...focusRing(focused(st), c, true), ...menuItemRow(dock), paddingHorizontal: 10, minHeight: dock ? 44 : 32, borderRadius: 6, backgroundColor: hovered(st) ? c.surface1 : "transparent" })}>

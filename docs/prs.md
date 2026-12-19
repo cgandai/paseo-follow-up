@@ -349,6 +349,16 @@ of its own ([wait-for-checks.md](wait-for-checks.md)).
 are read every 2 minutes instead of 30 s (invariant `long-running-checks-read-every-2-min`; 2026-11-12, 25 stacked
 PRs with checks running for hours cost ~3000 GraphQL points an hour).
 
+**A full read never bursts** (`a-full-read-never-bursts`). A Refresh (opening a workspace sends one) doesn't read
+merged PRs: merged is final (below). Hot, watched and open PRs are read in full at once, whatever the cost, so what the
+developer looks at is current. Every other full read (a never-read PR, a reopened one), whatever asked for it, fits in
+what's left of `FULL_READ_SHARE` (5 %) of the account's limit in any `FULL_READ_WINDOW_MS` (5 minutes), the open
+PRs' reads included, never-read first. The rest keep their last answer, without an error, and the ones asked for
+fresh are kept as owed (`Github.owed`, up to `OWED_MAX_MS`) and read on the next ticks. The cost per PR comes from each
+answer's `rateLimit.cost` (`FULL_READ_POINTS_PER_PR` until the first one). 2026-12-16 live: opening one workspace that
+tracked hundreds of PRs, most of them merged, read all of them at once, close to half a counter in two minutes,
+several times a day, and one of GitHub's counters for the account ran out.
+
 **Budget.** Each query asks for `rateLimit { cost remaining resetAt limit }`. PR statistics feed the same per-owner budget (`Github.noteRateLimit`, `Github.noteLimited`) and stop already under 40 % (invariant 67, [pr-stats.md](pr-stats.md)). Under 40 % of the limit (2000 of 5000),
 settled PRs wait 5 minutes and only in repositories with something moving. Under 20 % (the reserve, 1000), Follow-up's
 background reads stop until the reset, so agents, gt and other plugins keep the rest (2026-11-19 live: Follow-up read
@@ -366,8 +376,10 @@ stand in instead of errors.
   observation, else the stored snapshot (after a restart nothing is in memory). Only a PR never read says why it has
   none (invariant `a-github-limit-never-blanks-a-known-pr`, `tests/github-rate-limit.test.ts`). 2026-11-12: the
   account's GraphQL budget ran out, GitHub answered `RATE_LIMIT`, and every PR on it showed Unknown.
-- **Merged (and closed) is final.** A merged or closed PR with a known status isn't read again, not even on a cold start (closed joined merged on 2026-11-19: closed PRs were re-read every minute forever); only the
-  developer's Refresh of its workspace reads it. A stored error doesn't change that: the skip reports no error, and
+- **Merged (and closed) is final.** A merged or closed PR with a known status isn't read again, not even on a cold start (closed joined merged on 2026-11-19: closed PRs were re-read every minute forever), and not
+  on a Refresh either (2026-12-16, `a-full-read-never-bursts`): its deploy status comes from the deploy check, not from this read. A
+  closed one can be reopened, so the developer's Refresh of its workspace checks its state in the probe and reads it in
+  full only when it's open again. A stored error doesn't change that: the skip reports no error, and
   parsing the state (load included) drops an error from a merged PR with a complete snapshot (`prSchema`), so an
   install heals without a Refresh. The developer's Refresh of a dormant workspace reads that workspace's PRs (only its PRs:
   no agent observation, repairs or sends); before 2.0.1-beta.2 it read nothing there.
@@ -391,6 +403,20 @@ the cold start's spawns and compares).
   Children are retargeted to that branch as their parents merge, and Graphite gets it as the trunk. Once parents
   have merged, the branch is the one the stack's bottom tracked PR landed on (`stackLanding`), never a merged parent's
   old branch; a confirm refuses when its reads disagree on it.
+- **A merged PR's branch is never a landing branch** (invariant 1014, `a-pr-never-merges-into-a-merged-branch`). A
+  parent that merged while its branch stayed leaves its child based on a dead branch no open PR owns, which used to
+  read as an integration branch. `mergedBase` (`shared/pr-actions.ts`) is the one rule: no open PR owns the base, and
+  a merged PR had it as head with the branch's tip still that PR's merged head (`baseRef { target { oid } }` and
+  `mergedPrs`, `MERGED_BASE_FIELDS`, inside the requests GitHub's full read and the Pull requests page already make).
+  A `dev` that once merged through a PR has moved on since, so it stays a landing branch. Such a PR's snapshot and page
+  row carry `baseMerged` (`{ number, into }`): `landingBranch` returns null, `mergeBlockers` says "Base #12 merged:
+  retarget to main" first (`baseMergedLine`), so the workspace merge, the page's merge (`inboxAct`), `pr_batch` and every
+  agent merge refuse with that reason: an agent has no button, so it says what to do. The page says what happened,
+  "Base #12 merged" (`baseMergedStatus`), on the row, the pane head, the merge fact and the stack rail's pill, and the
+  Retarget button beside it says what to do (2026-12-17 review: the status never repeats the button). It offers Retarget
+  (row button, pane, rail header, row menu; `pr_batch` `retarget`) in place of Merge: `gh pr edit --base <into>`
+  through `Github.retarget`, the write that retargets a child after its parent merges. Its Undo (`unretarget`) moves it back to the branch it left, which the worker
+  keeps with its own write for `WRITE_KEEP_MS`. GitLab merge requests aren't read this way yet.
 - **Add reviewers is one click** (`a-click-on-add-reviewers-asks`, `a-clicked-row-holds-its-place`). A Needs-you row
   "Add reviewers to #240: Ravi and Mina", Catch up's card and a brief's Add reviewers move ask exactly the people the
   row names at once (`follow.request-reviewers` with no `reviewers`: the saved list, minus the author), through
@@ -507,6 +533,13 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **What it lists.** Every open PR the developer authored, reviewed, is assigned or is asked to review (themselves or a team), plus
   their PRs merged in the last 24 hours, read with one GitHub search per signed-in account (`server/pr-inbox.ts`,
   `graphqlAs`). Not only tracked workspaces' PRs: a colleague's PR waiting on the developer's review is here too.
+- **Every host on one page** (invariant 938). With Follow-up on two hosts or more, the page
+  reads each online host's copy (`useHostCopies`, `client/settings-host.tsx`) and merges them in the client
+  (`shared/prs-fleet.ts`, `client/prs-fleet.tsx`): one row per PR key, the row whose host tracks the PR in a workspace
+  first, read marks the latest any host holds. A PR's actions (Send fix, Add to repairs, any batch) and its pane reads
+  go to its owner, the host whose workspace tracks it, else the Assistant's host, whose sections the page shows; Open
+  workspace opens another host's workspace there. Read marks are written to every host. A batch split across hosts
+  reads as one page batch. One host: no merge, the page calls its own copy as before.
 - **Rows hold still under the pointer** (invariant 489). The page draws the worker's last list at once and the fresh
   search a moment later; while the pointer is over the list, that read changes no row's place (`shared/steady-rows.ts`,
   `client/steady-rows.ts`), and a quiet "N updates" pill over the list's top, or the pointer leaving, shows the new
@@ -549,7 +582,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   approved (or, with no requirement, someone else approved and no change request is open) it moves to Waiting on the
   author with "Approved by Dana" and no Approve at rest; the sidebar's count, `pr_inbox` and the review requests read
   the same rule.
-  A stack sits whole in its lowest open PR's section, and each stacked row says its own state then the PR below it
+  A stack sits whole in its lowest open PR's section, head first and its base last (the order the pane's Stack rail
+  and a stack card draw: bottom = next to merge), and each stacked row says its own state then the PR below it
   (`stackedWord`): "Ready · after #2220" in green only when it is approved, else "Needs review · after #2220" or
   "Checks failed · after #2220". A narrow row (pane open, phone) leaves out muted words that repeat its section, but
   keeps one that names the PR below it (`narrowWord`), so a stacked row in Ready to merge still says it needs review.
@@ -875,10 +909,28 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Merged PRs in a stack** (invariant 488): the Stack section folds each run of two or more merged PRs into one
   "N merged" row where they sit, above the trunk (`railItems`); a press shows them inline and "Hide N merged" folds
   them again. The PR on screen always keeps its row.
-- **Copy stack** (the stack rail's copy icon): Graphite's pasteable stack, one `[#N title](url) \`+a/-d\`` line per
+- **Group by stack** (the header's switch, invariant 1003, kept per developer as the `prs_group` view choice, invariant 500;
+  `shared/pr-stacks.ts`, `client/prs-stacks.tsx`). On, every stack with two or more open PRs is one card above the
+  sections, ordered by the earliest section any of its rows needs and then by its newest update (`groupByStack`). The
+  card's header names it (`stackLabel`: the stack name its agent registered with register_pr, else the branch prefix its
+  PRs share, "kai/roles" for kai/roles-1 and kai/roles-2, else the bottom PR's title; the same name in the place's hover
+  and the pane's Stack header), counts it ("3 open, 2 merged"), names the repository on a mixed page, and draws its
+  stack bar beside the name (one segment per PR, base on the left, `barMarks`, each filled with its state; hover names it,
+  "#2221 Needs review", and a press opens it). It offers the stack's Merge (the
+  rail's `Merge stack · N` or `Merge N of M`, `stackMergeLabel`) and Copy stack, and says what holds it: "Next to merge
+  #N" and that PR's own word (`StackCard.blocker`). Its rows are the page's own rows, head at the top, the next to merge
+  at the bottom on one rail down to the trunk, a run of merged PRs folded into one line above it (`cardLines`,
+  invariant 488) and an open member the list holds no row for (nothing asks the developer there, or a search left it
+  out) a quiet line that opens it. Standalone PRs stay in their sections, plain; All and custom sections are as they
+  were. The sections column gets one Stacks item that shows the stack cards alone; the keys walk the cards' rows and G
+  jumps from stack to stack. Not grouped, each row of a stack draws a rail node in its left padding joined to the
+  stacked rows beside it in its card (`railLinks`), and its place ("2/3") says on hover which stack and where
+  (`stackTip`: "2 of 3 open in a stack, counting from the base · on #N · under #M"). Stacks are base→head chains among
+  the listed PRs (`stacksOf`), so Graphite and plain GitHub stacks read the same, each repository's on its own.
+- **Copy stack** (the copy icon on a stack card and on the pane's stack rail): Graphite's pasteable stack, one `[#N title](url) \`+a/-d\`` line per
   PR, head first as the rail draws it (`stackCopy`, `refOf`, so GitLab reads `!N`; `prUrl`; a title's `[`, `]`,
   backticks and backslashes escaped; the counts left out when unknown), with the same list as links in `text/html`
-  for Slack and Linear (`copyStack`, `copyRich` in `client/row-actions.ts`, the one path every Copy stack takes). It
+  for Slack and Linear (`copyStack`, `copyRich` in `client/row-actions.ts`, the one path every Copy stack takes, the stack card's and the rail's). It
   only copies; agents read the stack from `pr_inbox`.
 - **Copy link** on the PR page (`CopyLinkButton`, in the head beside Open on GitHub, in `PrPane` and `LinkedPane`):
   the row menu's own copy (`copyPrLink`, quiet: no success toast, which covered the list's header at 1440), then a
@@ -932,6 +984,36 @@ record names the picture, fetched only from that host or Gravatar), checks it is
 memory for hours, at most 8 MB of pictures in all (the oldest dropped first); the client asks for the faces on screen in batches (`follow.avatars`, `client/face.tsx`) and draws the
 `data:` URL, so it never loads a remote image itself. The initials show while a picture loads and whenever there is none
 or it fails; a team request keeps the team glyph.
+
+## Issues
+
+Issue triage is the Pull requests page's third tab (List · Stats · Issues), **off by default** (feature `issues`,
+Display `enable_issues`; Tom, 2026-12-17: "Sure, just make it all configurable and off by default, for example I have
+no need for the issues page"). While it is off there is no Issues tab, `triage_issues` and `decide_issue` are not
+offered, and nothing about issues is read from GitHub (invariant 1012, `tests/issue-triage-off.test.ts`).
+
+- **The queue.** One repository at a time (the page's repository menu, without All): its open issues, newest first,
+  read with one GitHub search (`follow.issue-triage`, `server/issue-triage.ts`), kept 60 s per repository. Settings
+  (Settings → Pull requests → Issue triage, `client/issue-triage-settings.tsx`, Display `issue_triage`, yours on
+  every host) choose the repositories (none: the ones Follow-up already knows), what the queue holds (unassigned only,
+  the default, or all open), label filters, which decision buttons show and whether "Looks like" suggests a
+  duplicate.
+- **Decisions.** One key each, on a one-line bar: F mine (assigns the developer), D duplicate (asks which issue), N
+  not planned, C done, H to an agent (starts a workspace through Dispatch with the issue's link, then records it). The
+  cursor moves to the next issue; a decided row stays where it was, dimmed, with its word and Undo (U), for 10 minutes.
+  Closing asks nothing beyond GitHub's own reason. Decisions are kept in `issue-triage.json`.
+- **Looks like.** Only a confident match: at least two shared words and 40 % of the shorter title's
+  (`likelyDuplicates`); otherwise nothing shows.
+- **Steady rows.** A background read never moves rows under the pointer: while the pointer is on the list, a newer
+  read waits behind an "N updates" pill.
+- **Keys.** J/K walk, Enter or O opens the issue, S opens the keys sheet (`triageKeysSheet`).
+- **Without a GitHub sign-in** the tab says so and links to Settings; without a repository it says how to add one.
+- **Agents.** `triage_issues` reads the queue; `decide_issue` makes one decision or takes one back, planned then
+  confirmed, recorded with `by: "agent"` (a hand-off needs the workspace `dispatch` started). `set_feature issues`
+  turns the feature on or off.
+- Shared logic and copy: `shared/issue-triage.ts` (decisions, keys, the search words, look-alikes), text
+  `shared/text/issues.ts`, the view `client/issue-triage.tsx`. Renders: `scripts/shots/issue-triage.mjs` against the
+  fake GitHub's issues in `scripts/issue-fixture.mjs`.
 
 ## Reviewers
 
@@ -988,6 +1070,13 @@ with `withGithub({ path })`; an untagged request counts as `other`. The paths an
 
 - **Budget**: every answer's `x-ratelimit-*` headers set the (account, bucket) budget: limit, remaining, reset and tier
   (`tierOf`: `normal`, `reserve` under 20 % left, `critical` under 100).
+- **Counters** (`a-bucket-is-its-lowest-counter`): GitHub can charge one bucket on two counters at once, each with its
+  own reset, and an answer reports only the counter it was charged to (2026-12-16 live: one account's GraphQL answers
+  alternated between resets six minutes apart, 3,523 and 4,595 left). Each counter is kept by its reset and dropped
+  once that passes (`noteCounter`, `lowestCounter` in `shared/poll.ts`); Settings shows the lowest one still running
+  and the tier reads that same one. Resets within a minute are one counter and a bucket keeps at most `MAX_COUNTERS`
+  (`capCounters`, dropping the fullest), since a reply with no reset gets a guessed one. The poller's per-owner budget (`Github.budget`, `waitUntil`) works the same way.
+  So the counts per path are what GitHub charged across every counter, and no single `rate_limit` read sums them.
 - **Priority** (`clicks-first-background-last`): a client RPC runs as `click`, an agent tool's call (a native tool, or
   an RPC with `agentId` from the bridge) as `agent`, anything else as `background`. `holds(tier, priority)`: `reserve`
   holds background, `critical` holds everything but clicks. A held request is never sent: it throws a limit error with

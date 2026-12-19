@@ -48,14 +48,14 @@ export const reviewCommentSchema = lazySchema(() => z.object({
   id: z.string().min(1).max(64), quote: quoteSchema.optional(), image: imageRefSchema.optional(), body: z.string().min(1).max(REPLY_MAX), at: z.number(),
   /** "developer", or "agent:<id>" for an agent's (planned and confirmed) comment. */
   by: z.string().max(200),
-  /** The agent's title, for the card's "Added by …". */
+  /** The agent's title, for the card's "Added by ...". */
   byName: z.string().max(200).optional(),
 }));
 export type ReviewComment = z.infer<typeof reviewCommentSchema>;
 /** One PR's unsent review: the summary, the comments, and the head the developer saw when they started it. */
 export const reviewDraftSchema = lazySchema(() => z.object({ summary: z.string().max(SUMMARY_MAX).default(""), head: z.string().max(200).default(""), comments: z.array(reviewCommentSchema).max(REVIEW_COMMENTS_MAX).default([]), at: z.number().default(0) }));
 export type ReviewDraft = z.infer<typeof reviewDraftSchema>;
-/** pr-review-drafts.json: PR key → its unsent review. */
+/** pr-review-drafts.json: PR key -> its unsent review. */
 export const reviewDraftsFileSchema = lazySchema(() => z.record(z.string(), reviewDraftSchema));
 export type ReviewDrafts = z.infer<typeof reviewDraftsFileSchema>;
 

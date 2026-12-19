@@ -128,7 +128,7 @@ test("prs-copy-link: the PR page's Copy link sits beside Open on (both heads) an
   assert.match(actions, /runAction\(quiet \? \{ \.\.\.spec, success: null \} : spec\)/, "the page's button shows no success toast; the menu's still does");
   assert.match(actions, /case "pr_copy_link": return runAction\(copyLinkSpec\(p\.url, t\)\);/, "the menu's copy is the same action");
   assert.match(actions, /function copyPrLink\([^)]*\)[^{]*\{[^}]*const spec = copyLinkSpec\(url, t\);/, "the page's copy is the menu's spec");
-  for (const f of ["client/prs.tsx", "client/row-actions.ts"]) assert.doesNotMatch(await readFile(f, "utf8"), /stackLines|copyText\(stack/, `${f} copies a stack only through copyStack`);
+  for (const f of ["client/prs.tsx", "client/prs-stacks.tsx", "client/row-actions.ts"]) assert.doesNotMatch(await readFile(f, "utf8"), /stackLines|copyText\(stack/, `${f} copies a stack only through copyStack`);
   assert.match(src, /label=\{tr\("prs\.stack\.copy"\)\} tooltip onPress=\{\(\) => void copyStack\(prs, tr\)\}/);
   assert.match(actions, /text\/html/);
 });

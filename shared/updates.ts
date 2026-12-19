@@ -20,7 +20,6 @@ export const MODE_HINT: Record<UpdateMode, string> = {
   notify: "Shows new versions here and new stable versions on Home. You choose when to install.",
   off: "No checks on its own. You can still check and install from here.",
 };
-export const MODE_SHORT: Record<UpdateMode, string> = { auto: "installs automatically", notify: "tells you", off: "updates off" };
 export const updatePhaseSchema = lazySchema(() => z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("current") }),
   z.object({ kind: z.literal("checking") }),
@@ -195,10 +194,6 @@ export function generalSummary(view: Pick<UpdatesView, "version" | "installKind"
     default: return `Up to date · ${view.version}`;
   }
 }
-
-/** The tab dot: only when something needs a look. */
-export const needsLook = (view: Pick<UpdatesView, "installKind" | "mode" | "phase">) =>
-  selfUpdates(view.installKind) && (view.phase.kind === "rolled-back" || view.phase.kind === "untrusted" || view.phase.kind === "install-failed" || (view.phase.kind === "available" && view.mode !== "auto"));
 
 /** Installing one version by hand. Paseo refuses `--version` for a registry install, so that one reinstalls from npm. */
 export const copyCommand = (version: string, kind: InstallKind = "npm") => kind === "registry"

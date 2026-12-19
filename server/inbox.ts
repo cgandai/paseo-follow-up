@@ -15,6 +15,7 @@ import { BackgroundAgents } from "./background-agents";
 import { deepFreeze } from "./store";
 import { copyOnAccess, detach, peek, type Changes } from "./cow";
 import { z } from "zod";
+import { countStates } from "../shared/agent-tree";
 import { AGENT_TREE_MAX, besideAlert, type AgentTreeNode, type SubagentCounts } from "../shared/inbox";
 import { finishedAgent } from "../shared/finished";
 import { BRIEF_ORIGINS_MAX, briefOriginSchema, emptyInbox, entrySchema, expired, inboxStateSchema, newEntry, reduce, StaleSignOff, type Entry, type InboxEvent, type InboxRow, type InboxState, type Reason, liveFlag, withoutRunState, FACT_REASONS, endedPrs, prEndEvent, reviewersBriefPr, markNotified, notifiedBefore, prNotice, pruneNotified } from "../shared/inbox";
@@ -23,6 +24,7 @@ import { reviewersAskStands } from "../shared/attention";
 import { followUpObligations } from "../shared/follow-up";
 import { suggestedReviewers } from "../shared/reviewers";
 import { classify, compactionOnly, finishedReply, turnPrompt, type Sources } from "./inbox-classifier";
+import { changingTurn } from "./turn-end";
 import { isCompactCommand } from "../shared/status";
 import { STALE_BRIEF } from "../shared/errors";
 import type { Question } from "../shared/questions";
@@ -103,8 +105,8 @@ export class InboxStore {
    * a-mutation-copies-only-what-it-changes (server/cow.ts): the mutation's draft copies an entry (or a top-level field)
    * only when the mutation reads it; untouched and unchanged entries keep their saved, frozen objects. Only what changed
    * is validated, nothing is written when nothing changed, and a write serialises the inbox once. 2026-11-13: every
-   * mutation structuredCloned, validated and stringified the whole inbox 4–5 times, 28% of the live worker's allocation
-   * under agent turns (RSS 315 → 405 MB).
+   * mutation structuredCloned, validated and stringified the whole inbox 4-5 times, 28% of the live worker's allocation
+   * under agent turns (RSS 315 -> 405 MB).
    */
   async mutate<T>(work: (state: InboxState) => T | Promise<T>): Promise<T> {
     const next = this.tail.then(async () => {
@@ -487,7 +489,7 @@ export class Inbox {
   }
 
   /** A decider that creates a brief, flagged when the event's reason is newly on the entry. */
-  private async creator(agentId: string, turnId: string | null, suffix: string, reason: Reason | null, content: TurnSources, keepUnflagged = false, quiet = false): Promise<BriefDecider> {
+  private async creator(agentId: string, turnId: string | null, suffix: string, reason: Reason | null, content: TurnSources, keepUnflagged = false, quiet = false, standing = false): Promise<BriefDecider> {
     const picked = pickBrief(content);
     const workspaceId = await this.o.briefs?.workspaceId?.(agentId).catch(() => null) ?? null;
     const questionIds = picked.source !== "agent" ? [] : content.questionIds ?? (await this.o.briefs?.call(agentId).catch(() => null))?.questionIds ?? [];
@@ -496,7 +498,9 @@ export class Inbox {
       if (!flagged && !(keepUnflagged && picked.source === "agent")) return null;
       // F7: a quiet finish never replaces an older ask that still needs the developer; its card stays. An older brief
       // that asks nothing ("No ask stated", an earlier done) is replaced: the newest brief decides (newest-brief-decides).
-      if (quiet && next.needs && next.brief?.state === "open" && next.brief.flagged && briefAsks(next.brief, next)) return null;
+      // needs-you-only-after-a-changing-turn: a turn that stated nothing and changed nothing (`standing`) was never nudged
+      // to call needs_you, so the older ask is still its report: it stays, as after a quiet finish.
+      if ((quiet || standing) && next.needs && next.brief?.state === "open" && next.brief.flagged && briefAsks(next.brief, next)) return null;
       return { type: "create", id: `brief:${turnId ?? at}${suffix}`, turnId, content: picked, flagged, seq: next.seq, questionIds, workspaceId };
     };
   }
@@ -601,7 +605,8 @@ export class Inbox {
       const status = await this.settledStatus(agent.id);
       const quiet = finishIsQuiet(stated.agent?.kind ?? null, status);
       // The ask replaces the reply's last line as the reason's detail (§4); the fallback keeps the old detail.
-      const brief = await this.creator(root.rootId, turnId, "", "finished", stated, !quiet || stated.agent?.kind === "done", quiet);
+      const standing = !stated.agent && !changingTurn(items);
+      const brief = await this.creator(root.rootId, turnId, "", "finished", stated, !quiet || stated.agent?.kind === "done", quiet, standing);
       await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "completed", detail: reply?.text ? lastLine(reply.text) : "", delegated: root.delegated, quiet, ...(stated.agent?.kind === "done" ? { done: true, ...(asked ? { asked: true } : {}) } : {}) }, brief }]);
     } else if (outcome.kind === "failed" && quotaStop(outcome.error.message, (agent as { provider?: string }).provider)) {
       // Invariant 494 (a-quota-stop-waits): the provider's usage limit stopped the turn. Session Guard's waiting path: no
@@ -951,7 +956,7 @@ export class Inbox {
     return open.flatMap(({ agentId, brief }) => askExpired(brief!, ended) ? [{ agentId, event: { type: "ask_ended" as const, briefId: brief!.id } }] : []);
   }
 
-  /** #8–#10 from Follow-up's own PR observations. The first pass only primes dedupe keys. */
+  /** #8-#10 from Follow-up's own PR observations. The first pass only primes dedupe keys. */
   /** Main agents whose workspace has a working or waiting task: their declared wait (liveFlag `waiting`). */
   private waitingMains = new Set<string>();
   async observeFollowUp(follow: FollowState): Promise<void> {
@@ -1003,7 +1008,7 @@ export class Inbox {
     ]);
   }
 
-  /** CI red or review threads on an idle agent (#8–9): refresh the open brief's facts, or make an S5 brief. */
+  /** CI red or review threads on an idle agent (#8-9): refresh the open brief's facts, or make an S5 brief. */
   private async prBrief(agentId: string, event: InboxEvent): Promise<BriefDecider | undefined> {
     if (!this.o.briefs || (event.type !== "ci" && event.type !== "review" && event.type !== "reviewers")) return undefined;
     const reason = event.type;
@@ -1555,10 +1560,21 @@ export function subagentCounts(agents: readonly AgentInfo[]): SubagentCounts {
   const kids = childrenOf(agents); const out: SubagentCounts = {};
   for (const id of kids.keys()) {
     const all = descendants(kids, id, true);
-    if (all) out[id] = { live: descendants(kids, id), all };
+    if (!all) continue;
+    // the-agents-pill-counts-the-whole-tree: every level's states, not only the direct children's (Paseo's own pill).
+    const { all: _all, ...states } = countStates(descendantList(kids, id).map(treeFacts));
+    out[id] = { live: descendants(kids, id), all, ...(Object.keys(states).length ? { states } : {}) };
   }
   return out;
 }
+/** Every live (not archived) descendant, any depth, each once. */
+export function descendantList(kids: ReadonlyMap<string, readonly AgentInfo[]>, id: string): AgentInfo[] {
+  const seen = new Set<string>([id]); const todo = [id]; const out: AgentInfo[] = [];
+  while (todo.length) for (const k of kids.get(todo.pop()!) ?? []) if (!seen.has(k.id)) { seen.add(k.id); out.push(k); todo.push(k.id); }
+  return out;
+}
+/** What the tree's state rule reads off an agent (shared/agent-tree.ts `stateOf`). */
+export const treeFacts = (a: AgentInfo) => ({ status: a.status, backgroundWork: a.backgroundWork ?? 0, asking: !!a.pendingPermissionIds?.length });
 /** An agent's live descendants, depth first (each parent before its children), with their depth under it (1 = a child). */
 export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AGENT_TREE_MAX, all = true): AgentTreeNode[] {
   const kids = childrenOf(agents); const out: AgentTreeNode[] = []; const seen = new Set<string>([rootId]);
@@ -1568,7 +1584,8 @@ export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AG
     for (const a of kids.get(id) ?? []) {
       if (seen.has(a.id) || out.length >= cap || !shown(a)) continue;
       seen.add(a.id);
-      out.push({ agentId: a.id, parentAgentId: id, depth, title: a.title?.trim() || null, status: a.status, workspaceId: a.workspaceId, lastActivityAt: a.updatedAt ?? null });
+      out.push({ agentId: a.id, parentAgentId: id, depth, title: a.title?.trim() || null, status: a.status, workspaceId: a.workspaceId, lastActivityAt: a.updatedAt ?? null,
+        ...(a.pendingPermissionIds?.length ? { permission: true } : {}), ...(a.backgroundWork ? { backgroundWork: a.backgroundWork } : {}) });
       walk(a.id, depth + 1);
     }
   };

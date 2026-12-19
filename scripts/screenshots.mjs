@@ -24,6 +24,7 @@
 //
 // Needs PLAYWRIGHT_CORE (a playwright-core directory) and CHROMIUM (a Chromium or headless-shell binary), and the
 // Paseo CLI 0.15 or later on PATH (some groups need 0.16 or 0.17; harness-slot selects the CLI).
+import { issueTriageReply } from "./issue-fixture.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { openSync, existsSync, readFileSync as readFileNow } from "node:fs";
@@ -48,18 +49,19 @@ import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } fr
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
-import { loadScenes, traitsFor } from "./shots/index.mjs";
+import { loadScenes, seedConflict, traitsFor } from "./shots/index.mjs";
 
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 const exec = promisify(execFile);
 const argv = process.argv.slice(2);
 const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : fallback; };
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-// Scenes in scripts/shots/ add themselves (review: true); this list is the ones still written here. Add new scenes as
+// Every scene in scripts/shots/ adds itself (all of them are opt-in, whatever their review flag); this list is the ones still written here. Add new scenes as
 // files, never to this list.
 const SCENES = await loadScenes();
-const REVIEW_SHOTS = ["badges", "spinner-phase", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "tasks-view", "not-needed", "local-titles", "search-focus", "needs-you-states", "done-brief", "pick-notes", "feeds", "layout-search", "older-briefs", "onboarding", "setup-popup", "setup-twice", "slash-commands", "agent-card", "notes-after-update", "task-ask", "send-setup", "sidebar-setup", "replied-open", "done-check", "phone-sidebar", "sidebar-overlap", "overseer-panel", "overseer-panel-rows", "important", "sidebar-rows", "sidebar-rows-empty", "show-wide", "pane-width", "dictation-boxes", ...SCENES.filter(s => s.review).flatMap(s => s.names)];
+const REVIEW_SHOTS = ["badges", "spinner-phase", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "tasks-view", "not-needed", "local-titles", "search-focus", "needs-you-states", "done-brief", "pick-notes", "feeds", "layout-search", "older-briefs", "onboarding", "setup-popup", "setup-twice", "slash-commands", "agent-card", "notes-after-update", "task-ask", "send-setup", "sidebar-setup", "replied-open", "done-check", "phone-sidebar", "sidebar-overlap", "overseer-panel", "overseer-panel-rows", "important", "sidebar-rows", "sidebar-rows-empty", "show-wide", "pane-width", "dictation-boxes", ...SCENES.flatMap(s => s.names)];
 // Traits a scene needs from the shared setup (fixture owners, the PR page's fake API, ...). Scene files list theirs; these
 // are the scenes still written here.
 const INLINE_TRAITS = {
@@ -170,14 +172,19 @@ if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own
 const needs016 = [
   "sidebar", "own-sort", "sidebar-setup", "restart", "notes-after-update", "cards", "instant-remove",
   "feature-switches", "switches", "side-panel", "header-button", "agent-card", "view-r", "question-answers", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs",
-  "working-filter", "phone-sidebar", "sidebar-overlap", "subagents-idle", "config-options", "tool-policy", "needs-you-rows", "updates", "tasks-waiting", "question-number", "question-layout", "phone-answer",
+  "working-filter", "phone-sidebar", "sidebar-overlap", "subagents-idle", "agent-tree", "config-options", "tool-policy", "needs-you-rows", "updates", "tasks-waiting", "question-number", "question-layout", "phone-answer",
   "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter", "sidebar-locate", "sidebar-rows", "sidebar-rows-empty", "sidebar-mark", "coordination-load", "note-turns"
 ];
 const needs017 = ["badges", "spinner-phase", "one-row", "read-pill", "restack-waiting"];
-const minimumMinor = only.some(n => needs017.includes(n)) ? 17
-  : only.some(n => needs016.includes(n)) || argv.includes("--sidebar-review") ? 16 : 15;
+// A scene file declares its own lower bound (`paseo: 16` in its export): e.g. a scene that opens Paseo's sidebar view
+// (Settings > Sidebar > Default view), which 0.15 doesn't have. Without it, harness-slot's default 0.15.4 runs the scene
+// and its shots time out on a click (2026-12-16: overseer-setup's invite-sidebar and settings-phone shots).
+const sceneMinor = Math.max(15, ...SCENES.filter(s => s.names.some(n => only.includes(n))).map(s => s.paseo ?? 15));
+const minimumMinor = Math.max(sceneMinor, only.some(n => needs017.includes(n)) ? 17
+  : only.some(n => needs016.includes(n)) || argv.includes("--sidebar-review") ? 16 : 15);
 if (!paseoAtLeast(paseoVersion, 0, minimumMinor)) fail(`${only.join(", ")} needs the Paseo CLI 0.${minimumMinor}.0 or later on PATH (found ${paseoVersion ?? "none"}); run through harness-slot with a compatible HARNESS_PASEO`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
+{ const conflict = seedConflict(only, n => INLINE_TRAITS[n] ?? traitsOfScene(n)); if (conflict) fail(conflict); }
 const optimiser = await findOptimiser();
 await harness();
 const desktopScale = Number(arg("--scale", optimiser ? 2 : 1.25));
@@ -482,7 +489,8 @@ for (const m of query.matchAll(/(p\\d+):pullRequest\\(number:(\\d+)\\)/g)) {
     latestReviews: { pageInfo: { hasNextPage: false }, nodes: [...(p.reviewed ?? []).map(l => ({ state: "APPROVED", author: user(l) })), ...(p.changes ?? []).map(l => ({ state: "CHANGES_REQUESTED", author: user(l) }))] },
     baseRef: { branchProtectionRule: base === "main" ? { requiredStatusCheckContexts: ["test", "lint"] } : null, associatedPullRequests: { nodes: base === "main" ? [] : [{ number: Number(base.slice(7)), headRefName: base, state: d[Number(base.slice(7))]?.state ?? "OPEN", headRepository: { nameWithOwner: p.repo ?? "example/app" } }] } },
     reviewThreads: { pageInfo: { hasNextPage: false }, nodes: Array.from({ length: p.threads ?? 0 }, (_, i) => ({ id: "thread-" + n + "-" + i, isResolved: false, comments: { nodes: [{ updatedAt: (p.replies && p.replies[i]) || "2026-03-04T08:30:00Z" }] } })) },
-    commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: p.checks ?? [] } } } }] } };
+    commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: p.checks ?? [] } } } }] },
+    ...(p.files ? { files: { nodes: p.files.map(path => ({ path })) } } : {}) };
 }
 // pr-stats-settings: the opt-in sheet's estimate (search issueCount + repository id, with GitHub's rateLimit).
 const stats = query.includes("search(") ? { search: { issueCount: d._statsSearch ?? 0 }, rateLimit: d._rate ?? { cost: 1, remaining: 4800, resetAt: new Date(Date.now() + 3600000).toISOString(), limit: 5000 } } : {};
@@ -616,13 +624,15 @@ if (process.argv[2] === "tools" && process.argv[3] === "list") {
     ...(over.compass ? [t("team-chat", "read_channel", ["channel_id", "oldest", "limit", "cursor", "response_format"], "Reads a conversation's messages, newest first.")] : []),
     // Compass's doc places (--only compass-readers): a docs server found by its read and search tools.
     ...(over.docs ? [t("notes", "notes-fetch", ["id"], "Fetch a page or doc by its id."), t("notes", "notes-search", ["query"], "Search pages and docs in the workspace.")] : []),
+    // More servers no recipe fits (--only source-hover): each reads, so each is an Ask source with a generic mark.
+    ...(over.extra || []).flatMap(n => [t(n, "search_items", ["query", "limit"], "Search items."), t(n, "get_item", ["id"], "One item.")]),
   ].map(x => ({ ...x, server_name: rename(x.server_name) }))));
   process.exit(0);
 }
 if (process.argv[2] === "upstream" && process.argv[3] === "list") {
   if (over.none) { console.log("[]"); process.exit(0); }
   const up = raw => { const name = rename(raw); return { name, enabled: true, connected: true, authenticated: true, oauth: null, quarantined: false, tool_count: 4, health: { level: "healthy", summary: "Connected", action: null }, ...(over.upstreams || {})[name] }; };
-  console.log(JSON.stringify(["issues", "team-chat", "calendar", "warehouse", "notes", ...(over.mail ? ["mailbox"] : []), ...(over.ask ? ["tracker"] : [])].map(up)));
+  console.log(JSON.stringify(["issues", "team-chat", "calendar", "warehouse", "notes", ...(over.mail ? ["mailbox"] : []), ...(over.ask ? ["tracker"] : []), ...(over.extra || [])].map(up)));
   process.exit(0);
 }
 // The morning sweep, only for the Sources shots (over.linear): an empty queue, so the card reads Linear as fine. Other
@@ -844,7 +854,7 @@ const NEEDS_YOU_STATES = [
       ask("Limit scope", "Should the limit apply per tenant or per API key?", ["Per tenant", "Per API key"]),
       ask("Over-limit response", "What should a request over the limit get?", ["429 with Retry-After", "Queue it for up to 5 seconds"]),
       msg("The limiter is in place behind a flag. Two choices decide how it behaves."),
-      rpc("follow.needs-you", { kind: "decision", ask: "Pick how the rate limit applies", questions: ["Q1", "Q2"], context: "Both choices change what customers see when they hit the limit, so they go out together." })] },
+      rpc("follow.needs-you", { kind: "decision", ask: "Pick how the rate limit applies", questions: ["Q1", "Q2"] })] },
   { key: "ny-lone", title: "Locale fallback", minute: 162, prompt: "WEB-30: fall back to the base language when a regional translation is missing.", flag: false,
     steps: [rpc("follow.enroll", { goal: "WEB-30 Locale fallback" }),
       ask("Missing keys", "When a key is missing in both the regional and the base language, what should show?", ["The English text", "The key itself"]),
@@ -1650,7 +1660,7 @@ const CC_STATES = [
 /**
  * pointer-ask only (invariant 302, a-pointer-ask-is-its-question): a main agent asks Q1 with ask_question, then ends its
  * turn with needs_you kind review "Waiting on your answer to Q1" (the pointer), and another ends with a mixed ask
- * ("Answer Q1, then merge #8841"). The pointer folds into Q1; the mixed ask keeps its own card beside its question.
+ * ("Merge #8841 once Q1 is answered"; one ask, the rule since 2c927dbee). The pointer folds into Q1; the mixed ask keeps its own card beside its question.
  * Run on main's code with `--pointer-ask-before` to name the shots `before-ptr-*`.
  */
 const PTR_STATES = [
@@ -1665,7 +1675,7 @@ const PTR_STATES = [
       rpc("follow.register-pr", { repo: "example/app", number: 8841, stack: "Invoice reminders" }),
       qlAsk("Reminder cadence", "How often should an unpaid invoice get a reminder?", "Weekly matches what support answers by hand today.", [], ["Weekly", "Every 3 days"]),
       msg("#8841 is approved and green. The cadence is the last call."),
-      rpc("follow.needs-you", { kind: "review", ask: "Answer Q1, then merge #8841", links: [{ label: "#8841", pr: "8841" }] })] },
+      rpc("follow.needs-you", { kind: "review", ask: "Merge #8841 once Q1 is answered", links: [{ label: "#8841", pr: "8841" }] })] },
 ];
 
 /**
@@ -1860,6 +1870,36 @@ const R_EARLIER = [
  * turn and was signed off, with three subagents: one still running, one idle and one nested under the idle one. The shots step the clock past a day so the main agent has no inbox row, as an idle main agent the developer
  * signed off yesterday has none. Every name, number and title is invented.
  */
+/**
+ * agent-tree only (docs/client.md "The agents pill", invariant 907): one invented workspace whose main agent asks a decision while
+ * a tree of subagents runs under it, three levels deep: a coordinator with two working children (one with a child of
+ * its own), one asking for a permission and one done; a finished docs branch of four; a working webhook replay; five
+ * done leaves at the top. Every name, number and line is invented.
+ */
+const AT_TREE = [
+  { title: "Payments coordinator", prompt: "Coordinate the retry-table rollout.", waitFor: "running", steps: [msg("Rebasing #212 onto the new retry table, then the scheduler goes in."), bash("git rebase origin/main", "Successfully rebased"), { hold: true }] },
+  { title: "Retry scheduler", parent: 0, prompt: "Load-test the retry scheduler.", waitFor: "running", steps: [msg("Let me run the 10x load test against staging first."), bash("pnpm load retry-scheduler --rate 10x", "p95 41 ms"), { hold: true }] },
+  { title: "Backfill dry run", parent: 0, prompt: "Dry-run the payment_attempts backfill.", waitFor: "running", steps: [msg("The backfill needs a lock on staging's payment_attempts table."), bash("pnpm backfill:plan payment_attempts", "needs lock"), { permission: { name: "Bash", title: "Run the backfill on staging", input: { command: "pnpm backfill payment_attempts --env staging" } } }] },
+  { title: "Index size check", parent: 0, prompt: "Measure the partial index size.", steps: [msg("The partial index on next_retry_at adds about 1.8 GB.")] },
+  { title: "Rate limiter review", parent: 1, prompt: "Check the rate limiter under the scheduler's burst.", waitFor: "running", steps: [msg("Checking the limiter under the scheduler's burst of 400 retries a second."), bash("pnpm test limiter --burst 400", "pass 12"), { hold: true }] },
+  { title: "Docs coordinator", prompt: "Write the retry docs.", steps: [msg("All five pages are written and linked from the payments index.")] },
+  { title: "API reference", parent: 5, prompt: "Write the retry API reference.", steps: [msg("The API reference covers the three new retry endpoints.")] },
+  { title: "Migration guide", parent: 5, prompt: "Write the migration guide.", steps: [msg("The migration guide walks through moving off the old retry flag.")] },
+  { title: "Changelog entry", parent: 5, prompt: "Write the changelog entry.", steps: [msg("Changelog entry added under 4.2.0.")] },
+  { title: "Webhook replay", prompt: "Replay last week's failed webhooks.", waitFor: "running", steps: [msg("Replaying last week's failed webhooks in batches of 500; 3,000 of 8,412 so far."), bash("pnpm webhooks:replay --since 7d", "3000/8412"), { hold: true }] },
+  { title: "Fraud rules audit", prompt: "Audit the fraud rules for retries.", steps: [msg("No fraud rule blocks a second attempt on soft declines.")] },
+  { title: "Currency rounding check", prompt: "Check rounding on retried charges.", steps: [msg("Retried charges round the same as first attempts in all 14 currencies.")] },
+  { title: "Receipt template fix", prompt: "Fix the receipt template's retry line.", steps: [msg("The receipt now says \"Paid on the second try\" when a retry settles.")] },
+  { title: "Refund path check", prompt: "Check refunds on retried charges.", steps: [msg("Refunds on retried charges go to the settled attempt only.")] },
+  { title: "Load test report", prompt: "Write up the load test.", steps: [msg("Report written: the scheduler holds 10x at p95 41 ms.")] },
+];
+const AT_STATES = [
+  { key: "at-tree", title: "Roll out payment retries", minute: 205, prompt: "Roll out the retry table and keep me posted.",
+    steps: [rpc("follow.enroll", { goal: "Payment retries live behind the retry table" }),
+      rpc("follow.needs-you", { kind: "decision", ask: "Lock payment_attempts on staging for the backfill (about 4 min), or copy the table first (about 40 min)?" }),
+      msg("The retry table is in; the coordinator is rebasing #212. One call for you: lock the table or copy it.")],
+    subagents: AT_TREE },
+];
 const SI_STATES = [
   { key: "si-idle", title: "Speed up the nightly invoice export", minute: 210, after: "signoff", prompt: "Split the invoice export into batches and tell me when it's done.",
     steps: [rpc("follow.enroll", { goal: "Nightly invoice export under 10 minutes" }), think("Three subagents can each take a batch range."),
@@ -2580,7 +2620,7 @@ async function seed({ call, home }) {
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("group-alike")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "alice", name: "alice" }, { login: "bob", name: "bob" }] });
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...(only.includes("sidebar-rows-empty") ? SR_EMPTY_STATES : []), ...WORKSPACES.filter(w => !only.includes("sidebar-rows-empty")).filter(w => !(only.includes("pr-now") || only.includes("prs-load")) || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(wants("needs-you-states") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(wants("pick-notes-states") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") || (only.includes("pr-hover") || only.includes("prs-load")) ? REVIEW_MODE_STATES : []), ...((only.includes("pr-hover") || only.includes("prs-load")) ? PH_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("coordination-load") ? CL_STATES : []), ...(only.includes("note-turns") ? NT_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("prs-send-fix") ? SF_STATES : []), ...(only.includes("rerun-checks") ? RC_STATES : []), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? GL_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("overview-v4") ? [...V4_STATES, R_STATES[0]] : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...SCENES.filter(sc => sc.names.some(n => only.includes(n))).flatMap(sc => sc.states?.() ?? []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("subagents-idle") ? SI_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("quota-wait") ? QUOTA_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("report-local") ? RL_STATES : []), ...(only.includes("restack-waiting") ? RESTACK_WAIT_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("group-alike") ? GROUP_ALIKE_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
+  const specs = [...(only.includes("sidebar-rows-empty") ? SR_EMPTY_STATES : []), ...WORKSPACES.filter(w => !only.includes("sidebar-rows-empty")).filter(w => !(only.includes("pr-now") || only.includes("prs-load")) || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(wants("needs-you-states") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(wants("pick-notes-states") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") || (only.includes("pr-hover") || only.includes("prs-load")) ? REVIEW_MODE_STATES : []), ...((only.includes("pr-hover") || only.includes("prs-load")) ? PH_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("coordination-load") ? CL_STATES : []), ...(only.includes("note-turns") ? NT_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("prs-send-fix") ? SF_STATES : []), ...(only.includes("rerun-checks") ? RC_STATES : []), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? GL_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("overview-v4") ? [...V4_STATES, R_STATES[0]] : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...SCENES.filter(sc => sc.names.some(n => only.includes(n))).flatMap(sc => sc.states?.() ?? []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("subagents-idle") ? SI_STATES : []), ...(only.includes("agent-tree") ? AT_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("quota-wait") ? QUOTA_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("report-local") ? RL_STATES : []), ...(only.includes("restack-waiting") ? RESTACK_WAIT_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("group-alike") ? GROUP_ALIKE_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
   // running-needs draws its five rows alone.
   if ((only.includes("running-needs") || only.includes("working-filter"))) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   if (only.includes("one-row")) specs.splice(0, specs.length, ...specs.filter(w => ONE_ROW_STATES.includes(w)));
@@ -2915,6 +2955,10 @@ function makeShooter({ browser, port, out, scheme: forced, optimiser, results, c
       await page.goto(`http://127.0.0.1:${port}/`);
       await page.getByText("Follow-up", { exact: true }).first().waitFor();
       const clip = await drive(page);
+      // A phone shot is drawn at the phone's width: a drive that never narrowed the page saved a desktop frame under a
+      // phone name (2026-12-16, overseer-setup-settings-phone). Fail it instead.
+      const drawn = page.viewportSize();
+      if (viewport.width < 768 && drawn && drawn.width !== viewport.width) throw new Error(`the drive left the page ${drawn.width} wide; a ${viewport.width}-wide shot must setViewportSize to it`);
       if (!page.keepPointer) await page.mouse.move(1, viewport.height - 1);
       // A focused field draws a focus ring only some of the time (it depends on how the last key event landed).
       // The keyboard walk's shots keep it: their focus ring is the point (page.keepFocus, set by the drive).
@@ -3221,6 +3265,10 @@ async function activityLinkBox(page, key, testId) {
   await fs.writeFile(file, JSON.stringify(all, null, 2));
 }
 async function openSettingsAt(page, category, vp = page.viewportSize()) {
+  // A shot's page opens at desktop width (capture): a phone caller passes PHONE, so narrow to it here, or the "phone" shot
+  // is a desktop frame (and on 0.15 the phone-only Sources button below is never drawn, so the click times out).
+  const now = page.viewportSize();
+  if (vp.width < 768 && now?.width !== vp.width) await page.setViewportSize(vp);
   if (nativeSettingsTabs) {
     await page.goto(`${ORIGIN}/settings/hosts/${SERVER_ID}/plugins/follow-up/${SETTINGS_SCREENS[category]}`);
     await page.locator(`[data-testid="plugin-settings-tab-${SETTINGS_SCREENS[category]}"]`).filter({ visible: true }).first().waitFor();
@@ -4419,9 +4467,13 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.waitForTimeout(800);
       await view().evaluate(el => { el.setAttribute("style", el.dataset.was); delete el.dataset.was; });
       await page.waitForTimeout(1200);
-      // Scroll every scroller in the view to its end, as a swipe to the bottom would.
-      await view().evaluate(el => { for (const n of el.querySelectorAll("*")) if (n.scrollHeight > n.clientHeight + 1 && getComputedStyle(n).overflowY !== "visible") n.scrollTop = n.scrollHeight; });
-      await page.waitForTimeout(600);
+      // Scroll every scroller in the view to its end, as swipes to the bottom would: again while the list grows under the
+      // scroll (rows it draws as they come into view), until nothing moves.
+      for (let i = 0; i < 6; i++) {
+        const moved = await view().evaluate(el => { let m = false; for (const n of el.querySelectorAll("*")) if (n.scrollHeight > n.clientHeight + 1 && getComputedStyle(n).overflowY !== "visible" && n.scrollTop < n.scrollHeight - n.clientHeight - 1) { n.scrollTop = n.scrollHeight; m = true; } return m; });
+        await page.waitForTimeout(600);
+        if (!moved) break;
+      }
       return view();
     };
     const measure = view => view.evaluate(el => {
@@ -6918,9 +6970,11 @@ function briefSinceQueue() {
  */
 /** `reviewers` (prs-reviewers, invariant 395): two more PRs with no reviewers, one on a repository nobody was asked on. */
 /** `stackMerged` (prs-stack-merged, invariant 488): a stack of four merged PRs under one open head, every string invented. */
+/** `stacks` (prs-group-by-stack, invariant 1003): the seats stack gets a second open PR and example/web a stack of two. */
+/** `staleBase` (prs-stale-base, invariant 1014): #2236 merged into main, its branch kept; #2237 still based on it. */
 /** `queue` (prs-queue, invariant 829): example/app on a Graphite merge queue (label merge-queue), example/web on GitHub's. */
 /** `assistant` (assistant-cards, docs/assistant-cards.md): eight ready PRs nobody was asked on and five still running checks; `later` adds the live changes (one asked elsewhere, one merged). */
-const PRS_FIXTURE = { empty: false, reviewers: false, drafts: false, stackMerged: only.includes("prs-stack-merged"), assistant: only.includes("assistant-cards"), later: false, queue: false };
+const PRS_FIXTURE = { empty: false, reviewers: false, drafts: false, stackMerged: only.includes("prs-stack-merged") || only.includes("prs-group-by-stack"), stacks: only.includes("prs-group-by-stack"), staleBase: only.includes("prs-stale-base"), assistant: only.includes("assistant-cards"), later: false, queue: false, steady: { resort: false, gate: null } };
 /** The fake glab's fixture file when a GitLab flow (gitlab, prs-gitlab) shares the run, so the empty page can empty it too. */
 let GL_FIXTURE_FILE = null;
 /** prs only: the PRs left unread (the rest are marked read before the shots), so each section mixes read and unread rows. */
@@ -6932,10 +6986,10 @@ function prsSearchReply(variables = {}) {
   const green = [check("test"), check("lint"), check("build")];
   const person = (login, name) => ({ __typename: "User", login, name });
   const node = ({ repo = "example/app", n, title, author = ["kai-dev", "Kai Doe"], hours = 3, pushed = hours + 0.5, base = "main", head = `kai/change-${n}`, add = 120, del = 30, files = 6,
-    decision = "REVIEW_REQUIRED", merge = "BLOCKED", draft = false, checks = green, asked = [], reviews = [], threads = [], labels = [], merged = null, auto = false, permission = "WRITE", entry = null, events = [] }) => ({
+    decision = "REVIEW_REQUIRED", merge = "BLOCKED", draft = false, checks = green, asked = [], reviews = [], threads = [], labels = [], merged = null, auto = false, permission = "WRITE", entry = null, events = [], baseRef = null }) => ({
     number: n, title, url: `https://github.com/${repo}/pull/${n}`, state: merged ? "MERGED" : "OPEN", isDraft: draft,
     updatedAt: iso(hours), mergedAt: merged ? iso(merged) : null, additions: add, deletions: del, changedFiles: files, baseRefName: base, headRefName: head, headRefOid: `7d1e${n}a`,
-    author: { login: author[0], name: author[1] }, repository: { nameWithOwner: repo, viewerPermission: permission, mergeQueue: PRS_FIXTURE.queue && repo === "example/web" ? { id: "MQ_web" } : null, queueLabels: { nodes: PRS_FIXTURE.queue && repo === "example/app" ? [{ name: "merge-queue", description: "Graphite merge queue" }] : [] } },
+    author: { login: author[0], name: author[1] }, repository: { nameWithOwner: repo, viewerPermission: permission, defaultBranchRef: { name: "main" }, mergeQueue: PRS_FIXTURE.queue && repo === "example/web" ? { id: "MQ_web" } : null, queueLabels: { nodes: PRS_FIXTURE.queue && repo === "example/app" ? [{ name: "merge-queue", description: "Graphite merge queue" }] : [] } },
     reviewDecision: decision, mergeStateStatus: merge, mergeable: merge === "DIRTY" ? "CONFLICTING" : "MERGEABLE", isInMergeQueue: !!entry, autoMergeRequest: auto ? { enabledAt: iso(1) } : null,
     mergeQueueEntry: entry, queueEvents: { nodes: events.map(([kind, h, extra]) => ({ __typename: kind, createdAt: iso(h), ...extra })) },
     commits: { nodes: [{ commit: { committedDate: PRS_PUSHED[n] ? new Date(PRS_PUSHED[n]).toISOString() : iso(pushed), statusCheckRollup: { contexts: { nodes: checks } } } }] },
@@ -6943,6 +6997,7 @@ function prsSearchReply(variables = {}) {
     latestReviews: { nodes: reviews.map(([who, state, h]) => ({ state, submittedAt: iso(h), author: who })) },
     reviewThreads: { totalCount: threads.length, nodes: threads.map(([resolved, login]) => ({ isResolved: resolved, comments: { nodes: [{ author: { login } }] } })) },
     labels: { nodes: labels.map(name => ({ name })) },
+    ...(baseRef ? { baseRef } : {}),
   });
   const dana = person("dana-l", "Dana Lee"), rin = person("rin-q", "Rin Quill"), omar = person("omar-s", "Omar Saleh"), kai = person("kai-dev", "Kai Doe");
   const open = [
@@ -6993,6 +7048,13 @@ function prsSearchReply(variables = {}) {
       // prs-queue: third in GitHub's merge queue.
       ...(PRS_FIXTURE.queue ? { auto: false, entry: { position: 3, state: "QUEUED" }, events: [["AddedToMergeQueueEvent", 1]] } : {}) }),
   ];
+  // prs-steady (invariant 489): the next search after the page drew its list: #2207 is approved and lands on top of
+  // Ready to merge (above the row under the pointer), #2215 was updated and goes to the top of Needs your review.
+  if (PRS_FIXTURE.steady.resort) {
+    const at = n => open.findIndex(p => p.number === n && p.repository.nameWithOwner === "example/app");
+    open[at(2207)] = node({ n: 2207, title: "Rename the billing contact field", hours: 0.2, decision: "APPROVED", merge: "CLEAN", reviews: [[omar, "APPROVED", 0.3]], add: 22, del: 22, files: 5, labels: ["billing"] });
+    open[at(2215)] = node({ n: 2215, title: "Show the plan limit on the usage page", author: ["omar-s", "Omar Saleh"], hours: 0.1, asked: [kai, rin], add: 58, del: 12, files: 3 });
+  }
   // A ready two-PR stack on example/web, whose GitHub queue takes the base first: its top row reads "Add #336 to merge
   // queue" (invariant 829).
   if (PRS_FIXTURE.queue) open.push(
@@ -7019,10 +7081,18 @@ function prsSearchReply(variables = {}) {
       open: { nodes: all.filter(p => p.state === "OPEN") }, merged: { nodes: all.filter(p => p.state === "MERGED") }, requested: { nodes: [] } } };
   }
   if (PRS_FIXTURE.stackMerged) open.push(node({ n: 2235, title: "Show seat usage on the billing page", hours: 2, base: "kai/seats-4", head: "kai/seats-5", asked: [dana], add: 72, del: 14, files: 4 }));
+  if (PRS_FIXTURE.stacks) open.push(
+    node({ n: 2238, title: "Warn owners before seats run out", hours: 1, base: "kai/seats-5", head: "kai/seats-6", asked: [dana], checks: [check("test", "FAILURE"), check("lint")], add: 51, del: 7, files: 3 }),
+    node({ repo: "example/web", n: 336, title: "Split the invoice totals helper", hours: 5, head: "kai/web-totals-1", asked: [omar], add: 58, del: 21, files: 3 }),
+    node({ repo: "example/web", n: 337, title: "Round invoice totals per line", hours: 4, base: "kai/web-totals-1", head: "kai/web-totals-2", asked: [omar], add: 24, del: 6, files: 2 }));
   const seats = PRS_FIXTURE.stackMerged ? [
     ["Add a seats table", 30], ["Count seats per workspace", 26], ["Bill seats on the monthly invoice", 20], ["Email owners when seats run out", 9],
   ].map(([title, h], i) => node({ n: 2231 + i, title, hours: h, merged: h, base: i ? `kai/seats-${i}` : "main", head: `kai/seats-${i + 1}`, decision: "APPROVED", merge: "CLEAN", reviews: [[dana, "APPROVED", h + 1]], add: 40 + i * 11, del: 3 + i, files: 2 + i })) : [];
-  const merged = [...seats, node({ n: 2196, title: "Drop the old export endpoint", hours: 3, merged: 3, decision: "APPROVED", merge: "CLEAN", reviews: [[dana, "APPROVED", 5]], add: 0, del: 212, files: 6 })];
+  // prs-stale-base (invariant 1014): the branch kai/export-1 still points at #2236's merged head.
+  if (PRS_FIXTURE.staleBase) open.push(node({ n: 2237, title: "Stream invoice exports to storage", hours: 1, base: "kai/export-1", head: "kai/export-2", decision: "APPROVED", merge: "CLEAN", reviews: [[rin, "APPROVED", 1.5]], add: 132, del: 18, files: 5,
+    baseRef: { target: { oid: "7d1e2236a" }, associatedPullRequests: { nodes: [] }, mergedPrs: { nodes: [{ number: 2236, headRefOid: "7d1e2236a", baseRefName: "main" }] } } }));
+  const exports = PRS_FIXTURE.staleBase ? [node({ n: 2236, title: "Add the invoice export job", hours: 2, merged: 2, head: "kai/export-1", decision: "APPROVED", merge: "CLEAN", reviews: [[rin, "APPROVED", 3]], add: 96, del: 4, files: 4 })] : [];
+  const merged = [...seats, ...exports, node({ n: 2196, title: "Drop the old export endpoint", hours: 3, merged: 3, decision: "APPROVED", merge: "CLEAN", reviews: [[dana, "APPROVED", 5]], add: 0, del: 212, files: 6 })];
   const key = p => ({ repository: { nameWithOwner: p.repository.nameWithOwner }, number: p.number });
   const empty = PRS_FIXTURE.empty;
   // Custom sections (invariant 375): each alias cN answers its filter over the open PRs (label:, author:, base:,
@@ -7331,6 +7401,11 @@ async function prsSlowHandle(req) {
   if (PRS_SLOW_MS && req.path === "graphql" && /\bopen: search\(/.test(req.body?.query ?? "")) await new Promise(r => setTimeout(r, PRS_SLOW_MS));
   return prsHandle(req);
 }
+/** prs-steady (invariant 489): the page's search waits on the scene's gate (PRS_FIXTURE.steady.gate) once it is armed. */
+async function prsSteadyHandle(req) {
+  if (PRS_FIXTURE.steady.gate && req.path === "graphql" && isPageSearch(req.body?.query ?? "")) await PRS_FIXTURE.steady.gate.promise;
+  return prsHandle(req);
+}
 /**
  * prs-load (invariant 483, `prs-open-pr-first`): how fast the Pull requests page shows the open PR and the list, with
  * the fake GitHub answering every GraphQL call after 600-900 ms (as live GitHub does). `--prs-load-case` picks one per
@@ -7402,6 +7477,8 @@ function prsHandle({ path, body }) {
   if (files) return { status: 200, body: (PRS_FILES.get(Number(files[1])) ?? []).map(([filename, , additions, deletions]) => ({
     filename, additions, deletions, ...(filename.endsWith(".png") || filename.endsWith("README.md") ? {} : { patch: PRS_PATCHES[filename] ?? `@@ -1,3 +1,3 @@\n context\n-${filename} before\n+${filename} after` }) })) };
   if (path !== "graphql" || typeof body?.query !== "string") return undefined;
+  // The Issues view (docs/prs.md#issues): its search, id reads and writes (scripts/issue-fixture.mjs).
+  const triage = issueTriageReply(body, BASE); if (triage) return triage;
   // Invariant 400: the search asks ids only and the PRs come by id; the fixture answers both from its whole nodes.
   // act-link (invariant 440): the page's own search hits the limit too, so the page header warns (See GitHub use →).
   if (PRS_SEARCH_LIMITED && isPageSearch(body.query)) return { status: 200, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(PRS_SEARCH_LIMITED / 1000)), "x-ratelimit-resource": "graphql" }, body: { errors: [{ type: "RATE_LIMITED", message: "API rate limit already exceeded for user ID 1." }] } };
@@ -8077,6 +8154,7 @@ const kit = {
   arg,
   argv,
   at,
+  AT_STATES,
   ATTENTION_STATES,
   BASE,
   BASE_DESKTOP,
@@ -8227,6 +8305,7 @@ try {
     providers: Object.fromEntries(onboardingProviders.map(id => [id, { command: { mode: "replace", argv: [join(variant.providers.includes(id) ? bin : join(root, "not-installed"), id)] } }])) })));
   const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 120000 })).stdout)[0];
   await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
+  await linkRuntimeDeps(plugin);
   if (argv.includes("--menus-before")) {
     // Only the isolated packed copy changes: preserve main's original UI for before evidence while developing the fix.
     const archive = join(root, "menus-baseline.tar");
@@ -8251,7 +8330,7 @@ try {
   }
   await fs.writeFile(join(root, "clock.cjs"), CLOCK_PRELOAD);
   await writePrImages(join(root, "pr-images"));
-  await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") || only.includes("loading-pr") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") || only.includes("prs-load") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}), ...(only.includes("rerun-checks") ? rerunChecksPulls() : {}), ...(only.includes("pr-hover") || only.includes("prs-load") ? prHoverPulls() : {}) }));
+  await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") || only.includes("loading-pr") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") || only.includes("prs-load") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}), ...(only.includes("rerun-checks") ? rerunChecksPulls() : {}), ...(only.includes("pr-hover") || only.includes("prs-load") ? prHoverPulls() : {}), ...Object.assign({}, ...SCENES.filter(sc => sc.names.some(n => only.includes(n))).map(sc => sc.pulls?.() ?? {})) }));
   if (only.includes("pr-stats-settings") || only.includes("loading-pr")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
   if (wants("pr-stats")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
@@ -8272,7 +8351,8 @@ try {
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
     ...(wants("prs-api") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs-load") ? { handle: prsLoadHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs-load") ? { handle: prsLoadHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
+    ...(only.includes("prs-steady") ? { handle: prsSteadyHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.

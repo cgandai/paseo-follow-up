@@ -7,7 +7,7 @@ import { matchCount, noMatchLine, queryFor, SECTION_PLACEHOLDER, type SectionId,
 import { QueryField } from "./home-chrome";
 import { LayoutNotice } from "./layout-notice";
 import { usePhysicalQuery } from "./layout-capture";
-import { layoutHint } from "../shared/layout-swap.mjs";
+import { layoutHint } from "../shared/layout-swap/index.mjs";
 import { RichText } from "./rich-text";
 import { focusSoon, IconButton, text, type Theme } from "./kit";
 
@@ -53,7 +53,7 @@ export function useSectionSearch<T>(workspaceId: string, section: SectionId, { t
       inputRef={inputRef} slashHint={false} autoFocus onEscape={close} count={results ? matchCount(results.length, items.length) : remote && query?.trim() ? matchCount(remote.matches, remote.total) : ""} />
     <IconButton icon="X" label={tr("settings.sectionSearch.close", { search: placeholder.toLowerCase() })} onPress={close} theme={theme} compact={compact} />
   </View><LayoutNotice theme={theme} query={hint} dense={compact} /></View>;
-  const button = query === null ? <IconButton nativeID={buttonId} icon="Search" label={placeholder} tooltip onPress={() => setState({ workspaceId, query: "" })} theme={theme} compact={compact} /> : null;
+  const button = query === null ? <IconButton nativeID={buttonId} icon="Search" label={placeholder} onPress={() => setState({ workspaceId, query: "" })} theme={theme} compact={compact} /> : null;
   return { query, hits, header, button };
 }
 

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { SourceDirectory } from "../server/source-tools";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -388,7 +389,7 @@ test("the Summary reads a linked GitLab MR through glab, never GitHub REST", asy
   const log = join(dir, "calls.log");
   const { liveSources } = await import("../server/about");
   const rest: string[] = [];
-  const sources = liveSources(async () => { throw new Error("mcpproxy not needed"); }, { rest: async (_repo: string, path: string) => { rest.push(path); return null; } }, async () => glabApi(env(log)));
+  const sources = liveSources(new SourceDirectory(async () => { throw new Error("mcpproxy not needed"); }), { rest: async (_repo: string, path: string) => { rest.push(path); return null; } }, async () => glabApi(env(log)));
   const open = await sources.pr(REPO, 18);
   assert.equal(open?.title, "Add retry to the export job");
   assert.equal(open?.state, "OPEN");
@@ -593,8 +594,11 @@ const RAW_ERROR_ALLOWED: [file: RegExp, receivers: string[], line: RegExp | null
   [/^shared\/nobody\.ts$/, ["lastRead"], null, "Compass's last read"],
   [/^server\/source-hosts\.ts$/, ["s", "res"], null, "the agent reader's stream and its round's results: a Claude turn's own error"],
   [/^(server|shared)\/source-setup\.ts$/, ["p", "check", "o"], null, "setup by conversation: a source's probe, check or read, never a PR"],
+  [/^server\/secret-requests\.ts$/, ["checked", "valid"], null, "a secret's name or value check (the kit's validate), in the error naming the secret, never a PR"],
+  [/^server\/secret-core\/store\.ts$/, ["name", "value"], null, "the vendored secret store's name and value checks (paseo-plugin-kit), never a PR"],
   [/^server\/engine\.ts$/, ["acknowledgmentError"], null, "a batch's acknowledgment refusal, in its result text"],
   [/^server\/report-issue\/diagnostics\.ts$/, ["target"], null, "a console patch"],
+  [/^server\/telegram-voice\.ts$/, ["recording"], null, "the dictation engine's recording result: a transcription's failure, never a PR"],
   [/./, ["r", "result", "reply", "answer", "failed", "failure", "e", "j", "c", "l", "next", "after", "cursor", "read", "gh", "asked", "a", "sub", "this", "meta", "members", "m",
     "engine", "snap", "status", "rank", "parsed", "i", "d", "shape", "view", "st", "catalog", "children", "history", "page"], null, "job, RPC, tool, fetch and history results: never a PR in this codebase"],
 ];

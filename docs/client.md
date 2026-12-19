@@ -7,7 +7,7 @@
 - **Workspace panels:** `PANEL` (`follow-up`, the right side panel) and `VIEW` (`follow-up-view`, the workspace view
   as a main-area tab). Both draw the workspace view (invariant 135).
 - **Header button:** one per workspace.
-- **Sidebar rows** ([below](#sidebar-rows)): Follow-up (Home, with a gear that opens Settings), Catch up, Dispatch and Pull requests, each optional.
+- **Sidebar rows** ([below](#sidebar-rows)): Follow-up (Home, with a gear that opens Settings), Catch up, Dispatch and Pull requests, each optional; or [one row](#one-row) with the others as buttons.
 - **Command Center items:** open (the view tab), open in the side panel, spec, Home, Search, Done while you were away, settings, Set up
   again, and Ask the Assistant.
 - **Slash command:** `/follow-up`.
@@ -136,7 +136,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/row-menu.tsx`, `client/menu-item.tsx`, `client/row-actions.ts`, `shared/row-menu.ts`, `client/panel-menu.tsx`, `client/rename.tsx` | The row menu: right-click, long-press or the menu key (Shift+F10) on a Home row or search result. See [Row menu](#row-menu). |
 | `client/home-view.ts` | Home's derived model: sort choice, priorities, titles for search, limits. |
 | `client/home-data.ts` | Paseo's own workspace list, for untracked rows (Quiet) and header buttons; `useHomeModel`, Home's model for every surface that draws it (Home, Catch up, the sidebar view, the sidebar rows' count), built once per store change and shared (`sharedHome`, invariant 141). |
-| `client/sidebar-view.tsx`, `client/sidebar-visibility.ts`, `shared/sidebar-hosts.ts` | Home's list as Paseo's sidebar (on hosts that support it), and its registration. With two hosts or more it draws one list over every host: each host's copy registers its fleet entry (`registerSidebarSection`, placed by `assignHostSections`), `client/fleet.ts` merges them into one `HomeSources` and routes every action to the owning copy, a host without a compatible copy adds its workspaces as plain Quiet rows, and rows from hosts other than the main one carry the host's label (AGENTS.md invariants 356, 363, 364). `client/fleet-view.tsx` is the gate: the registry, the last-seen memory and `WithFleet`, through which Home, the Catch up it draws and the sidebar rows' badges read the same merged sources (one host: their own copy's, unchanged), with every action routed to the owning host and the detail pane naming the host (invariants 401-403). |
+| `client/sidebar-view.tsx`, `client/sidebar-visibility.ts`, `shared/sidebar-hosts.ts` | Home's list as Paseo's sidebar (on hosts that support it), and its registration. With two hosts or more it draws one list over every host: each host's copy registers its fleet entry (`registerSidebarSection`, placed by `assignHostSections`), `client/fleet.ts` merges them into one `HomeSources` and routes every action to the owning copy, a host without a compatible copy adds its workspaces as plain Quiet rows, and rows from hosts other than the main one carry the host's label (AGENTS.md invariants 356, 363, 364). `client/fleet-view.tsx` is the gate: the registry, the last-seen memory and `WithFleet`, through which Home, the Catch up it draws and the sidebar rows' badges read the same merged sources (one host: their own copy's, unchanged), with every action routed to the owning host and the detail pane naming the host (invariants 401-403). On a phone the list ends with room for Paseo's floating controls only where they float over the view: `FrameGuard` reports the window under the view's frame and `phoneEnd` drops the room on Paseo 0.21.2+, which bounds the view above them itself (invariant 413). |
 | `client/tab-showing.ts` | Whether a workspace's Follow-up tab is on screen (`useTabShowing`) and whether the side panel's column is (`useColumnShowing`); each reports its own root (web only). Beside the tab the side panel draws the new view's column, which drives the tab's reader (`tabLink`: the tab publishes its row, the panel sends picks); the tab gives the reader its whole width while the column shows (invariant 278). Pure part: `shared/tab-showing.ts`. |
 | `client/open-steps.ts` | Runs a picked row's open steps (`rowOpenSteps`, invariant 135): the workspace view's tab alone, or the agent's chat with the view docked in the side panel; `openRowChat` is Open chat's plan wherever it's offered (the view's More, the tab's Open chat). |
 | `client/row-badges.tsx`, `shared/row-badges.ts` | Paseo 0.17.1+: Follow-up's badges on Paseo's own sidebar workspace rows (`addWorkspaceRowBadgeItem`). One item, "Follow-up: Done" in the sidebar's Show menu: a green Done where Home shows the workspace as Done, read from the live store (no poll of its own). It replaces the worker's Done label there; older hosts register nothing and keep the label (invariant 113). |
@@ -656,8 +656,9 @@ pages"). One component, `client/paged-list.tsx`: `usePagedList` returns the rows
   presses them; 44 pt tall on phones.
 - **Search pages its hits** from the first page, with no fold. A new query, tab or filter (`resetKey`) goes back to
   page 1; `follow` keeps a row's page in view (Catch up's rail follows the card on screen).
-- **Data is bounded too.** `follow.get` and `follow.list` carry what is live in full and the newest `HISTORY_KEPT`
-  settled questions, batches and PR actions (`boundHistory`, `shared/history.ts`); the Activity card reads its rows a
+- **Data is bounded too.** `follow.get` carries what is live in full and the newest `HISTORY_KEPT` settled questions,
+  batches and PR actions (`boundHistory`, `shared/history.ts`); `follow.list` carries live work and counts of the rest
+  (`shared/lite-list.ts`, [architecture](architecture.md)); the Activity card reads its rows a
   page at a time from `follow.activity` (`activityPage`), which searches the whole history on the worker. The panel's
   own copy draws the first page until the worker answers. History lifecycle predicates live in `shared/finished.ts`:
   withdrawn and dismissed questions are finished even without answers or with old task references. Unsent answers
@@ -685,8 +686,7 @@ can only return plugin items, so a transformed call always leaves the group and 
   (`show_card`, `ask_question`, `note_question`; [below](#follow-up-s-moments-in-the-chat)).
 - **A new tool is routine** unless it's such a moment.
 - **A repeated `declare_done`** for the same workspace and summary draws one card.
-- **Tests and screenshots:** `tests/chat-grouping.test.ts`. `scripts/check-chat-grouping.mjs` renders a synthetic
-  mixed turn in an isolated daemon for screenshots; run it through the harness slot.
+- **Tests:** `tests/chat-grouping.test.ts`.
 
 ## Feeds
 
@@ -780,9 +780,23 @@ workspace list (`paseo`, which registers the header buttons at once; a kept row 
 is removed then). Each store registers what it keeps (`registerLastKnown`) and recalls it once (`recallLastKnown`);
 `keepLastKnown` writes them when the client stops, first in its cleanup, on `pagehide`, and each time the app leaves
 the foreground, never on a push. The feeds' first events replace what was drawn, and nothing is settled against a kept value. A record is
-bounded (`LAST_KNOWN_MAX_CHARS` per store, `LAST_KNOWN_MAX_TOTAL_CHARS` in all), dropped when older than `LAST_KNOWN_MAX_AGE_MS`, when its format or shape
-changed, and when two Follow-up clients are alive on one page (two hosts), since they can't tell their records apart.
+bounded (`LAST_KNOWN_MAX_CHARS` per store, `LAST_KNOWN_MAX_TOTAL_CHARS` in all), dropped when older than `LAST_KNOWN_MAX_AGE_MS` and when its format or shape
+changed. With two hosts on one page see [Several hosts](#a-restart-with-several-hosts).
 Storage that throws keeps nothing and draws as before. Each record names the host whose client kept it (the `host.id` a mounted surface was given, else the `/h/<serverId>/` route when the client started), and a client that knows its host draws only records kept for it, so switching hosts in one page (the desktop app) never draws one host's lists under another; with no host known on either side, one host per page is assumed. Once a host keeps something, every record kept for another host is removed (one host's records at a time).
+
+### A restart with several hosts
+
+With Follow-up on two hosts the page runs two copies, each its own module, and Paseo doesn't tell a copy its host
+when it starts (`a-restart-with-two-hosts-draws-every-host`, amending invariant 213). Each copy keeps its records under
+its own host's keys (`hostedKey`, `follow-up:last-known:v2:host:<serverId>:<store>`), within its share of the total
+(`hostShare`), and the fleet marks (`fleetMarkKey`: one entry per host that kept, with when, never one shared map, invariant 314) say the page had several
+hosts. A copy starting with two copies alive or the marker on waits for its host before it draws: a mounted surface's
+`host.id` (`noteLastKnownHost`), its place in the merged list (`noteHost` on its fleet entry, `client/fleet-view.tsx`),
+or its worker's `fleet.here` (`follow.fleet-facts`, asked only then: `needsFleetHost`). The stores' `late` callbacks
+then draw that host's records, unless the feed answered first. The route's host is never taken as a copy's own there.
+A copy that never learns its host keeps nothing and leaves the others' records alone. A host whose mark is older than
+`LAST_KNOWN_MAX_AGE_MS` is dropped with its records; with one host left marked the page is one host's again (its next
+keep writes one host's records and removes the marker). One host never asks and draws on the first frame, as before.
 
 ### A phone open (invariant 873)
 
@@ -1054,6 +1068,23 @@ row's Unpin). DOM `mouseenter`/`mouseleave` never fire between an element's desc
 leaves the View. `tests/hover-reveal.test.ts` lists every Pressable `onHoverOut` left in the client with why nothing it
 takes away can be under the pointer.
 
+## Icons say what they are
+
+Invariant 1009 (`an-icon-says-what-it-is`). A control whose face is only an icon (a ×, a gear, a source's mark in the
+Assistant's row, a status glyph) says what it is: `{...hoverTitle(label)}` (`client/hover-title.ts`, the DOM side pure
+in `shared/hover-title.ts`) sets the node's `title` on desktop and shows the same text on a long-press where there is
+no hover (`showLabel`, `client/label-tip.tsx`, standing against the pressed control: `labelPlace` puts it under it, or above it
+with no room, inside the window, touching within 3 px; on the web one element at the end of the body, above every layer; on
+native the topmost `LabelHost`, which every `Layer` and `ToastHost` mounts; never a toast, so it can't push out an
+Undo); with no words it returns no `onLongPress`; the same words are its `accessibilityLabel`. React Native Web drops a `title` prop on a Pressable or
+View, so it is set on the node through a callback ref; it is not a hook, so it works in a list's `map`. `IconButton`
+always carries it, and `SmallButton` and `Segmented` in their icon-only forms. The Assistant's source icons read
+`sourceTip` (`shared/source-display.ts`): the source's name, its server's when they differ, what the Assistant reads
+there and its state; a server no product or recipe names wears an icon from a word in its name or its first letter,
+so two of them never look alike. `tests/icon-hover-label.test.ts` parses every client file and fails on an icon-only
+pressable (no words always drawn: a word behind `&&` doesn't count) without `hoverTitle` or an accessibility label,
+with a short allow list (the hint ?, a PR link's preview) that says why.
+
 ## Cut lines on hover
 
 Invariant 258 (`a-cut-ask-line-shows-itself-whole`). A Needs-you ask line or an option chip cut with "…" shows its whole
@@ -1071,6 +1102,46 @@ the text, and `chipLineTop` keeps a single chip line `CHIP_CENTRE_MARGIN` below 
 room, so on a wrapped row a centre press can land on a chip; the title line opens the row. Every hook in a component runs before its first early return (invariant 277; `tests/hooks-before-return.test.ts` sweeps
 `client/`; no lint runs here): ChipLine's held-pick branch once returned before two `useRef` calls and blanked Home
 (React #300) when an option was picked.
+
+## The agents pill
+
+Invariant `the-agents-pill-counts-the-whole-tree`. One Follow-up pill per chat with subagents counts **every agent
+under it, at every depth**, in Paseo's words, marks and order (needs input, failed, working, waiting; "9 subagents"
+once nothing is happening), and opens the whole tree. Paseo's own subagents pill counts direct children only, so a
+permission prompt two levels down shows nowhere above the composer without it.
+
+- **The label** is the most urgent state within Paseo's plugin-pill cap (`PILL_LABEL_MAX`, 14 characters):
+  "2 need input" (this chat's own ask counts as one more needs input), else "4 working". On a Paseo whose
+  `ComposerPill` takes `segments`, the replacement pill draws the ask and every state with Paseo's marks ("Decision ·
+  ● 1 needs input ◌ 4 working"); an older host ignores `segments` and shows the label. The accessible name and phone
+  sheet title: "Decision 4m · Agents: 1 needs input, 4 working" (`pillTitle`).
+- **Counts cost no request**: `follow.inbox-list`'s `subagents[id].states` (`subagentCounts`, `server/inbox.ts`),
+  read from the directory snapshot the worker holds (invariant 316).
+- **Two ways in, one pill**:
+  - Default (Paseo's subagents pill on screen): Follow-up's own pill (`client/pill.tsx`) carries the tree under its ask
+    and shows only when something needs the developer: this chat's ask, or an agent anywhere below needing input
+    (`pillShown`). It never repeats counts Paseo's pill already says.
+  - On a Paseo that lets a plugin pill stand in for its subagents pill (`addComposerPillItem({ replaces: "subagents" })`,
+    feature-detected by `replacesSupported`), Follow-up offers one (`contributeAgentsPillItem`, `client/agent-tree.tsx`).
+    Paseo mounts it only where the developer picked it (Settings → Chat → Subagents pill), in the subagents slot, so a
+    mount is the pick; Follow-up's own pill steps aside in that chat (`Replaced`). Off by default; offered once: a line
+    in Settings → Chats & display → In your chats (`AgentsPillSetup`) and a dismissible line in the tree, kept per
+    developer (`agents_pill_offer`, invariant 500).
+- **The tree** (`AgentTreeSection`), right under the ask and above its moves (while moves follow, only its first `ROWS_ABOVE_MOVES` rows (3 in the desktop popover, 4 on a phone), then "Show N more", naming any live agent it holds back ("· 1 working"), with Archive finished waiting until it opens, so the moves stay on screen): "Agents · 1 needs input · 4 working" (just "Agents" on a phone, where Paseo titles the sheet with the pill's title, which already says the counts: `treeHeading`; the stand-in item's sheet is titled "Follow-up", so its heading keeps them), then each agent: Paseo's mark, its title (the name its parent gave
+  it, never an invented role), its workspace when it isn't this chat's, background work, its age, and one line on what
+  it is doing. Siblings sort by the most urgent state in their branch, then latest activity; a finished branch folds into its root, done leaves past
+  three fold into "N more done" (`treeRows`); indent stops at four levels. Archive N finished archives through Paseo's
+  client API. A row opens the agent's own chat (`openAgentChat`, `client/open-link.ts`), else Follow-up's reader.
+- **Lines** (`server/agent-tree-lines.ts`): sources 1-4 are `workOf`'s (work Follow-up sent, the stated milestone, the
+  owned task, the one open PR), so the tree, the panel and Home agree; else the first sentence of the latest reply from
+  the transcript's last 64 KB on disk, or, with no transcript on disk, from a loaded agent's own timeline tail (the
+  directory refuses an unloaded one; re-read only when its activity time moves) (lead-ins dropped, 80 characters); else
+  the state. Read only while the tree is
+  open (every 15 s), at most 60 rows, cached by file, size and mtime: a refresh is a `stat` per row. No model call and
+  never the daemon (invariant 1).
+- **Agents**: `agent_tree` reads the same tree (docs/rpcs-and-tools.md).
+- Not yet: the hover peek on a row inside the popover, a row menu (Open, Archive), and Claude Code's in-process
+  subagents (Paseo doesn't expose them to plugins).
 
 ## Agent peek
 
@@ -1181,3 +1252,28 @@ Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332, 33
   picture of the sidebar draws the same mark.
 - **One row is lit at a time** (`followUpRowActive`): Catch up is Home's screen with `view: "catchup"`, so while the
   Catch up row is on that view lights Catch up's row only; with it off, Follow-up's row stays lit for Catch up.
+- **Every count comes from one function** (`sidebarBadges`): the four rows and the one row's buttons draw the same
+  numbers, so they can't disagree.
+
+### One row
+
+Display `enable_one_sidebar_row` (off by default; `one-sidebar-row`, `client/one-row.tsx`) swaps the four items for
+one. Follow-up's own item (`follow-up-overview`, the same id, so Paseo keeps its place and its per-device hide) draws
+`OneSidebarRow`; Catch up's, Dispatch's and Pull requests' items are unregistered (`rowRegistered`), so Paseo's Show
+menu and Settings → Sidebar list one Follow-up item instead of four.
+
+- **The buttons** sit in the row's trailing slot (`SidebarRow`'s `trailing`, which presses on its own): one per row
+  that is on, in the four rows' order (Catch up, Dispatch, Pull requests), then Settings (`oneRowButtons`). Each row's switch and feature still decide: Dispatch
+  off, or the Pull requests page not offered, takes its button. Each keeps its row's icon (`ROW_ICONS`).
+- **Counts** sit on the button's corner, so the row never changes width: Catch up's Needs-you count (amber) and Pull
+  requests' Needs your review (muted, amber once one waited over a day). With no Catch up button the count sits on the
+  row, as in four rows (invariant 333).
+- **What's open is lit** (`oneRowLit`): Dispatch while it is open, Pull requests while its page is on screen, Catch up
+  for Home's Catch up view, else the row for Home. Settings is Paseo's screen, which a plugin is never told about, so
+  its button is never lit.
+- **Names:** each button's name is its accessible label (with its count), its hover title on desktop web (hover also shows it in place of the row's name at once), and on a
+  long-press it replaces the row's name for `ONE_ROW_NAME_MS` (a phone has no hover).
+- **Size:** 28 px buttons on desktop, 44 pt targets on a phone, four of them beside Follow-up's name in the drawer.
+- **Host API:** `addSidebarHeaderItem` with Follow-up's own `Component`, `SidebarRow`'s `trailing` slot and the
+  item's `openScreen` and `currentScreen`, all in Paseo's plugin types since 0.15. Nothing here needs a newer Paseo,
+  and nothing reaches into Paseo's own sidebar settings, which a plugin can't read or change.

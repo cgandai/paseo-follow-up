@@ -51,7 +51,7 @@ test("320: 18 alike reviewers asks are one row with one action; three rows waiti
 test("320: one source for every count: the panel's block, the new view, the pill and the header dot say 2, not 22", t => {
   reviewersSet(t);
   const w = busy();
-  assert.equal(needsYouBlock(needsYou(w, clock), null).count, 2, "the panel's and Home's detail pane's block");
+  assert.equal(needsYouBlock(needsYou(w, clock), null, null).count, 2, "the panel's and Home's detail pane's block");
   assert.equal(needsCount(needsYou(w, clock), { permissions: 0, brief: null }), 2, "the new view's index");
   assert.equal(activeNeeds(w, clock).length, 2, "the pill and the header dot (activeNeeds)");
 });
@@ -111,7 +111,7 @@ test("320: a dismissed member leaves the group; a group of one is a plain row ag
 test("320: Follow-up's reviewers brief for one of the PRs folds into the group", t => {
   reviewersSet(t);
   const w = workspace({ prs: [unreviewed(1), unreviewed(2)] });
-  const block = needsYouBlock(needsYou(w, clock), { questionIds: [], kind: "reviewers", prKey: "example/app#2" });
+  const block = needsYouBlock(needsYou(w, clock), { questionIds: [], kind: "reviewers", prKey: "example/app#2" }, null);
   assert.deepEqual(block.cards, [], "no brief card beside the group");
   assert.equal(block.count, 1);
   assert.equal(block.foldedInto, needsYou(w, clock)[0]!.key);

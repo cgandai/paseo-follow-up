@@ -2,12 +2,13 @@
 import { readFile, writeFile, mkdir, rename, stat, appendFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
-import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLineFor, pollNudge, pollNudgeGitlab, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine } from "../shared/agent-text.mjs";
-import { isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, turnEndDecision, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
+import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReasonFor, syncBookkeeping, syncCall, checksLineFor, pollNudge, pollNudgeGitlab, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine, unlinkedBriefLine } from "../shared/agent-text.mjs";
+import { unlinkedHandoff, isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, turnEndDecision, reportCall, answerPrompt, sessionToolsFor, restartNoticeFor, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
 import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
@@ -190,15 +191,17 @@ function waitExtras() {
  * the same rule as the turn-end event's (server/turn-end.ts changedSomething), or when the working tree moved since the
  * turn's start (`treeMoved`: PostToolUse never sees a call that failed part way, and an unreadable tree counts as moved).
  * A turn that only answered in words, or only did Follow-up bookkeeping, isn't asked to sync
- * (sync-only-after-a-changing-turn: measured at two extra requests per such turn). A root agent is one launched with FOLLOW_UP_BRIEF (a tracked main, or a root agent outside any tracked
+ * (sync-only-after-a-changing-turn: measured at two extra requests per such turn). The needs_you nudge takes the same
+ * rule, plus a Follow-up call that changed the developer's report (`reportAt`: an ask_question, a record_answer, a
+ * task or batch update) or a card the developer replied to (needs-you-only-after-a-changing-turn, Q235). A root agent is one launched with FOLLOW_UP_BRIEF (a tracked main, or a root agent outside any tracked
  * workspace); a turn whose start the hook never saw (no UserPromptSubmit) is not nudged.
  */
-export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, settled = null, due, receipt, now, askedRun = false, bookkeeping = false, treeMoved = false, replied = null, owner = null, ownerReceipt = {}, rollup = null, rollupSaid = null }) {
+export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, settled = null, due, receipt, now, askedRun = false, bookkeeping = false, treeMoved = false, replied = null, owner = null, ownerReceipt = {}, rollup = null, rollupSaid = null, tools = null }) {
   const startedAt = turn?.startedAt ?? 0;
   return turnEndDecision({
     trigger: "hook", role: workspace ? (contributor ? "contributor" : "main") : null, root: root && !!startedAt && !turn?.stopped,
     nudgeOn: brief?.enable_inbox === true && brief?.enable_brief_nudge === true && !(Array.isArray(brief.pending) && brief.pending.includes(agentId)),
-    changed: !!turn?.workAt || treeMoved, synced: !!(turn && workspace && synced?.workspaceId === workspace.id && synced.at >= Math.max(startedAt, turn.dirtyAt ?? 0)),
+    changed: !!turn?.workAt || treeMoved, reportChanged: !!(turn?.reportAt && turn.reportAt >= startedAt), synced: !!(turn && workspace && synced?.workspaceId === workspace.id && synced.at >= Math.max(startedAt, turn.dirtyAt ?? 0)),
     // An open outside ask from this agent counts as asked on every turn (one-decision-one-card), read from the file.
     // Invariant 203: a turn that settled its batch (acknowledge_batch completed or blocked) already told the developer
     // what happened, so it draws no needs_you nudge either: no forced continuation after a repair that reported back.
@@ -208,6 +211,8 @@ export function stopDecision({ workspace, contributor, root, brief, agentId, tur
     ownerTasks: owner?.tasks ?? [], ownerDue: owner?.due ?? [], ownerReceipt, startedAt,
     reported: !!(turn?.reportedAt && turn.reportedAt >= startedAt),
     rollup, rollupSaid,
+    // Invariant 921: what this session can call now (hook-state/tools-<agent>.json, its role now); null: not recorded.
+    tools,
   });
 }
 /**
@@ -373,8 +378,15 @@ async function main() {
     // still counts as changed at Stop when the tree moved (sync-only-after-a-changing-turn).
     const tree = workspace || runFile ? await treePrint(event.cwd) : null;
     const print = runFile ? { run: await runPrint(runFile), tree } : null;
-    await save(path, { startedAt: Date.now(), dirtyAt: null, workAt: null, tree, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(print ? { print } : {}), ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
-    const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null, line].filter(Boolean);
+    // needs-you-only-after-a-changing-turn: a card's answer arriving (already recorded) changed the developer's report.
+    const startedAt = Date.now();
+    await save(path, { startedAt, dirtyAt: null, workAt: null, ...(answerPrompt(event.prompt) ? { reportAt: startedAt } : {}), tree, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(print ? { print } : {}), ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
+    // Invariant 921: a role that lists tools this session wasn't opened with, said once per role (the record's `told`).
+    const toolsPath = /^[\w-]+$/.test(agentId) ? join(directory, "hook-state", `tools-${agentId}.json`) : null;
+    const toolsRecord = toolsPath ? await json(toolsPath).catch(() => null) : null;
+    const restart = restartNoticeFor(toolsRecord, workspace ? (contributor ? "contributor" : "main") : null, { inbox: (brief ?? await json(join(directory, "brief.json")).catch(() => null))?.enable_inbox === true, native });
+    if (restart) await save(toolsPath, { ...toolsRecord, told: restart.told }).catch(() => undefined);
+    const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null, restart?.text, line].filter(Boolean);
     if (out.length) { emit(out.join("\n\n")); await recordSaid(out.join("\n\n")); }
     return;
   }
@@ -396,12 +408,20 @@ async function main() {
     const asked = !trackedTool && isAskInput(event.tool_input) ? { askedAt: Date.now() } : {};
     // coordination: a call that tells another agent where work stands (update_obligation, a message to an agent).
     const reported = isAgentReport(event.tool_name, event.tool_input);
+    // needs-you-only-after-a-changing-turn: a Follow-up call that changes the developer's report (reportCall).
+    const reportChange = trackedTool && reportCall(`${tool} ${args}`);
+    // a-hand-off-carries-its-task: a brief that starts another agent and names none of the caller's open tasks gets one
+    // line. scopes.json carries `tasks` only while Hand-offs link their task is on.
+    const unlinked = unlinkedHandoff(event.tool_name, event.tool_input, scopes?.tasks, workspace?.id ?? null, owner?.tasks ?? []) ? say(unlinkedBriefLine) : null;
     if (!workspace) {
-      // An owner outside any tracked workspace: its turn's work and reports count for the owner line at Stop.
+      // An owner outside any tracked workspace: its turn's work and reports count for the owner line at Stop. A root
+      // agent's work and report changes count for its needs_you nudge (needs-you-only-after-a-changing-turn).
       const owning = !!(owner?.tasks.length || owner?.due.length);
-      const worked = owning && !trackedTool && !asked.askedAt && !readOnlyCall(tool, event.tool_input);
-      if (notice || polling || asked.askedAt || (owning && (worked || reported))) await save(path, { ...turn, ...asked, ...(worked ? { workAt: Date.now() } : {}), ...(owning && reported ? { reportedAt: Date.now() } : {}), ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
-      if (notice || polling) emit([notice ? detachedNotice : null, polling ? say(nudge) : null].filter(Boolean).join("\n\n"));
+      const rooted = !!provider;
+      const worked = (owning || rooted) && !trackedTool && !asked.askedAt && !readOnlyCall(tool, event.tool_input);
+      const changedReport = rooted && reportChange;
+      if (notice || polling || asked.askedAt || worked || changedReport || (owning && reported)) await save(path, { ...turn, ...asked, ...(worked ? { workAt: Date.now() } : {}), ...(changedReport ? { reportAt: Date.now() } : {}), ...(owning && reported ? { reportedAt: Date.now() } : {}), ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
+      if (notice || polling || unlinked) emit([notice ? detachedNotice : null, polling ? say(nudge) : null, unlinked].filter(Boolean).join("\n\n"));
       return;
     }
     const dirty = !trackedTool && /(bash|shell|exec_command|write_stdin|edit|write|apply_patch|notebook)/i.test(tool);
@@ -411,8 +431,8 @@ async function main() {
     // sync record the RPC handler wrote rather than tool names.
     const now = Date.now();
     const callStart = turn?.lastToolAt || turn?.startedAt || now;
-    await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), ...(!trackedTool && !asked.askedAt && !readOnlyCall(tool, event.tool_input) ? { workAt: now } : {}), ...(trackedTool ? { followAt: now } : {}), ...(trackedTool && /record_answer/.test(`${tool} ${args}`) ? { answeredAt: now } : {}), quietRevision, lastToolAt: now, ...(reported ? { reportedAt: now } : {}), ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
-    const text = [upgrade ? quietInstruction : null, notice ? detachedNotice : null, polling ? say(nudge) : null].filter(Boolean).join("\n\n");
+    await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), ...(!trackedTool && !asked.askedAt && !readOnlyCall(tool, event.tool_input) ? { workAt: now } : {}), ...(trackedTool ? { followAt: now } : {}), ...(trackedTool && /record_answer/.test(`${tool} ${args}`) ? { answeredAt: now } : {}), ...(reportChange ? { reportAt: now } : {}), quietRevision, lastToolAt: now, ...(reported ? { reportedAt: now } : {}), ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
+    const text = [upgrade ? quietInstruction : null, notice ? detachedNotice : null, polling ? say(nudge) : null, unlinked].filter(Boolean).join("\n\n");
     if (text) emit(text);
     return;
   }
@@ -441,7 +461,7 @@ async function main() {
   // pr-events-go-to-the-pr-owner: the receipt holds each PR's state this agent last heard (the worker adds what its watch told).
   const rollupPath = rollup && /^[\w-]+$/.test(agentId) ? join(directory, "hook-state", `rollup-${agentId}.json`) : null;
   const rollupSaid = rollupPath ? (await json(rollupPath).catch(() => null))?.prs ?? null : null;
-  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, settled, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now(), askedRun, bookkeeping, treeMoved, replied, owner: ownerPath ? owner : null, ownerReceipt, rollup: rollupPath ? rollup : null, rollupSaid });
+  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, settled, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now(), askedRun, bookkeeping, treeMoved, replied, owner: ownerPath ? owner : null, ownerReceipt, rollup: rollupPath ? rollup : null, rollupSaid, tools: /^[\w-]+$/.test(agentId) ? sessionToolsFor(await json(join(directory, "hook-state", `tools-${agentId}.json`)).catch(() => null), workspace ? (contributor ? "contributor" : "main") : null) : null });
   if (!decision.any) return;
   if (decision.receipt) await save(receiptPath, decision.receipt).catch(() => undefined);
   if (decision.owner?.receipt && ownerPath) await save(ownerPath, decision.owner.receipt).catch(() => undefined);
@@ -450,7 +470,7 @@ async function main() {
   // The reply this Stop interrupts is the agent's real answer; what it says after the bookkeeping continuation answers
   // Follow-up. The inbox reports this one as the Finished reason (server/inbox-classifier.ts finishedReply).
   if (typeof event.last_assistant_message === "string" && event.last_assistant_message.trim()) await save(join(directory, "hook-state", `bookkeeping-${agentId}.json`), { at: Date.now(), reply: event.last_assistant_message.slice(0, 4000) }).catch(() => undefined);
-  const reasons = [detached ? detachedNotice : null, decision.due.length ? dueBlock(decision.due, native) : null, decision.sync ? `${stopReason} ${syncBookkeeping} ${say(syncCall)}` : null, decision.nudge ? say(nudgeReason) : null, decision.stillOpen.length ? say(stillOpenLine(decision.stillOpen)) : null, decision.owner && (decision.owner.lines.length || decision.owner.due.length) ? ownerBlock(decision.owner, native) : null, decision.rollup].filter(Boolean);
+  const reasons = [detached ? detachedNotice : null, decision.due.length ? dueBlock(decision.due, native) : null, decision.sync ? `${stopReason} ${syncBookkeeping} ${say(syncCall)}` : null, decision.nudge ? say(nudgeReasonFor(decision.nudgeTasks !== false)) : null, decision.stillOpen.length ? say(stillOpenLine(decision.stillOpen)) : null, decision.owner && (decision.owner.lines.length || decision.owner.due.length) ? ownerBlock(decision.owner, native) : null, decision.rollup].filter(Boolean);
   // Invariant 203: this continuation is a model call Follow-up causes in the agent's turn (the developer's own turns too),
   // so it is one row of the usage record. Its tokens are inside the agent's turn; the row counts it and sizes the ask.
   const usageRow = { v: 1, at: new Date().toISOString(), kind: "agent-turn", name: "stop-hook", trigger: "background", provider: "claude", model: "", workspaceId: workspace?.id ?? null, ok: true, reason: null, inputTokens: null, cachedInputTokens: null, outputTokens: null, costUsd: null, durationMs: 0, promptChars: reasons.join("\n\n").length };
@@ -469,4 +489,14 @@ export function stopOutput(provider, event, text) {
   return codex ? { decision: "block", reason: text } : { hookSpecificOutput: { hookEventName: "Stop", additionalContext: text } };
 }
 // Tests import shouldNudge without running the hook; the worker imports workspaceInstructions the same way.
-if (env("HOOK_IMPORT") !== "1" && !globalThis.followUpHookLibrary) main().catch(() => {});
+/**
+ * hook-import-never-runs-main: main() reads a hook event from stdin, so it runs only when this file is the script node
+ * was started with (the hook command, `node <path>`). An import (a test, the worker's system-prompt copy) only loads
+ * the functions, with or without FOLLOW_UP_HOOK_IMPORT: inside an agent's shell stdin never closes, and an import that
+ * ran main() waited on it forever.
+ */
+function runAsHook() {
+  if (env("HOOK_IMPORT") === "1" || globalThis.followUpHookLibrary) return false;
+  try { return !!process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; }
+}
+if (runAsHook()) main().catch(() => {});

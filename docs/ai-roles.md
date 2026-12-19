@@ -185,6 +185,12 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
   unloaded agent, never its timeline), `route_candidates`, `send_to_agent`, `start_workspace` (dry run, then
   confirm; it runs as Dispatch's Create PR, [dispatch.md](dispatch.md); `provider`, `model` and `thinking` pick the new
   agent, as Dispatch's Agent chip does) and `rerank`.
+- **A forward comes from the Assistant.** `send_to_agent` queues the developer's words with the Assistant's own agent
+  as the sender (`from` on the queue item, Paseo's `sourceAgentId`), so the agent's chat shows Paseo's "Sent by
+  Assistant" bubble instead of a bubble that reads as the developer typing there. Under that header the text opens with
+  `From the developer:`. Where Paseo can't name the sender (a host before 0.21.5, without `agentMessageProvenance`; the
+  Assistant's agent not loaded or archived; an agent on another host, which goes through that host's copy) it goes as a
+  plain message opening `From the developer via the Assistant:`. Either way the agent knows whose words they are.
 - **Past conversations.** Transcript Search's native tools (`transcript_search_conversations`,
   `transcript_read_conversation`) reach the Assistant like any interactive Claude or Codex agent with a workspace;
   Follow-up adds nothing. The prompt points "when did we decide X" questions at them with scope `host`, since the
@@ -214,15 +220,23 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
 - **Inputs:**
   - Follow-up's own state.
   - The developer's Linear queue, from the Morning brief's snapshot ([morning-brief.md](morning-brief.md)): its top
-    40 issues by priority plus every issue that changed since the last workday's sweep, each with its change ("raised
+    100 issues by priority plus every issue that changed since the last workday's sweep, each with its change ("raised
     Low → High"). The ranker makes no Linear call of its own; with no snapshot yet it asks for one sweep first.
-  - Slack DMs and mentions from the last 48 h, through the source directory (mcpproxy, or the agent reader). On the agent reader a background read of the same call reuses the morning's result for 3 h, so the hourly run adds no turns.
+  - Slack DMs and mentions (and unread mail, when on) back to the start of the last workday before today
+    (`rankChatSince`: a Monday reads Friday's asks), or the brief's chat setting when that reaches further, never
+    more than 7 days. Up to 50 per search and 100 in the prompt (`RANK_READS`, `RANK_LIMITS`), read through the source directory (mcpproxy, or the agent reader). On the agent reader a background read of the same call reuses the morning's result for 3 h, so the hourly run adds no turns.
   - Open review requests, from the Pull requests page's search (`PrInbox.reviewRequests`, invariant 373): its copy
     under 10 minutes old, else that search once. The ranker runs no search of its own.
   - The weekly planning artifact, read through one Claude turn with only the Artifact tool's read (the job guard
     refuses every other action), at most once a day. Its link
     is Settings → Compass's ([morning-brief.md](morning-brief.md#settings)): `FOLLOW_UP_PLAN_URL`, else a pasted
     link, else the newest a Compass source with Posts the plan shared (or last week's).
+- **Prompt size.** The role's `maxPromptChars` defaults to 120k characters: at real sizes (2026-12-16) the larger
+  queue and chat window came to about 75k, 1.3× the earlier input. Over the cap, resting workstreams and list tails go first.
+- **Replies are kept item by item** (invariant 957, `ranker-reply-kept-item-by-item`). `parseJsonReply` repairs almost-JSON
+  (a stray closer, a trailing comma, a cut-off end; `repairJson`). `rankReplySchema` keeps every item with a workspace id and a
+  score (text numbers read as numbers, held to 0–100) and counts the rest in `invalid`, which goes to the log. A reply
+  that still isn't JSON, or whose every item was bad, is asked once more (`rank-retry`); a second failure fails the run.
 - **When it runs.** It hashes its inputs and calls the model only when they changed. It runs hourly on the
   developer's workdays, 08:00–20:00 in their zone (the brief's clock: Settings → Morning brief's zone, else the device's, else the host's; the workdays
   are the zone's usual week), within the daily cap, while the governor allows background work.

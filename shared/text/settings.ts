@@ -3,6 +3,10 @@ import { texts } from "./define";
 
 export default texts(() => ({
   settings: {
+    telegram: {
+      cloud: ["Telegram bot chats are cloud chats, not end-to-end encrypted: Telegram keeps them on its servers. Your Assistant's words go there as written, from every workspace. Only the bot token is always cut out; redaction rules, when you turn them on, rewrite the rest.",
+        "The Telegram line's privacy note (telegram_status): what a Telegram bot chat is and what goes into it."],
+    },
     sync: {
       title: ["Settings differ between hosts",
         "Title of the one-time card shown when two hosts with Follow-up were set up differently before their settings were kept the same (Settings and Home)."],
@@ -68,6 +72,9 @@ export default texts(() => ({
           enable_compass: ["Compass", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_prs: ["Pull requests", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_prs_sidebar_row: ["Pull requests in the sidebar", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
+          enable_one_sidebar_row: ["One sidebar row", "Name of the Chats & display setting that puts Follow-up's sidebar entries on one row, as listed on the settings-sync card's list of what differs."],
+          enable_issues: ["Issue triage", "Name of the Pull requests setting that turns the Issues tab on, as listed on the settings-sync card's list of what differs."],
+          issue_triage: ["Issue triage's settings", "Name of the Pull requests settings for the Issues tab (repositories, which issues, buttons, look-alikes), as listed on the settings-sync card's list of what differs."],
           view_choices: ["Choices on Follow-up's pages", "Name of the Chats & display setting that keeps the view choices made on Follow-up's pages (the Pull requests page's tab, PR statistics' period and sort), as listed on the settings-sync card's list of what differs."],
           prs_files_view: ["How a PR's files are listed", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_dock_beside_chat: ["Show Follow-up beside the chat", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
@@ -95,6 +102,7 @@ export default texts(() => ({
         },
         questions: {
           mode: ["While a question is open", "Name of the Agents setting, as listed on the settings-sync card's list of what differs."],
+          secret_lifetime: ["Secrets agents ask for", "Name of the Agents setting for how long a pasted secret stays on disk, as listed on the settings-sync card's list of what differs."],
         },
         state: {
           enable_follow_every: ["Follow every workspace", "Name of the Following setting, as listed on the settings-sync card's list of what differs."],
@@ -243,6 +251,16 @@ export default texts(() => ({
         "Settings → Agents → With your agents. Select row label for choosing what an agent does while waiting for an answer."],
       "questions": ["Questions: {{mode}}",
         "Settings → Agents → With your agents. Success toast confirming the question mode just saved. {{mode}} is the selected question mode."],
+      "secretFiles": ["Secrets agents ask for",
+        "Settings → Agents → With your agents. Select row label for how long a secret the developer pasted into an agent's secret request stays on disk."],
+      "secretFilesHint": ["Saved to files on the agent's host. The agent never sees the values.",
+        "Settings → Agents → With your agents. Hint under the secret lifetime select: pasted secrets go to files on the agent's machine and never into the agent's conversation."],
+      "secretLifetime1d": ["1 day, or when the workspace is archived", "Settings → Agents → With your agents. Secret lifetime option."],
+      "secretLifetime7d": ["7 days, or when the workspace is archived", "Settings → Agents → With your agents. Secret lifetime option."],
+      "secretLifetime30d": ["30 days, or when the workspace is archived", "Settings → Agents → With your agents. Secret lifetime option (the default)."],
+      "secretLifetimeArchive": ["Until the workspace is archived", "Settings → Agents → With your agents. Secret lifetime option: deleted only when its workspace is archived."],
+      "secretLifetimeSaved": ["Secrets: {{lifetime}}",
+        "Settings → Agents → With your agents. Success toast after saving the secret lifetime. {{lifetime}} is the chosen option."],
     },
     following: {
       "defaults": ["Defaults",
@@ -951,10 +969,22 @@ export default texts(() => ({
           "Why: this Pi can't take MCP servers, which is how Paseo gives agents plugin tools. Pi and pi-mcp-adapter are names; keep 0.99 as is."],
         noMcp: ["{{provider}} takes no MCP servers, which is how Paseo gives agents plugin tools. Run the agents that need Follow-up's tools on a provider that takes them, such as Claude Code or Codex.",
           "Why: the provider can't take MCP servers. Claude Code and Codex are names."],
-        daemon: ["Paseo's agent tools server isn't running on this host. Restart Paseo's daemon, then start a new agent.",
-          "Why (a guess Follow-up can't confirm): Paseo's endpoint that serves tools to agents didn't start."],
+        daemon: ["This agent opened while Paseo was still starting, before Paseo could serve it tools. Start a new agent.",
+          "Why (a guess Follow-up can't confirm): the session opened before Paseo's endpoint that serves tools to agents was up, e.g. an agent reopened as Paseo started."],
+        unknown: ["Paseo's tool settings are on for {{provider}}, and Paseo didn't say why this agent got none. Start a new agent; if it still has none, send us your Paseo version.",
+          "When every reason Follow-up knows is ruled out. {{provider}} is a provider's name (\"Codex\"). Never blame a setting here."],
         unsure: ["Paseo doesn't say which of these it is; check them in this order:",
           "Leads a numbered list of possible reasons when Follow-up can't tell which one applies."],
+      },
+      notice: {
+        title: ["Agents on {{provider}} get none of Follow-up's tools",
+          "Title of Home's notice when Paseo opened an agent on a provider without Follow-up's tools. {{provider}} is a provider's name (\"Pi\")."],
+        card: ["No Follow-up tools in this chat",
+          "Title of the card in that agent's chat; short so it fits a phone on one line (the detail below names the provider)."],
+        settings: ["Settings",
+          "Button on that card that opens Follow-up's Settings → Agents."],
+        settingsLabel: ["Open Settings → Agents: {{title}}",
+          "Screen-reader label of that button. {{title}} is the card's title."],
       },
       one: ["Paseo's tool policy for {{provider}} blocks a Follow-up tool: {{tools}}, so agents on {{provider}} can't call it. Allow it in Paseo's provider settings for {{provider}}.",
         "Settings → Agents note when the developer's Paseo tool policy blocks one of Follow-up's tools for a provider. {{tools}} is the tool's name (follow_needs_you), keep it as is."],

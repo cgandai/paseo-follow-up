@@ -124,6 +124,34 @@ Answers that the client polls are kept small:
   the newer of the two copies (`openRowCopy`); a sheet waiting on the read shows the error toast if it fails
   (`useDetailGate`). A read's copy reaches every live store as its list form (`acceptWorkspace`), and a
   list change newer than a surface's read makes it read again. Agent tools read the stored workspace on the worker.
+- The list form carries **live work, not settled history** (`shared/lite-list.ts`, invariant `a-list-carries-live-work`).
+  Every live PR, task, question, batch and PR action goes out, plus the settled items a list surface still reads: a
+  live PR's ancestors and the last PR in stack order (stack order and the PR chip), a settled PR a live item names,
+  a merged PR whose deploy is pending or partial, a settled PR with no complete read, an uncertain PR action, a blocked
+  batch nobody moved on from, a live task's question, a done task whose sent reply isn't recorded, in-progress
+  messages that may still hold their tasks, the newest completed messages behind the workspace view's 20 done
+  repairs, and a submitted merge on an open PR's current head (Merge stays hidden after a click, at any clock). Every
+  rule is time-independent, so ListCache's per-object projection and the feed's patches hold, and no reader that
+  compares against a clock or window (`recentlySubmitted`, finished-this-week counts) draws differently. The rest
+  leaves only counts (`settled`) and three link forms: settled PRs (`settledPrs`: number, title, stack, parent,
+  state), settled tasks (`settledTasks`: id, title, status, finish time, move) and settled questions
+  (`settledQuestions`: title, chosen option, who answered, the answer's first line, why it closed). Search, a brief's
+  "#N" links, the chip's "+N", chat question cards, brief resolution and the view's first frame (`provisionalWorkspace`
+  rebuilds settled PRs and tasks) read them. A lite entry always carries `settled`, zeros included: on it a question
+  missing from both lists hasn't arrived yet (a new brief's inbox row can land before the list patch) and stays open;
+  only an entry without link forms (an older worker) counts a missing one as settled (`askEnded`, `shared/ask-ended.ts`). The
+  view's first frame keeps `settled` and `settledQuestions` for that reason (`liteMarks`). Settled history is one
+  read away: `follow.get` (the workspace view), `follow.activity` (its Activity card), `follow.log` (the Activity
+  page's What it did rows, each host's own, filtered by `workspaceIds` before its line cap, 10 s per host, one slow
+  host never blocks the rest), and agent tools on the worker. 2026-12-16, on the live store: ~3.0 MB became ~1.6 MB.
+  Version skew: a newer client reads an older worker's whole list as before, and its Activity log falls back to its
+  own copy only when the worker answers `Unknown RPC method` (`isMissingMethod`). An older client strips the new
+  fields and draws every row (its chip counts only the PRs it got), but on a lite worker it loses what it read from
+  settled history: its Activity page shows little beyond live batches, a chat card for an answered question that left the list
+  loses its "Answered · A" status, and Home search finds no merged PR. Guarded by `tests/list-lite.test.ts` (every list
+  surface, inbox briefs and the view's first frame draw the same from the lite list as from the whole one, at short
+  and long clocks, on the live-sized seed and a fixture per rule), `tests/list-lite-client.test.ts` (the log's
+  fallback, filter and per-host timeout, two hosts with a lite and an older worker).
 - Read stamps never count (invariant 140, `read-stamps-never-count`): a list entry is diffed and sent without its
   read-time stamps (a PR snapshot's and its deployment's `observedAt`, `splitReadStamps` in `shared/list.ts`), which
   every GitHub probe moves. They travel in the answer's `reads` (workspace id → PR key → `[observed, deployment?]`):

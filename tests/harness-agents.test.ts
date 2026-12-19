@@ -158,3 +158,31 @@ test("harness-never-uses-a-live-login: the secure-storage dir is pinned and stri
     assert.doesNotMatch(text, /CLAUDE_CONFIG_DIR: claudeDir\(\)/, name);
   }
 });
+
+test("a-failed-agent-check-explains-itself: a failure keeps the agents' transcripts and tools in its evidence", async () => {
+  const configDir = mkdtempSync(join(tmpdir(), "agent-evidence-config-")), root = mkdtempSync(join(tmpdir(), "agent-evidence-root-"));
+  try {
+    const cwd = join(root, "work"), project = agents.claudeProjectDir(configDir, cwd);
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, "session-a.jsonl"), '{"type":"assistant"}\n'); writeFileSync(join(project, "notes.txt"), "not a transcript");
+    const into = agents.keepAgentEvidence(root, { configDir, cwd, tools: { adoption: ["wait_prepare_job", "wait_for_job"] } });
+    assert.deepEqual(await readdir(join(into, "transcripts")), ["session-a.jsonl"]);
+    assert.deepEqual(JSON.parse(await readFile(join(into, "tools.json"), "utf8")), { adoption: ["wait_prepare_job", "wait_for_job"] });
+    // No transcripts (a Codex-only run, or the agent never started): the tools are still kept.
+    assert.ok(agents.keepAgentEvidence(mkdtempSync(join(tmpdir(), "agent-evidence-empty-")), { configDir: null, cwd, tools: {} }));
+  } finally { rmSync(configDir, { recursive: true, force: true }); rmSync(root, { recursive: true, force: true }); }
+});
+
+test("a-dead-harness-login-is-named: a turn the provider refused names the login and its script, not missing tools", () => {
+  const error = agents.agentAuthFailure("Failed to authenticate. API Error: 401 OAuth access token has been revoked.");
+  assert.match(error.message, /harness claude login was refused/);
+  assert.match(error.message, /harness-claude-login\.sh/);
+  assert.equal(agents.agentAuthFailure("WAIT_ADOPTION exit code 0"), null);
+  assert.equal(agents.agentAuthFailure(""), null);
+});
+
+test("check-wait keeps agent evidence on failure and names a refused login", async () => {
+  const source = await readFile("scripts/check-wait.mjs", "utf8");
+  assert.match(source, /keepAgentEvidence\(root,/);
+  assert.match(source, /agentAuthFailure\(/);
+});

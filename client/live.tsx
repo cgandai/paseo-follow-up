@@ -6,6 +6,9 @@ import { View } from "react-native";
 import { Text } from "./text";
 import type { PluginButtonIconProps, PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
+import { LOG_WORKSPACE_IDS_MAX, logRpc } from "../shared/contracts";
+import { isMissingMethod } from "../shared/errors";
+import { followUpLog, type LogLine } from "../shared/home";
 import { listRead, workspacesFeedRead, keptListRead } from "./list-read";
 import { LIST_FINGERPRINT } from "../shared/list-fingerprint";
 import { keptListSchema, type KeptList } from "../shared/list-trust";
@@ -16,7 +19,8 @@ import { activeNeeds, needsYou } from "../shared/attention";
 import { useSidebarViewActive } from "./inbox";
 import { useHomeCounts, HostWorkspaces, type HomeSources, type PaseoWorkspaces } from "./home-data";
 import { CountBadge, SidebarGear, useDisplayNow } from "./sidebar-rows";
-import { catchUpRowOn, followUpRowActive } from "../shared/sidebar-rows";
+import { catchUpRowOn, followUpRowActive, oneRowOn, sidebarBadges } from "../shared/sidebar-rows";
+import { OneSidebarRow, type OneRowLinks } from "./one-row";
 import { onVisible, whileVisible } from "./visibility";
 import { FOLLOW_UP_ICON, NEED_DOT, needDotBox } from "./follow-up-icon";
 import { WhatsNewGate } from "./release-notes";
@@ -217,6 +221,16 @@ export function createLiveStore(client: PluginClientContext) {
     revisionOf: (id: string): number | undefined => bases.get(id)?.at,
     /** Read the list whole once (an action found its row already gone). */
     resync,
+    /**
+     * What Follow-up did on its own since `since` (the Activity page): the worker's follow.log, which reads every stored
+     * batch, since the list carries no settled ones (a-list-carries-live-work). An older worker has no follow.log but
+     * sends every batch in the list, so this store's own copy answers.
+     */
+    // The Activity page's log from the worker (follow.log). Only an older worker without it falls back to the lines its
+    // whole list carries; a timeout or any other failure rejects, so it's never kept as the answer.
+    log: (since: number, workspaceIds?: readonly string[]): Promise<LogLine[]> => client.rpc(logRpc, { since, ...(workspaceIds && workspaceIds.length <= LOG_WORKSPACE_IDS_MAX ? { workspaceIds: [...workspaceIds] } : {}) })
+      .then(r => { const only = workspaceIds && workspaceIds.length > LOG_WORKSPACE_IDS_MAX ? new Set(workspaceIds) : undefined; return (r.lines as LogLine[]).filter(l => !only || only.has(l.workspaceId)); })
+      .catch(error => { if (!isMissingMethod(error, logRpc.name)) throw error; const only = workspaceIds && new Set(workspaceIds); return followUpLog([...workspaces.values()].map(view).filter(w => !only || only.has(w.id)), since); }),
     stop() { stopped = true; offKeep(); recalled.cancel(); offPending(); offRemovals(); shown = new Map(); opened.delete(accept); resyncs.delete(resync); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
   };
 }
@@ -248,7 +262,7 @@ export function headerIcon(store: LiveStore, paseo?: () => PaseoWorkspaces | und
  * mounted, that view already lists the same agents right below, so the badge hides and the item stays as the
  * way into the full screen.
  */
-export function sidebarItem(sources: HomeSources, screenId: string, links: { openSettings?: (category?: string) => void } = {}) {
+export function sidebarItem(sources: HomeSources, screenId: string, links: { openSettings?: (category?: string) => void } & Omit<OneRowLinks, "openSettings"> = {}) {
   // With two hosts or more the count is every host's (one-needs-you-number-fleet-wide, invariant 402).
   const noOpen = () => undefined;
   return function FollowSidebarItem(props: PluginSidebarItemProps) {
@@ -261,11 +275,15 @@ export function sidebarItem(sources: HomeSources, screenId: string, links: { ope
     const inSidebarView = useSidebarViewActive();
     const display = useDisplayNow();
     // The count shows once (invariant 333): on Catch up while its row is on.
-    const shown = count > 0 && !inSidebarView && !catchUpRowOn(display);
+    const shown = sidebarBadges({ needs: count, review: 0, reviewOverDay: false, inSidebarView, catchUp: catchUpRowOn(display) }).home;
     // What's new and setup's popup mount here too (the sidebar is always there), so they show even if you live in agent chats.
-    return <><ViewSync /><WhatsNewGate surface="sidebar" theme={theme} compact={layout.compact} /><SetupGate surface="sidebar" theme={theme} compact={layout.compact} deps={{ openSettings: links.openSettings, openHome: () => openScreen({ screenId }) }} /><ToastHost theme={theme} compact={layout.compact} /><SidebarRow icon={FOLLOW_UP_ICON} active={followUpRowActive(currentScreen, screenId, catchUpRowOn(display))} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
+    const gates = <><ViewSync /><WhatsNewGate surface="sidebar" theme={theme} compact={layout.compact} /><SetupGate surface="sidebar" theme={theme} compact={layout.compact} deps={{ openSettings: links.openSettings, openHome: () => openScreen({ screenId }) }} /><ToastHost theme={theme} compact={layout.compact} /></>;
+    // One row instead of four (one-sidebar-row): this row carries the other rows as buttons.
+    if (oneRowOn(display)) return <>{gates}<OneSidebarRow theme={theme} compact={layout.compact} currentScreen={currentScreen} openScreen={openScreen} screenId={screenId} display={display as Record<string, unknown> | null}
+      needs={count} inSidebarView={inSidebarView} links={{ ...links, openSettings: links.openSettings ? () => links.openSettings?.() : undefined }} /></>;
+    return <>{gates}<SidebarRow icon={FOLLOW_UP_ICON} active={followUpRowActive(currentScreen, screenId, catchUpRowOn(display))} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
       trailing={<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-        {shown && <CountBadge theme={theme} count={count} label={tr("app.live.sidebarNeed", { count })} />}
+        {shown && <CountBadge theme={theme} count={shown.count} label={tr("app.live.sidebarNeed", { count: shown.count })} />}
         {links.openSettings && <SidebarGear theme={theme} compact={layout.compact} onPress={() => links.openSettings?.()} />}
       </View>} /></>;
   }

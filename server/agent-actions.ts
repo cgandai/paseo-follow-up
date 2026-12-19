@@ -1,3 +1,4 @@
+import { SECRET_LIFETIMES, requestSecretsInput, secretLifetimeOf } from "../shared/secret-requests";
 import { realPrError } from "../shared/pr-error";
 import { featureOffError } from "../shared/agent-text.mjs";
 import { filterKeeps, filterOf, type FilterTarget, type FilterView } from "../shared/filters";
@@ -37,7 +38,7 @@ import { reportInputSchema } from "./report-issue";
 import type { RenameStatus } from "../shared/rename";
 import { isLanguageChoice, LOCALES, SAME_AS_PASEO } from "../shared/i18n";
 import { DEFAULT_FILES_VIEW, FILES_VIEWS } from "../shared/file-tree";
-import { SIDEBAR_REQUEST_FRESH_MS, SIDEBAR_SETUP_PLACE } from "../shared/sidebar-setup";
+import { SIDEBAR_REQUEST_FRESH_MS, SIDEBAR_SETUP_PLACE, SIDEBAR_VIEW_CHOICES, type SidebarViewChoice } from "../shared/sidebar-setup";
 import { DISPLAY_KEYS, displayPreferences, HOME_DETAIL_DEFAULT, CATCH_UP_RAIL_DEFAULT, DEFAULT_OPEN_WORKSPACE_ON, OPEN_WORKSPACE_ON, DEFAULT_HEADER_BUTTON_OPENS, HEADER_BUTTON_OPENS, followUpRowOn, rankerEnabled, trustBypassEnabled } from "../shared/display";
 import { mergeViewChoices } from "../shared/view-choices";
 import { QUESTION_MODES, QUESTION_MODE_RULES, DEFAULT_QUESTION_MODE, type QuestionMode } from "../shared/questions";
@@ -82,7 +83,7 @@ export function rowPrs(state: State, r: InboxRow, now: number): PrLink[] {
   return [...out.values()];
 }
 
-export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "add_repair", "rerun_checks", "assistant_host", "settings_hosts", "use_host_settings", "track", "inbox_list", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "set_report_destination", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_batch", "pr_reply", "pr_resolve", "pr_review", "set_pr_sections", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "features", "set_feature", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "waive_task", "pr_controls", "browser_status", "send_to_paseo_status", "set_up_send_to_paseo", "alert_action", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "use_sidebar_view", "question_settings", "set_question_mode", "retry_move", "report_issue", "report_send", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "daily_message", "regenerate_day", "sources_scan", "source_test", "source_connect", "source_sign_in", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action", "usage_stats", "activity", "retry_job", "pr_send_to_agent", "mark_important"] as const;
+export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "add_repair", "rerun_checks", "assistant_host", "settings_hosts", "use_host_settings", "track", "inbox_list", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "set_report_destination", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_batch", "pr_reply", "pr_resolve", "pr_review", "set_pr_sections", "triage_issues", "decide_issue", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "features", "set_feature", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "waive_task", "pr_controls", "browser_status", "send_to_paseo_status", "set_up_send_to_paseo", "recommended_plugins", "install_recommended", "alert_action", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "use_sidebar_view", "question_settings", "set_question_mode", "retry_move", "report_issue", "report_send", "request_secrets", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "daily_message", "regenerate_day", "sources_scan", "source_test", "source_connect", "source_sign_in", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action", "usage_stats", "activity", "agent_tree", "retry_job", "pr_send_to_agent", "mark_important", "telegram_status", "telegram_act", "telegram_send"] as const;
 export type AgentTool = typeof AGENT_TOOLS[number];
 /** Tools that only read. */
 export const READ_ONLY_TOOLS: readonly AgentTool[] = ["list_prs", "inbox_list", "workspace_about", "agent_settings", "display_settings", "question_settings", ...RPC_TOOLS.filter(t => t.kind === "read").map(t => t.name as AgentTool)];
@@ -236,13 +237,13 @@ export type AgentActionDeps = {
   priorities?: { write(batch: Priority[], replace: boolean): Promise<Priority[]> };
   /** Summary: one sentence on what a workspace is for, written now if there is none yet (or refresh). */
   about?: { view(workspaceId: string, opts: { open?: boolean; wait?: boolean; refresh?: boolean }): Promise<AboutView> };
-  /** Settings → Agents, read-only: which agent each special role uses. No write tool. */
+  /** Settings -> Agents, read-only: which agent each special role uses. No write tool. */
   agentSettings?: { all(): Promise<Record<string, RoleConfig>> };
-  /** Settings → Agents → Wait for background jobs, for agent_settings (set_wait_for_jobs is an RPC tool). */
+  /** Settings -> Agents -> Wait for background jobs, for agent_settings (set_wait_for_jobs is an RPC tool). */
   wait?: { status(): Promise<WaitStatus> };
-  /** Settings → Agents → Show Progress runs, for agent_settings (set_outside_runs is an RPC tool). */
+  /** Settings -> Agents -> Show Progress runs, for agent_settings (set_outside_runs is an RPC tool). */
   outsideRuns?: { status(): Promise<OutsideRunsStatus> };
-  /** Each known repository's PR workflow (Settings → Pull requests → Shipping PRs). */
+  /** Each known repository's PR workflow (Settings -> Pull requests -> Shipping PRs). */
   prWorkflows?: () => Promise<{ default: string; repos: { repo: string; effective: string; setting: string; reason: string; reviewFix: unknown; reviewComments?: unknown }[]; reviewFix: unknown; reviewComments?: unknown }>;
   /** Runs a developer RPC's own handler (the button's path), and checks an input against its contract. */
   rpc?: { call(method: string, input: unknown, actor?: Actor): Promise<unknown>; validate(method: string, input: unknown): Promise<unknown> };
@@ -260,9 +261,9 @@ export type AgentActionDeps = {
   pins?: { read(workspaceId: string): Promise<{ title: string; pinnedAt: string | null } | null>; set(workspaceId: string, pinned: boolean): Promise<{ pinnedAt: string | null }> };
   /** One agent's list entry for a main-agent claim (metadata; never loads it). Null when it's gone. */
   agentInfo?: (agentId: string) => Promise<MainAgentInfo>;
-  /** Settings → Display (host-scoped preferences, trust bypass among them). */
+  /** Settings -> Display (host-scoped preferences, trust bypass among them). */
   display?: { read(): Promise<{ revision: string; values: Record<string, unknown> }>; write(revision: string, values: Record<string, unknown>): Promise<unknown> };
-  /** The host settings document `questions` (Settings → Agents → While a question is open), read and written like Display. */
+  /** The host settings document `questions` (Settings -> Agents -> While a question is open), read and written like Display. */
   questions?: { read(): Promise<{ revision: string; values: Record<string, unknown> }>; write(revision: string, values: Record<string, unknown>): Promise<unknown> };
   /**
    * Display's filters (shared/filters.ts): the saved `home_view` and each workspace's Paseo facts (project, labels), so
@@ -273,6 +274,8 @@ export type AgentActionDeps = {
   installKind?: () => Promise<"fresh" | "existing" | null>;
   /** Report an issue (server/report-issue/): plans and files in Follow-up's repository with its own dry run and confirm. */
   report?: { run(caller: string, args: unknown): Promise<unknown> };
+  /** request_secrets (server/secret-requests.ts): one Needs-you row per secret the caller asks for. */
+  secrets?: { ask(caller: string, args: Record<string, any>): Promise<unknown> };
   now?: () => number;
 };
 
@@ -313,13 +316,15 @@ export const TOOL_INPUT = {
   set_finish_flags: z.strictObject({ agentIds: agentIds.optional(), value: z.boolean().optional(), ...confirm }),
   set_priorities: z.strictObject({ priorities: z.array(priorityInputSchema).max(SCALE.workspaces).optional(), replace: z.boolean().optional(), ...confirm }),
   display_settings: z.strictObject({}),
-  use_sidebar_view: z.strictObject({ ...confirm }),
+  use_sidebar_view: z.strictObject({ view: z.enum(SIDEBAR_VIEW_CHOICES).optional(), ...confirm }),
   question_settings: z.strictObject({}),
-  set_question_mode: z.strictObject({ mode: z.enum(QUESTION_MODES).optional(), ...confirm }),
+  set_question_mode: z.strictObject({ mode: z.enum(QUESTION_MODES).optional(), secret_lifetime: z.enum(SECRET_LIFETIMES).optional(), ...confirm }),
   make_main_agent: z.strictObject({ agentId: id.optional(), reason: z.string().trim().min(1).max(200).optional(), requested: z.enum(["developer", "self"]).optional(), ...confirm }),
   set_display: z.strictObject({ values: z.record(z.string(), z.union([z.boolean(), z.string(), z.number(), z.record(z.string(), z.unknown())])).optional(), ...confirm }),
   // workspace_id is the shared module's subject (followUpReportConfig): it reads and strips it before its own schema.
   report_issue: reportInputSchema.extend({ workspace_id: id.optional() }),
+  // Not planned: asking the developer is the action, like ask_question. The values never pass through it.
+  request_secrets: requestSecretsInput.omit({ agentId: true }),
   ...Object.fromEntries(RPC_TOOLS.map(t => [t.name, t.input])),
 } as unknown as Record<AgentTool, z.ZodType>;
 
@@ -335,7 +340,7 @@ export function prRow(w: Workspace, p: Pr) {
     ...(s?.cancelledChecks?.length ? { cancelledChecks: s.cancelledChecks } : {}),
     openThreads: s?.threads.length ?? 0, reviewDecision: s?.reviewDecision ?? null,
     reviewers: s?.reviewers ? { requested: s.reviewers.requested, teams: s.reviewers.teams, reviewed: s.reviewers.reviewed } : null,
-    // Read-only: who Add reviewers would ask here and where that list comes from (Settings → Pull requests → Reviewer lists).
+    // Read-only: who Add reviewers would ask here and where that list comes from (Settings -> Pull requests -> Reviewer lists).
     configuredReviewers: (({ reviewers, source }) => ({ source, reviewers: reviewers.map(r => ({ login: r.login, name: reviewerLabel(r) })) }))(askedFor(p.repo, null)),
     needsReviewers: noReviewers(p) && !s!.draft, mergeable: blockers.length === 0, mergeBlockers: blockers,
     // How this PR ships: "github" (gh pr merge, GitHub auto-merge) or "graphite". Older snapshots were Graphite's.
@@ -367,10 +372,11 @@ export class AgentActions {
     const rpcTool = RPC_TOOL.get(tool);
     if (rpcTool) return this.runRpc(caller, rpcTool, args);
     if (tool === "display_settings" || tool === "set_display") return this.displayTool(caller, tool, args);
-    if (tool === "use_sidebar_view") return this.planSidebarView(caller);
+    if (tool === "use_sidebar_view") return this.planSidebarView(caller, (args.view as SidebarViewChoice | undefined) ?? "follow-up");
     if (tool === "question_settings" || tool === "set_question_mode") return this.questionTool(caller, tool, args);
     if (tool === "make_main_agent") return this.planMakeMain(caller, args);
     // Its own planned flow (dry run, planId, confirm with screenshot consent), so it isn't in PLANNED_TOOLS.
+    if (tool === "request_secrets") { if (!this.d.secrets) throw new Error("request_secrets isn't available in this Follow-up."); return this.d.secrets.ask(caller, args); }
     if (tool === "report_issue") { if (!this.d.report) throw new Error("report_issue isn't available in this Follow-up."); return this.d.report.run(caller, args); }
     switch (tool) {
       case "list_prs": return this.listPrs(args);
@@ -443,7 +449,7 @@ export class AgentActions {
     // Image paths become the uploads the RPC takes, checked now (the whole call is refused on a bad file).
     const images = await readImageFiles(given.images).catch((error: unknown) => { throw new Error(`${t.name}: ${error instanceof Error ? error.message : String(error)}`); });
     if (images) given.images = images;
-    const input = t.toRpc ? t.toRpc(given) : given;
+    const input = t.toRpc ? t.toRpc(given, caller) : given;
     // Every RPC an agent tool runs carries the acting agent, so its handler never records the developer.
     const actor = agentActor(caller, await this.d.agentTitle?.(caller).catch(() => null));
     if (t.kind === "read") { const out = await this.d.rpc.call(t.rpc, input, actor); return t.view ? t.view(out, given) : out; }
@@ -477,7 +483,9 @@ export class AgentActions {
       return confirmedResult(t.name, was, out);
     });
     // The plan names the images by name and size, never their bytes.
-    const shown = images ? { ...(checked as Record<string, unknown>), images: images.map(i => ({ name: i.name, mimeType: i.mimeType, bytes: base64Bytes(i.data) })) } : checked;
+    const masked = t.hidden?.some(k => (checked as Record<string, unknown>)?.[k] !== undefined)
+      ? { ...(checked as Record<string, unknown>), ...Object.fromEntries(t.hidden.filter(k => (checked as Record<string, unknown>)[k] !== undefined).map(k => [k, "(hidden)"])) } : checked;
+    const shown = images ? { ...(masked as Record<string, unknown>), images: images.map(i => ({ name: i.name, mimeType: i.mimeType, bytes: base64Bytes(i.data) })) } : masked;
     return { dryRun: true, planId, tool: t.name, change: shown, ...(images ? { images: imagesPlanLine(images.map(i => ({ name: i.name, bytes: base64Bytes(i.data) }))) } : {}), ...(before !== undefined ? { before: touchedBefore(before, given) } : {}),
       next: `Only when the developer asked for this: call ${t.name} with confirm=true and planId=${planId} within 5 minutes.` };
   }
@@ -513,11 +521,11 @@ export class AgentActions {
       next: planId ? `Call make_main_agent with confirm=true and planId=${planId} within 2 minutes. The developer sees "Main agent changed" with Undo.` : "Blocked. Ask the developer, who can use Make main agent in the workspace panel." };
   }
 
-  /** Settings → Display: the host-scoped preferences the Display screen writes, trust bypass among them. */
+  /** Settings -> Display: the host-scoped preferences the Display screen writes, trust bypass among them. */
   private async displayTool(caller: string, tool: "display_settings" | "set_display", args: Record<string, any>) {
     if (!this.d.display) throw new Error(`${tool} isn't available in this Follow-up.`);
     const current = await this.d.display.read();
-    if (tool === "display_settings") return { values: { home_sort: DEFAULT_SORT, sidebar_sort: current.values.home_sort ?? DEFAULT_SORT, home_view: DEFAULT_HOME_VIEW, home_active: "any", sidebar_active: "any", home_detail_fraction: HOME_DETAIL_DEFAULT, catch_up_rail_fraction: CATCH_UP_RAIL_DEFAULT, search_shortcut: DEFAULT_SEARCH_SHORTCUT, open_workspace_on: DEFAULT_OPEN_WORKSPACE_ON, header_button_opens: DEFAULT_HEADER_BUTTON_OPENS, prs_files_view: DEFAULT_FILES_VIEW, view_choices: {}, language: SAME_AS_PASEO, ...current.values, enable_ranker: rankerEnabled(current.values as { enable_ranker?: boolean }, await this.d.installKind?.() ?? null), enable_trust_bypass: trustBypassEnabled(current.values as { enable_trust_bypass?: boolean }, await this.d.installKind?.() ?? null), enable_follow_up_sidebar_row: followUpRowOn(current.values as { enable_follow_up_sidebar_row?: boolean; showSidebar?: boolean }), showSidebar: undefined }, languages: [SAME_AS_PASEO, ...Object.keys(LOCALES)], sorts: MENU_SORTS, active_windows: ACTIVE_WINDOWS, groupings: GROUPINGS, show_items: SHOW_ITEMS, open_workspace_on: OPEN_WORKSPACE_ON, header_button_opens: HEADER_BUTTON_OPENS, files_views: FILES_VIEWS, search_shortcuts: SEARCH_SHORTCUTS, new_shortcuts: NEW_SHORTCUTS, change: "set_display changes these, only when the developer asked. home_sort orders Home and sidebar_sort the sidebar view (priority, recent, oldest, name); home_sort alone sets both, so give sidebar_sort too (or only it) to set them apart. home_active filters Home and sidebar_active the sidebar view to workspaces active within a window (any, 1, 7 or 30 days; rows that need the developer, run, send, are snoozed or pinned always show); each is its own, and neither sets the other. home_view arranges both: grouping (status, project, none), title (title or branch), show (branch, project, pr, labels, time: true or false), projects, hosts and labels (Display's filters: only rows of these projects, on these hosts, carrying one of these labels, and every count, the badge and Catch up follow; empty lists clear them; hosts are labels as the app names them and narrow the app's lists over two hosts or more, while this host's own tools read only its own workspaces) and show_background. home_detail_fraction is the share of Home's width its right pane takes (0.2 to 0.8, default 0.42). catch_up_rail_fraction is the share of the Catch up screen its queue rail takes on a desktop (0.16 to 0.5, default 0.28). search_shortcut is the key that opens Home's search from anywhere: mod-shift-k (the default), mod-shift-h or none. new_shortcut is the key that opens New from anywhere: mod-shift-n, mod-shift-o or none; unset, it is ⌘⇧N in Paseo's desktop app and ⌘⇧O in a browser tab (Chrome keeps Ctrl/Cmd+Shift+N). open_workspace_on is what opening a workspace from Follow-up's sidebar list and Home's Open shows: view (its workspace view as a tab, the default) or chat (its main agent's chat). prs_files_view is how the Pull requests pane lists a PR's changed files: list (the default) or tree (folders that fold). view_choices holds the choices made on Follow-up's pages, each absent for its default: prs_repo (the Pull requests page's repository, owner/name; absent: all), prs_view (list or stats), stats_period (week, last-week, 30d, 90d), stats_sort (a PR stats column) and usage_period (window, today, week); it merges, and null forgets one. language is Follow-up's own UI language: app (Same as Paseo, the default) or one of languages; it changes only Follow-up's screens, never what agents read. notices_seen holds Home's one-time notices closed with Got it (notice key → when, e.g. { \"outside-runs:progress\": \"2026-11-28\" }); it merges." };
+    if (tool === "display_settings") return { values: { home_sort: DEFAULT_SORT, sidebar_sort: current.values.home_sort ?? DEFAULT_SORT, home_view: DEFAULT_HOME_VIEW, home_active: "any", sidebar_active: "any", home_detail_fraction: HOME_DETAIL_DEFAULT, catch_up_rail_fraction: CATCH_UP_RAIL_DEFAULT, search_shortcut: DEFAULT_SEARCH_SHORTCUT, open_workspace_on: DEFAULT_OPEN_WORKSPACE_ON, header_button_opens: DEFAULT_HEADER_BUTTON_OPENS, prs_files_view: DEFAULT_FILES_VIEW, view_choices: {}, language: SAME_AS_PASEO, enable_one_sidebar_row: false, ...current.values, enable_ranker: rankerEnabled(current.values as { enable_ranker?: boolean }, await this.d.installKind?.() ?? null), enable_trust_bypass: trustBypassEnabled(current.values as { enable_trust_bypass?: boolean }, await this.d.installKind?.() ?? null), enable_follow_up_sidebar_row: followUpRowOn(current.values as { enable_follow_up_sidebar_row?: boolean; showSidebar?: boolean }), showSidebar: undefined }, languages: [SAME_AS_PASEO, ...Object.keys(LOCALES)], sorts: MENU_SORTS, active_windows: ACTIVE_WINDOWS, groupings: GROUPINGS, show_items: SHOW_ITEMS, open_workspace_on: OPEN_WORKSPACE_ON, header_button_opens: HEADER_BUTTON_OPENS, files_views: FILES_VIEWS, search_shortcuts: SEARCH_SHORTCUTS, new_shortcuts: NEW_SHORTCUTS, change: "set_display changes these, only when the developer asked. home_sort orders Home and sidebar_sort the sidebar view (priority, recent, oldest, name); home_sort alone sets both, so give sidebar_sort too (or only it) to set them apart. home_active filters Home and sidebar_active the sidebar view to workspaces active within a window (any, 1, 7 or 30 days; rows that need the developer, run, send, are snoozed or pinned always show); each is its own, and neither sets the other. home_view arranges both: grouping (status, project, none), title (title or branch), show (branch, project, pr, labels, time: true or false), projects, hosts and labels (Display's filters: only rows of these projects, on these hosts, carrying one of these labels, and every count, the badge and Catch up follow; empty lists clear them; hosts are labels as the app names them and narrow the app's lists over two hosts or more, while this host's own tools read only its own workspaces) and show_background. home_detail_fraction is the share of Home's width its right pane takes (0.2 to 0.8, default 0.42). catch_up_rail_fraction is the share of the Catch up screen its queue rail takes on a desktop (0.16 to 0.5, default 0.28). search_shortcut is the key that opens Home's search from anywhere: mod-shift-k (the default), mod-shift-h or none. new_shortcut is the key that opens New from anywhere: mod-shift-n, mod-shift-o or none; unset, it is ⌘⇧N in Paseo's desktop app and ⌘⇧O in a browser tab (Chrome keeps Ctrl/Cmd+Shift+N). open_workspace_on is what opening a workspace from Follow-up's sidebar list and Home's Open shows: view (its workspace view as a tab, the default) or chat (its main agent's chat). prs_files_view is how the Pull requests pane lists a PR's changed files: list (the default) or tree (folders that fold). view_choices holds the choices made on Follow-up's pages, each absent for its default: prs_repo (the Pull requests page's repository, owner/name; absent: all), prs_view (list or stats), stats_period (week, last-week, 30d, 90d), stats_sort (a PR stats column) and usage_period (window, today, week); it merges, and null forgets one. language is Follow-up's own UI language: app (Same as Paseo, the default) or one of languages; it changes only Follow-up's screens, never what agents read. notices_seen holds Home's one-time notices closed with Got it (notice key → when, e.g. { \"outside-runs:progress\": \"2026-11-28\" }); it merges." };
     const values = args.values as Record<string, unknown> | undefined;
     if (!values || !Object.keys(values).length) throw new Error("set_display: give values, e.g. { enable_trust_bypass: false } or { home_sort: \"recent\" }. display_settings lists them.");
     // showSidebar is the Follow-up row's 2.8 name: accepted for a release, saved under its 2.9 name.
@@ -536,7 +544,7 @@ export class AgentActions {
     if (unknown.length) throw new Error(`set_display: unknown setting ${unknown.join(", ")}. display_settings lists them.`);
     const parsed = displayPreferences.schema.safeParse({ ...current.values, ...values });
     if (!parsed.success) throw new Error(`set_display: ${parsed.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
-    const was = (k: string) => k === "enable_follow_up_sidebar_row" ? followUpRowOn(current.values) : current.values[k] ?? (k === "home_sort" ? DEFAULT_SORT : k === "sidebar_sort" ? current.values.home_sort ?? DEFAULT_SORT : k === "home_view" ? DEFAULT_HOME_VIEW : k === "home_active" || k === "sidebar_active" ? "any" : k === "home_detail_fraction" ? HOME_DETAIL_DEFAULT : k === "catch_up_rail_fraction" ? CATCH_UP_RAIL_DEFAULT : k === "search_shortcut" ? DEFAULT_SEARCH_SHORTCUT : k === "open_workspace_on" ? DEFAULT_OPEN_WORKSPACE_ON : k === "header_button_opens" ? DEFAULT_HEADER_BUTTON_OPENS : k === "prs_files_view" ? DEFAULT_FILES_VIEW : k === "view_choices" ? {} : k === "language" ? SAME_AS_PASEO : undefined);
+    const was = (k: string) => k === "enable_follow_up_sidebar_row" ? followUpRowOn(current.values) : current.values[k] ?? (k === "home_sort" ? DEFAULT_SORT : k === "sidebar_sort" ? current.values.home_sort ?? DEFAULT_SORT : k === "home_view" ? DEFAULT_HOME_VIEW : k === "home_active" || k === "sidebar_active" ? "any" : k === "home_detail_fraction" ? HOME_DETAIL_DEFAULT : k === "catch_up_rail_fraction" ? CATCH_UP_RAIL_DEFAULT : k === "search_shortcut" ? DEFAULT_SEARCH_SHORTCUT : k === "open_workspace_on" ? DEFAULT_OPEN_WORKSPACE_ON : k === "header_button_opens" ? DEFAULT_HEADER_BUTTON_OPENS : k === "prs_files_view" ? DEFAULT_FILES_VIEW : k === "view_choices" ? {} : k === "language" ? SAME_AS_PASEO : k === "enable_one_sidebar_row" ? false : undefined);
     const changes = Object.entries(values).filter(([k, v]) => JSON.stringify(was(k)) !== JSON.stringify(v)).map(([key, to]) => ({ key, from: was(key), to }));
     const planId = changes.length ? this.plan(caller, "set_display", async () => {
       const now = await this.d.display!.read();
@@ -554,21 +562,23 @@ export class AgentActions {
    * and every open client on Paseo 0.21+ switches Follow-up's view on once (`installSidebarViewChoice`). Older Paseo
    * can't be switched by a plugin: the reply names the place for the developer.
    */
-  private async planSidebarView(caller: string) {
+  private async planSidebarView(caller: string, view: SidebarViewChoice) {
     if (!this.d.display) throw new Error("use_sidebar_view isn't available in this Follow-up.");
+    const back = view === "default";
     const planId = this.plan(caller, "use_sidebar_view", async () => {
       const at = new Date().toISOString();
       const now = await this.d.display!.read();
-      await this.d.display!.write(now.revision, { ...now.values, sidebar_view_request: { at, by: caller } });
+      await this.d.display!.write(now.revision, { ...now.values, sidebar_view_request: { at, by: caller, view } });
       await this.note(caller, caller, "use_sidebar_view");
-      return { requested: at, applies: `Open Paseo apps (0.21 and later) switch the sidebar to Follow-up's view within a few seconds, each once. A device opened more than ${SIDEBAR_REQUEST_FRESH_MS / 60_000} minutes from now doesn't.`, older: `Older Paseo can't be switched by a plugin: tell the developer to pick ${SIDEBAR_SETUP_PLACE}.` };
+      return { requested: at, view, applies: `Open Paseo apps (0.21 and later) switch the sidebar to ${back ? "Paseo's default list" : "Follow-up's view"} within a few seconds, each once. A device opened more than ${SIDEBAR_REQUEST_FRESH_MS / 60_000} minutes from now doesn't.`,
+        older: back ? "Older Paseo can't be switched by a plugin: tell the developer to pick Paseo's default in Paseo's Settings → Sidebar → View." : `Older Paseo can't be switched by a plugin: tell the developer to pick ${SIDEBAR_SETUP_PLACE}.` };
     }, 5 * 60_000);
-    return { dryRun: true, planId, view: "Follow-up: Needs you",
-      next: `Only when the developer asked for this: call use_sidebar_view with confirm=true and planId=${planId} within 5 minutes. They switch back in Paseo's Settings → Sidebar.` };
+    return { dryRun: true, planId, view: back ? "Paseo's default sidebar" : "Follow-up: Needs you",
+      next: `Only when the developer asked for this: call use_sidebar_view with confirm=true and planId=${planId} within 5 minutes.${back ? " (planned with view=default)" : " They switch back with use_sidebar_view view=default, or in Paseo's Settings → Sidebar."}` };
   }
 
   /**
-   * Settings → Agents → While a question is open (the host document `questions`, invariant 437): what every agent does
+   * Settings -> Agents -> While a question is open (the host document `questions`, invariant 437): what every agent does
    * until the developer answers its question. Read and set like Display: a dry run, then confirm.
    */
   private async questionTool(caller: string, tool: "question_settings" | "set_question_mode", args: Record<string, any>) {
@@ -576,14 +586,19 @@ export class AgentActions {
     const current = await this.d.questions.read();
     const mode = (QUESTION_MODES as readonly string[]).includes(current.values.mode as string) ? current.values.mode as QuestionMode : DEFAULT_QUESTION_MODE;
     const modes = QUESTION_MODES.map(id => ({ id, label: QUESTION_MODE_RULES[id].label, hint: QUESTION_MODE_RULES[id].hint }));
-    if (tool === "question_settings") return { mode, modes, change: "set_question_mode changes it, only when the developer asked. It applies to every agent's open questions from the next turn." };
-    if (!args.mode) throw new Error(`set_question_mode: give mode (${QUESTION_MODES.join(", ")}). question_settings lists them.`);
-    const changes = args.mode === mode ? [] : [{ key: "mode", from: mode, to: args.mode }];
+    const lifetime = secretLifetimeOf(current.values.secret_lifetime);
+    if (tool === "question_settings") return { mode, modes, secret_lifetime: lifetime, secret_lifetimes: [...SECRET_LIFETIMES], change: "set_question_mode changes them, only when the developer asked. The mode applies to every agent's open questions from the next turn; secret_lifetime to secrets written from now on." };
+    if (!args.mode && !args.secret_lifetime) throw new Error(`set_question_mode: give mode (${QUESTION_MODES.join(", ")}) or secret_lifetime (${SECRET_LIFETIMES.join(", ")}). question_settings lists them.`);
+    const changes = [
+      ...(args.mode && args.mode !== mode ? [{ key: "mode", from: mode, to: args.mode }] : []),
+      ...(args.secret_lifetime && args.secret_lifetime !== lifetime ? [{ key: "secret_lifetime", from: lifetime, to: args.secret_lifetime }] : []),
+    ];
     const planId = changes.length ? this.plan(caller, "set_question_mode", async () => {
       const now = await this.d.questions!.read();
-      await this.d.questions!.write(now.revision, { ...now.values, mode: args.mode });
+      const next = Object.fromEntries(changes.map(c => [c.key, c.to]));
+      await this.d.questions!.write(now.revision, { ...now.values, ...next });
       await this.note(caller, caller, "set_question_mode");
-      return { changed: ["mode"], mode: args.mode };
+      return { changed: changes.map(c => c.key), ...next };
     }) : null;
     return { dryRun: true, planId, changes, next: planId ? `Only when the developer asked for this: call set_question_mode with confirm=true and planId=${planId}.` : "Nothing changes." };
   }

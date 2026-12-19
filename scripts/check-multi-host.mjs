@@ -39,6 +39,15 @@
 // --dispatch: dispatch-starts-on-the-chosen-host (invariant 505). Dispatch on Home (host A) with its Host row; pick
 //   host-b; Start a task from words, read back from B's dispatch records (and none on A); dispatch's dry run on A
 //   with host "host-b"; then the dialog at 1440, 2560 and the phone, light and dark (11r-<size>-<scheme>).
+// --last-known: a-restart-with-two-hosts-draws-every-host (amends invariant 213). Home on host A until both hosts'
+//   rows show and each copy knows its host; then both hosts' Follow-up workers are paused (SIGSTOP on this run's own
+//   daemons' worker processes, so no feed or RPC answers) and the page reloads: Home and host B's side panel must draw
+//   each host's kept rows and asks from what the last page kept (the storage keys are recorded). Renders at 1440, the
+//   phone and host B's side panel, light and dark (13r-<surface>-<size>-<scheme>); then the workers resume.
+// --prs: one-pull-requests-page-over-every-host (invariant 938). Each host has its own fake GitHub listing the same
+//   three PRs; host B's first workspace tracks example/app#402. The Pull requests page on host A's route lists each PR
+//   once, #402 with B's workspace; its pane's read goes to host B's GitHub (counted per host); then the page at 1440
+//   and the phone, light and dark (14r-<size>-<scheme>), and the pane open on #402.
 // Shots: <out>/<mode>-<step>.png at 1440x1000, light. Prints one JSON summary (also <out>/<mode>-summary.json): per
 // surface, which seeded workspace titles it lists, by host, and any error text or console errors seen.
 // It reports what the app shows; it asserts only that the harness itself came up.
@@ -57,8 +66,11 @@ import { harnessEnv, harnessConfig, daemonCrashes } from "./harness-env.mjs";
 import { freePort } from "./free-port.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { homeUrl } from "./ui-home.mjs";
+import { fakeGithub } from "./fake-github.mjs";
+import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
 import { REGISTRY_KEY, registryValue, pageOrigins, followUpHosts, titlesListed } from "./multi-host.mjs";
 
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 await harness();
 const exec = promisify(execFile);
 const argv = process.argv.slice(2);
@@ -93,6 +105,42 @@ const SEED = {
 if (arg("--empty") === "b") SEED.b = [];
 const TITLES = { a: SEED.a.map(w => w.title), b: SEED.b.map(w => w.title) };
 const byHost = titles => ({ a: titles.filter(t => TITLES.a.includes(t)), b: titles.filter(t => TITLES.b.includes(t)) });
+
+// --prs: the PRs both hosts' fake GitHub lists (invented), and each host's own GitHub requests.
+const PRS = argv.includes("--prs");
+const PR_SEED = [
+  { n: 401, title: "Retry export uploads on a timeout", author: ["dana-l", "Dana Lee"], asked: true },
+  { n: 402, title: "Default new accounts to mentions only", author: ["kai-dev", "Kai Doe"], fail: true },
+  { n: 403, title: "Attach the invoice PDF to receipts", author: ["kai-dev", "Kai Doe"], approved: true },
+];
+function prNode({ n, title, author, asked, fail, approved }) {
+  const iso = h => new Date(Date.now() - h * 3600_000).toISOString();
+  const check = (name, conclusion = "SUCCESS") => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, databaseId: n * 10 + name.length, startedAt: iso(1) });
+  return { id: `PR_example/app#${n}`, number: n, title, url: `https://github.com/example/app/pull/${n}`, state: "OPEN", isDraft: false, updatedAt: iso(2), mergedAt: null,
+    additions: 40, deletions: 8, changedFiles: 3, baseRefName: "main", headRefName: `change-${n}`, headRefOid: `7d1e${n}a`,
+    author: { login: author[0], name: author[1] }, repository: { nameWithOwner: "example/app", viewerPermission: "WRITE", mergeQueue: null, queueLabels: { nodes: [] } },
+    reviewDecision: approved ? "APPROVED" : "REVIEW_REQUIRED", mergeStateStatus: approved ? "CLEAN" : "BLOCKED", mergeable: "MERGEABLE", isInMergeQueue: false, autoMergeRequest: null,
+    mergeQueueEntry: null, queueEvents: { nodes: [] },
+    commits: { nodes: [{ commit: { committedDate: iso(3), statusCheckRollup: { contexts: { nodes: [check("test", fail ? "FAILURE" : "SUCCESS"), check("lint")] } } } }] },
+    reviewRequests: { nodes: asked ? [{ requestedReviewer: { __typename: "User", login: "kai-dev", name: "Kai Doe" } }] : approved ? [] : [{ requestedReviewer: { __typename: "User", login: "rin-q", name: "Rin Quill" } }] },
+    latestReviews: { nodes: approved ? [{ state: "APPROVED", submittedAt: iso(1), commit: { oid: `7d1e${n}a` }, author: { __typename: "User", login: "rin-q", name: "Rin Quill" } }] : [] },
+    reviewThreads: { totalCount: 0, nodes: [] }, labels: { nodes: [] } };
+}
+const detailHits = { a: [], b: [] };
+const prsHandle = (known, host) => ({ path, body }) => {
+  if (path !== "graphql" || typeof body?.query !== "string") return undefined;
+  const now = Date.now(); const rate = { cost: 1, remaining: 4800, limit: 5000, resetAt: new Date(now + 3_600_000).toISOString() };
+  if (isPageSearch(body.query)) return { status: 200, body: rememberSearch({ data: { viewer: { login: "kai-dev" }, rateLimit: rate, open: { nodes: PR_SEED.map(prNode) }, merged: { nodes: [] }, requested: { nodes: [] } } }, known) };
+  if (isNodesRead(body.query)) return { status: 200, body: nodesReply(body.variables?.ids, known) };
+  const n = Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1]);
+  const seed = PR_SEED.find(p => p.n === n);
+  if (seed && /\bbodyHTML\b/.test(body.query)) { detailHits[host].push(n); const node = prNode(seed); return { status: 200, body: { data: { rateLimit: rate, repository: { pullRequest: { ...node, rowCommits: node.commits,
+    body: `${seed.title}.`, bodyHTML: `<p>${seed.title}.</p>`, viewerDidAuthor: seed.author[0] === "kai-dev", reviews: { nodes: [] }, submitted: { nodes: [] },
+    reviewThreads: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, files: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } } }; }
+  if (seed) return { status: 200, body: { data: { rateLimit: rate, repository: { pullRequest: prNode(seed) } } } };
+  return undefined;
+};
+const githubs = {};
 
 const hosts = {};
 const summary = { mode, followUp: withFollowUp, paseo: null, hosts: {}, steps: [] };
@@ -148,9 +196,14 @@ try {
   const pack = arg("--pack") ? resolve(arg("--pack")) : join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 180_000 })).stdout)[0].filename);
   const plugin = join(root, "follow-up"); await fs.mkdir(plugin);
   await exec("tar", ["-xzf", pack, "--strip-components=1", "-C", plugin]);
+  await linkRuntimeDeps(plugin);
   const bin = join(root, "bin"); await fs.mkdir(bin);
   await fs.copyFile("scripts/fake-acp-agent.mjs", join(bin, "fake-acp-agent.mjs"));
   const ports = { a: await freePort(), b: await freePort() };
+  if (PRS) {
+    const gh = join(bin, "gh"); await fs.writeFile(gh, "#!/bin/sh\necho '[]'\n"); await fs.chmod(gh, 0o755);
+    for (const name of ["a", "b"]) { const d = join(root, `github-${name}`); await fs.mkdir(d, { recursive: true }); githubs[name] = await fakeGithub({ dir: d, gh, handle: prsHandle(new Map(), name), handleGraphql: true, logins: ["fixture-kai"], active: "fixture-example" }); }
+  }
 
   for (const name of ["a", "b"]) {
     const dir = join(root, name), home = join(dir, "home"); await fs.mkdir(home, { recursive: true });
@@ -159,7 +212,7 @@ try {
     // The page is served by A; B accepts it as a browser origin.
     await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, webUi: name === "a", providers: { [PROVIDER]: acme }, cors: pageOrigins(ports.a) })));
     // --assistant: the Assistant runs on the fictional ACP agent (FOLLOW_UP_OVERSEER_PROVIDER, harness only).
-    const env = harnessEnv(dir, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", ...(name === "a" ? { PASEO_WEB_UI_ENABLED: "true" } : {}), ...(argv.includes("--assistant") ? { FOLLOW_UP_OVERSEER_PROVIDER: `${PROVIDER}/acme-1` } : {}), ...(argv.includes("--hosts-card") && name === "b" ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}) } });
+    const env = harnessEnv(dir, { home, ...(PRS ? { strip: githubs[name].strip } : {}), set: { ...(PRS ? { ...githubs[name].env, PATH: `${bin}:${process.env.PATH}` } : {}), PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", ...(name === "a" ? { PASEO_WEB_UI_ENABLED: "true" } : {}), ...(argv.includes("--assistant") ? { FOLLOW_UP_OVERSEER_PROVIDER: `${PROVIDER}/acme-1` } : {}), ...(argv.includes("--hosts-card") && name === "b" ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}) } });
     const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 600_000, maxBuffer: 8 << 20 })).stdout);
     const h = hosts[name] = { name, dir, home, port, url, env, cli, logFile: join(dir, "daemon.log"), followUp: withFollowUp.includes(name) };
     // --settings: the two hosts were set up differently before they met (invariant 481): each has its own default
@@ -194,6 +247,8 @@ try {
       await call(h, "follow.enroll", { workspaceId: ws.id, agentId: agent.id, goal: w.goal });
       if (w.question) await call(h, "follow.ask-question", { agentId: agent.id, ...w.question, options: w.question.options.map((label, k) => ({ letter: "AB"[k], label })), recommend: "A" });
       await call(h, "follow.needs-you", { agentId: agent.id, ...w.need });
+      // --prs: host B's first workspace tracks example/app#402.
+      if (PRS && name === "b" && i === 0) await call(h, "follow.register-pr", { agentId: agent.id, repo: "example/app", number: 402, stack: "Push defaults" });
     }
     summary.hosts[name].serverId = h.serverId;
   }
@@ -554,6 +609,81 @@ try {
     await step("12c-usage-b-stopped", "Follow-up activity on host A with host B stopped: B named, not counted", async () => { await openUsage(); return { hostsLine: await hostsLine(), ai: await aiText() }; });
   };
 
+  // --last-known: what a reload draws while neither host's Follow-up worker can answer.
+  const workerPids = async h => {
+    // This run's own daemon's descendants that run a plugin worker: only processes this script started.
+    const kids = async pid => { const out = []; const list = await fs.readFile(`/proc/${pid}/task/${pid}/children`, "utf8").catch(() => "");
+      for (const c of list.trim().split(/\s+/).filter(Boolean).map(Number)) { out.push(c, ...(await kids(c))); } return out; };
+    const all = await kids(h.daemon.pid);
+    const found = [];
+    for (const pid of all) { const cmd = (await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "")).replace(/\0/g, " "); if (/follow-up/.test(cmd)) found.push({ pid, cmd: cmd.slice(0, 160) }); }
+    return found;
+  };
+  const pauseWorkers = async (signal) => { const done = {}; for (const h of Object.values(hosts)) { const ws = await workerPids(h); for (const w of ws) { try { process.kill(w.pid, signal); } catch {} } done[h.name] = ws.length; } return done; };
+  const keptKeys = async () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("follow-up:last-known:")).sort());
+  const lastKnownSteps = async () => {
+    await step("13a-home-live", "Home on host A with both hosts answered", async () => {
+      await goHome(hosts.a.serverId);
+      const both = await waitUntil("both hosts' rows on Home", async () => { const r = await homeList(); return r.home?.a?.length && r.home?.b?.length ? r : null; }, { baseMs: 90_000 }).catch(() => null);
+      const here = {}; for (const h of Object.values(hosts)) here[h.name] = (await call(h, "follow.fleet-facts", {}).catch(() => null))?.fleet?.here === h.serverId;
+      return { ...(both ?? (await homeList())), hereKnown: here };
+    });
+    let paused = null;
+    try {
+      await step("13b-home-after-reload", "Reload with both workers paused: Home draws both hosts' kept rows", async () => {
+        paused = await pauseWorkers("SIGSTOP");
+        await page.reload(); await closeSheets(); await settle(8000);
+        return { paused, ...(await homeList()), kept: await keptKeys() };
+      });
+      const [bWs] = hosts.b.workspaces;
+      const panelB = async () => { await page.goto(`${ORIGIN}/h/${hosts.b.serverId}/workspace/${bWs.workspaceId}`); await closeSheets(); await settle(6000); return openSidePanel(); };
+      await step("13c-panel-b-after-reload", "Host B's side panel with both workers paused", async () => ({ ...(await panelB()), listed: await listedIn(page, { left: 0, right: VIEWPORT.width }) }));
+      for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+        await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+        await step(`13r-home-${size}-${scheme}`, `Home after a reload, workers paused, ${size}, ${scheme}`, async () => { await page.goto(homeUrl(ORIGIN, hosts.a.serverId)); await closeSheets(); await settle(6000); return await homeList(); });
+        if (size === "1440") await step(`13r-panel-${size}-${scheme}`, `Host B's side panel after a reload, workers paused, ${scheme}`, async () => ({ ...(await panelB()) }));
+      }
+      await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+    } finally { await pauseWorkers("SIGCONT"); }
+    await step("13d-home-resumed", "Workers resumed: Home from the feeds again", async () => { await goHome(hosts.a.serverId); await settle(8000); return await homeList(); });
+  };
+
+  // 14. one-pull-requests-page-over-every-host (invariant 938).
+  const prsUrl = (serverId, params = {}) => `${ORIGIN}/h/${serverId}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  // Which host's GitHub each PR description read reached (the pane's read goes to the PR's owner).
+  const detailReads = () => ({ a: [...detailHits.a], b: [...detailHits.b] });
+  const paneWords = async () => { const t = (await page.locator("body").innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " "); return { openWorkspace: /Open workspace/.test(t), sendToAgent: /Send to an agent/.test(t) }; };
+  const prsList = async () => {
+    const text = (await page.locator("body").innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
+    const once = Object.fromEntries(PR_SEED.map(p => [p.n, (text.match(new RegExp(p.title, "g")) ?? []).length]));
+    return { titles: once, sendFix: /Send fix/.test(text) };
+  };
+  const prsSteps = async () => {
+    await step("14a-prs-host-a", "The Pull requests page on host A's route: each PR once, #402 with host B's workspace", async () => {
+      await page.goto(prsUrl(hosts.a.serverId)); await closeSheets(); await settle(10_000);
+      const b = await call(hosts.b, "follow.pr-inbox", {}).catch(e => ({ error: String(e?.message ?? e) }));
+      const r = b?.result ?? b?.output ?? b;
+      return { ...(await prsList()), bTracks402: r?.prs?.find(p => p.number === 402)?.workspace ?? r?.error ?? null, detailReads: detailReads() };
+    });
+    await step("14b-prs-pane-402", "#402's pane: its read goes to host B's GitHub", async () => {
+      detailHits.a.length = 0; detailHits.b.length = 0;
+      await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#402" })); await closeSheets(); await settle(8000);
+      return { detailReads: detailReads(), ...(await paneWords()) };
+    });
+    await step("14b2-prs-pane-401", "#401's pane (no workspace tracks it): its read goes to the lead's GitHub", async () => {
+      detailHits.a.length = 0; detailHits.b.length = 0;
+      await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#401" })); await closeSheets(); await settle(8000);
+      return { detailReads: detailReads(), ...(await paneWords()) };
+    });
+    await step("14c-prs-host-b", "The same page on host B's route: the same rows", async () => { await page.goto(prsUrl(hosts.b.serverId)); await closeSheets(); await settle(8000); return prsList(); });
+    for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`14r-list-${size}-${scheme}`, `The merged page at ${size}, ${scheme}`, async () => { await page.goto(prsUrl(hosts.a.serverId)); await closeSheets(); await settle(7000); return prsList(); });
+      if (size === "1440") await step(`14r-pane-${size}-${scheme}`, `#402's pane at ${size}, ${scheme}`, async () => { await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#402" })); await closeSheets(); await settle(7000); return { ...(await prsList()), ...(await paneWords()) }; });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+  };
+
   // --read-answer (invariant 903): Read on another host's answer, from Home on host A.
   const readAnswerSteps = async () => {
     // B's second workspace: no open question there, so its row's ask is the answer (one row per workspace, invariant 279).
@@ -598,7 +728,13 @@ try {
     await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
   };
 
-  if (argv.includes("--read-answer")) {
+  if (argv.includes("--last-known")) {
+    if (mode !== "both") throw new Error("--last-known needs --follow-up both");
+    await lastKnownSteps();
+  } else if (PRS) {
+    if (mode !== "both") throw new Error("--prs needs --follow-up both");
+    await prsSteps();
+  } else if (argv.includes("--read-answer")) {
     if (mode !== "both") throw new Error("--read-answer needs --follow-up both");
     await readAnswerSteps();
   } else if (argv.includes("--usage")) {
@@ -711,5 +847,6 @@ try {
 } finally {
   await browser?.close().catch(() => {});
   for (const h of Object.values(hosts)) await stopDaemon(h);
+  for (const g of Object.values(githubs)) await g.close().catch(() => {});
   if (!argv.includes("--keep")) await fs.rm(root, { recursive: true, force: true }); else log(`kept ${root}`);
 }

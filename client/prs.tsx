@@ -24,9 +24,9 @@ import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
 import { useMoveGuard, useSteadySections } from "./steady-rows";
-import type { Placed } from "../shared/steady-rows";
+import { heldCounts, unconfirmedReason, type Placed } from "../shared/steady-rows";
 import { PAGE } from "../shared/paged";
-import { changeNoun, forgeOf, parsePrKey, refOf, prRef, prUrl } from "../shared/forge";
+import { changeNoun, forgeOf, parsePrKey, refOf, prRef, prUrl, repoOfKey } from "../shared/forge";
 import { prBatchRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { QueryField } from "./home-chrome";
@@ -47,6 +47,8 @@ import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
 import { useViewChoice } from "./view-choice";
+import { GroupToggle, RailMark, StackCardView, StackPlace } from "./prs-stacks";
+import { GROUP_STACK, STACKS_FOCUS, groupByStack, isStackSection, railLinks, stackCounts, stackLabel } from "../shared/pr-stacks";
 import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, PrHeadline, GLYPH_ICON, MONO, PrDetailBody, PaneRerun, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
 import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
 import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type PrLinkTarget } from "../shared/pr-link";
@@ -67,6 +69,9 @@ import {
   compactRef, rowSubLine, threadsShort, wideLayout, slackBefore, reviewerName, linkedRow,
 } from "../shared/pr-inbox";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { IssuesView } from "./issue-triage";
+import { PrsFleetRouter, prsPageKey, usePrsFleet, type PrsCopy, type PrsFleet } from "./prs-fleet";
+import { hoverTitle } from "./hover-title";
 
 /**
  * The Pull requests page (screen `prs`, docs/prs.md#the-pull-requests-page). Every open PR the developer is on, in
@@ -78,16 +83,25 @@ export type PrsParams = { item?: string; view?: string; repo?: string;
   /** Opened from a PR link (invariant 462): "link", the press's time (a new press reopens it) and how the link's PR ships. */
   from?: string; n?: string; via?: string };
 export type PrsDeps = {
-  openPr?: (key: string) => void; openSettings?: () => void; onView?: (view: "list" | "stats") => void;
-  openWorkspace?: (workspaceId: string) => void;
+  openPr?: (key: string) => void; openSettings?: () => void; onView?: (view: PrsView) => void;
+  /** Opens a workspace's view; `hostId`: the host it is on, when another host's copy tracks it (several hosts). */
+  openWorkspace?: (workspaceId: string, hostId?: string | null) => void;
+  /**
+   * Every host's copy and the Assistant's host (one-pull-requests-page-over-every-host): with two or more the page
+   * merges every host's read and sends each PR's actions to its owner. Absent or one: this copy only, as before.
+   */
+  copies?: readonly PrsCopy[];
+  lead?: string | null;
   /** The owning workspace's waiting Needs-you item (Home's word and line), opening it on Home: the pane's line beside Open workspace. */
   waitingFor?: (workspaceId: string, prKey?: string) => Waiting | null;
   /** Whether a workspace tracking this PR waits on the developer (Home's Needs you), before the PR is read (invariant 874). */
   waitingForPr?: (key: string) => boolean;
 };
 
+export type PrsView = "list" | "stats" | "issues";
 export type Waiting = { word: string | null; line: string; open: () => void };
 
+const NO_COPIES: readonly PrsCopy[] = [];
 const WIDE_LIST = 900;
 const WIDE_PANE = 720;
 const COLUMN_W = 200;
@@ -103,7 +117,7 @@ const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 /** The page's outcome words take the actions a row shows; Undo's two (draft, auto_merge_off) read as their opposite's. */
 /** How long a queued batch waits for an outcome that is missing from a same-boot read: past the server's 10-minute keep. */
 const QUEUED_KEEP_MS = 11 * 60_000;
-const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks", dequeue: "dequeue", fast_track: "fast_track" };
+const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks", dequeue: "dequeue", fast_track: "fast_track", retarget: "retarget" };
 export function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
   const action = OUTCOME_ACTION[o.action];
   if (!action) return null;
@@ -112,26 +126,41 @@ export function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outc
   return { action, phase: "failed", reason: o.result || (o.state === "uncertain" ? `${changeNoun([parsePrKey(key)?.repo ?? ""]).site} didn't confirm it` : undefined), ...(o.state === "uncertain" ? { unconfirmed: true } : {}) };
 }
 
-/** The page's read, shared with the sidebar row's badge (one key). */
-function useInboxRead(on: boolean) {
-  const read = useRpc(prInboxRpc);
+/** The page's read, shared with the sidebar row's badge (one key). Merged over every host with several (`fleet`). */
+function useInboxRead(on: boolean, fleet: PrsFleet | null = null) {
+  const own = useRpc(prInboxRpc);
+  const read = fleet ? fleet.read : own;
   // The worker never waits on GitHub: while its search runs (`reading`) the page reads again shortly.
-  return useQuery({ queryKey: PRS_KEY, queryFn: () => read({}), enabled: on, refetchInterval: q => prsRefetchMs(q.state.data), refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
+  return useQuery({ queryKey: prsPageKey(PRS_KEY, fleet), queryFn: () => read({}), enabled: on, refetchInterval: q => prsRefetchMs(q.state.data), refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
 }
 
-export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme; compact: boolean; params: PrsParams; deps: PrsDeps;
-  /** The Stats view's body (StatsPage, embedded, given the page's one repository), drawn under the page header when `params.view` is "stats". */ stats?: (link: StatsRepoLink) => ReactNode }) {
+type PrsPageProps = { theme: Theme; compact: boolean; params: PrsParams; deps: PrsDeps;
+  /** The Stats view's body (StatsPage, embedded, given the page's one repository), drawn under the page header when `params.view` is "stats". */ stats?: (link: StatsRepoLink) => ReactNode };
+/** The page, merged over every host with two or more (one-pull-requests-page-over-every-host); its pane reads route by PR. */
+export function PrsPage(props: PrsPageProps) {
+  const fleet = usePrsFleet(props.deps.copies ?? NO_COPIES, props.deps.lead ?? null);
+  return <PrsFleetRouter fleet={fleet}><PrsPageBody {...props} fleet={fleet} /></PrsFleetRouter>;
+}
+function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProps & { fleet: PrsFleet | null }) {
   const c = theme.colors;
   const on = useFeatureOn("prs");
-  const view: "list" | "stats" = params.view === "stats" ? "stats" : "list";
+  // Issue triage starts off (invariant 1012): no Issues tab, and a saved or linked "issues" opens the list.
+  const issuesOn = useFeatureOn("issues");
+  const view: PrsView = params.view === "stats" || (params.view === "issues" && issuesOn) ? params.view : "list";
   // Both views read the list: Stats keeps its sections column, so the header holds its place (invariant 428).
-  const query = useInboxRead(on);
+  const query = useInboxRead(on, fleet);
+  const pageKey = prsPageKey(PRS_KEY, fleet);
   const cache = useQueryClient();
   const toast = useToast();
-  const readFresh = useRpc(prInboxRpc);
-  const batch = useRpc(prBatchRpc);
-  const seenRpc = useRpc(prSeenRpc);
-  const saveSections = useRpc(setPrSectionsRpc);
+  const ownRead = useRpc(prInboxRpc);
+  const ownBatch = useRpc(prBatchRpc);
+  const ownSeen = useRpc(prSeenRpc);
+  const ownSections = useRpc(setPrSectionsRpc);
+  const readFresh = fleet ? fleet.read : ownRead;
+  const batch = (fleet ? fleet.batch : ownBatch) as typeof ownBatch;
+  const seenRpc = fleet ? fleet.seen : ownSeen;
+  const saveSections = (fleet ? fleet.saveSections : ownSections) as typeof ownSections;
+  const openWorkspace = deps.openWorkspace ? (id: string) => deps.openWorkspace!(id, fleet?.hostOfWorkspace(id) ?? null) : undefined;
   const openLink = useOpenLink();
   const now = useNow(30_000);
   useEffect(() => markPrsShown(), []);
@@ -145,6 +174,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // One repository for List and Stats (invariant 428), saved per developer (invariant 500): a link's own repo shows for
   // its visit only, and a saved one with no open PRs any more reads as all repositories.
   const [chosenRepo, setRepo] = useViewChoice<string | null>("prs_repo", null, params.repo, params.n);
+  const [issueRepos, setIssueRepos] = useState<{ choices: string[]; shown: string | null } | null>(null);
   const [statsRepos, setStatsRepos] = useState<{ choices: RepoChoice[]; shown: string | null } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(params.item ?? null);
@@ -178,7 +208,12 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const openSearch = () => { setSearching(true); searchRef.current?.focus(); };
   // The worker's read carries whom Add reviewers asks (invariant 395), so the row names who the click asks.
   const read = useMemo(() => buildInbox(v ? { ...inboxInputOf(v, now), repo } : { prs: [], logins: [], now, repo }), [v, now, repo]);
-  const inbox = useMemo(() => searchInbox(read, search), [read, search]);
+  // Group by stack (docs/prs.md#group-by-stack), kept per developer like the page's other view choices (invariant 500).
+  const [groupChoice, setGroupChoice] = useViewChoice<string | null>("prs_group", null);
+  const grouped = groupChoice === GROUP_STACK;
+  const trGroup = useText();
+  const inbox = useMemo(() => { const found = searchInbox(read, search); return grouped ? { ...found, sections: groupByStack(found, trGroup) } : found; }, [read, search, grouped, trGroup]);
+  const setGrouped = (on: boolean) => { setGroupChoice(on ? GROUP_STACK : null); if (focus === STACKS_FOCUS || (focus && isStackSection(focus))) setFocus(null); };
   /** The review box open on a PR, with its first verdict (invariant 384; the row's Submit review · N opens it too). */
   const [reviewing, setReviewing] = useState<{ key: string; event: ReviewEvent } | null>(null);
   const quoting = useQuoting();
@@ -192,10 +227,15 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // Invariant 489: rows never move under the pointer, and a press lands only on the PR it was aimed at. The layout is
   // held while the pointer is over the list (a quiet "N updates" applies it); a choice of the developer's own (focus,
   // search, repository) takes the new one at once.
-  const steady = useSteadySections(drawnSections(inbox, focus, search.trim()), `${focus}|${search.trim()}|${repo}`);
+  const steady = useSteadySections(drawnSections(inbox, focus, search.trim()), `${focus}|${search.trim()}|${repo}|${grouped}`, inbox.sections);
   const tr = useText();
-  const moves = useMoveGuard(placedRows(steady.sections, shownAll), () => toast.show(tr("prs.steady.movedHint"), { variant: "warning" }));
-  const setView = (next: PrInboxView) => cache.setQueryData(PRS_KEY, next);
+  const navSections = useMemo(() => heldCounts(inbox.sections, steady.counts), [inbox.sections, steady.counts]);
+  // The refused press's hint is drawn in the list's own bottom slot, never Paseo's top toast: that one covered the
+  // page title and the List/Stats tabs (invariant 489).
+  const [movedAt, setMovedAt] = useState(0);
+  useEffect(() => { if (!movedAt) return; const t = setTimeout(() => setMovedAt(0), HINT_MS); return () => clearTimeout(t); }, [movedAt]);
+  const moves = useMoveGuard(placedRows(steady.sections, shownAll), () => setMovedAt(n => n + 1));
+  const setView = (next: PrInboxView) => cache.setQueryData(pageKey, next);
   const refresh = () => { setRefreshing(true); readFresh({ fresh: true }).then(setView, e => toast.error(errorText(e))).finally(() => setRefreshing(false)); };
   /** Runs one action on some PRs through follow.pr-batch: the rows read "Approving…" at once, then the server's outcome. */
   /** The logins Pick reviewers… last asked per PR, so Retry asks the same people (never the saved list in their place). */
@@ -239,14 +279,14 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
         } });
         // The reply's "running" goes into the page's read at once: a read started before the batch, or a local edit
         // of the read (markSeen, sections), would otherwise lack it and settle the batch as unconfirmed.
-        await cache.cancelQueries({ queryKey: PRS_KEY });
-        cache.setQueryData<PrInboxView>(PRS_KEY, old => old && { ...old, outcomes: { ...old.outcomes, ...queuedOutcomes(r.batch!, action, r.results) } });
-        await cache.invalidateQueries({ queryKey: PRS_KEY });
+        await cache.cancelQueries({ queryKey: pageKey });
+        cache.setQueryData<PrInboxView>(pageKey, old => old && { ...old, outcomes: { ...old.outcomes, ...queuedOutcomes(r.batch!, action, r.results) } });
+        await cache.invalidateQueries({ queryKey: pageKey });
         return;
       }
       undo?.settle(r.results);
       // The server's outcome (follow.pr-inbox `outcomes`) takes over from the local "running" once it's read.
-      await cache.invalidateQueries({ queryKey: PRS_KEY });
+      await cache.invalidateQueries({ queryKey: pageKey });
       clear();
     }, e => {
       undo?.settle([]);
@@ -270,8 +310,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     try { next = applySectionOp(v.sections, op); } catch (e) { toast.error(errorText(e)); return; }
     setView({ ...v, sections: next });
     // A new or changed filter is searched on the next read, so read now: its section shows its count in seconds.
-    saveSections(next).then(saved => { const now = cache.getQueryData<PrInboxView>(PRS_KEY); if (now) setView({ ...now, sections: saved }); if (filtersChanged(v.sections, saved)) void cache.invalidateQueries({ queryKey: PRS_KEY }); },
-      e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: PRS_KEY }); });
+    saveSections(next).then(saved => { const now = cache.getQueryData<PrInboxView>(pageKey); if (now) setView({ ...now, sections: saved }); if (filtersChanged(v.sections, saved)) void cache.invalidateQueries({ queryKey: pageKey }); },
+      e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: pageKey }); });
   };
   const savePref = (id: string, patch: SectionPref) => editSections({ op: "pref", id, patch });
   /** The gear open now: its section, where it opens (null: the phone's sheet) and where focus goes back. */
@@ -303,12 +343,12 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const keyMerge = keyBatch("merge", targets, inbox, running);
   const keyApprove = keyBatch("approve", targets, inbox, running);
   const ctx: RowCtx = {
-    theme, compact, now, inbox, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref, guard: moves.guard,
+    theme, compact, now, inbox, navSections, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref, guard: moves.guard,
     openGear: (id, anchor, returnTo) => setGear({ id, anchor: compact ? null : anchor, returnTo }), gearId: gear?.id ?? null,
     addSection: canAddSection(inbox, v?.sections) ? () => setForm({ field: "name" }) : null,
     editFilter: id => setForm({ id, field: "filter" }),
     shownAll, showAll: (id, on) => setShownAll(prev => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; }),
-    openLink, openWorkspace: deps.openWorkspace, waitingFor: deps.waitingFor, waitingForPr: deps.waitingForPr, cursor, extendTo,
+    openLink, openWorkspace, waitingFor: deps.waitingFor, waitingForPr: deps.waitingForPr, cursor, extendTo,
     retry: (row, action) => action === "add_reviewers" ? act("add_reviewers", [row.key], retryReviewers(action, pickedLogins.current[row.key])) : runPrimary(ctx, row, action),
     dispatchOn, menuKey: menu?.key ?? null,
     reviewing, openReview: (key, event) => { setReviewing(event ? { key, event } : null); if (event && open !== key) openRow(key); },
@@ -325,12 +365,12 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   };
   /** The open menu's items and what each runs: the page's own paths (follow.pr-batch, the pane, Dispatch's form). */
   const menuRow = menu ? inbox.rows.get(menu.key) ?? null : null;
-  const menuItems = menuRow ? prRowMenu({ row: menuRow, workspace: !!menuRow.pr.workspace && !!deps.openWorkspace, dispatch: dispatchOn, noHover: compact }) : [];
+  const menuItems = menuRow ? prRowMenu({ row: menuRow, workspace: !!menuRow.pr.workspace && !!openWorkspace, dispatch: dispatchOn, noHover: compact }) : [];
   const pickItem = (item: RowMenuItem) => {
     const row = menuRow; if (!row) return;
     void runPrAction(item, {
       url: row.pr.url, title: row.pr.title, openLink,
-      openWorkspace: row.pr.workspace && deps.openWorkspace ? () => deps.openWorkspace!(row.pr.workspace!) : undefined,
+      openWorkspace: row.pr.workspace && openWorkspace ? () => openWorkspace(row.pr.workspace!) : undefined,
       act: action => act(action, [row.key]),
       pickReviewers: () => { setPicking(row.key); openRow(row.key); },
     });
@@ -406,8 +446,12 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
   const toasts = <ToastHost theme={theme} compact={compact} />;
-  const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos}
+  const header = <PageHeader ctx={ctx} group={view === "list" && on ? { on: grouped, set: setGrouped } : null} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos} issueRepos={issueRepos}
     selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onSearch={openSearch} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
+  if (view === "issues") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
+    <IssuesView theme={theme} compact={compact} repo={repo} header={header} onRepos={setIssueRepos} openLink={openLink} openWorkspace={openWorkspace} />
+    {toasts}
+  </View>;
   if (view === "stats") {
     const body = <View style={{ flex: 1 }}>{stats?.({ repo, onRepo: setRepo, onChoices: setStatsRepos })}</View>;
     // The list's sections column stays (a press shows that section's list), so the header sits where List has it.
@@ -468,7 +512,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // Custom sections follow the built-in ones as cards of their own, even empty (their card says why), unless hidden.
   const shownSections = steady.sections;
   const bar = selected.length > 0 ? <BatchBar ctx={ctx} onClear={() => { clearSelection(); if (compact) setSelecting(false); }} /> : null;
-  const focusLine = focus ? <FocusLine theme={theme} compact={compact} name={inbox.sections.find(s => s.id === focus)?.name ?? ""} onClear={() => setFocus(null)} /> : null;
+  const focusLine = focus ? <FocusLine theme={theme} compact={compact} name={focus === STACKS_FOCUS ? tr("prs.stack.groupShort") : inbox.sections.find(s => s.id === focus)?.name ?? ""} onClear={() => setFocus(null)} /> : null;
 
   if (compact) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     <ScrollView {...moves.props} style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ paddingBottom: bar ? 168 : 48 }}>
@@ -478,7 +522,10 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       {empty ? <EmptyPage theme={theme} compact repos={inbox.repos} noun={inbox.noun} /> : shownSections.map(s => <PhoneSection key={s.id} ctx={ctx} section={s} />)}
       {!empty && !focus && !typed && <AddSectionButton ctx={ctx} />}
     </ScrollView>
-    {bar && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0, paddingHorizontal: 16, paddingTop: 10, ...bottomInset(true) }}>{bar}</View>}
+    {!bar && <SteadyFloat theme={theme} hint={movedAt > 0} waiting={0} apply={steady.apply} />}
+    {bar && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0, paddingHorizontal: 16, paddingTop: 10, ...bottomInset(true) }}>
+      <SteadyFloat theme={theme} hint={movedAt > 0} waiting={0} apply={steady.apply} />{bar}
+    </View>}
     {rowMenu}
     {formDialog}
     {toasts}
@@ -489,7 +536,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     ? listError ? <View style={{ flex: 1 }}>{header}{listError}</View> : <ListSkeleton theme={theme} header={header} column={false} wide={width - paneW - 2 * LIST_PAD >= WIDE_LIST} label={loadingLabel} />
     : v && !pageOffered(v) ? <View style={{ flex: 1 }}>{header}<NothingToList theme={theme} compact={compact} noun={inbox.noun} /></View>
     : <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine}
-      add={narrowCounts && !focus && !typed} search={searchLine} noMatch={noMatch} hold={{ props: { ...steady.props, ...moves.props }, waiting: steady.waiting, apply: steady.apply }} />;
+      add={narrowCounts && !focus && !typed} search={searchLine} noMatch={noMatch} hold={{ props: { ...steady.props, ...moves.props }, waiting: steady.waiting, apply: steady.apply, hint: movedAt > 0 }} />;
   const fromLink = (key: string) => params.from === PR_FROM_LINK && params.item === key;
   const side = paneRow
     ? <PrPane ctx={ctx} row={paneRow} width={paneW} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)}
@@ -511,7 +558,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   </View>;
 }
 
-const builtIn = (s: Section) => s.id !== "all" && !s.custom;
+const builtIn = (s: Section) => s.id !== "all" && !s.custom && !s.stack;
 
 /** When the list last read GitHub, or why it can't; null while its first read is out (the header shows a skeleton bar). */
 function metaLine(v: PrInboxView | undefined, now: number): string | null {
@@ -524,7 +571,9 @@ function metaLine(v: PrInboxView | undefined, now: number): string | null {
 }
 
 type RowCtx = {
-  theme: Theme; compact: boolean; now: number; inbox: Inbox; selected: string[]; outcomes: Record<string, Outcome>; open: string | null;
+  theme: Theme; compact: boolean; now: number; inbox: Inbox;
+  /** The sections with the counts to show: held with the list while the pointer holds it (invariant 489). */ navSections: Inbox["sections"];
+  selected: string[]; outcomes: Record<string, Outcome>; open: string | null;
   selecting: boolean; toggle: (key: string) => void; openRow: (key: string) => void; act: (action: BatchKind, keys: string[]) => void;
   /** Invariant 489: a row's own button runs through this, refused when its row just moved or another row took the press. */
   guard: (key: string, run: () => void) => void;
@@ -563,23 +612,31 @@ function CursorMark({ ctx, row }: { ctx: RowCtx; row: Row }) {
 // ---------- header, sections column, count line ----------
 
 /** The page's two-way switch: List or Stats (the host bar and the heading already name the page; say it once). */
-function ViewSwitch({ theme, compact, view, onView }: { theme: Theme; compact: boolean; view: "list" | "stats"; onView?: (v: "list" | "stats") => void }) {
-  return <Segmented theme={theme} compact={compact} value={view} onChange={v => onView?.(v)} options={[{ value: "list", label: "List" }, { value: "stats", label: "Stats" }]} />;
+function ViewSwitch({ theme, compact, view, onView, issues }: { theme: Theme; compact: boolean; view: PrsView; onView?: (v: PrsView) => void; issues: boolean }) {
+  const tr = useText();
+  const options: { value: PrsView; label: string }[] = [{ value: "list", label: tr("prs.views.list") }, { value: "stats", label: tr("prs.views.stats") }];
+  if (issues) options.push({ value: "issues", label: tr("prs.views.issues") });
+  return <Segmented theme={theme} compact={compact} value={view} onChange={v => onView?.(v)} options={options} />;
 }
 
-function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
+function PageHeader({ ctx, group, view, meta, warn, repo, onRepo, deps, statsRepos, issueRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
   /** The repositories Stats reads and the one it shows (its picker, invariant 428); null until Stats has read. */ statsRepos: { choices: RepoChoice[]; shown: string | null } | null;
+  /** The Issues view's repositories and the one it shows (docs/prs.md#issues); null until it has read. */ issueRepos?: { choices: string[]; shown: string | null } | null;
   /** Opens the page's search ("/" from the keyboard). */ onSearch: () => void;
-  ctx: RowCtx; view: "list" | "stats"; meta: string | null; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
+  /** Group by stack's switch: on the list from its first frame, so nothing moves when the read lands. */ group: { on: boolean; set: (on: boolean) => void } | null;
+  ctx: RowCtx; view: PrsView; meta: string | null; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
   selecting: boolean; onSelecting: () => void; refreshing: boolean; onRefresh: () => void;
   /** The keys sheet's way in for the mouse (S from the keyboard), as on Home. */ onKeys?: () => void;
 }) {
   const { theme, compact, inbox } = ctx; const c = theme.colors; const t = text(c, compact);
+  const issuesOn = useFeatureOn("issues"); const tr = useText();
   const noun = inbox.noun.Many;
   const repos = inbox.repos;
   // A menu of All and each repository (invariant 421): a press opens it, only a pick filters.
   // Stats has no All: it reads one repository at a time, so its menu lists the repositories with stats (invariant 428).
-  const picker = view === "stats"
+  const picker = view === "issues"
+    ? issueRepos && issueRepos.choices.length > 0 && <RepoMenu theme={theme} compact={compact} icon="BookMarked" value={issueRepos.shown} choices={issueRepos.choices.map(value => ({ value }))} onPick={r => { if (r) onRepo(r); }} />
+    : view === "stats"
     ? statsRepos && statsRepos.choices.length > 0 && <RepoMenu theme={theme} compact={compact} icon="BookMarked" value={statsRepos.shown} choices={statsRepos.choices} onPick={r => { if (r) onRepo(r); }} />
     : repos.length > 1 && <RepoMenu theme={theme} compact={compact} value={repo} all="All repositories" choices={repos.map(value => ({ value }))} onPick={onRepo} />;
   // A GitHub limit or a failed read: "See GitHub use →" opens Follow-up activity's GitHub section (what spent it, since when).
@@ -591,7 +648,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, sel
       : <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>}
     {!compact && useLink}
   </View>;
-  const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} />;
+  const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} issues={issuesOn} />;
   if (compact) return <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <View style={{ flex: 1, minWidth: 0 }}>{sw}</View>
@@ -599,20 +656,22 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, sel
       {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} compact icon="Search" label="Search" onPress={onSearch} />}
       <IconButton theme={theme} compact icon="Settings" label={`${noun} settings`} onPress={() => deps.openSettings?.()} />
     </View>
-    {view === "list" ? (picker ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>{picker}{metaText}</View> : metaText) : picker || null}
+    {/* Group by stack sits with the repository menu: the first row is full (List/Stats, Select, Search, Settings). */}
+    {view === "list" ? (picker || group ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>{picker}{group && <GroupToggle theme={theme} compact on={group.on} onChange={group.set} />}{metaText}</View> : metaText) : picker || null}
     {view === "list" && useLink}
   </View>;
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : noun}</Text>
-      {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} icon="Search" label="Search (/)" tooltip onPress={onSearch} />}
-      {view === "list" && onKeys && <IconButton theme={theme} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
-      {view === "list" && <IconButton theme={theme} icon="RefreshCw" label={`Read ${inbox.noun.site} now`} tooltip spinning={refreshing} disabled={refreshing} onPress={onRefresh} />}
-      <IconButton theme={theme} icon="Settings" label={`${noun} settings`} tooltip onPress={() => deps.openSettings?.()} />
+      <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : view === "issues" ? tr("issues.title") : noun}</Text>
+      {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} icon="Search" label="Search (/)" onPress={onSearch} />}
+      {view === "list" && onKeys && <IconButton theme={theme} icon="Keyboard" label="Keys (S)" onPress={onKeys} />}
+      {view === "list" && <IconButton theme={theme} icon="RefreshCw" label={`Read ${inbox.noun.site} now`} spinning={refreshing} disabled={refreshing} onPress={onRefresh} />}
+      <IconButton theme={theme} icon="Settings" label={`${noun} settings`} onPress={() => deps.openSettings?.()} />
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 6 }}>
       {sw}
       {picker}
+      {group && <GroupToggle theme={theme} compact={false} on={group.on} onChange={group.set} />}
       {view === "list" && metaText}
     </View>
   </View>;
@@ -623,7 +682,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, sel
  * A press shows only that section; a hidden section reads muted and a press brings it back.
  */
 function SectionsColumn({ ctx, focus, onFocus }: { ctx: RowCtx; focus: string | null; onFocus: (id: string | null) => void }) {
-  const { theme, inbox } = ctx; const c = theme.colors;
+  const { theme, inbox } = ctx; const c = theme.colors; const tr = useText();
   const item = (s: Section) => {
     const active = focus === s.id;
     const tally = sectionTally(s);
@@ -638,10 +697,14 @@ function SectionsColumn({ ctx, focus, onFocus }: { ctx: RowCtx; focus: string | 
         : <Tally theme={theme} tally={tally} size={12} />}
     </Pressable>;
   };
+  // Grouped: one item stands for every stack card (a press shows them alone); its count is the PRs they hold.
+  const stackCards = ctx.navSections.filter(s => s.stack);
+  const stacksItem: Section | null = stackCards.length ? { id: STACKS_FOCUS as Section["id"], name: tr("prs.stack.groupShort"), nav: tr("prs.stack.groupShort"), rows: [], count: stackCards.reduce((n, s) => n + s.count, 0), folded: false, hidden: false, sort: "updated" } : null;
   return <View accessibilityLabel="Sections" style={{ width: COLUMN_W, borderRightWidth: 1, borderRightColor: c.border, paddingHorizontal: 8, paddingTop: 20, gap: 1 }}>
-    {inbox.sections.filter(builtIn).map(item)}
+    {stacksItem && item(stacksItem)}
+    {ctx.navSections.filter(builtIn).map(item)}
     <View style={{ height: 1, backgroundColor: c.border, marginVertical: 8, marginHorizontal: 10 }} />
-    {inbox.sections.filter(s => !builtIn(s)).map(item)}
+    {ctx.navSections.filter(s => !builtIn(s) && !s.stack).map(item)}
     {ctx.addSection && <Pressable accessibilityRole="button" accessibilityLabel="Add section" onPress={ctx.addSection}
       style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 6, minHeight: 30, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
       <Icon name="Plus" size={13} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>Add section</Text>
@@ -658,10 +721,10 @@ function FocusLine({ theme, compact, name, onClear }: { theme: Theme; compact: b
 }
 
 function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add, search, noMatch, hold }: { ctx: RowCtx; header: ReactNode; bar: ReactNode; empty: boolean; counts: boolean; sections: Section[]; focusLine: ReactNode;
-  /** Invariant 489: the list's pointer handlers (hold, pointerdown), and what the held layout keeps back. */ hold: { props: object; waiting: number; apply: () => void };
+  /** Invariant 489: the list's pointer handlers (hold, pointerdown), what the held layout keeps back, and a refused press's hint. */ hold: { props: object; waiting: number; apply: () => void; hint: boolean };
   /** The search field under the header, and its "No PR matches" line (invariant 379). */ search: ReactNode; noMatch: ReactNode;
   /** Add section ends the cards (the sections column, which has it, isn't drawn: a PR is open). */ add: boolean }) {
-  const { theme, inbox } = ctx; const c = theme.colors;
+  const { theme, inbox } = ctx; const c = theme.colors; const tr = useText();
   const [w, setW] = useState(0);
   const wide = w >= WIDE_LIST;
   const grid = pageGrid(sections, ctx, w - 2 * LIST_PAD);
@@ -671,7 +734,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add,
     {header}
     {search}
     {counts && !empty && <View accessibilityLabel="Sections" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 2, paddingHorizontal: 20, paddingBottom: 8 }}>
-      {countLine(inbox.sections).map((x, i, all) => <Text key={x.id} accessibilityLabel={`${x.name}, ${x.text.split(" ").pop()}`} style={{ color: i === 0 ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>{x.text}{i < all.length - 1 ? " ·" : ""}</Text>)}
+      {countLine(ctx.navSections, tr("prs.stack.groupShort")).map((x, i, all) => <Text key={x.id} accessibilityLabel={`${x.name}, ${x.text.split(" ").pop()}`} style={{ color: i === 0 ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>{x.text}{i < all.length - 1 ? " ·" : ""}</Text>)}
     </View>}
     {focusLine}
     {bar && <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>{bar}</View>}
@@ -682,30 +745,43 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add,
         {empty ? <EmptyPage theme={theme} compact={false} repos={inbox.repos} noun={inbox.noun} /> : sections.map(s => <SectionCard key={s.id} ctx={ctx} section={s} wide={wide} grid={grid} />)}
         {!empty && add && <AddSectionButton ctx={ctx} />}
       </ScrollView>
-      {hold.waiting > 0 && <UpdatesPill theme={theme} count={hold.waiting} onPress={hold.apply} />}
+      <SteadyFloat theme={theme} hint={hold.hint} waiting={hold.waiting} apply={hold.apply} />
     </View>
   </View>;
 }
 
 /** Every row the list draws, in the page's order, with what its button does (invariant 489's press guard). */
 function placedRows(sections: readonly Section[], shownAll: ReadonlySet<string>): Placed[] {
-  return sections.filter(s => !s.folded).flatMap(s => s.rows.slice(0, shownAll.has(s.id) ? PAGE.size : PAGE.preview).map(r => ({ key: r.key, section: s.id, action: r.primary?.label ?? null })));
+  return sections.filter(s => !s.folded).flatMap(s => s.rows.slice(0, s.stack || shownAll.has(s.id) ? PAGE.size : PAGE.preview).map(r => ({ key: r.key, section: s.id, action: r.primary?.label ?? null })));
 }
 
+/** How long a refused press's hint stays. */
+const HINT_MS = 4000;
+
 /**
- * What a read changed while the pointer held the list (invariant 489): a quiet pill over the list's top that never
- * moves a row itself; its press, or the pointer leaving the list, draws the new order.
+ * Invariant 489's tray, docked under the list's scroll area (inside the hold, so pressing the pill never leaves it): a
+ * refused press's hint, and what a read changed while the pointer held the list, as an elevated pill centred over the
+ * list whose press (or the pointer leaving the list) draws the new order. Docked, never laid over the list: no row's
+ * buttons or icons ever sit under it (an overlay at 1440 read as a cell of the row beneath), and it grows from the
+ * bottom, so its showing never moves a row. Never at the top, where the title, the tabs and the column heads are.
  */
-function UpdatesPill({ theme, count, onPress }: { theme: Theme; count: number; onPress: () => void }) {
+function SteadyFloat({ theme, hint, waiting, apply }: { theme: Theme; hint: boolean; waiting: number; apply: () => void }) {
   const c = theme.colors; const tr = useText();
-  const words = count === 1 ? tr("prs.steady.oneUpdate") : tr("prs.steady.updates", { count });
-  return <View pointerEvents="box-none" style={{ position: "absolute", top: 6, left: 0, right: 0, alignItems: "center" }}>
-    <Pressable accessibilityRole="button" accessibilityLabel={tr("prs.steady.showUpdates", { updates: words })} testID="follow-up-prs-updates" onPress={onPress}
-      style={state => ({ ...focusRing(focused(state), c, false), flexDirection: "row", alignItems: "center", gap: 6, height: 26, paddingHorizontal: 11, borderRadius: 13,
-        borderWidth: 1, borderColor: c.border, backgroundColor: hovered(state) ? c.surface2 : c.surface1, shadowColor: "#000", shadowOpacity: isLight(c) ? 0.08 : 0.3, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } })}>
+  if (!hint && waiting <= 0) return null;
+  const words = waiting === 1 ? tr("prs.steady.oneUpdate") : tr("prs.steady.updates", { count: waiting });
+  const lift = { shadowColor: "#000", shadowOpacity: isLight(c) ? 0.16 : 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 };
+  return <View testID="follow-up-prs-steady-float" style={{ alignItems: "center", gap: 8, paddingTop: 8, paddingBottom: 12, paddingHorizontal: 12 }}>
+    {hint && <View accessibilityRole="alert" testID="follow-up-prs-moved-hint" style={{ ...lift, flexDirection: "row", alignItems: "flex-start", gap: 8, maxWidth: 420, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8,
+      borderWidth: 1, borderColor: c.statusWarning, backgroundColor: c.surface1 }}>
+      <View style={{ marginTop: 2 }}><Icon name="TriangleAlert" size={14} color={c.statusWarning} /></View>
+      <Text style={{ flexShrink: 1, color: c.foreground, fontSize: 13, lineHeight: 18 }}>{tr("prs.steady.movedHint")}</Text>
+    </View>}
+    {waiting > 0 && <Pressable accessibilityRole="button" accessibilityLabel={tr("prs.steady.showUpdates", { updates: words })} testID="follow-up-prs-updates" onPress={apply}
+      style={state => ({ ...focusRing(focused(state), c, false), ...lift, flexDirection: "row", alignItems: "center", gap: 6, height: 30, paddingHorizontal: 14, borderRadius: 15,
+        borderWidth: 1, borderColor: c.border, backgroundColor: hovered(state) ? c.surface2 : c.surface1 })}>
       <Icon name="ArrowUp" size={12} color={c.foregroundMuted} />
       <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "500" }}>{words}</Text>
-    </Pressable>
+    </Pressable>}
   </View>;
 }
 
@@ -778,8 +854,19 @@ const tallyWords = (s: Section) => { const t = sectionTally(s); return t === "re
 /** The row a card keeps on its page (invariant 445): the open PR's, else the keyboard's; -1 when neither is on it. */
 const followed = (ctx: RowCtx, section: Section) => { const k = ctx.open ?? ctx.cursor; return k ? section.rows.findIndex(r => r.key === k) : -1; };
 
+/** A stack card (grouped by stack): the page's own rows on one rail, drawn by `StackCardView`. */
+function StackSection({ ctx, section, wide, grid }: { ctx: RowCtx; section: Section; wide: boolean; grid?: Grid }) {
+  const card = section.stack!;
+  const busy = !!card.merge && ctx.outcomes[card.merge.key]?.phase === "running";
+  return <StackCardView theme={ctx.theme} compact={ctx.compact} section={section} card={card} mixed={!ctx.inbox.oneRepo} now={ctx.now} mergeBusy={busy}
+    onOpen={key => ctx.openRow(key)} onMerge={key => ctx.guard(key, () => ctx.act("merge", [key]))}
+    row={(r, first, rail) => wide && grid ? <WideRow key={r.key} ctx={ctx} row={r} first={first} grid={grid} section={section.id} rail={rail} inCard /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={first} section={section.id} rail={rail} inCard />} />;
+}
+
 function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Section; wide: boolean; grid: Grid }) {
   const { theme } = ctx; const c = theme.colors;
+  const rails = useMemo(() => railLinks(section.rows), [section.rows]);
+  if (section.stack) return <StackSection ctx={ctx} section={section} wide={wide} grid={grid} />;
   const all = ctx.shownAll.has(section.id); const setAll = (on: boolean) => ctx.showAll(section.id, on);
   const folded = section.folded;
   const muted = section.id === "merging";
@@ -798,7 +885,7 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
     {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
     {!folded && section.count > 0 && <>
       <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} follow={followed(ctx, section)} theme={theme} compact={false} icon="GitPullRequest" noun={ctx.inbox.noun.many}
-        row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} grid={grid} section={section.id} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
+        row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} grid={grid} section={section.id} rail={rails.get(r.key)} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} rail={rails.get(r.key)} />} />
     </>}
   </View>;
 }
@@ -865,7 +952,7 @@ function Lead({ ctx, row, size }: { ctx: RowCtx; row: Row; size: number }) {
   const on = selected.includes(row.key);
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
     {selecting || on
-      ? <Pressable accessibilityRole="checkbox" aria-checked={on} accessibilityState={{ checked: on }} accessibilityLabel={`Select ${refOf(row.pr.repo, row.pr.number)}`} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.guard(row.key, () => toggle(row.key))} hitSlop={8}
+      ? <Pressable {...hoverTitle(`Select ${refOf(row.pr.repo, row.pr.number)}`)} accessibilityRole="checkbox" aria-checked={on} accessibilityState={{ checked: on }} accessibilityLabel={`Select ${refOf(row.pr.repo, row.pr.number)}`} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.guard(row.key, () => toggle(row.key))} hitSlop={8}
         style={{ width: 16, height: 16, borderRadius: 4, borderWidth: 1.5, borderColor: on ? c.accent : withAlpha(c.foregroundMuted, 0.7), backgroundColor: on ? c.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
         {on && <Icon name="Check" size={11} color={c.accentForeground} />}
       </Pressable>
@@ -892,7 +979,7 @@ function GlyphIcon({ theme, g, p, me, touch = false, size = 14 }: { theme: Theme
   return <View ref={node} accessible accessibilityLabel={tip} style={{ width: 20, alignItems: "center" }}>{icon}</View>;
 }
 
-const PRIMARY_ICON: Partial<Record<Action, string>> = { merge: "GitMerge", approve: "Check", add_reviewers: "UserPlus", open: "ExternalLink", send_fix: "Send" };
+const PRIMARY_ICON: Partial<Record<Action, string>> = { merge: "GitMerge", approve: "Check", add_reviewers: "UserPlus", open: "ExternalLink", send_fix: "Send", retarget: "GitBranch" };
 
 /** Runs a row's primary: Open opens the PR on its forge, every other one goes through follow.pr-batch. */
 function runPrimary(ctx: RowCtx, row: Row, action: Action) {
@@ -943,7 +1030,10 @@ export function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const verb = ({ merge: "Merge", approve: "Approve", auto_merge: "Auto-merge", add_reviewers: "Add reviewers", ready: "Ready for review", open: "Open", dequeue: tr("prs.queue.remove"), fast_track: tr("prs.queue.fastTrack") } as Record<Action, string>)[o.action];
   return <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "flex-start", gap: 5 }}>
     <View style={{ marginTop: 2 }}><Icon name={o.unconfirmed ? "CircleHelp" : "CircleX"} size={12} color={o.unconfirmed ? c.statusWarning : c.statusDanger} /></View>
-    <Text numberOfLines={2} style={{ flex: 1, color: o.unconfirmed ? warnInk(c) : c.statusDanger, fontSize: ctx.compact ? 13 : 12, lineHeight: ctx.compact ? 18 : 16 }}>{o.unconfirmed ? tr("prs.steady.notConfirmed", { verb, reason: outcomeWord(o).text }) : `${verb} failed: ${outcomeWord(o).text}`}</Text>
+    {/* Unconfirmed: drawn whole, never cut (its advice ends the line, invariant 489). */}
+    <Text numberOfLines={o.unconfirmed ? undefined : 2} style={{ flex: 1, color: o.unconfirmed ? warnInk(c) : c.statusDanger, fontSize: ctx.compact ? 13 : 12, lineHeight: ctx.compact ? 18 : 16 }}>{o.unconfirmed
+      ? tr("prs.steady.notConfirmed", { verb, reason: unconfirmedReason(outcomeWord(o).text, tr("prs.steady.checkAdvice", { noun: changeNoun([repoOfKey(row.key)]).short })) })
+      : `${verb} failed: ${outcomeWord(o).text}`}</Text>
   </View>;
 }
 
@@ -980,11 +1070,13 @@ function MoreButton({ ctx, row, shown, always = false }: { ctx: RowCtx; row: Row
   if (ctx.compact && !always) return null;
   const at = (): MenuAnchor => { const b = (ref.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: (b.right ?? b.left) - 220, y: b.bottom + 4 } : null; };
   return <View ref={ref} collapsable={false} style={{ width: DOTS_W, alignItems: "center", opacity: on ? 1 : 0 }} pointerEvents={on ? "auto" : "none"}>
-    <IconButton theme={ctx.theme} compact={ctx.compact} icon="Ellipsis" label={`More for ${refOf(row.pr.repo, row.pr.number)}`} tooltip onPress={() => ctx.guard(row.key, () => ctx.openMenu(row.key, at(), ref.current as unknown as DomNode | null))} />
+    <IconButton theme={ctx.theme} compact={ctx.compact} icon="Ellipsis" label={`More for ${refOf(row.pr.repo, row.pr.number)}`} onPress={() => ctx.guard(row.key, () => ctx.openMenu(row.key, at(), ref.current as unknown as DomNode | null))} />
   </View>;
 }
 
-function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; first: boolean; grid: Grid; section: string }) {
+function WideRow({ ctx, row, first, grid, section, rail, inCard = false }: { ctx: RowCtx; row: Row; first: boolean; grid: Grid; section: string;
+  /** Its place on its stack's rail (shared/pr-stacks.ts `railLinks`, or a stack card's), when it is in a stack. */ rail?: { up: boolean; down: boolean };
+  /** Drawn in a stack card, whose rail already says its place: the "2/3" is left out. */ inCard?: boolean }) {
   const { cols, widths, hoverAction } = grid;
   // Invariant 287: the checkbox and the hover-only action are drawn while the pointer is anywhere in the row, its own
   // controls included (a nested Pressable would end the row's own hover).
@@ -1031,6 +1123,7 @@ function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; fi
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: CELL_GAP, paddingLeft: ROW_PAD_L, paddingRight: ROW_PAD_R, minHeight: 48, paddingVertical: 6,
       borderTopWidth: first ? 0 : 1, borderTopColor: c.border, backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
+      {rail && <RailMark theme={theme} up={rail.up} down={rail.down} />}
       <CursorMark ctx={ctx} row={row} />
       <View style={{ width: LEAD_W }}><Lead ctx={{ ...ctx, selecting: ctx.selecting || hw.shown }} row={row} size={22} /></View>
       <View style={{ flex: 1, minWidth: 0, maxWidth: grid.titleMax, gap: 1 }}>
@@ -1039,14 +1132,15 @@ function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; fi
           {/* Invariant 819: an action in flight turns beside its word, never a static "Approving…". */}
           {draft && <DraftMark muted={c.foregroundMuted} lineHeight={16} />}
           {!!word.text && <MetaPart theme={theme} lead={draft}>{o?.phase === "running" && <View style={{ marginRight: 4 }}><Spinner color={toneInk(c, word.tone)} size={11} /></View>}<Text numberOfLines={1} style={{ flexShrink: 0, color: toneInk(c, word.tone), fontSize: 12, lineHeight: 16, fontWeight: o && !failed ? "600" : "400" }}>{word.text}</Text></MetaPart>}
-          {row.stack && <MetaPart theme={theme} lead={draft || !!word.text}><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></MetaPart>}
-          {p.threads.total > 0 && <MetaPart theme={theme} lead={draft || !!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}
-          {(draft || !!word.text || !!row.stack || p.threads.total > 0) && <MetaDot theme={theme} />}
-          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{rowSubLine(row, inbox.oneRepo || grid.repo, inbox.matchedBy?.get(row.key))}</Text>
+          {row.stack && !inCard && <MetaPart theme={theme} lead={draft || !!word.text}><StackPlace theme={theme} row={row} stack={inbox.stacks.get(row.key)?.prs} /></MetaPart>}
+          {p.threads.total > 0 && <MetaPart theme={theme} lead={draft || !!word.text || !!row.stack && !inCard} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}
+          {(draft || !!word.text || !!row.stack && !inCard || p.threads.total > 0) && <MetaDot theme={theme} />}
+          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{rowSubLine(row, inbox.oneRepo || grid.repo || inCard, inbox.matchedBy?.get(row.key))}</Text>
         </View>
         {failed && <FailLine ctx={ctx} row={row} />}
       </View>
-      {grid.repo && <Text numberOfLines={1} style={{ width: REPO_W, color: c.foregroundMuted, fontSize: 12 }}>{p.repo}</Text>}
+      {/* In a stack card the header names the repository: the column keeps its width, so the columns still line up. */}
+      {grid.repo && <Text numberOfLines={1} style={{ width: REPO_W, color: c.foregroundMuted, fontSize: 12 }}>{inCard ? "" : p.repo}</Text>}
       {cols.map(k => k === "action" ? <Fragment key={k}><Spacer grid={grid} />{cell(k, state)}</Fragment> : cell(k, state))}
       {slackBefore(cols) === "end" && <Spacer grid={grid} />}
       <MoreButton ctx={ctx} row={row} shown={hw.shown} />
@@ -1061,7 +1155,7 @@ function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; fi
  * part is whole: one that doesn't fit wraps onto a second line the box clips, so the line drops parts from the end
  * (changes first) and never draws half a number.
  */
-function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
+function MetaLine({ ctx, row, inCard = false }: { ctx: RowCtx; row: Row; inCard?: boolean }) {
   const { theme, now, compact } = ctx; const c = theme.colors;
   const p = row.pr; const fs = compact ? 13 : 12; const lh = compact ? 18 : 17; const ic = 12;
   const word = rowWord(ctx, row);
@@ -1069,10 +1163,10 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const num = { fontSize: fs, lineHeight: lh, fontVariant: ["tabular-nums"] as ("tabular-nums")[] };
   const parts: ReactNode[] = [
     isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} size={ic} fontSize={fs} lineHeight={lh} />,
-    <Text style={[num, { color: c.foregroundMuted }]}>{compactRef(p, ctx.inbox.oneRepo)}</Text>,
+    <Text style={[num, { color: c.foregroundMuted }]}>{compactRef(p, ctx.inbox.oneRepo || inCard)}</Text>,
     !!ctx.inbox.matchedBy?.get(row.key) && <Text numberOfLines={1} style={{ maxWidth: compact ? 190 : 180, color: c.foregroundMuted, fontSize: fs, lineHeight: lh }}>{ctx.inbox.matchedBy.get(row.key)}</Text>,
     !!word.text && (o || narrowWord(row, false)) && <>{o?.phase === "running" && <Spinner color={toneInk(c, word.tone)} size={ic} />}<Text numberOfLines={1} style={{ maxWidth: compact ? 240 : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text></>,
-    row.stack && <><Icon name="Layers" size={ic} color={c.foregroundMuted} /><Text style={[num, { color: c.foregroundMuted }]}>{`${row.stack.at}/${row.stack.of}`}</Text></>,
+    row.stack && !inCard && <StackPlace theme={theme} row={row} stack={ctx.inbox.stacks.get(row.key)?.prs} size={ic} fontSize={fs} lineHeight={lh} />,
     p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{threadsShort(p)}</Text></>,
     <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p, row.me).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} p={p} me={row.me} touch={compact} size={ic} />)}</View>,
     <Text style={[num, { color: c.foregroundMuted }]}>{age(p, now)}</Text>,
@@ -1085,7 +1179,7 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   </View>;
 }
 
-function NarrowRow({ ctx, row, first, section }: { ctx: RowCtx; row: Row; first: boolean; section: string }) {
+function NarrowRow({ ctx, row, first, section, rail, inCard = false }: { ctx: RowCtx; row: Row; first: boolean; section: string; rail?: { up: boolean; down: boolean }; inCard?: boolean }) {
   const { theme, compact, open, selected } = ctx; const c = theme.colors;
   const hw = useHoverWithin(!compact);
   const p = row.pr; const on = selected.includes(row.key);
@@ -1096,11 +1190,12 @@ function NarrowRow({ ctx, row, first, section }: { ctx: RowCtx; row: Row; first:
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: compact ? 12 : 10, paddingRight: compact ? 16 : 4, minHeight: compact ? 60 : 50, paddingVertical: compact ? 8 : 6,
       borderTopWidth: first ? 0 : 1, borderTopColor: c.border, backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
+      {rail && <RailMark theme={theme} up={rail.up} down={rail.down} />}
       <CursorMark ctx={ctx} row={row} />
       <Lead ctx={{ ...ctx, selecting: ctx.selecting || (!compact && hw.shown) }} row={row} size={compact ? 24 : 22} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text numberOfLines={compact ? 2 : 1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
-        <MetaLine ctx={ctx} row={row} />
+        <MetaLine ctx={ctx} row={row} inCard={inCard} />
         {ctx.outcomes[row.key]?.phase === "failed" && <FailLine ctx={ctx} row={row} />}
       </View>
       {/* The same primary at rest on every size (docs/prs.md › Actions): a phone has no hover, so a hover-only one is
@@ -1113,6 +1208,8 @@ function NarrowRow({ ctx, row, first, section }: { ctx: RowCtx; row: Row; first:
 
 function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
   const { theme } = ctx; const c = theme.colors;
+  const rails = useMemo(() => railLinks(section.rows), [section.rows]);
+  if (section.stack) return <StackSection ctx={ctx} section={section} wide={false} />;
   const all = ctx.shownAll.has(section.id); const setAll = (on: boolean) => ctx.showAll(section.id, on);
   const folded = section.folded;
   // Named like the desktop card (SectionCard), so a section is found by its name at any size.
@@ -1128,7 +1225,7 @@ function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
     {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
     {!folded && section.count > 0 && <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
       <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} follow={followed(ctx, section)} theme={theme} compact icon="GitPullRequest" noun={ctx.inbox.noun.many}
-        row={(r, i) => <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
+        row={(r, i) => <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} rail={rails.get(r.key)} />} />
     </View>}
   </View>;
 }
@@ -1146,7 +1243,7 @@ function GearButton({ ctx, section }: { ctx: RowCtx; section: Section }) {
   const ref = useRef<View>(null);
   const at = (): MenuAnchor => { const b = (ref.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: (b.right ?? b.left) - 220, y: b.bottom + 4 } : null; };
   return <View ref={ref} collapsable={false}>
-    <IconButton theme={ctx.theme} compact={ctx.compact} icon="Settings2" label={`${section.name} settings`} tooltip onPress={() => ctx.openGear(section.id, at(), ref.current as unknown as DomNode | null)} />
+    <IconButton theme={ctx.theme} compact={ctx.compact} icon="Settings2" label={`${section.name} settings`} onPress={() => ctx.openGear(section.id, at(), ref.current as unknown as DomNode | null)} />
   </View>;
 }
 
@@ -1300,11 +1397,11 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
       <Text style={[t.meta, { flexShrink: 1 }]}>{`${p.repo} ${refOf(p.repo, p.number)}`}</Text>
       {isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} fontSize={t.meta.fontSize} />}
       <View style={{ flex: 1 }} />
-      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${forge?.site ?? changeNoun([p.repo]).site}`} tooltip onPress={() => ctx.openLink(forge?.url ?? p.url)} />
+      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${forge?.site ?? changeNoun([p.repo]).site}`} onPress={() => ctx.openLink(forge?.url ?? p.url)} />
       <CopyLinkButton theme={theme} compact={compact} url={p.url} />
       {/* The row's ⋯ menu (invariant 371): the same items and handlers, here where a phone has no row beside the pane. */}
       {!read && <MoreButton ctx={ctx} row={row} shown always />}
-      {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
+      {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" onPress={onClose} />}
     </View>
     <PrHeadline theme={theme} compact={compact} p={p} title={p.title} now={now} />
     {!phone && <ActionsRow ctx={ctx} row={row} state={state} />}
@@ -1353,6 +1450,8 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
     // Someone else than whom the row names: the picker, one click away beside it.
     if (row.preset) add("add_reviewers", { title: "Pick others…", inMenu: true, run: () => ctx.setPicking(row.key) });
   }
+  // A PR on a merged PR's branch (invariant 1014): Retarget is the one way forward, in place of Merge.
+  if (row.primary?.action === "retarget") add("retarget", { title: row.primary.label, icon: "GitBranch", primary: true, run: () => ctx.act("retarget", [row.key]) });
   if (row.section === "drafts" && row.mine) add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
   // Its workspace has the fix queued (invariant 397): send it to the main agent from here, beside Open workspace.
   if (refuseWhy("send_fix", row) === null) add("send_fix", { title: "Send fix to its agent", icon: "Send", primary: !b.some(x => x.primary), run: () => ctx.act("send_fix", [row.key]) });
@@ -1439,6 +1538,8 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
   const highestRow = open.map(p => inbox.rows.get(prKey(p))).filter(r => r?.primary?.action === "merge").pop();
   const highest = highestRow?.key;
   const count = highestRow ? open.findIndex(p => prKey(p) === highestRow.key) + 1 : 0;
+  // A stack whose bottom sits on a merged PR's branch (invariant 1014): Retarget it in place of Merge stack.
+  const stale = open.map(p => inbox.rows.get(prKey(p))).find(r => r?.primary?.action === "retarget");
   // A narrow rail (a phone, a slim pane) puts each PR's pill under its title (invariant 448): side by side, the pill
   // took the row and cut titles to a few letters.
   const [w, setW] = useState(0);
@@ -1446,9 +1547,12 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
   return <View accessibilityLabel="Stack" onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingVertical: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingBottom: 4 }}>
       <Icon name="Layers" size={13} color={c.foregroundMuted} />
-      <Text style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{`Stack · ${open.length} open${merged ? `, ${merged} merged` : ""}`}</Text>
+      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 13 }}>
+        <Text style={{ color: c.foreground, fontWeight: "600" }}>{`${tr("prs.stack.heading")} · ${stackLabel(prs)}`}</Text>{`  ${stackCounts({ open: open.length, merged }, tr)}`}
+      </Text>
+      {stale?.primary && <SmallButton theme={theme} compact={compact} title={stale.primary.label} icon="GitBranch" kind="secondary" onPress={() => ctx.act("retarget", [stale.key])} />}
       {highest && <SmallButton theme={theme} compact={compact} title={count === open.length ? `Merge stack · ${count}` : `Merge ${count} of ${open.length}`} icon="GitMerge" kind="secondary" onPress={() => ctx.act("merge", [highest])} />}
-      <IconButton theme={theme} compact={compact} icon="Copy" label={tr("prs.stack.copy")} tooltip onPress={() => void copyStack(prs, tr)} />
+      <IconButton theme={theme} compact={compact} icon="Copy" label={tr("prs.stack.copy")} onPress={() => void copyStack(prs, tr)} />
     </View>
     {items.map((item, i) => {
       if (item.kind === "merged") return <Pressable key="merged" accessibilityRole="button" accessibilityState={{ expanded: item.expanded }}
@@ -1502,7 +1606,7 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
 
 /** Back to where a PR link was pressed (invariant 462): the app's own history, so the place comes back as it was. */
 function BackButton({ theme }: { theme: Theme }) {
-  return <IconButton theme={theme} icon="ArrowLeft" label="Back" tooltip onPress={goBack} />;
+  return <IconButton theme={theme} icon="ArrowLeft" label="Back" onPress={goBack} />;
 }
 
 /** How long Copy link shows Copied after a copy. */
@@ -1520,7 +1624,7 @@ function CopyLinkButton({ theme, compact, url }: { theme: Theme; compact: boolea
   const done = tr("needsYou.rowActions.linkCopied");
   return <View>
     {Platform.OS === "web" && <Text accessibilityLiveRegion="polite" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 }}>{copied ? done : ""}</Text>}
-    <IconButton theme={theme} compact={compact} icon={copied ? "Check" : "Link"} color={copied ? theme.colors.statusSuccess : undefined} label={copied ? done : tr("needsYou.rowActions.copyLink")} tooltip
+    <IconButton theme={theme} compact={compact} icon={copied ? "Check" : "Link"} color={copied ? theme.colors.statusSuccess : undefined} label={copied ? done : tr("needsYou.rowActions.copyLink")}
       onPress={() => void copyPrLink(url, tr, { quiet: true }).then(ok => { if (!ok) return; setCopied(true); AccessibilityInfo.announceForAccessibility?.(done); })} />
   </View>;
 }
@@ -1555,9 +1659,9 @@ function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch, onClose 
         <Icon name={prGlyph(d)} size={13} color={c.foregroundMuted} />
         <Text style={[t.meta, { flexShrink: 1 }]}>{`${target.repo} ${refOf(target.repo, target.number)}`}</Text>
         <View style={{ flex: 1 }} />
-        <IconButton theme={theme} compact={phone} icon="ExternalLink" label={`Open on ${forge.site}`} tooltip onPress={() => ctx.openLink(forge.url)} />
+        <IconButton theme={theme} compact={phone} icon="ExternalLink" label={`Open on ${forge.site}`} onPress={() => ctx.openLink(forge.url)} />
         <CopyLinkButton theme={theme} compact={phone} url={target.url} />
-        {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
+        {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" onPress={onClose} />}
       </View>
       {d ? <>
         <PrHeadline theme={theme} compact={phone} p={null} title={d.title ?? `${changeNoun([target.repo]).One} ${ref}`} now={now} />
