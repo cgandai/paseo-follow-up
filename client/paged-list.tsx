@@ -5,6 +5,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { FoldRow, focusRing, type Theme } from "./kit";
 import { PAGE, foldHides, pageInfo, pageLabel, pageSpoken, type PageInfo } from "../shared/paged";
+import { hoverTitle } from "./hover-title";
 
 /**
  * Every list that grows with use draws through here (invariant pr-scale-lists-batch-not-throw, "every list pages"):
@@ -65,7 +66,7 @@ export function Pager({ theme, compact, info, onPage: setPage, onLess, noun, bus
   // bottom), bring it back, or the reader lands at the end of the page they asked for.
   const onPage = (to: number) => { setPage(to); if (Platform.OS === "web") setTimeout(() => { const css = (globalThis as { getComputedStyle?(e: El): { overflowY: string } }).getComputedStyle; if (css) toListStart(self.current as unknown as El | null, e => css(e).overflowY); }, 0); };
   const size = compact ? 44 : 28;
-  const arrow = (iconName: string, label: string, to: number, enabled: boolean) => <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !enabled }} aria-disabled={!enabled}
+  const arrow = (iconName: string, label: string, to: number, enabled: boolean) => <Pressable {...hoverTitle(label)} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !enabled }} aria-disabled={!enabled}
     disabled={!enabled} onPress={() => onPage(to)} hitSlop={compact ? 0 : 4}
     style={state => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center", opacity: enabled ? 1 : 0.35,
       // A disabled arrow draws no ring (the last page's Next keeps focus after the press that reached it).
