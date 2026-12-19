@@ -1036,6 +1036,14 @@ export const FEED_IDLE_BUDGET_KB = 120;
 export function listPollEvent(out) {
   return { bytes: JSON.stringify([out?.workspaces ?? [], out?.removed ?? []]).length, readsBytes: JSON.stringify(out?.reads ?? {}).length, full: out?.full !== false };
 }
+/**
+ * the-idle-client-opens-before-the-drain (invariant 1085): scale-check opens its idle client before the drain, so the
+ * first (full) list and anything the drain pushes are answered before the idle window; the feed is judged on the
+ * answers from the window's start (`at` >= `from`) only.
+ */
+export function idleWindowEvents(events, from) {
+  return events.filter(e => e.at >= from);
+}
 /** `events`: every answer in the window, the first (full) one included; full answers count as answered, not as churn. */
 export function feedIdleVerdict(events, windowMs, budgetKb = FEED_IDLE_BUDGET_KB) {
   const diffs = events.filter(e => !e.full);
