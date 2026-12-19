@@ -19,6 +19,10 @@ import { composerBox, toastPlace, type Box } from "./toast-place";
 
 export { pushToast, dismissToast, notice, runAction, runUndoable, openQuestion, useQuestionOpener, hasToastHost } from "./toast-store";
 import { dismissToast, emit, holdToast, hosts, shownToasts, subscribe, undoShortcut, type KeyLike, type ToastItem } from "./toast-store";
+import { hoverTitle } from "./hover-title";
+import { LabelHost, setLabelPalette } from "./label-tip";
+import { useScaledSize } from "./type-scale";
+import { labelPalette } from "../shared/hover-title";
 type UndoKey = KeyLike & { preventDefault(): void; stopPropagation(): void };
 const isMac = () => /Mac|iPhone|iPad/.test((globalThis as { navigator?: { platform?: string } }).navigator?.platform ?? "");
 /** Web only: the Undo button's name says its key, so screen readers and hover-less users can find it. */
@@ -106,7 +110,8 @@ function hostToastBottom(): number {
  * Mounted beside WhatsNewGate on every Follow-up root (Home, the panel, the sidebar row). Only the first mounted
  * host draws, so two open surfaces never show the same toast twice.
  */
-export function ToastHost({ theme, compact }: { theme: Theme; compact: boolean }) {
+/** `labels={false}`: a host inside a clipped frame (a card) never draws long-press labels, which it would cut off. */
+export function ToastHost({ theme, compact, labels = true }: { theme: Theme; compact: boolean; labels?: boolean }) {
   const [hostId] = useState(() => nextHost++);
   useEffect(() => { hosts.push(hostId); emit(); return () => { hosts.splice(hosts.indexOf(hostId), 1); emit(); }; }, [hostId]);
   const leader = useSyncExternalStore(subscribe, () => hosts[0] === hostId, () => false);
@@ -114,6 +119,10 @@ export function ToastHost({ theme, compact }: { theme: Theme; compact: boolean }
   // trapped and the toast never shows. The leader hands its theme to a layer of its own on document.body.
   const layered = Platform.OS === "web" && webLayer();
   useEffect(() => { if (layered && leader) setLayerProps({ theme, compact }); }, [layered, leader, theme, compact]);
+  // Long-press labels (client/label-tip.tsx) wear the leader's theme, inverted.
+  // At Interface size: the web label is a DOM node, which Text's scaling never reaches.
+  const labelPx = useScaledSize(13);
+  useEffect(() => { if (leader) setLabelPalette({ ...labelPalette(theme.colors), fontPx: labelPx }); }, [leader, theme, labelPx]);
   // Ctrl/Cmd+Z runs the showing Undo toast's Undo (undoShortcut decides when). One listener: the leader's.
   useEffect(() => {
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: UndoKey) => void, c: boolean): void; removeEventListener(t: string, f: (e: UndoKey) => void, c: boolean): void } }).document;
@@ -125,7 +134,8 @@ export function ToastHost({ theme, compact }: { theme: Theme; compact: boolean }
     return () => doc.removeEventListener("keydown", onKey, true);
   }, [leader]);
   if (layered) return null;
-  return leader ? <ToastStack theme={theme} compact={compact} /> : null;
+  // The long-press labels' host on native (client/label-tip.tsx); the web draws them on the body instead.
+  return <>{leader && <ToastStack theme={theme} compact={compact} />}{labels && <LabelHost />}</>;
 }
 
 // ---------- web: a top-level layer outside every Follow-up container ----------
@@ -236,7 +246,7 @@ function ToastView({ item, theme, compact }: { item: ToastItem; theme: Theme; co
         style={(s: { pressed: boolean; hovered?: boolean }) => ({ minHeight: compact ? 44 : 20, minWidth: compact ? 44 : undefined, alignItems: "center", paddingHorizontal: compact ? 4 : 8, borderRadius: 8, justifyContent: "center", backgroundColor: s.pressed || s.hovered ? c.surface2 : "transparent" })}>
         <Text style={{ color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{a.label}</Text>
       </Pressable>)}
-      {item.sticky && <Pressable accessibilityRole="button" accessibilityLabel={tr("app.toasts.dismiss")} hitSlop={compact ? 10 : 6} onPress={() => dismissToast(item.id)}
+      {item.sticky && <Pressable {...hoverTitle(tr("app.toasts.dismiss"))} accessibilityRole="button" accessibilityLabel={tr("app.toasts.dismiss")} hitSlop={compact ? 10 : 6} onPress={() => dismissToast(item.id)}
         style={(s: { pressed: boolean; hovered?: boolean }) => ({ padding: compact ? 6 : 4, minWidth: compact ? 28 : 24, minHeight: compact ? 28 : 24, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: s.pressed || s.hovered ? c.surface2 : "transparent" })}>
         <Icon name="X" size={14} color={c.foregroundMuted} />
       </Pressable>}
