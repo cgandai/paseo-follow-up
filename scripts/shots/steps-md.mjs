@@ -1,5 +1,5 @@
 // --only steps-md: moved from scripts/screenshots.mjs (one file per scene, AGENTS.md "Screenshots and the gallery").
-import { openHomeRow } from "../ui-home.mjs";
+import { openHomeRow, scrollSteady } from "../ui-home.mjs";
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
@@ -37,7 +37,7 @@ async function stepsMarkdownShots({ shoot }) {
     const more = page.getByRole("button", { name: "Show the whole message" }).filter({ visible: true }).last();
     if (await more.count()) await more.click();
     const code = page.getByText("caps the gap between retries", { exact: false }).filter({ visible: true }).first();
-    await code.waitFor({ timeout: 60_000 }); await code.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+    await code.waitFor({ timeout: 60_000 }); await scrollSteady(code); await page.waitForTimeout(800);
     await rawMarks(page, name);
     const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     if (over) throw new Error(`${name} scrolls sideways`);
@@ -53,7 +53,7 @@ async function stepsMarkdownShots({ shoot }) {
       await shoot(`steps-md-ask-${where}-${theme}`, size, theme, async page => {
         await open(page);
         const title = page.locator('[data-testid^="follow-up-view-"]').getByText(/Default for maxBackoffMs/).filter({ visible: true }).first();
-        await title.waitFor({ timeout: 60_000 }); await title.scrollIntoViewIfNeeded(); await page.waitForTimeout(600);
+        await title.waitFor({ timeout: 60_000 }); await scrollSteady(title); await page.waitForTimeout(600);
         await rawMarks(page, `steps-md-ask-${where}`);
         // Inline code draws in a real monospace: "iiii" as wide as "MMMM" in the chip's computed font.
         const mono = await title.evaluate(el => {
@@ -73,7 +73,7 @@ async function stepsMarkdownShots({ shoot }) {
         await head.waitFor({ timeout: 60_000 });
         if ((await head.getAttribute("aria-expanded")) === "false") await head.click();
         const done = view.getByText(/Task done · Cap RetryQueue/).filter({ visible: true }).first();
-        await done.waitFor({ timeout: 60_000 }); await done.scrollIntoViewIfNeeded(); await page.waitForTimeout(600);
+        await done.waitFor({ timeout: 60_000 }); await scrollSteady(done); await page.waitForTimeout(600);
         await rawMarks(page, `steps-md-activity-${where}`);
       });
     }
