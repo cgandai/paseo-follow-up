@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { build } from "esbuild";
 // @ts-expect-error: a plain .mjs build script, no types
 import { buildClientEntry, CLIENT_EXTERNALS, stripTranslatorNotes } from "../scripts/build-client.mjs";
-import { paseoCompile, sizeOf, growthBase, compiledClientAt, addedReasons, judgeClientSize, parseReason, GROWTH_ALLOWANCE, CAP_HEADROOM } from "../scripts/client-size.mjs";
+import { paseoCompile, sizeOf, growthBase, baseSizeAt, addedReasons, judgeClientSize, parseReason, GROWTH_ALLOWANCE, CAP_HEADROOM } from "../scripts/client-size.mjs";
 import * as babel from "@babel/core";
 import { englishText, textNotes } from "../shared/i18n";
 import { tempDir } from "./support/store-temp-dir";
@@ -34,8 +34,9 @@ test("the compiled client fits its budget: a PR its own growth, main its cap", {
   const head = sizeOf(await paseoCompile(shipped, root, CLIENT_EXTERNALS));
   const found = growthBase({ root });
   if (found?.error) assert.fail(`client size: ${found.error}`);
-  const base = found?.base ? sizeOf(await compiledClientAt(root, found.base)) : null;
-  const verdict = judgeClientSize({ head, base, cap: CLIENT_BUDGET, reasons: found?.base ? addedReasons(root, found.base) : [] });
+  const at = found?.base ? await baseSizeAt(root, found.base) : null;
+  const base = at?.size ?? null;
+  const verdict = judgeClientSize({ head, base, baseBroken: at?.broken ?? null, cap: CLIENT_BUDGET, reasons: base ? addedReasons(root, found!.base!) : [] });
   console.log([found ? `Base: ${found.from}, ${found.base}.` : "No base (not a PR): main's cap.", ...verdict.lines].join("\n"));
   assert.ok(verdict.ok, verdict.lines.join("\n"));
 });
@@ -140,4 +141,23 @@ test("a text leaf that isn't two plain strings fails the client build instead of
   await assert.rejects(bundle(), /plain `key: value` entries/);
   await writeFile(area, `export const acme = { title: ["Acme", "Shown on the made-up Acme screen as its title."] };\n`);
   await assert.rejects(bundle(), /exports default texts/);
+});
+
+test("a base that doesn't build: the head is judged by the absolute cap alone, and a head failure still fails", () => {
+  // Invented sizes. The base is main with a build the PR repairs, so there is no size to grow from.
+  const cap = { raw: 1_000_000, gzip: 300_000 };
+  const under = judgeClientSize({ head: { raw: 900_000, gzip: 280_000 }, base: null, baseBroken: "Build failed with 1 error", cap });
+  assert.equal(under.ok, true);
+  assert.match(under.lines[0]!, /base does not build; judged by the absolute cap/);
+  const over = judgeClientSize({ head: { raw: 1_000_001, gzip: 280_000 }, base: null, baseBroken: "Build failed with 1 error", cap });
+  assert.equal(over.ok, false, "a broken base never hides a head over the cap");
+  assert.match(over.lines.join("\n"), /base does not build/);
+  // A base that builds keeps the growth rule: the same head, 10 KB over its base, fails the allowance though under the cap.
+  const grew = judgeClientSize({ head: { raw: 900_000, gzip: 280_000 }, base: { raw: 890_000, gzip: 279_000 }, cap });
+  assert.equal(grew.ok, false);
+  assert.match(grew.lines[0]!, /grows the compiled client/);
+});
+
+test("baseSizeAt catches only the base's build: a commit git can't find still throws", async () => {
+  await assert.rejects(baseSizeAt(root, "0".repeat(40)), "an unknown base commit fails the check instead of dropping it to the cap");
 });
