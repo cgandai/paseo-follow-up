@@ -11,7 +11,7 @@ import { until } from "./support/until";
 import { act, colors, create } from "./support/render";
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
-type Rendered = { root: Node & { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
+type Rendered = { root: Node & { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void; update(e: unknown): void };
 const host = await import("./support/native/plugin-client.mjs" as string) as { paseoHost: { set(api: unknown): void }; rpc: { reply: (name: string, input: unknown) => unknown } };
 const uiStub = await import("./support/native/plugin-ui.mjs" as string) as { setHostChat(c?: { agentChat?: unknown; timelineMessage?: unknown }): void };
 const { resetTurnCache } = await import("../client/turn-view");
@@ -160,4 +160,23 @@ test("a reply longer than the cap keeps its foreign fence: the fold marks it bef
   assert.equal(turnHasForeignFence(turn), true, "still known");
   const plain = foldTurn([{ type: "user_message", text: "Go." }, { type: "assistant_message", text: "```ts\nconst a = 1;\n```\n" + "x ".repeat(REPLY_CHARS) }] as never, false);
   assert.equal(turnHasForeignFence(plain), false, "a code fence stays code");
+});
+
+test("switching from an agent Paseo's chat draws to one it doesn't never mounts Paseo's chat for the second", async () => {
+  const r = await renderChat("a-handed", CARD_REPLY, { agentChat: AgentChatStub });
+  try {
+    await act(() => until(() => embedded.some(e => e.agentId === "a-handed"), "Paseo's chat for the first agent", 5_000));
+    host.rpc.reply = name => name === "follow.agent-turn" ? { turn: { rows: [{ kind: "you", text: "Show the week." }, { kind: "reply", text: CODE_REPLY }], empty: false }, at: "2026-03-03T08:58:00Z" } : null;
+    await act(() => { r.update(ce(RecentSteps as never, { agentId: "a-plain", name: "Main agent", theme: { colors }, compact: false, steps: 6, place: "home" } as never)); });
+    await act(() => until(() => textOf(r.root).includes("retries"), "the second agent's own body", 5_000));
+    assert.ok(!embedded.some(e => e.agentId === "a-plain"), "Paseo's chat never mounted for an agent without a foreign fence");
+  } finally { await done(r); }
+});
+
+test("a long reply whose only foreign-looking fence sits inside a cut code block stays Follow-up's", async () => {
+  const { foldTurn, REPLY_CHARS } = await import("../shared/turn");
+  const long = "````ts\n" + "const a = 1;\n".repeat(Math.ceil(REPLY_CHARS / 10)) + "```sparkline\nweek 1 2\n```\n````\n";
+  assert.equal(hasForeignFence(long), false, "the whole reply is one ts block");
+  const turn = foldTurn([{ type: "user_message", text: "Go." }, { type: "assistant_message", text: long }] as never, false);
+  assert.equal(turnHasForeignFence(turn), false, "the cut text never decides against the whole reply");
 });

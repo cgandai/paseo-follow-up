@@ -53,8 +53,8 @@ export type TurnRow =
   | { kind: "you"; text: string }
   /** `from`: the sender's whole label (senderLabel: "From Billing agent", "Billing agent finished"). */
   | { kind: "message"; from: string; text: string }
-  /** `foreign`: the uncut reply carried a fence Follow-up has no meaning for (shared/foreign-fence.ts), kept when the cap cuts it (#683). */
-  | { kind: "reply"; text: string; foreign?: true }
+  /** `foreign`: set when the cap cut the reply: whether the uncut reply carried a fence Follow-up has no meaning for (shared/foreign-fence.ts, #683); it decides over the cut text. */
+  | { kind: "reply"; text: string; foreign?: boolean }
   | { kind: "run"; key: string; steps: TurnStep[]; hidden: number; counts: RunCounts; live: boolean; failed: number }
   | { kind: "tasks"; done: number; total: number; active: string | null }
   | { kind: "notice"; text: string; live: boolean }
@@ -229,7 +229,9 @@ export function foldTurn(all: readonly TurnItem[], live: boolean, opts: FoldOpti
     for (const r of rows) if (r.kind === "notice" && r !== rows.at(-1)) r.live = false;
   } else for (const r of rows) if (r.kind === "notice") r.live = false;
   const all2 = tasks ? [...rows, tasks] : rows;
-  for (const [r, whole] of uncut) if (whole.length > r.text.length && hasForeignFence(whole)) r.foreign = true;
+  // A cut reply is judged on its whole text, either way: the cut can drop an outer fence's opener and leave an example
+  // inside it looking like a fence of its own.
+  for (const [r, whole] of uncut) if (whole.length > r.text.length) r.foreign = hasForeignFence(whole);
   return { rows: full ? all2 : bound(all2), empty: !rows.length && !tasks, ...(older ? { older } : {}) };
 }
 

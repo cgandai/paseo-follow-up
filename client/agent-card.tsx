@@ -103,13 +103,15 @@ function useChat(agentId: string | null, place: ViewPlace, shown = true, onHint?
   useEffect(() => { setTurns(readBack(agentId)); }, [agentId]);
   // #683: once a read reply of this agent carries a fence Follow-up has no meaning for, Paseo's chat draws the body (it
   // runs other plugins' renderers), for the rest of the app session; Follow-up then reads nothing more for it.
-  const [paseoDraws, setPaseoDraws] = useState(() => !!agentId && paseoBody.has(agentId));
-  useEffect(() => { setPaseoDraws(!!agentId && paseoBody.has(agentId)); }, [agentId]);
+  // Read from the session set on every render, never from state kept across agents: a switch from a handed-off agent
+  // to another must not mount Paseo's chat for the new one, even for one commit (CodeRabbit on #1008).
+  const [, redraw] = useState(0);
+  const paseoDraws = !!agentId && paseoBody.has(agentId);
   const turn = useTurn(agentId, open && shown && !paseoDraws, turns);
   useEffect(() => {
     if (!agentId || paseoDraws) return;
     if (chatBodyDrawer({ hostAgentChat: !!hostAgentChat(), foreignFence: turnHasForeignFence(turn.turn) }) !== "paseo") return;
-    paseoBody.add(agentId); setPaseoDraws(true);
+    paseoBody.add(agentId); redraw(n => n + 1);
   }, [agentId, paseoDraws, turn.turn]);
   const earlier = () => { if (!agentId) return; const next = Math.min(MAX_TURNS, turns + 1); turnsBack.set(agentId, next); setTurns(next); };
   const [hintOpen, setHintOpen] = useState(false);

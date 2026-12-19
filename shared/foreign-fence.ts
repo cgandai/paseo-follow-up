@@ -33,7 +33,7 @@ export const hasForeignFence = (text: string): boolean => fenceLangs(text).some(
 
 /** Whether any of the agent's replies in a read carries such a block. */
 export const turnHasForeignFence = (turn: { rows: readonly { kind: string; text?: string; foreign?: boolean }[]; empty?: boolean; older?: boolean } | null | undefined): boolean =>
-  !!turn && turn.rows.some(r => r.kind === "reply" && (!!r.foreign || hasForeignFence(r.text ?? "")));
+  !!turn && turn.rows.some(r => r.kind === "reply" && (r.foreign ?? hasForeignFence(r.text ?? "")));
 
 /**
  * Who draws the full Chat section's body (never the peek, which stays text):
