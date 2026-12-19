@@ -59,3 +59,17 @@ export async function nearestBuildable(ancestors, buildError) {
 export function pairedTrees({ tmp, base, head }) {
   return [{ tree: "base", dir: join(tmp, "scale-paired-base"), commit: base }, { tree: "head", dir: join(tmp, "scale-paired-head"), commit: head }];
 }
+
+/**
+ * a-paired-round-measures-both-trees-with-one-scale-check (invariant 1087): every read runs the head's scale-check, in
+ * the head's tree; the base leg measures the base's plugin, packed from the base's tree (`--plugin-from`). Each tree's
+ * own scale-check paired a PR that changes the measurement against a base measured the old way (2026-12-19, #1082:
+ * the head's #1055 held each idle window ~190 s, main's didn't, +7 MB with no worker change behind it).
+ */
+export function pairedReadCommand(tree, { headDir, baseDir, args }) {
+  return {
+    cwd: headDir,
+    argv: ["scripts/scale-check.mjs", ...args, "--budgets-report-only", ...(tree === "base" ? ["--plugin-from", baseDir] : [])],
+    harness: tree === "base" ? `the base's plugin, measured by the head's scale-check` : `the head's plugin, measured by the head's scale-check`,
+  };
+}

@@ -71,7 +71,11 @@ jobs:
           NODE_OPTIONS: --max-semi-space-size=8
         run: |
           if [ $(( N % 2 )) -eq 1 ]; then order="base head"; else order="head base"; fi
+          # a-paired-round-measures-both-trees-with-one-scale-check (invariant 1087): the head's test:scale measures
+          # both trees, the base's plugin packed from base/ (--plugin-from), so a head that changes scale-check is
+          # compared with its base measured the same way.
           for t in $order; do
-            echo "PROBE-TREE $t"
-            (cd "$t" && npm run test:scale 2>&1 | grep -E 'scale-diag') || true
+            echo "PROBE-TREE $t (measured by the head's scale-check)"
+            if [ "$t" = base ]; then from="--plugin-from $GITHUB_WORKSPACE/base"; else from=""; fi
+            (cd head && npm run test:scale -- $from 2>&1 | grep -E 'scale-diag') || true
           done

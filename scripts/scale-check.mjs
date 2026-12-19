@@ -20,7 +20,7 @@ import { compact } from "../server/mcp.mjs";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, mkdir, appendFile, readFile, writeFile, readdir, rm, cp } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { freePort } from "./free-port.mjs";
@@ -74,7 +74,7 @@ const COLD_STARTS = Math.max(1, Number(arg("cold-starts", arg("rss-budget", "") 
 const titleIndexCheck = process.argv.includes("--title-index");
 let titleProbe = null;
 const root = await mkdtemp(join(tmpdir(), "follow-scale-"));
-const home = join(root, "home"); const fixture = join(root, "fixture"); let plugin = arg("plugin", null);
+const home = join(root, "home"); const fixture = join(root, "fixture"); let plugin = arg("plugin", null); const PLUGIN_FROM = resolve(arg("plugin-from", null) ?? process.cwd());
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = await freePort(); const url = `ws://127.0.0.1:${port}/ws`;
 // Every client but this script reaches the daemon through a counting proxy, so the worker's request rate is measured.
@@ -133,9 +133,12 @@ try {
   await writeFile(join(fixture, "index.server.ts"), await readFile("scripts/fixture-provider.ts", "utf8"));
   if (!plugin) {
     plugin = join(root, "plugin"); await mkdir(plugin);
-    const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 60_000 })).stdout)[0];
+    // --plugin-from <tree> (a-paired-round-measures-both-trees-with-one-scale-check, invariant 1087): this scale-check
+    // measures another tree's plugin, packed and linked from that tree, so a paired round reads base and head with one
+    // harness. Unset: this tree's own plugin, as before.
+    const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 60_000, cwd: PLUGIN_FROM })).stdout)[0];
     await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
-    await linkRuntimeDeps(plugin);
+    await linkRuntimeDeps(plugin, PLUGIN_FROM);
   }
   await start();
   await cli("plugin", "install", fixture);
