@@ -1,6 +1,8 @@
 // Types for the parts of server/mcp.mjs the worker imports (the file itself stays plain JS: it ships as the stdio bridge).
 export type ToolTuple = [name: string, description: string, method: string, properties: Record<string, unknown>, required: string[]];
 export type ToolSchema = { name: string; description: string; inputSchema: { type: "object"; properties: Record<string, unknown>; required: string[]; additionalProperties: false }; annotations: Record<string, boolean> };
+/** Invariant 921: the once-per-role notice that leads a bridge tool result, or null. */
+export function restartLead(): Promise<string | null>;
 export const tools: ToolTuple[];
 export const actionTools: ToolTuple[];
 export const overseerTools: ToolTuple[];
