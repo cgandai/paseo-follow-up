@@ -16,8 +16,10 @@
    and #1010 (wording only, job 154206874973) failed on peak pairs +11/+0 and +11/+1 against 4.3, because main's cold
    starts read in two groups ~10 MB apart since 12-16 (#1013 widened the limit to 7.7 for them). The groups were V8's
    start-up marking landing or not; `start-up-collects-before-the-first-tick` (invariant 2) put every start on one
-   path, and the limit came back down. On #1022's planted run (50093868377) +10 MB fails the PR on 3 of 4 runners and
-   plain on none. The check says in plain words the
+   path, and the limit came back down. At the peak budget of 250 (#1090, re-measured on two-group main) a planted
+   +10 MB on #1022's one-path tree (planted run 50093868377) reads under the budget, so no round runs on the PR and
+   main's scale-drift catches it after merge (CI_PEAK_P50_MB is the one-path 232: +10 reads +8.5 against 4).
+   The check says in plain words the
    budget, the reading and, after the round, the step in MB (`budgetLine`, `pairedLine`). Local runs and the publish
    gate keep the plain budget. A creep under the paired limit, PR after PR, is scale-drift's: main is judged against
    the absolute `CI_IDLE_P50_MB` and `CI_PEAK_P50_MB`, never a base. 2026-12-16, the orchestrator: "(1) one paired
