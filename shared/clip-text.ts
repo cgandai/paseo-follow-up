@@ -19,5 +19,5 @@ export function clipText(text: string, max: number): string {
   const atBoundary = /\s/.test(text.charAt(head.length));
   const space = head.search(/\s\S*$/);
   const cut = atBoundary ? head : space > max / 2 ? head.slice(0, space) : head;
-  return `${cut.replace(/[\s,;:.–—-]+$/, "")}${ELLIPSIS}`;
+  return `${cut.replace(/[\s,;:.\u2013\u2014-]+$/, "")}${ELLIPSIS}`;
 }

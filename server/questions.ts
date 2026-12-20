@@ -238,7 +238,7 @@ export function syncTaskQuestions(w: Workspace, now: number): boolean {
     // request: the card is reworded in place (same id, same age), never closed and asked again as a second card. Keyed
     // by the task alone; words never decide it. An answered card stays as it is: a new ask after it is a new step.
     if (open && !cover && ask && open.question !== ask) {
-      open.question = ask; open.taskRevision = o.revision; open.title = questionTitle(o.title.slice(0, 120));
+      open.question = ask; open.taskRevision = o.revision; open.title = questionTitle(clipText(o.title, QUESTION_TITLE_MAX));
       if (need === "action") { open.options = [{ ...TASK_DONE }]; open.need = need; } else { open.options = []; delete open.need; }
       changed = true;
     }
