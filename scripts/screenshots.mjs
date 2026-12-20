@@ -6990,7 +6990,7 @@ function briefSinceQueue() {
  */
 /** `reviewers` (prs-reviewers, invariant 395): two more PRs with no reviewers, one on a repository nobody was asked on. */
 /** `stackMerged` (prs-stack-merged, invariant 488): a stack of four merged PRs under one open head, every string invented. */
-/** `stacks` (prs-group-by-stack, invariant 1003): the seats stack gets a second open PR and example/web a stack of two. */
+/** `stacks` (prs-group-by-stack, invariants 1003, 1102): the seats stack gets a second open PR, example/web a stack of two, and the roles stack splits over two sections. */
 /** `staleBase` (prs-stale-base, invariant 1014): #2236 merged into main, its branch kept; #2237 still based on it. */
 /** `queue` (prs-queue, invariant 829): example/app on a Graphite merge queue (label merge-queue), example/web on GitHub's. */
 /** `assistant` (assistant-cards, docs/assistant-cards.md): eight ready PRs nobody was asked on and five still running checks; `later` adds the live changes (one asked elsewhere, one merged). */
@@ -7101,6 +7101,12 @@ function prsSearchReply(variables = {}) {
       open: { nodes: all.filter(p => p.state === "OPEN") }, merged: { nodes: all.filter(p => p.state === "MERGED") }, requested: { nodes: [] } } };
   }
   if (PRS_FIXTURE.stackMerged) open.push(node({ n: 2235, title: "Show seat usage on the billing page", hours: 2, base: "kai/seats-4", head: "kai/seats-5", asked: [dana], add: 72, del: 14, files: 4 }));
+  // prs-group-by-stack (invariant 1102): the roles stack's middle PR came back with changes, so the stack is split:
+  // its base and head in Ready to merge, the middle one in Returned to you.
+  if (PRS_FIXTURE.stacks) {
+    const at = open.findIndex(p => p.number === 2221 && p.repository.nameWithOwner === "example/app");
+    open[at] = node({ n: 2221, title: "Backfill roles for existing members", hours: 7, base: "kai/roles-1", head: "kai/roles-2", decision: "CHANGES_REQUESTED", reviews: [[dana, "CHANGES_REQUESTED", 6]], threads: [[false, "dana-l"]], add: 140, del: 12, files: 4 });
+  }
   if (PRS_FIXTURE.stacks) open.push(
     node({ n: 2238, title: "Warn owners before seats run out", hours: 1, base: "kai/seats-5", head: "kai/seats-6", asked: [dana], checks: [check("test", "FAILURE"), check("lint")], add: 51, del: 7, files: 3 }),
     node({ repo: "example/web", n: 336, title: "Split the invoice totals helper", hours: 5, head: "kai/web-totals-1", asked: [omar], add: 58, del: 21, files: 3 }),

@@ -1,4 +1,5 @@
-// --only prs-group-by-stack (invariant 1003): the Pull requests page grouped by stack, and a stacked row's rail when not.
+// --only prs-group-by-stack (invariants 1003, 1102): the Pull requests page grouped by stack (each stack's PRs together
+// inside its section), and every stacked row's rail and place when not.
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
 
@@ -14,10 +15,12 @@ export default {
 };
 
 /**
- * Three invented stacks (example/app roles: three open, ready base; example/app seats: two open over four merged, one
- * failing; example/web totals: two waiting on review) beside the plain PRs. Grouped at 1440, 1920 with a PR open, 2560,
- * a 480 px side panel and a phone, light and dark; the seats card with its merged PRs shown; and the plain list with
- * each stack's rail, at 1440 and a phone.
+ * Invented stacks (example/app roles: three open, the middle one returned with changes so the stack is split between Ready to
+ * merge and Returned to you; example/app seats: two open over four merged, one failing; example/web totals: two waiting
+ * on review) beside the plain PRs. Grouped at 1440, 1920 with a PR open, 2560, a 480 px side panel and a phone, light
+ * and dark; the flat list at 1440 and a phone; then Waiting on others under Waiting longest and Title, grouped and flat,
+ * so a block's move under a sort shows. Writes `prs-group-by-stack.json`: each shot's stack lines and sort labels as
+ * boxes in image pixels (for the red boxes) and whether the page scrolls sideways.
  */
 async function groupByStackShots({ shoot, call }) {
   const { PHONE, openHome, out, scrollsSideways } = kit;
@@ -34,10 +37,21 @@ async function groupByStackShots({ shoot, call }) {
     if (on !== grouped) { await toggle(page).click(); await page.waitForTimeout(400); }
     await page.waitForTimeout(1200);
   };
+  const boxes = async (page, selector) => page.evaluate(sel => {
+    const dpr = window.devicePixelRatio;
+    return [...document.querySelectorAll(sel)].map(n => n.getBoundingClientRect()).filter(r => r.width && r.height && r.bottom > 0 && r.top < innerHeight)
+      .map(r => ({ x: Math.round(r.left * dpr), y: Math.round(r.top * dpr), w: Math.round(r.width * dpr), h: Math.round(r.height * dpr) }));
+  }, selector);
   const facts = async (page, shot) => {
-    const body = await page.locator("body").innerText();
-    results.push({ shot, cards: (body.match(/Stack · \d+ open/g) ?? []).length, next: (body.match(/Next to merge/g) ?? []).length, overflow: await scrollsSideways(page) });
+    results.push({
+      shot,
+      captions: await boxes(page, '[role="heading"][aria-label^="Stack "]'),
+      sorts: await boxes(page, '[aria-label^="Sorted by: "]'),
+      cards: (await page.locator("body").innerText()).match(/Next to merge/g)?.length ?? 0,
+      overflow: await scrollsSideways(page),
+    });
   };
+  const sort = async s => { const cur = await call("follow.pr-sections", {}); await call("follow.set-pr-sections", { ...cur, prefs: { ...cur.prefs, waiting: { ...cur.prefs?.waiting, sort: s } } }); };
   const sizes = [["1440", { width: 1440, height: 900 }], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1300 }], ["panel", { width: 480, height: 900 }], ["phone", PHONE]];
   for (const theme of ["light", "dark"]) {
     for (const [size, vp] of sizes) {
@@ -46,18 +60,23 @@ async function groupByStackShots({ shoot, call }) {
     }
     const pane = `prs-group-by-stack-pane-1920-${theme}`;
     await shoot(pane, { width: 1920, height: 1080 }, theme, async page => { await open(page, { width: 1920, height: 1080 }, true, { item: "example/app#2221" }); await facts(page, pane); });
-    const merged = `prs-group-by-stack-merged-open-1440-${theme}`;
-    await shoot(merged, { width: 1440, height: 900 }, theme, async page => {
-      await open(page, { width: 1440, height: 900 }, true);
-      const fold = page.getByRole("button", { name: /merged pull requests, folded/ }).filter({ visible: true });
-      if (await fold.count()) { await fold.first().scrollIntoViewIfNeeded(); await fold.first().click(); await page.waitForTimeout(400); }
-      await facts(page, merged);
-    });
     for (const [size, vp] of [["1440", { width: 1440, height: 900 }], ["phone", PHONE]]) {
       const shot = `prs-group-by-stack-flat-${size}-${theme}`;
       await shoot(shot, vp, theme, async page => { await open(page, vp, false); await facts(page, shot); });
     }
+    // Two sorts that move a block in Waiting on others, grouped, and Title flat for the before.
+    for (const [s, grouped] of [["waiting", true], ["title", true], ["title", false]]) {
+      await sort(s);
+      const shot = `prs-group-by-stack-sort-${s}-${grouped ? "grouped" : "flat"}-1440-${theme}`;
+      await shoot(shot, sizes[0][1], theme, async page => {
+        await open(page, sizes[0][1], grouped);
+        await page.getByLabel("Waiting on others", { exact: true }).first().scrollIntoViewIfNeeded().catch(() => {});
+        await page.waitForTimeout(300);
+        await facts(page, shot);
+      });
+    }
+    await sort("updated");
   }
   await fs.writeFile(join(out, "prs-group-by-stack.json"), JSON.stringify(results, null, 2));
-  console.log("prs-group-by-stack", JSON.stringify(results));
+  console.log("prs-group-by-stack", JSON.stringify(results.map(r => ({ shot: r.shot, captions: r.captions.length, sorts: r.sorts.length, cards: r.cards, overflow: r.overflow }))));
 }

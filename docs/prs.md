@@ -909,24 +909,25 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Merged PRs in a stack** (invariant 488): the Stack section folds each run of two or more merged PRs into one
   "N merged" row where they sit, above the trunk (`railItems`); a press shows them inline and "Hide N merged" folds
   them again. The PR on screen always keeps its row.
-- **Group by stack** (the header's switch, invariant 1003, kept per developer as the `prs_group` view choice, invariant 500;
-  `shared/pr-stacks.ts`, `client/prs-stacks.tsx`). On, every stack with two or more open PRs is one card above the
-  sections, ordered by the earliest section any of its rows needs and then by its newest update (`groupByStack`). The
-  card's header names it (`stackLabel`: the stack name its agent registered with register_pr, else the branch prefix its
-  PRs share, "kai/roles" for kai/roles-1 and kai/roles-2, else the bottom PR's title; the same name in the place's hover
-  and the pane's Stack header), counts it ("3 open, 2 merged"), names the repository on a mixed page, and draws its
-  stack bar beside the name (one segment per PR, base on the left, `barMarks`, each filled with its state; hover names it,
-  "#2221 Needs review", and a press opens it). It offers the stack's Merge (the
-  rail's `Merge stack · N` or `Merge N of M`, `stackMergeLabel`) and Copy stack, and says what holds it: "Next to merge
-  #N" and that PR's own word (`StackCard.blocker`). Its rows are the page's own rows, head at the top, the next to merge
-  at the bottom on one rail down to the trunk, a run of merged PRs folded into one line above it (`cardLines`,
-  invariant 488) and an open member the list holds no row for (nothing asks the developer there, or a search left it
-  out) a quiet line that opens it. Standalone PRs stay in their sections, plain; All and custom sections are as they
-  were. The sections column gets one Stacks item that shows the stack cards alone; the keys walk the cards' rows and G
-  jumps from stack to stack. Not grouped, each row of a stack draws a rail node in its left padding joined to the
-  stacked rows beside it in its card (`railLinks`), and its place ("2/3") says on hover which stack and where
-  (`stackTip`: "2 of 3 open in a stack, counting from the base · on #N · under #M"). Stacks are base→head chains among
-  the listed PRs (`stacksOf`), so Graphite and plain GitHub stacks read the same, each repository's on its own.
+- **Group by stack** (the header's switch, invariants 1003 and 1102, kept per developer as the `prs_group` view choice,
+  invariant 500; `shared/pr-stacks.ts`, `client/prs-stacks.tsx`). The sections stay exactly as they are, with the same
+  PRs and counts; on, inside each section a stack's PRs sit together as one block, head first and the base (next to
+  merge) last, and the block takes the place its best PR has under the section's sort: under Waiting longest a stack
+  whose base waits longest leads the section, under Title the stack's first title places it (`connectStacks`, through
+  `sortRows(…, blocks)`; ties fall to that PR's key, never the order the read came in). Off, Updated and Waiting
+  longest already keep a stack whole the same way, and Title and Changes sort row by row. A block of two or more rows
+  opens with one quiet line (`StackCaption`): the rail starts there and runs down through the block, the line names the
+  stack (`stackLabel`: the stack name its agent registered with register_pr, else the branch prefix its PRs share,
+  "kai/roles" for kai/roles-1 and kai/roles-2, else the bottom PR's title; the same name in the place's hover and the
+  pane's Stack header), says where the stack's other PRs sit when some are in another section ("+1 in Returned to
+  you", hover "#12 in Returned to you", `stackElsewhere`, `elsewhereCue`) and offers Copy stack. A stack with one PR
+  in a section is a plain row with its place. The row's own Merge N still merges the ready run from the base. Every
+  section's header shows its sort ("Updated", "Waiting longest"; hover "Sorted by: …", a press opens the section's
+  settings, where it changes). Grouped or not, each row of a stack draws a rail node in its left padding joined to the
+  stacked rows beside it (`railLinks`), and its place ("2/3") says on hover which stack and where (`stackTip`: "2 of 3
+  open in a stack, counting from the base · on #N · under #M", and "also #N in Returned to you" when the stack is
+  split). J and K walk the rows in the order drawn. Stacks are base→head chains among the listed PRs (`stacksOf`), so
+  Graphite and plain GitHub stacks read the same, each repository's on its own.
 - **Copy stack** (the stack rail's copy icon): the stack as one `#N title` line per PR, head first as the rail draws
   it (`stackLines`, `refOf`, so GitLab reads `!N`). It only copies text; agents read the stack from `pr_inbox`.
 - **Stats** is the page's header switch, List | Stats (the host bar and the heading already name the page): PR statistics ([pr-stats.md](pr-stats.md)) under the same header
