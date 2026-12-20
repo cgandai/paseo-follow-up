@@ -1,5 +1,5 @@
 /**
- * Stacks on the Pull requests page (invariants 1003 and 1102, docs/prs.md#group-by-stack). Pure: the page and its tests
+ * Stacks on the Pull requests page (invariants 1003 and 1101, docs/prs.md#group-by-stack). Pure: the page and its tests
  * read it, over the same `Inbox` the sections come from (shared/pr-inbox.ts).
  *
  * - Every stacked row shows it: a rail through its stack's neighbours drawn beside it (`railLinks`) and its place
@@ -20,7 +20,7 @@ import { SECTION_IDS, prKey, sortRows, type Inbox, type InboxPr, type Row, type 
 export const GROUP_STACK = "stack";
 
 /**
- * Group by stack (invariant 1102): every section as it is, the same PRs and counts, but each stack's PRs in one block,
+ * Group by stack (invariant 1101): every section as it is, the same PRs and counts, but each stack's PRs in one block,
  * head first, the block placed by its best PR under the section's own sort (ties by that PR's key, never the order
  * the read came in).
  */

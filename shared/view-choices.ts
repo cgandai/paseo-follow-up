@@ -19,7 +19,7 @@ export const VIEW_CHOICES = {
   prs_repo: (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200 && v.includes("/"),
   /** The Pull requests page's tab when it opens without a link saying which (List, Stats or Issues). Absent: list. */
   prs_view: (v: unknown): v is "list" | "stats" | "issues" => v === "list" || v === "stats" || v === "issues",
-  /** The Pull requests page's Group by stack: `stack` joins each stack's PRs inside their sections (shared/pr-stacks.ts, invariant 1102). Absent: the flat list. */
+  /** The Pull requests page's Group by stack: `stack` joins each stack's PRs inside their sections (shared/pr-stacks.ts, invariant 1101). Absent: the flat list. */
   prs_group: (v: unknown): v is "stack" => v === "stack",
   /** PR stats' period. Absent: week. */
   stats_period: (v: unknown): v is string => typeof v === "string" && (STATS_PERIODS as readonly string[]).includes(v),

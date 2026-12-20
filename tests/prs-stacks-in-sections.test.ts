@@ -4,7 +4,7 @@ import { buildInbox, type InboxPr, type Section, type SortKey } from "../shared/
 import { connectStacks, stackElsewhere } from "../shared/pr-stacks";
 import { H, NOW, pr } from "./support/inbox-pr";
 
-// Invariant 1102 (prs-stacks-in-sections). Invented data only: people, repositories, numbers and titles are made up.
+// Invariant 1101 (prs-stacks-in-sections). Invented data only: people, repositories, numbers and titles are made up.
 const ME = ["kai-dev"];
 const asked = [{ login: "dana-l", state: "waiting" as const }];
 

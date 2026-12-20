@@ -6990,7 +6990,7 @@ function briefSinceQueue() {
  */
 /** `reviewers` (prs-reviewers, invariant 395): two more PRs with no reviewers, one on a repository nobody was asked on. */
 /** `stackMerged` (prs-stack-merged, invariant 488): a stack of four merged PRs under one open head, every string invented. */
-/** `stacks` (prs-group-by-stack, invariants 1003, 1102): the seats stack gets a second open PR, example/web a stack of two, and the roles stack splits over two sections. */
+/** `stacks` (prs-group-by-stack, invariants 1003, 1101): the seats stack gets a second open PR, example/web a stack of two, and the roles stack splits over two sections. */
 /** `staleBase` (prs-stale-base, invariant 1014): #2236 merged into main, its branch kept; #2237 still based on it. */
 /** `queue` (prs-queue, invariant 829): example/app on a Graphite merge queue (label merge-queue), example/web on GitHub's. */
 /** `assistant` (assistant-cards, docs/assistant-cards.md): eight ready PRs nobody was asked on and five still running checks; `later` adds the live changes (one asked elsewhere, one merged). */
@@ -7101,7 +7101,7 @@ function prsSearchReply(variables = {}) {
       open: { nodes: all.filter(p => p.state === "OPEN") }, merged: { nodes: all.filter(p => p.state === "MERGED") }, requested: { nodes: [] } } };
   }
   if (PRS_FIXTURE.stackMerged) open.push(node({ n: 2235, title: "Show seat usage on the billing page", hours: 2, base: "kai/seats-4", head: "kai/seats-5", asked: [dana], add: 72, del: 14, files: 4 }));
-  // prs-group-by-stack (invariant 1102): the roles stack's middle PR came back with changes, so the stack is split:
+  // prs-group-by-stack (invariant 1101): the roles stack's middle PR came back with changes, so the stack is split:
   // its base and head in Ready to merge, the middle one in Returned to you.
   if (PRS_FIXTURE.stacks) {
     const at = open.findIndex(p => p.number === 2221 && p.repository.nameWithOwner === "example/app");

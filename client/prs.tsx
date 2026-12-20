@@ -212,7 +212,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   // Group by stack (docs/prs.md#group-by-stack), kept per developer like the page's other view choices (invariant 500).
   const [groupChoice, setGroupChoice] = useViewChoice<string | null>("prs_group", null);
   const grouped = groupChoice === GROUP_STACK;
-  // Grouped (invariant 1102): the same sections, each stack's PRs together inside them.
+  // Grouped (invariant 1101): the same sections, each stack's PRs together inside them.
   const inbox = useMemo(() => { const found = searchInbox(read, search); return grouped ? { ...found, sections: connectStacks(found) } : found; }, [read, search, grouped]);
   const setGrouped = (on: boolean) => setGroupChoice(on ? GROUP_STACK : null);
   /** The review box open on a PR, with its first verdict (invariant 384; the row's Submit review · N opens it too). */
@@ -573,7 +573,7 @@ function metaLine(v: PrInboxView | undefined, now: number): string | null {
 
 type RowCtx = {
   theme: Theme; compact: boolean; now: number; inbox: Inbox;
-  /** Group by stack (invariant 1102): a stack's block in a section opens with its quiet line (`StackCaption`). */ grouped: boolean;
+  /** Group by stack (invariant 1101): a stack's block in a section opens with its quiet line (`StackCaption`). */ grouped: boolean;
   /** The sections with the counts to show: held with the list while the pointer holds it (invariant 489). */ navSections: Inbox["sections"];
   selected: string[]; outcomes: Record<string, Outcome>; open: string | null;
   selecting: boolean; toggle: (key: string) => void; openRow: (key: string) => void; act: (action: BatchKind, keys: string[]) => void;
@@ -1063,13 +1063,13 @@ function MoreButton({ ctx, row, shown, always = false }: { ctx: RowCtx; row: Row
   </View>;
 }
 
-/** Where a stacked row's other PRs sit outside the section it is drawn in (invariant 1102), for its place's tip. */
+/** Where a stacked row's other PRs sit outside the section it is drawn in (invariant 1101), for its place's tip. */
 function elsewhereOf(ctx: RowCtx, row: Row, section: string) {
   return row.stack ? stackElsewhere(ctx.inbox.sections, section, row.stack.id) : [];
 }
 
 /**
- * A row as its section draws it; grouped by stack (invariant 1102), the first row of a stack's block opens with the
+ * A row as its section draws it; grouped by stack (invariant 1101), the first row of a stack's block opens with the
  * stack's quiet line (`StackCaption`), the rail running from it down through the block.
  */
 function StackedRow({ ctx, row, first, section, rail, left, draw }: { ctx: RowCtx; row: Row; first: boolean; section: Section; rail?: { up: boolean; down: boolean }; left: number;
@@ -1083,7 +1083,7 @@ function StackedRow({ ctx, row, first, section, rail, left, draw }: { ctx: RowCt
   </>;
 }
 
-/** A section's sort, always shown in its header (invariant 1102): a press opens the section's settings, where it changes. */
+/** A section's sort, always shown in its header (invariant 1101): a press opens the section's settings, where it changes. */
 function SortLabel({ ctx, section }: { ctx: RowCtx; section: Section }) {
   const { theme } = ctx; const c = theme.colors; const tr = useText();
   const ref = useRef<View>(null);

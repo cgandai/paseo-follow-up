@@ -644,7 +644,7 @@ export function linkedRow(p: InboxPr, logins: readonly string[], now: number): R
 
 /**
  * Rows in a sort. Updated and Waiting longest keep a stack whole and in order (head first, base last), placed by its newest
- * (or oldest) PR; Title and Changes go flat unless `blocks` (Group by stack on, invariant 1102), when every sort keeps a
+ * (or oldest) PR; Title and Changes go flat unless `blocks` (Group by stack on, invariant 1101), when every sort keeps a
  * stack whole and places it by its best PR under that sort. Ties fall to the best PR's key, never the input's order.
  * Merged rows sort by when they merged, newest first.
  */

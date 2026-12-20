@@ -3,7 +3,7 @@
    (`railLinks`, `shared/pr-stacks.ts`), and its place ("2/3") names its stack and neighbours on hover (`stackTip`). A
    stack has one name everywhere (`stackLabel`): the name its agent registered, else its branches' shared prefix, else
    its bottom PR's title. Group by stack (the header's switch, the `prs_group` view choice, kept per developer as
-   invariant 500 keeps every view choice) joins each stack's PRs inside their sections (invariant 1102). Stacks are
+   invariant 500 keeps every view choice) joins each stack's PRs inside their sections (invariant 1101). Stacks are
    base→head chains among the listed PRs (`stacksOf`), so Graphite and plain GitHub stacks read the same, in every
    repository on the page. 2026-12-17, the developer: "can you do an option to group pull requests in the PRs page by
    PR stacks? Make it the best UI I've seen" and "I want to also easily know which PRs belong to a stack". Guarded by

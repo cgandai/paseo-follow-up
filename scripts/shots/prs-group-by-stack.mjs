@@ -1,4 +1,4 @@
-// --only prs-group-by-stack (invariants 1003, 1102): the Pull requests page grouped by stack (each stack's PRs together
+// --only prs-group-by-stack (invariants 1003, 1101): the Pull requests page grouped by stack (each stack's PRs together
 // inside its section), and every stacked row's rail and place when not.
 import * as fs from "node:fs/promises";
 import { join } from "node:path";

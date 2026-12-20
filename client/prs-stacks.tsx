@@ -76,7 +76,7 @@ export function GroupToggle({ theme, compact, on, onChange }: { theme: Theme; co
 }
 
 /**
- * Grouped by stack (invariant 1102): the quiet line over a stack's block in its section. The rail starts here and runs
+ * Grouped by stack (invariant 1101): the quiet line over a stack's block in its section. The rail starts here and runs
  * down through the block's rows; the line names the stack, says where its other PRs sit ("+1 in Returned to you", the
  * hover names them) and offers Copy stack. `left`: where the row's title starts, so the name lines up with it.
  */
