@@ -8,6 +8,25 @@
 //   await openHome(page, { origin: "http://127.0.0.1:<port>", serverId, failShot: "shots/home-failed.png" });
 //   await (await homeRow(page, "TKT-1 Fix the build")).click();
 
+/**
+ * A PR row's accessible name as client/stacks.tsx draws it: `${changeNoun.One} ${refOf(repo, n)}: …`, so
+ * "Pull request #142: …" (a GitLab merge request "Merge request !41: …"); with no `gitlab` it matches either forge. Scenes match rows through this, never their
+ * own regex: the "#" came in with GitLab's "!" (bcc24ca5c) and broke every scene that spelled "Pull request 142: ".
+ * tests/pr-row-name.test.ts holds it to shared/forge.ts and keeps literal row regexes out of scripts/.
+ */
+export const prRowName = (n, { gitlab } = {}) => new RegExp(`^${gitlab === true ? "Merge request !" : gitlab === false ? "Pull request #" : "(?:Pull request #|Merge request !)"}${n}: `);
+
+/**
+ * Today's headline as the daily message draws it: the stored headline, then what still waits on the developer now
+ * ("· 2 need you", `withNeeds` in shared/daily-message.ts, #884, invariant 904), which seeded workspaces add. Scenes
+ * wait for a headline only through this, never `getByText(headline, { exact: true })`: that timed out in five scenes
+ * once the seed had something waiting (#926 scan, class 4). tests/scene-fixtures.test.ts pins it to `withNeeds`.
+ */
+export const drawnHeadline = line => new RegExp(`^${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?: · \\d+ needs? you)?$`);
+
+/** Paseo's sidebar "Show more" under a project's rows: "Show 2 more" since Paseo 0.21, plain "Show more" before. */
+export const SHOW_MORE = /^Show (?:\d+ )?more$/;
+
 /** Follow-up Home's route in Paseo's web app. `serverId` is the daemon's `$PASEO_HOME/server-id`. */
 export const homeUrl = (origin, serverId) => `${origin.replace(/\/$/, "")}/h/${serverId}/plugin/follow-up/surface/follow-up`;
 
@@ -146,13 +165,6 @@ export async function openCatchUp(page, { timeout = 15_000, failShot, click = tr
   catch { throw new Error(`openCatchUp: clicked the entry but no Catch up heading showed within ${timeout} ms. url=${page.url()}`); }
   return entry;
 }
-
-/**
- * A PR row's accessible name as the product writes it (client/stacks.tsx): the forge's noun and ref, then a colon —
- * "Pull request #142: …" on GitHub, "Merge request !142: …" on GitLab (shared/forge.ts refOf). Scenes look PR rows up
- * through this, so a change to the ref's spelling is one edit here, not a dozen timeouts.
- */
-export const prRowName = n => new RegExp(`^(Pull|Merge) request [#!]?${n}: `);
 
 /**
  * Scrolls `locator` into view once the element it names holds still. A view that re-renders right after its first paint

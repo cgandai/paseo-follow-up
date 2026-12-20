@@ -75,7 +75,7 @@ async function newShots({ shoot, call, out, home, billing }) {
     await linear("error");
     await shoot(`new-fail-linear-${device}-${theme}`, vp, theme, async page => { await openFromHome(page, vp, { list: false }); await dialog(page).getByText("Couldn't read Linear").waitFor(); });
     await linear("missing");
-    await shoot(`new-no-linear-${device}-${theme}`, vp, theme, async page => { await openFromHome(page, vp, { list: false }); await dialog(page).getByText(/once Linear is connected/).waitFor(); });
+    await shoot(`new-no-linear-${device}-${theme}`, vp, theme, async page => { await openFromHome(page, vp, { list: false }); await dialog(page).getByText(/^Connect Linear to see your issues here/).first().waitFor(); });
   }
   await linear("ok");
 
@@ -174,6 +174,9 @@ async function newShots({ shoot, call, out, home, billing }) {
       const caught = await page.getByText(/ · started · Undo for \d+ min$/).filter({ visible: true }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
       check(`${device} ${theme}: Home's row says started, not still creating`, caught);
     });
+    // Home's row for the dispatches just made: Undo inside the window. Shot before the failed dispatches, which a wide
+    // re-drive repeats: Home shows the newest 3 (homeRecords), so later failures would push the Undo row off.
+    await shoot(name("home-row"), vp, theme, async page => { await openHome(page); await narrow(page, vp); await page.getByRole("button", { name: /^Undo / }).filter({ visible: true }).first().waitFor(); });
     await shoot(name("fail-worktree"), vp, theme, async page => {
       const action = await startWords(page, vp, `Fix the export button's spacing (${++n}).`);
       { const b = dialog(page).getByRole("button", { name: /^Base branch main/ }).filter({ visible: true }).first(); await b.scrollIntoViewIfNeeded(); await b.click(); }
@@ -189,8 +192,6 @@ async function newShots({ shoot, call, out, home, billing }) {
       await realSpeed(async () => { await dialog(page).getByRole("button", { name: "Try elsewhere" }).click(); await toastLine(page, /^Tidy the audit log.* didn't start: /).waitFor({ timeout: DISPATCH_WAIT }); });
       check(`${device} ${theme}: an agent failure's toast offers Change agent`, await toastButton(page, /^Change agent/).count() > 0);
     });
-    // Home's row for the dispatches just made: Undo inside the window.
-    await shoot(name("home-row"), vp, theme, async page => { await openHome(page); await narrow(page, vp); await page.getByRole("button", { name: /^Undo / }).filter({ visible: true }).first().waitFor(); });
   }
   // a-taken-issue-is-not-a-suggestion: APP-142 (linked by Billing retries) and APP-160 (named by Webhook signing's PR
   // title) fold into one last row; opened, each is muted and names its workspace, and ↵ opens it. All taken: one line.
@@ -225,7 +226,8 @@ async function newShots({ shoot, call, out, home, billing }) {
     await shoot(`new-entry-home-${theme}`, DESKTOP, theme, async page => { await openHome(page); await page.getByRole("button", { name: /^Dispatch \(Ctrl\+Shift\+O\)$/ }).click(); await dialog(page).waitFor(); });
     await shoot(`new-entry-cmdk-${theme}`, DESKTOP, theme, async page => {
       await openHome(page); await page.keyboard.press("Control+k"); await page.keyboard.type("new");
-      const item = page.getByText("Follow-up: Dispatch… (Ctrl+Shift+O)", { exact: true }).filter({ visible: true }).first();
+      // Paseo 0.21's Command Center draws the shortcut as a badge of its own; older ones put it in the title.
+      const item = page.getByText(/^Follow-up: Dispatch…(?: \(Ctrl\+Shift\+O\))?$/).filter({ visible: true }).first();
       await item.waitFor(); await shoot.now(`new-cmdk-row-${theme}`, page, theme);
       await item.click(); await dialog(page).waitFor();
     });
@@ -308,6 +310,17 @@ async function newShots({ shoot, call, out, home, billing }) {
   // the Paseo tip in Settings → Dispatch, the sidebar with the row off (Home's + Dispatch still opens
   // it), and on again. `--shot '^new-row'` runs only these.
   const rowSwitch = page => page.getByRole("switch", { name: "Dispatch in the sidebar" }).filter({ visible: true }).first();
+  // Sets the switch rather than flipping it, so the wide re-drive of a shot leaves it where the shot wants it. The
+  // switch draws before its setting loads (a fresh page can read off, then show on), so it must hold the state twice.
+  const setRowSwitch = async (page, on) => {
+    const isOn = async () => await rowSwitch(page).getAttribute("aria-checked") === "true";
+    for (let i = 0; i < 30; i++) {
+      if (await isOn() !== on) { await rowSwitch(page).click(); await page.waitForTimeout(500); continue; }
+      await page.waitForTimeout(500);
+      if (await isOn() === on) return;
+    }
+    throw new Error(`new: the Dispatch in the sidebar switch never stayed ${on ? "on" : "off"}`);
+  };
   const sideRow = page => page.getByRole("button", { name: "Dispatch", exact: true }).filter({ visible: true });
   const tip = page => page.getByText(/Paseo's own New workspace row starts an empty workspace/).filter({ visible: true });
   for (const theme of ["light", "dark"]) {
@@ -323,8 +336,7 @@ async function newShots({ shoot, call, out, home, billing }) {
     }
     await shoot(`new-row-off-${theme}`, DESKTOP, theme, async page => {
       await openSettingsAt(page, "new", DESKTOP);
-      await rowSwitch(page).click();
-      await page.waitForFunction(() => !document.querySelector('[role="switch"][aria-label="Dispatch in the sidebar"][aria-checked="true"]'));
+      await setRowSwitch(page, false);
       check(`${theme}: off, the tip goes too`, await tip(page).count() === 0);
       await openHome(page); await openChat(page, billing.title, billing.prompt); await page.waitForTimeout(800);
       check(`${theme}: off, the sidebar has no Dispatch row`, await sideRow(page).count() === 0);
@@ -334,8 +346,7 @@ async function newShots({ shoot, call, out, home, billing }) {
     });
     await shoot(`new-row-on-${theme}`, DESKTOP, theme, async page => {
       await openSettingsAt(page, "new", DESKTOP);
-      await rowSwitch(page).click();
-      await page.waitForFunction(() => !!document.querySelector('[role="switch"][aria-label="Dispatch in the sidebar"][aria-checked="true"]'));
+      await setRowSwitch(page, true);
       await openHome(page); await openChat(page, billing.title, billing.prompt); await sideRow(page).first().waitFor();
       check(`${theme}: on again, one Dispatch row`, await sideRow(page).count() === 1);
     });
