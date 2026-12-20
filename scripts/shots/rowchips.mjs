@@ -56,13 +56,15 @@ async function rowChipShots({ shoot, out }) {
     // (the "+N" count's room) flipped a red PR chip in and out several times a second (2026-12-20). Sweep the list a
     // pixel at a time and watch each rail's state (hidden chips, "+N") for 24 frames after the first two: one change
     // at most, then still.
-    const flips = [], unmeasured = [];
+    const flips = [], unmeasured = [], moved = [], perWidth = [];
     for (let list = 460; list >= 300; list -= 1) {
       await page.locator('[data-testid="follow-up-home-split-side"]').evaluate((el, w) => el.style.setProperty("width", `${w}px`, "important"), Math.round((await page.locator('[data-testid="follow-up-home-split"]').boundingBox()).width - list));
       const seen = await page.evaluate(frames => new Promise(done => {
         const snap = () => Object.fromEntries([...document.querySelectorAll('[id^="follow-up-row-"]')].flatMap(row => {
           const rail = row.querySelector('[data-testid="follow-up-row-chips"]');
-          return rail ? [[row.id, `${rail.querySelectorAll('[data-testid="follow-up-row-chip-hidden"]').length}/${rail.querySelector('[data-testid="follow-up-row-chips-more"]')?.textContent ?? ""}`]] : [];
+          // Each chip's drawn width too: the fit latch keys on it, so a folded chip must measure as it does shown.
+          const widths = [...(rail.firstElementChild?.children ?? [])].map(ch => Math.round(ch.getBoundingClientRect().width)).join(",");
+          return rail ? [[row.id, `${rail.querySelectorAll('[data-testid="follow-up-row-chip-hidden"]').length}/${rail.querySelector('[data-testid="follow-up-row-chips-more"]')?.textContent ?? ""}#${widths}`]] : [];
         }));
         const out = []; let n = 0;
         const tick = () => { if (n++ >= 2) out.push(snap()); if (out.length < frames) requestAnimationFrame(tick); else done(out); };
@@ -70,13 +72,20 @@ async function rowChipShots({ shoot, out }) {
       }), 24);
       // A width where no rail was sampled measured nothing: it fails rather than passing empty.
       if (!seen.length || seen.some(frame => !Object.keys(frame).length)) unmeasured.push(list);
+      let most = 0;
       for (const id of Object.keys(seen[0] ?? {})) {
-        const states = seen.map(s => s[id]); const changes = states.filter((x, i) => i && x !== states[i - 1]).length;
+        const states = seen.map(s => (s[id] ?? "").split("#")[0]); const changes = states.filter((x, i) => i && x !== states[i - 1]).length;
+        const widths = new Set(seen.map(s => (s[id] ?? "").split("#")[1]));
+        most = Math.max(most, changes);
         if (changes > 1) flips.push({ list, row: id.slice(0, 40), changes, states: [...new Set(states)] });
+        if (widths.size > 1) moved.push({ list, row: id.slice(0, 40), widths: [...widths] });
       }
+      perWidth.push([list, most]);
     }
     check("every swept width measured the rails (no width passes with nothing sampled)", unmeasured.length === 0, { unmeasured: unmeasured.slice(0, 12), count: unmeasured.length });
     check("every rail settles: a row's chips change at most once at a width, then hold", flips.length === 0, { flips: flips.slice(0, 12), count: flips.length });
+    check("a folded chip measures as it does shown: each chip's drawn width holds across a width's frames", moved.length === 0, { moved: moved.slice(0, 12), count: moved.length });
+    await fs.writeFile(join(out, "rowchips-sweep.json"), JSON.stringify({ widths: perWidth.length, maxChanges: Math.max(0, ...perWidth.map(w => w[1])), perWidth }, null, 1));
     // The edge width as frames (2026-12-20 before/after): the list at 305 px, where main flipped a red PR chip and "+1",
     // six frames apart, with each row's label, box and rail state (hidden chips / "+N") for the red boxes.
     await narrowTo(page, 305);
