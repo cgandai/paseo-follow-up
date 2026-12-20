@@ -18,6 +18,7 @@ test("the Pull requests page is offered only once the host is found to have some
     rpc: async () => answer,
   };
   assert.equal(entry.prsEntryShown(true), false, "before the worker answers, nothing is offered");
+  entry.publishDisplay({ sidebar_rows: "four" }); // the row of its own (one row, the default, makes it a button)
   const stop = entry.contributePrsRow(client as never, (() => undefined) as never);
   await settle();
   assert.equal(entry.prsOffered(), false);

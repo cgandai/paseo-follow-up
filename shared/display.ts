@@ -7,6 +7,7 @@ import { DEFAULT_SEARCH_SHORTCUT, NEW_SHORTCUTS, SEARCH_SHORTCUTS } from "./sear
 import { FILES_VIEWS } from "./file-tree";
 import { viewChoicesSchema } from "./view-choices";
 import { lazySchema } from "./lazy-schema";
+import { SPLIT_FIELDS, type SplitField } from "./split";
 
 /** Home's right pane as a share of Home's width: the default and the range set_display and the divider accept. */
 /**
@@ -37,13 +38,17 @@ export function followUpRowMigration<T extends { enable_follow_up_sidebar_row?: 
 export const rankerEnabled = (values: { enable_ranker?: boolean } | null | undefined, install: "fresh" | "existing" | null | undefined): boolean =>
   values?.enable_ranker ?? install !== "fresh";
 
+/** Display `sidebar_rows`: Follow-up's sidebar as one row (the default when unset) or four. */
+export const SIDEBAR_ROWS = ["one", "four"] as const;
+export type SidebarRows = (typeof SIDEBAR_ROWS)[number];
+
 export const HOME_DETAIL_DEFAULT = 0.42;
-export const HOME_DETAIL_MIN = 0.2;
-export const HOME_DETAIL_MAX = 0.8;
+export const [HOME_DETAIL_MIN, HOME_DETAIL_MAX] = SPLIT_FIELDS.home_detail_fraction;
 /** Catch up's queue rail on desktop (side-panes-are-resizable): its share of the width. */
 export const CATCH_UP_RAIL_DEFAULT = 0.28;
-export const CATCH_UP_RAIL_MIN = 0.16;
-export const CATCH_UP_RAIL_MAX = 0.5;
+export const [CATCH_UP_RAIL_MIN, CATCH_UP_RAIL_MAX] = SPLIT_FIELDS.catch_up_rail_fraction;
+/** A divider's share as a Display field (every-divider-is-saved): clamped to its range, optional with no default. */
+const splitShare = (field: SplitField) => z.number().min(SPLIT_FIELDS[field][0]).max(SPLIT_FIELDS[field][1]).optional();
 
 /** Where opening a workspace lands (Display `open_workspace_on`): its workspace view's tab, or its main agent's chat. */
 export const OPEN_WORKSPACE_ON = ["view", "chat"] as const;
@@ -141,10 +146,15 @@ export const displayPreferences = defineSettings({
     home_view: homeViewSchema.optional(),
     // 2.1: the share of Home's width the right pane (the brief or the selected item) takes, set by dragging the divider
     // (client/split.tsx). A fraction, so it carries across window sizes; absent means HOME_DETAIL_DEFAULT.
-    home_detail_fraction: z.number().min(HOME_DETAIL_MIN).max(HOME_DETAIL_MAX).optional(),
+    home_detail_fraction: splitShare("home_detail_fraction"),
     // 2.2: the share of Catch up's width its queue rail takes on desktop (client/catch-up.tsx, client/split.tsx).
     // Absent means CATCH_UP_RAIL_DEFAULT.
-    catch_up_rail_fraction: z.number().min(CATCH_UP_RAIL_MIN).max(CATCH_UP_RAIL_MAX).optional(),
+    catch_up_rail_fraction: splitShare("catch_up_rail_fraction"),
+    // 2.10 (every-divider-is-saved): the Pull requests page's pane beside its list, and the workspace view's index
+    // column (before, per device only). Absent means the divider's own default (`prPaneFraction`,
+    // `indexDefaultFraction`), which follows the window's width.
+    prs_pane_fraction: splitShare("prs_pane_fraction"),
+    view_index_fraction: splitShare("view_index_fraction"),
     // 2.1: the key that opens Home with the cursor in its search from anywhere in Paseo (shared/search-key.ts).
     // Absent means DEFAULT_SEARCH_SHORTCUT (CmdShiftK or Ctrl+Shift+K); "none" turns it off.
     // The retired preset must not invalidate the entire saved Display document.
@@ -172,8 +182,11 @@ export const displayPreferences = defineSettings({
     enable_issues: z.boolean().default(false),
     issue_triage: triageSettingsSchema.optional(),
     // 2.9 (one-sidebar-row): one sidebar row instead of four. Follow-up's own row carries a button for each other row
-    // that is on (Dispatch, Catch up, Pull requests) and Settings; the other rows are not registered. Off by default.
-    enable_one_sidebar_row: z.boolean().default(false),
+    // that is on (Dispatch, Catch up, Pull requests) and Settings; the other rows are not registered. 2.9.1: one row is
+    // the default, so no default here (invariant 1107, `display-defaults-stay-unset`): unset reads "one" (`oneRowOn`), and
+    // only the developer's choice is ever stored. 2.9.0's `enable_one_sidebar_row` had `.default(false)`, which Paseo
+    // wrote to disk on any Display save, chosen or not; it is no longer a key, so zod drops it on read.
+    sidebar_rows: z.enum(SIDEBAR_ROWS).optional(),
     // 2.8 (invariant 434): how the Pull requests pane lists a PR's changed files, "list" (the default when absent) or
     // "tree" (folders that fold). Its List / Tree switch writes it; set_display sets it.
     prs_files_view: z.enum(FILES_VIEWS).optional(),
@@ -232,9 +245,9 @@ export const DISPLAY_KEYS: readonly string[] = [
   "enable_header_button", "enable_follow_up_sidebar_row", "showSidebar", "enable_composer_pill", "enable_inbox",
   "enable_inbox_pr_closed", "enable_brief_nudge", "enable_overseer", "enable_ranker", "enable_trust_bypass",
   "home_sort", "sidebar_sort", "home_active", "sidebar_active", "notices_seen", "home_view", "home_detail_fraction",
-  "catch_up_rail_fraction", "search_shortcut", "new_shortcut", "enable_new_sidebar_row",
+  "catch_up_rail_fraction", "prs_pane_fraction", "view_index_fraction", "search_shortcut", "new_shortcut", "enable_new_sidebar_row",
   "enable_catch_up_sidebar_row", "enable_dispatch", "enable_compass", "enable_prs", "enable_prs_sidebar_row", "enable_issues", "issue_triage",
-  "enable_one_sidebar_row",   "prs_files_view", "view_choices", "open_workspace_on", "header_button_opens", "enable_dock_beside_chat",
+  "sidebar_rows", "prs_files_view", "view_choices", "open_workspace_on", "header_button_opens", "enable_dock_beside_chat",
   "enable_cards", "enable_chat_questions", "enable_summaries", "enable_chat_cards", "enable_workspace_view_beta",
   "language", "sidebar_view_request",
 ];

@@ -1,0 +1,1 @@
+- A pull request's description, reviews and comments now read at regular text size, and follow Paseo's Content size setting.
