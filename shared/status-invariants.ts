@@ -1,6 +1,7 @@
+import { clipText } from "./clip-text";
 import { realPrError } from "./pr-error";
 import { baseMergedLine, landingBranch, mergeBlockers } from "./pr-actions";
-import { carriesBriefWords, joinedAsks } from "./one-ask";
+import { alertCard, carriesBriefWords, joinedAsks } from "./one-ask";
 import { boundHistory } from "./history";
 import { leadsWithQuestionNumber } from "./question-title";
 import { questionFields } from "./section-search";
@@ -442,15 +443,38 @@ export const INVARIANTS: Invariant[] = [
     id: "another-plugin-s-ask-is-one-needs-you-row",
     why: "2026-12-05, the attention-inbox proposal: five plugins flagged what needs a person five ways (a pill on every composer, a chat card, a list row, a red dot, a toast). Each live item another plugin sends about a tracked workspace is exactly one Needs-you item there, an expired one none, and its button only ever calls the plugin that sent it.",
     check(w, now) {
-      const items = liveNeedItems(w, now).filter(i => i.kind === "alert");
+      const live = liveNeedItems(w, now);
+      const items = live.filter(i => i.kind === "alert");
+      // one-request-one-item: an item a blocked task's card carries is shown as that card.
+      const onCards = live.flatMap(i => i.kind === "question" && i.alerts ? i.alerts.map(alertNeedKey) : []);
       for (const a of w.alerts ?? []) {
         const key = alertNeedKey(a);
-        const shown = items.filter(i => i.key === key).length;
+        const shown = items.filter(i => i.key === key).length + onCards.filter(k => k === key).length;
         const dismissed = isDismissedNeed(w, key, `${key}|${a.title}|${a.severity}`);
         if (a.action && a.action.plugin !== a.source) return `${key}: its button calls ${a.action.plugin}, not the plugin that sent it`;
         if (!w.enable_tracking || w.archived) continue;
         if (!alertLive(a, now) && shown) return `${key}: expired at ${a.expiresAt} but still in Needs you`;
         if (alertLive(a, now) && !dismissed && shown !== 1) return `${key}: live, shown ${shown} times in Needs you`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "one-request-one-item",
+    why: "2026-12-20, the developer: \"the agent requested me the same stuff multiple times\". Connecting an outside service took three steps, and at the sign-in step the connecting plugin's own row sat in Needs you beside the blocked task's Done card for the same sign-in: one request, two items and two counts. Another plugin's item about an agent's blocked ask is that card, and a blocked task has at most one open card.",
+    check(w, now) {
+      const live = liveNeedItems(w, now);
+      for (const i of live) {
+        if (i.kind !== "alert" || !i.agentId) continue;
+        const a = (w.alerts ?? []).find(x => alertNeedKey(x) === i.key);
+        const card = a ? alertCard(a, w.questions ?? [], w.obligations) : null;
+        if (card && live.some(x => x.kind === "question" && x.questionId === card.id)) return `${i.key}: shown beside ${card.id}, the card of the same ask`;
+      }
+      const open = new Map<string, string>();
+      for (const q of w.questions ?? []) {
+        if (q.via !== "task" || !q.taskId || !isOpen(q)) continue;
+        if (open.has(q.taskId)) return `task ${q.taskId}: two open cards (${open.get(q.taskId)}, ${q.id})`;
+        open.set(q.taskId, q.id);
       }
       return null;
     },
@@ -1104,6 +1128,23 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "a-display-cut-ends-at-a-word",
+    why: "2026-12-20, the developer: \"you had your \"needs you\" item title cut off btw\". A blocked task's Needs-you card carried the task's title cut at 120 characters, mid-word and with no \"…\" (\"… find the real cause, name i\"). A question keeps its task's title whole (up to QUESTION_TITLE_MAX) and the screen clamps it; a cap Follow-up needs cuts at a word with \"…\" (shared/clip-text.ts clipText).",
+    check(w) {
+      for (const q of w.questions ?? []) {
+        if (!q.taskId || q.answer || q.closed) continue;
+        const o = w.obligations.find(o => o.id === q.taskId);
+        const whole = o ? o.title.trim() : "";
+        if (!whole || q.title === whole || q.title.length >= whole.length) continue;
+        const kept = q.title.endsWith("\u2026") ? q.title.slice(0, -1) : null;
+        const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+        if (kept === null && lower(whole).startsWith(lower(q.title))) return `${q.id}'s title is its task's title cut without "…": "${q.title.slice(-30)}"`;
+        if (kept !== null && lower(whole).startsWith(lower(kept)) && /\S/.test(whole.charAt(kept.length)) && /\S$/.test(kept)) return `${q.id}'s title is cut inside a word: "…${kept.slice(-30)}…"`;
+      }
+      return null;
+    },
+  },
+  {
     id: "a-question-always-asks-the-developer-something",
     why: "2026-11-12 Q48: a task the agent marked blocked on a PR became an open question whose text was the task's evidence, with no options, in the developer's Needs you; they answered \"what's the question to me?\". A task asks only when blocked on the developer, with its own ask (shared/model.ts blockedOnDeveloper, server/questions.ts syncTaskQuestions).",
     check(w, now) {
@@ -1113,7 +1154,7 @@ export const INVARIANTS: Invariant[] = [
         if (q.taskId && q.taskRevision !== null) {
           const o = w.obligations.find(o => o.id === q.taskId);
           if (!o || !blockedOnDeveloper(o)) return `${q.id} is open for a task that isn't blocked on the developer`;
-          if (q.question !== o.ask!.trim()) return `${q.id} asks "${q.question.slice(0, 60)}" instead of its task's question`;
+          if (q.question !== o.ask!.trim()) return `${q.id} asks "${clipText(q.question, 60)}" instead of its task's question`;
         }
       }
       return null;

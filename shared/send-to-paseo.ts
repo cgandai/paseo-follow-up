@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
 
@@ -55,7 +56,7 @@ export type SendToPaseoView = z.infer<typeof sendToPaseoViewSchema>;
 export type PluginRow = { id: string; enabled?: boolean; status?: string; error?: string | null };
 export type BridgeSummary = { state: "starting" | "running" | "failed" | "stopped"; paired: boolean };
 const RUNNING = ["running", "loaded", "ready"];
-const clip = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 240);
+const clip = (s: string) => clipText(s.replace(/\s+/g, " ").trim(), 240);
 
 /**
  * The view from what the worker read. `rows` null: Paseo's plugin list couldn't be read (unknown, never absent).

@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { z } from "zod";
 import { isBotActor } from "./bot";
 import { lazySchema } from "./lazy-schema";
@@ -128,7 +129,7 @@ export function parseStatsRecord(node: Node): StatsRecord {
   if (node.timelineItems?.pageInfo?.hasNextPage) fl |= FLAG.timelineTruncated;
   const record: StatsRecord = {
     n: number, a: author, ...(isBotActor(node.author) ? { ab: 1 as const } : {}),
-    t: typeof node.title === "string" ? node.title.slice(0, TITLE_MAX) : "",
+    t: typeof node.title === "string" ? clipText(node.title, TITLE_MAX) : "",
     c, u, r, k, m: seconds(node.mergedAt), x: seconds(node.closedAt),
     s: STATE[node.state as keyof typeof STATE] ?? "O", d: !!node.isDraft,
     add: count(node.additions), del: count(node.deletions), f: count(node.changedFiles),

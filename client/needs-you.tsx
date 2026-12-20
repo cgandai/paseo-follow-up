@@ -15,6 +15,8 @@ import { useRoutedRpc as useRpc } from "./fleet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { resyncLists } from "./live-copies";
 import { AlertAction } from "./alert-press";
+import { CardAlert } from "./card-alert";
+import { alertFailed } from "../shared/alerts";
 import { answerQuestionRpc, checkPrActionRpc, controlRpc, queueActionRpc, sendRpc } from "../shared/contracts";
 import { agentName, ungroupedNeeds, waitingOnOthers, workspaceSnoozed, type NeedItem } from "../shared/attention";
 import { groupNeeds, memberItems, waitingLine } from "../shared/needs-group";
@@ -152,7 +154,11 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
             after={reply => { if (reply.gone) resyncLists(); refresh(); actions.after?.(); }}
             button={(press, pressing, shape) => <Button theme={theme} compact={compact} kind={item.severity === "critical" ? "primary" : "secondary"} icon={shape.link ? "ExternalLink" : undefined} title={shape.label} accessibilityLabel={`${shape.label}: ${item.title}`} loading={pressing} disabled={busy || pressing} onPress={press} />} />
         : item.agentId && actions.openAgent ? <Button theme={theme} compact={compact} icon="MessageSquare" title={tr("needsYou.needsYou.openChat")} onPress={() => actions.openAgent!(item.agentId!)} /> : null;
-      case "question": return actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title={tr("needsYou.needsYou.answer")} accessibilityLabel={tr("needsYou.needsYou.answer2", { detail: questionSpoken({ id: item.questionId, title: item.title }) })} onPress={() => actions.openQuestion!(item.questionId)} />;
+      // one-request-one-item: a card carrying other plugins' items draws their buttons first (the card's own, CardAlert), then Answer.
+      case "question": return <>
+          {!!item.alerts && <CardAlert workspace={w} questionId={item.questionId} theme={theme} compact={compact} now={now} part="buttons" disabled={busy} after={() => { refresh(); actions.after?.(); }} />}
+          {actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title={tr("needsYou.needsYou.answer")} accessibilityLabel={tr("needsYou.needsYou.answer2", { detail: questionSpoken({ id: item.questionId, title: item.title }) })} onPress={() => actions.openQuestion!(item.questionId)} />}
+        </>;
       case "answer": return <>
           <Button theme={theme} compact={compact} kind="primary" icon="RotateCcw" title={tr("needsYou.needsYou.retry")} accessibilityLabel={tr("needsYou.needsYou.sendYourAnswerAgain", { questionId: item.questionId })} loading={resendAnswer.isPending} disabled={busy} onPress={() => resendAnswer.mutate(item.questionId)} />
           {actions.openAgent && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquare" title={tr("needsYou.needsYou.openAgent")} accessibilityLabel={tr("needsYou.needsYou.openTheAgentSChatToCheck", { questionId: item.questionId })} onPress={() => { const q = allQuestions(w).find(x => x.id === item.questionId); actions.openAgent!(q?.askedBy ?? w.mainAgentId); }} />}
@@ -242,6 +248,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
             {"detail" in item && !!item.detail && !sameText(item.detail, item.title) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "question" ? 2 : item.kind === "alert" && item.field?.secret ? undefined : 3} style={t.meta}>{item.detail}</RichText>}
             {scopeLine && <RichText textRole="ui" style={t.meta}>{scopeLine}</RichText>}
             {item.kind === "alert" && item.failed && <Text style={[t.small, { color: c.statusDanger }]}>{item.failed}</Text>}
+            {item.kind === "question" && item.alerts?.map(a => a.failed && <Text key={`failed:${a.key}`} style={[t.small, { color: c.statusDanger }]}>{alertFailed(a)}</Text>)}
             {item.kind === "question" && <QuestionState workspace={w} questionId={item.questionId} theme={theme} />}
             {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={repoOfKey(item.prKey)} theme={theme} compact={compact} />}
             {(button || ((item.kind === "send" || item.kind === "finish") && item.blocker)) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 5 }}>

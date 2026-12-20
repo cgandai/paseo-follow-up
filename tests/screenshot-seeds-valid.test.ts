@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { validateNeedsYou, type NeedsYouCall } from "../shared/brief";
+import { askInputProblem } from "../server/questions";
 
 const require = createRequire(import.meta.url);
 const babel = require("@babel/core");
@@ -41,4 +42,40 @@ test("screenshot seeds: every needs_you seed passes the needs_you tool's own rul
     try { validateNeedsYou(input, ref => ref); return []; } catch (e) { return [`${at}: ${(e as Error).message.slice(0, 120)}`]; }
   });
   assert.deepEqual(refused, [], "the daemon refuses these seeds, so their scenes die at seeding");
+});
+
+/**
+ * Every `rpc("follow.ask-question", { … })` seed and every scene's `call("follow.ask-question", { … })`, with the parts
+ * of its input that are literals (an `agentId` read from the seeded run is left out). 2026-12-19: #1035's enter-send
+ * setup asked ny-lone's question again without `recommend`, the daemon refused it, and only the -w2000 copy died.
+ */
+function askSeeds(): { at: string; input: Record<string, unknown> }[] {
+  const out: { at: string; input: Record<string, unknown> }[] = [];
+  for (const file of files) {
+    const ast = babel.parseSync(readFileSync(file, "utf8"), { sourceType: "module", configFile: false, babelrc: false });
+    traverse(ast, {
+      CallExpression(p: any) {
+        const [name, input] = p.node.arguments;
+        if (!["rpc", "call"].includes(p.node.callee.name) || name?.value !== "follow.ask-question" || input?.type !== "ObjectExpression") return;
+        if (p.findParent((q: any) => q.isConditionalExpression() && q.node.test.name === "before" && p.isDescendant(q.get("consequent")))) return;
+        const value: Record<string, unknown> = {};
+        let whole = true;
+        for (const prop of p.get("arguments.1.properties")) {
+          if (!prop.isObjectProperty() || prop.node.computed) { whole = false; continue; }
+          const key = prop.node.key.name ?? prop.node.key.value;
+          const v = prop.get("value").evaluate();
+          if (v.confident) value[key] = v.value; else if (["options", "recommend", "links"].includes(key)) whole = false;
+        }
+        if (whole && value.title) out.push({ at: `${file}:${p.node.loc.start.line}`, input: value });
+      },
+    });
+  }
+  return out;
+}
+
+test("screenshot seeds: every literal ask-question seed passes askQuestion's input rules", () => {
+  const seeds = askSeeds();
+  assert.ok(seeds.length >= 3, `found the ask-question seeds (${seeds.length})`);
+  const refused = seeds.flatMap(({ at, input }) => { const problem = askInputProblem(input as never); return problem ? [`${at}: ${problem}`] : []; });
+  assert.deepEqual(refused, [], "the daemon refuses these asks, so the shot that seeds them dies");
 });
