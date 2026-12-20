@@ -690,11 +690,14 @@ export function answerStatus(q: Pick<Question, "answer">): AnswerStatus | null {
  * failed is the developer's answer (a check) but never reads as received (2026-11-16 harness renders: a Failed answer
  * sat in a green block under "Check the agent's chat, then Retry").
  */
-export function answerHeading(q: Pick<Question, "answer" | "options">): { text: string; delivered: boolean } | null {
+export function answerHeading(q: Pick<Question, "answer" | "options">): { text: string; lead: string; label: string; agentWords: boolean; delivered: boolean } | null {
   const a = q.answer, s = answerStatus(q);
   if (!a || !s) return null;
-  const label = isOther(a.choice) ? OTHER_LABEL : answerLabel(q, a.choice);
-  return { text: `${a.by === "agent" ? "Answered in chat: " : "You answered "}${label}`, delivered: s.delivered };
+  const other = isOther(a.choice);
+  const label = other ? OTHER_LABEL : answerLabel(q, a.choice);
+  const lead = a.by === "agent" ? "Answered in chat: " : "You answered ";
+  // `lead` is Follow-up's words; `label` is the agent's option (Content size), or Something else, Follow-up's own.
+  return { text: `${lead}${label}`, lead, label, agentWords: !other, delivered: s.delivered };
 }
 /** A brief card over questions (its decisions): the least delivered of their answers, so it never reads Answered early. */
 export function briefAnswerStatus(questionIds: readonly string[], questions: readonly Pick<Question, "id" | "answer">[]): AnswerStatus | null {

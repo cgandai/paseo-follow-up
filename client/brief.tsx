@@ -9,6 +9,7 @@ import { LinkWorkspaceProvider, openLinkQuietly } from "./open-link";
 import { browserKey, liveBriefKey, LIVE_BRIEF_POLL_MS, workspaceKey } from "./keys";
 import { Platform, View, useWindowDimensions } from "react-native";
 import { Pressable, Text } from "./text";
+import { useRoleScale } from "./type-scale";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { useRoutedRpc as useRpc } from "./fleet";
@@ -194,6 +195,8 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [details, setDetails] = useState(false);
   const [fullContext, setFullContext] = useState(false);
+  // The context is the agent's words at Content size: a larger size fits fewer characters a line (clamps).
+  const contentScale = useRoleScale("content");
   // Only the copy whose "Add note" was pressed takes focus: the chat, the panel and Home can show the same card, and a
   // field opening in another copy (the store is shared) must never pull the caret out of the one being typed in.
   const [focusNote, setFocusNote] = useState<string | null>(null);
@@ -263,7 +266,7 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
       <RichText selectable linkColor={c.foreground} numberOfLines={readonly || fullContext ? undefined : CONTEXT_LINES} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 19 }}>{b.context}</RichText>
     </View>}
     {/* Clamped by lines (a word boundary, with an ellipsis), never cut in the data; long context opens in full. */}
-    {showExtra && !readonly && clamps(b.context, CONTEXT_LINES, contextWidth) && <Reveal label="Show more" openLabel="Show less" open={fullContext} onPress={() => setFullContext(v => !v)} c={c} compact={compact} />}
+    {showExtra && !readonly && clamps(b.context, CONTEXT_LINES, contextWidth / contentScale) && <Reveal label="Show more" openLabel="Show less" open={fullContext} onPress={() => setFullContext(v => !v)} c={c} compact={compact} />}
 
     {/* ask-to-run-shows-the-command: an Action's command after its reason, verbatim with Copy and Open in terminal, while it asks. */}
     {!readonly && !!b.command && <CommandRow command={b.command} workspaceId={b.workspaceId ?? workspace?.id ?? null} theme={{ colors: c } as Theme} compact={compact} />}

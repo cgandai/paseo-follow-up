@@ -9,6 +9,7 @@ import { allQuestions, answerTextOf } from "../shared/outside-run";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
+import { TextRole, type TextRoleName } from "./type-scale";
 import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, Modal, ScrollView, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -105,12 +106,13 @@ function deliveryLine(w: ListWorkspace, q: ListQuestion, now: number): { icon: s
  * row tints and `children` (the note, or Something else's answer) opens inside it, so the block has one text field
  * and it sits where the choice is. Setup's Updates choice uses it with no letter.
  */
-export function OptionCard({ theme, letter, label, consequence, recommended, selected, disabled, onPress, compact, dense = false, own = false, clamp, reader = false, children }: { theme: Theme; letter?: string; own?: boolean;
+export function OptionCard({ theme, letter, label, consequence, recommended, selected, disabled, onPress, compact, dense = false, own = false, textRole, clamp, reader = false, children }: { theme: Theme; letter?: string; own?: boolean;
+  /** Follow-up's own choices (setup's Updates step) pass `ui`; an agent's option leaves it unset (OptionRow). */ textRole?: TextRoleName;
   /** The new view's reader: every consequence reads whole (consequenceLines). */ reader?: boolean;
   /** Lines of the consequence while not picked (an option: 2, so the pill still shows what sets it apart); picked, it reads in full. */ clamp?: number; label: string; consequence?: string; recommended: boolean; selected: boolean; disabled: boolean; onPress: () => void; compact: boolean; dense?: boolean;
   /** Opens inside the row while it is picked: the note on a letter, the answer on Something else. */
   children?: ReactNode }) {
-  return <OptionRow c={theme.colors} letter={letter} own={own} label={label} consequence={consequence} consequenceLines={consequenceLines({ selected, reader, badge: !!(letter || own), clamp })}
+  return <OptionRow c={theme.colors} letter={letter} own={own} textRole={textRole} label={label} consequence={consequence} consequenceLines={consequenceLines({ selected, reader, badge: !!(letter || own), clamp })}
     recommended={recommended} selected={selected} disabled={disabled} onPress={onPress} compact={compact} dense={dense}>{children}</OptionRow>;
 }
 
@@ -471,7 +473,9 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     {heading && <View style={{ gap: 6, padding: 10, borderRadius: 8, backgroundColor: heading.delivered ? tint(c.statusSuccess, c) : c.surface1 }}>
       <View style={{ flexDirection: "row", gap: 6 }}>
         <View style={{ paddingTop: 2 }}><Icon name="CircleCheck" size={13} color={heading.delivered ? c.statusSuccess : c.foregroundMuted} /></View>
-        <RichText textRole="ui" selectable style={[t.label, { flex: 1 }]}>{heading.text}</RichText>
+        {/* "You answered" is Follow-up's (Interface size); the option's label after it is the agent's words (Content size). */}
+        <RichText textRole="ui" selectable style={[t.label, { flex: 1 }]}
+          trail={heading.agentWords ? <TextRole role="content"><Text style={t.label}>{heading.label}</Text></TextRole> : undefined}>{heading.agentWords ? heading.lead : heading.text}</RichText>
       </View>
       {!!q.answer?.words && <RichText selectable style={[t.meta, { color: c.foreground, paddingLeft: 19 }]}>{q.answer.words}</RichText>}
       {delivery && <View style={{ flexDirection: "row", gap: 6, paddingLeft: 19 }}>
@@ -701,6 +705,8 @@ export function ActivityCard({ workspace: w, theme, compact, now, open, toggle, 
     {empty ? null : tab === "timeline" ? <View style={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 6, borderTopWidth: 1, borderTopColor: c.border }}>
       {rows.map(({ row: r, hit }, i) => {
         const color = toneColor(c, r.tone);
+        // "took 3m" is Follow-up's, drawn after the detail at Interface size even when the detail is the agent's words.
+        const took = [r.detail ? "" : null, r.took ? `took ${r.took}` : null].filter(x => x !== null).join(" · ");
         return <View key={r.key} style={{ flexDirection: "row", gap: 10 }}>
           <View style={{ width: 16, alignItems: "center" }}>
             <View style={{ width: 2, height: 8, backgroundColor: i === 0 && info.page === 0 ? "transparent" : c.border }} />
@@ -713,7 +719,9 @@ export function ActivityCard({ workspace: w, theme, compact, now, open, toggle, 
                 : hit ? <Marked numberOfLines={2} text={r.text} ranges={hit.ranges[0]} theme={theme} style={[t.body, { flex: 1 }]} /> : <RichText textRole="ui" numberOfLines={2} style={[t.body, { flex: 1 }]}>{r.text}</RichText>}
               <Text style={t.small}>{ago(r.at, now)}</Text>
             </View>
-            {(r.detail || r.took) && <RichText textRole="ui" marks={hit && r.detail ? { ranges: hit.ranges[1], colors: c } : undefined} linkColor={c.foreground} numberOfLines={2} style={t.meta}>{[r.detail, r.took ? `took ${r.took}` : null].filter(Boolean).join(" · ")}</RichText>}
+            {/* The detail is Follow-up's line, or the agent's words (detailBy, Content size); "took 3m" is always Follow-up's. */}
+            {(r.detail || r.took) && <RichText textRole={r.detailBy === "agent" ? "content" : "ui"} marks={hit && r.detail ? { ranges: hit.ranges[1], colors: c } : undefined} linkColor={c.foreground} numberOfLines={2} style={t.meta}
+              trail={r.took ? <TextRole role="ui"><Text style={t.meta}>{took}</Text></TextRole> : undefined}>{r.detail ?? ""}</RichText>}
           </View>
         </View>;
       })}

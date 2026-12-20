@@ -19,7 +19,11 @@
    and code (Markdown code blocks, a card's code block, a chat row's expanded output) follows Code size (`.code` over
    12), as Paseo's own chat does; Follow-up's own UI text stays on Interface size: a `plain`
    title inherits the size around it, and a line Follow-up composes itself passes `textRole="ui"` (each one listed in
-   `tests/type-scale.test.ts`, so agent text can't drop back unseen). A host that sends no `content` or
+   `tests/type-scale.test.ts`, so agent text can't drop back unseen). A line that holds both splits them: the answer
+   heading's "You answered" is Interface and the option after it Content, an activity row's detail is Content only when
+   it quotes the agent (`detailBy`, a batch's result or a task's evidence) and its "took 3m" stays Interface, Follow-up's
+   own choices (setup's Updates step) pass `textRole="ui"` to the option row, and an estimate of how much agent text fits
+   (the brief's Show more) reads the Content ratio (`useRoleScale`). A host that sends no `content` or
    `code` gives that role the Interface ratio, and at Paseo's defaults every ratio is 1. 2026-12-20 (the Paseo 0.21
    follow-up plan, PR B2): a question's note and option lines stayed small beside a code block that grew. 2026-12-16 (the Paseo 0.21
    follow-up plan, PR B): a reader who raised Content size saw Follow-up's agent text stay small. 2026-12-15 (the Paseo 0.21 review, item 4): about 600 hardcoded sizes ignored the setting.
