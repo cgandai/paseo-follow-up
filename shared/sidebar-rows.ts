@@ -122,20 +122,23 @@ export function sidebarBadges(i: { needs: number; review: number; reviewOverDay:
 /** The sizes a button with a count is drawn at: the one row on a desktop and a phone, and Settings' picture of it. */
 export type CornerCountSize = "desktop" | "phone" | "preview";
 const CORNER_COUNT_SIZES: Record<CornerCountSize, { button: number; glyph: number; height: number; padRight: number }> = {
-  desktop: { button: 28, glyph: 15, height: 14, padRight: 3 },
+  desktop: { button: 28, glyph: 15, height: 12, padRight: 3 },
   phone: { button: 44, glyph: 18, height: 16, padRight: 6 },
-  preview: { button: 19, glyph: 13, height: 12, padRight: 0 },
+  preview: { button: 25, glyph: 13, height: 12, padRight: 0 },
 };
 /**
- * Where a button's count sits (`a-count-never-covers-its-icon`): beside its icon, never on it, raised to the icon's
- * top-right corner but inside the button (the host clips the sidebar row, so a count above it loses its top). The
- * button widens by the count, so the count never reaches the next button either. `inset` is the icon's offset from
- * the button's edge (the icon centred while there is no count), `top` the count's.
+ * Where a button's count sits (`a-count-never-covers-its-icon`): a raised superscript on its own icon, never on it.
+ * Its left edge meets the icon's right edge and its middle sits on the icon's top line, so half of it rises above the
+ * icon and its lower-left corner is at the icon's top-right corner: it reads as that icon's count, not the next one's.
+ * 2026-12-20, the developer: "the number badge should be a bit above the icon itself, so it's understandable that its
+ * from that page, but not too much". Each size leaves room for the raise inside the button (the host clips the sidebar
+ * row, so a count above it loses its top); the button widens by the count, so it never reaches the next button.
+ * `inset` is the icon's offset from the button's edge (the icon centred), `top` the count's.
  */
 export function cornerCountLayout(size: CornerCountSize) {
   const s = CORNER_COUNT_SIZES[size];
   const inset = (s.button - s.glyph) / 2;
-  return { ...s, inset, gap: 1, top: Math.max(1, inset - s.height / 2) };
+  return { ...s, inset, gap: 0, top: inset - s.height / 2 };
 }
 type Box = { x: number; y: number; w: number; h: number };
 /** The icon's, the count's and the button's boxes for a count `countWidth` wide, in the button's own pixels. */

@@ -14,6 +14,8 @@ import { cornerCountBoxes, cornerCountLayout } from "../shared/sidebar-rows";
 type Box = { x: number; y: number; w: number; h: number };
 const crosses = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 const inside = (a: Box, b: Box) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+// 2026-12-20, the developer on the first fix: "the number badge should be a bit above the icon itself, so it's
+// understandable that its from that page, but not too much". The count is a raised superscript on its own icon.
 // The widest each count draws at its font: 1, 10 and 99+ (no count is drawn wider; more than 99 reads 99+).
 const WIDTHS = { "1": 14, "10": 18, "99+": 26 } as const;
 
@@ -24,7 +26,8 @@ for (const size of ["desktop", "phone", "preview"] as const) for (const [text, w
     assert.ok(!crosses(b.count, b.glyph), `the count ${JSON.stringify(b.count)} covers the icon ${JSON.stringify(b.glyph)}`);
     assert.ok(inside(b.count, b.button), "the count stays inside its button: the host clips the sidebar row, and a count outside it would reach the next button");
     assert.ok(inside(b.glyph, b.button), "the icon stays inside its button");
-    assert.ok(b.count.y < b.glyph.y, "the count sits at the icon's top-right corner, raised above its middle");
+    assert.equal(b.count.x, b.glyph.x + b.glyph.w, "the count starts where the icon ends: attached to its own icon");
+    assert.equal(b.count.y + b.count.h / 2, b.glyph.y, "the count's middle sits on the icon's top line: half of it raised above the icon");
     assert.ok(b.button.h === l.button && b.button.w >= l.button, "the button keeps its height and its tap size");
   });
 }

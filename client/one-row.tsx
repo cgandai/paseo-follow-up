@@ -32,16 +32,16 @@ export type OneRowLinks = {
 };
 
 /**
- * A count at a button's top-right corner, beside its icon and never on it (`a-count-never-covers-its-icon`,
+ * A count raised at its icon's top-right corner, attached to its icon and never on it (`a-count-never-covers-its-icon`,
  * `cornerCountLayout`): the button widens by the count instead, so the row's width changes with it.
  */
 function CornerCount({ theme, badge, l }: { theme: Theme; badge: SidebarBadge; l: ReturnType<typeof cornerCountLayout> }) {
   const c = theme.colors;
   const warn = badge.tone === "warning";
   // The button's label already says the count, so the badge is hidden from screen readers (said once).
-  return <View testID="follow-up-corner-count" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ marginLeft: l.gap, marginTop: l.top - l.inset, minWidth: l.height, height: l.height, paddingHorizontal: 3, borderRadius: l.height / 2, alignItems: "center", justifyContent: "center",
+  return <View testID="follow-up-corner-count" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ marginLeft: l.gap, marginTop: l.top - l.inset, minWidth: l.height, height: l.height, paddingHorizontal: l.height > 12 ? 4 : 3, borderRadius: l.height / 2, alignItems: "center", justifyContent: "center",
     backgroundColor: warn ? c.statusWarning : c.surface2 }}>
-    <Text style={{ color: warn ? c.surface0 : c.foreground, fontSize: 10, lineHeight: 12, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{badge.count > 99 ? "99+" : String(badge.count)}</Text>
+    <Text style={{ color: warn ? c.surface0 : c.foreground, fontSize: l.height > 12 ? 10 : 9, lineHeight: l.height - 2, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{badge.count > 99 ? "99+" : String(badge.count)}</Text>
   </View>;
 }
 
