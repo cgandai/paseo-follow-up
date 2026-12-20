@@ -47,7 +47,8 @@ import { fakeGithub } from "./fake-github.mjs";
 // shared/onboarding.ts imports without extensions, which plain node can't load: read its step list as text.
 const ONBOARDING_STEPS = JSON.parse((await fs.readFile(new URL("../shared/onboarding.ts", import.meta.url), "utf8")).match(/ONBOARDING_STEPS = (\[[^\]]*\])/)[1]);
 import { cardNote, noteCard, openQuestion, questionRowName } from "./ui-question-card.mjs";
-import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } from "./ui-home.mjs";
+import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp, prRowName } from "./ui-home.mjs";
+import { openAsk } from "./view-ask.mjs";
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
@@ -2858,9 +2859,30 @@ async function inboxTicks(_home, n) {
   await new Promise(r => setTimeout(r, n * 15_000 + 2_000));
 }
 
+/**
+ * A run that installs a fake `claude` that answers as a model (the Compass reads, the Sources Ask preview, the rename
+ * review) pins Summaries to it. The harness turns Paseo's stubbed claude provider off, and since 56d66eb52 a role left
+ * on its default runs on a provider Paseo has, which here is the fixture: Compass then refuses to read on it ("Reading
+ * your sources is paused on Followup-fixture"), and every shot of a read's notes timed out (2026-12-17, class 7). A scene
+ * that changes the Summaries role puts it back with SUMMARIES_ON_CLAUDE, never null.
+ */
+let summariesOnClaude = false;
+const SUMMARIES_ON_CLAUDE = { provider: "claude", model: null };
+
 async function until(label, check, { tries = 120, every = 250 } = {}) {
   for (let i = 0; i < tries; i++) { if (await check()) return; await new Promise(r => setTimeout(r, every)); }
   throw new Error(`timed out waiting for ${typeof label === "function" ? label() : label}`);
+}
+
+/**
+ * Sources (`compass`) on, as on a host with a source connected. A fresh install's first worker start turns Sources off
+ * once (server/source-setup.ts freshDefault, not awaited), so a scene that turns it on must wait for that write first,
+ * or the switch depends on which lands last (2026-12-09: brief-design 5 of 5; 2026-12-17: compass, compass-readers,
+ * compass-suggest and morning-brief never turned it on or raced it). Every scene that draws Sources calls this.
+ */
+async function sourcesOn(call, home) {
+  await until("the fresh install's Sources default", async () => !!JSON.parse(await fs.readFile(join(home, "plugin-data", "follow-up", "source-setup.json"), "utf8").catch(() => "{}")).freshOffAt, { tries: 120, every: 250 });
+  await call("follow.set-feature", { id: "compass", on: true });
 }
 
 // ---------- shooting ----------
@@ -3895,7 +3917,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     const panel = async page => {
       await openChat(page, billing.title, billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor({ timeout: 60000 });
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor({ timeout: 60000 });
     };
     /** Opens a section's search, types the query, and brings that card to the top of the panel. */
     const searchIn = (placeholder, query, wait) => async page => {
@@ -4751,7 +4773,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "panel") await shoot("panel", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor();
       await checkNeedDot(page);
     });
     // Repairs (Q49, Q141): Onboarding email's PR #160 has a conflict and review threads. With Auto on, the strip
@@ -4802,7 +4824,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "pr-sheet") await shoot("pr-sheet", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request #?142: / }).first().click();
+      await page.getByRole("button", { name: prRowName(142) }).first().click();
       await page.getByText("Pull request #142").first().waitFor();
       await page.getByText(/check.*failed.*test/i).first().waitFor();
     });
@@ -4860,10 +4882,10 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "notes-panel") await shoot("notes-panel", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor();
       // A taller window shows more of the panel; it stays 320 CSS px wide (its real width at 1440), shot at 3x.
       await page.setViewportSize({ width: DESKTOP.width, height: 1400 });
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor();
       return { x: 1120, y: 0, width: 320, height: Number(process.env.NOTES_PANEL_HEIGHT ?? 910) };
     }, { scale: 3 });
     if (name === "whats-new") {
@@ -6680,8 +6702,9 @@ async function doneCheckShots({ shoot: shootAny, call, dc }) {
     await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
   };
   const openFinish = async page => {
-    await index(page).getByRole("button", { name: /^Ready to finish/ }).first().click({ position: { x: 48, y: 10 } });
-    await reader(page).getByRole("button", { name: /^Ask to finish/ }).first().waitFor({ timeout: 20_000 }); await page.waitForTimeout(800);
+    // The tab's index row, or the phone's Overview card (no ask rows there, invariant 343): openAsk finds it either way.
+    const holder = await openAsk(page, /^Ready to finish/);
+    await holder.getByRole("button", { name: /^Ask to finish/ }).first().waitFor({ timeout: 20_000 }); await page.waitForTimeout(800);
   };
   for (const theme of ["light", "dark"]) {
     await shoot(`dc-tab-${theme}`, TAB, theme, async page => { await openTab(page); await openFinish(page); await rest(page); await check(page, `dc-tab-${theme}`); });
@@ -7606,6 +7629,12 @@ function prsSendFixPulls() {
  * same function the worker uses, over invented inputs. Audit log export is the seeded working workspace; the others have
  * Needs-you rows. Shared by `day-message` and `overseer-panel`.
  */
+/**
+ * The day's headline as drawn: the stored headline plus what still waits ("… · 2 need you", withNeeds in
+ * shared/daily-message.ts, invariant 904), never part of the stored message.
+ */
+const dayHeadline = m => new RegExp(`^${m.headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( · \\d+ needs? you)?$`);
+
 async function seedFullDay({ call, home, now }) {
   // The full message: built by the same function the worker uses, over invented inputs, at the worker's own time.
   const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
@@ -7661,12 +7690,11 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
   // "Your Linear queue" link draws only then (compass:since). This home is a fresh install, whose worker start turns
   // Sources off once (server/source-setup.ts freshDefault, not awaited): wait for that write, then turn it on, or the
   // footer depends on which lands last (2026-12-09: it failed 5 of 5 on main with the default written).
-  await until("the fresh install's Sources default", async () => !!JSON.parse(await fs.readFile(join(home, "plugin-data", "follow-up", "source-setup.json"), "utf8").catch(() => "{}")).freshOffAt, { tries: 120, every: 250 });
-  await call("follow.set-feature", { id: "compass", on: true });
+  await sourcesOn(call, home);
   const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
   const reply = page => page.getByText(/^Two workspaces wait on you/);
   const check = async (page, name) => {
-    await visible(page.getByText(full.headline, { exact: true })).waitFor({ timeout: 60_000 });
+    await visible(page.getByText(dayHeadline(full))).waitFor({ timeout: 60_000 });
     await visible(reply(page)).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(800);
     if (await scrollsSideways(page)) throw new Error(`${name}: the panel scrolls sideways`);
@@ -7726,15 +7754,16 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
         await page.getByTestId("plugin-sidebar-view").getByRole("button", { name: /^Assistant\. / }).first().click();
       } else await fromCard(page);
       await check(page, "wide");
-      // Side by side: the conversation's column starts right of the message.
-      const [m, cv] = [await visible(page.getByText(full.headline, { exact: true })).boundingBox(), await visible(reply(page)).boundingBox()];
-      if (!m || !cv || cv.x < m.x + m.width) throw new Error("wide: the conversation isn't beside the message");
+      // Side by side: the conversation and the message in columns that don't overlap. The Assistant's chat sits left of
+      // the message's panel now (the Assistant as one interface), so either side counts.
+      const [m, cv] = [await visible(page.getByText(dayHeadline(full))).boundingBox(), await visible(reply(page)).boundingBox()];
+      if (!m || !cv || (cv.x < m.x + m.width && m.x < cv.x + cv.width)) throw new Error("wide: the conversation isn't beside the message");
     });
     await shoot(`overseer-panel-narrow-${theme}`, DESKTOP, theme, async page => { await openHome(page); await check(page, "narrow"); });
     await shoot(`overseer-panel-phone-${theme}`, PHONE, theme, async page => {
       await openHome(page); await page.setViewportSize(PHONE);
       await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
-      await visible(page.getByText(full.headline, { exact: true })).waitFor({ timeout: 60_000 });
+      await visible(page.getByText(dayHeadline(full))).waitFor({ timeout: 60_000 });
       await visible(page.getByPlaceholder("Ask, or give a task")).waitFor({ timeout: 60_000 });
       await page.waitForTimeout(800);
       if (await scrollsSideways(page)) throw new Error("phone: the panel scrolls sideways");
@@ -8293,6 +8322,8 @@ const kit = {
   settle,
   SI_STATES,
   SIDEBAR,
+  sourcesOn,
+  SUMMARIES_ON_CLAUDE,
   STALE_ROWS_STATES,
   statsHeaderAligned,
   STEPS_MD_STATES,
@@ -8386,11 +8417,11 @@ try {
     // read", far from its cause: check the fake parses before any shot uses it.
     await exec(process.execPath, ["--check", join(bin, "mcpproxy")]);
   }
-  if (argv.includes("--rename-review")) { await fs.writeFile(join(bin, "claude"), fakeClaude(join(home, "claude-mode"))); await fs.chmod(join(bin, "claude"), 0o700); }
-  else if (only.includes("morning-brief")) { await fs.writeFile(join(bin, "claude"), fakeAskClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
+  if (argv.includes("--rename-review")) { await fs.writeFile(join(bin, "claude"), fakeClaude(join(home, "claude-mode"))); await fs.chmod(join(bin, "claude"), 0o700); summariesOnClaude = true; }
+  else if (only.includes("morning-brief")) { await fs.writeFile(join(bin, "claude"), fakeAskClaude()); await fs.chmod(join(bin, "claude"), 0o700); summariesOnClaude = true; }
   // overseer-setup: Claude Code with no MCP servers yet (`claude mcp list`), and nothing else it answers: no model runs.
   else if (only.includes("overseer-setup")) { await fs.writeFile(join(bin, "claude"), `#!/bin/sh\ncase "$1 $2" in "mcp list") echo "No MCP servers configured."; exit 0;; esac\ncase "$1" in --version|-v) echo "claude 1.0.0 (stand-in)"; exit 0;; esac\nexit 1\n`); await fs.chmod(join(bin, "claude"), 0o700); }
-  else if (wants("compass-claude")) { await fs.writeFile(join(bin, "claude"), fakeCompassClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
+  else if (wants("compass-claude")) { await fs.writeFile(join(bin, "claude"), fakeCompassClaude()); await fs.chmod(join(bin, "claude"), 0o700); summariesOnClaude = true; }
   // switches only: every mcpproxy and claude run is logged (real ms, its arguments), for the off-means-off count.
   if (only.includes("switches")) for (const name of ["mcpproxy", "claude"]) {
     await fs.rename(join(bin, name), join(bin, `${name}-logged`));
@@ -8684,6 +8715,7 @@ try {
   if (variant) await shootOnboarding({ shoot, call });
   else {
     await call("follow.set-onboarding", { action: "finish" });
+    if (summariesOnClaude) await call("follow.set-agent-setting", { role: "about", entry: SUMMARIES_ON_CLAUDE });
     const seeded = await seed({ call, home });
     log(`seeded ${seeded.workspaces.length} synthetic workspaces`);
     if (keep) { console.log(JSON.stringify({ root, home, port, ...seeded })); log("--keep: daemon left running; Ctrl-C to stop it"); await new Promise(() => {}); }
