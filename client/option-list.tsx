@@ -1,3 +1,4 @@
+import type { TextRoleName } from "./type-scale";
 import { useText } from "./i18n";
 import { Children, isValidElement, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, View } from "react-native";
@@ -34,10 +35,11 @@ export function OptionList({ c, children, radio, label }: { c: Colors; children:
   </View>;
 }
 
-export function OptionRow({ c, letter, own = false, label, consequence, consequenceLines, recommended = false, selected, disabled, onPress, compact, dense = false,
+export function OptionRow({ c, letter, own = false, textRole, label, consequence, consequenceLines, recommended = false, selected, disabled, onPress, compact, dense = false,
   role = "radio", a11yLabel, a11yHint, a11yState, still = false, muted = false, tag, tagBusy = false, check = false, below, aside, trailing, dim = false, children }: {
   c: Colors; letter?: string;
   /** Something else: a pen in place of the letter. */ own?: boolean;
+  /** Which size setting the label and consequence follow: unset, an agent's option is Content and Something else Interface; Follow-up's own choices (setup's Updates step) pass `ui`. */ textRole?: TextRoleName;
   label: string; consequence?: string | null;
   /** Lines of the consequence; undefined reads it whole. */ consequenceLines?: number;
   recommended?: boolean; selected: boolean; disabled: boolean; onPress: () => void; compact: boolean; dense?: boolean;
@@ -71,12 +73,13 @@ export function OptionRow({ c, letter, own = false, label, consequence, conseque
         : <View style={{ width: 14, height: m.labelLine, alignItems: "center", justifyContent: "center" }}>{mark}</View>)}
       <View style={{ flex: 1, minWidth: 0, justifyContent: "center" }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
-          <RichText linkColor={c.foreground} style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: compact ? 14 : 13, lineHeight: m.labelLine, fontWeight: muted ? "400" : "600" }}>{label}</RichText>
+          {/* Something else is Follow-up's own label (Interface size); a lettered option is the agent's words (Content). */}
+          <RichText textRole={textRole ?? (own ? "ui" : undefined)} linkColor={c.foreground} style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: compact ? 14 : 13, lineHeight: m.labelLine, fontWeight: muted ? "400" : "600" }}>{label}</RichText>
           {recommended && <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600" }}>{tr("app.optionList.recommended")}</Text>}
           {!!tag && tagBusy && <Spinner size={11} color={c.foregroundMuted} />}
           {!!tag && <Text accessibilityLiveRegion="polite" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600" }}>{tag}</Text>}
         </View>
-        {!!consequence && <RichText selectable={copyable} linkColor={c.foreground} numberOfLines={consequenceLines} style={{ color: c.foregroundMuted, fontSize: m.consequenceSize, lineHeight: m.consequenceLine }}>{consequence}</RichText>}
+        {!!consequence && <RichText selectable={copyable} textRole={textRole} linkColor={c.foreground} numberOfLines={consequenceLines} style={{ color: c.foregroundMuted, fontSize: m.consequenceSize, lineHeight: m.consequenceLine }}>{consequence}</RichText>}
         {below}
       </View>
       {aside}

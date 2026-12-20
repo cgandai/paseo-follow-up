@@ -10,11 +10,11 @@
 
 /**
  * A PR row's accessible name as client/stacks.tsx draws it: `${changeNoun.One} ${refOf(repo, n)}: …`, so
- * "Pull request #142: …" (a GitLab merge request "Merge request !41: …"). Scenes match rows through this, never their
+ * "Pull request #142: …" (a GitLab merge request "Merge request !41: …"); with no `gitlab` it matches either forge. Scenes match rows through this, never their
  * own regex: the "#" came in with GitLab's "!" (bcc24ca5c) and broke every scene that spelled "Pull request 142: ".
  * tests/pr-row-name.test.ts holds it to shared/forge.ts and keeps literal row regexes out of scripts/.
  */
-export const prRowName = (n, { gitlab = false } = {}) => new RegExp(`^${gitlab ? "Merge request !" : "Pull request #"}${n}: `);
+export const prRowName = (n, { gitlab } = {}) => new RegExp(`^${gitlab === true ? "Merge request !" : gitlab === false ? "Pull request #" : "(?:Pull request #|Merge request !)"}${n}: `);
 
 /**
  * Today's headline as the daily message draws it: the stored headline, then what still waits on the developer now
@@ -133,4 +133,17 @@ export async function openCatchUp(page, { timeout = 15_000, failShot, click = tr
   try { await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor({ timeout }); }
   catch { throw new Error(`openCatchUp: clicked the entry but no Catch up heading showed within ${timeout} ms. url=${page.url()}`); }
   return entry;
+}
+
+/**
+ * Scrolls `locator` into view once the element it names holds still. A view that re-renders right after its first paint
+ * (a list refetch, a fold settling) replaces the node `waitFor` just found, and Playwright's scroll then throws "Element
+ * is not attached to the DOM" instead of re-querying (steps-md-ask-home at 1440, 2026-12-19, on main too at low load).
+ * Each try re-resolves the locator; anything but a detach is thrown at once.
+ */
+export async function scrollSteady(locator, { tries = 8, every = 300 } = {}) {
+  for (let i = 0; ; i++) {
+    try { await locator.scrollIntoViewIfNeeded({ timeout: 5_000 }); return; }
+    catch (e) { if (i + 1 >= tries || !/not attached|detached/i.test(String(e))) throw e; await new Promise(r => setTimeout(r, every)); }
+  }
 }

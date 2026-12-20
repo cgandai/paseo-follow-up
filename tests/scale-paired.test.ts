@@ -26,7 +26,8 @@ const coldReads: ColdRead[] = (await readFile("tests/fixtures/ci-round-peaks.txt
 const groupKey = (r: ColdRead) => (r.source === "ci" ? `${r.job} ${r.tree}` : `${r.job} ${r.mb}`);
 const roundPeakSd = (() => {
   let ss = 0, df = 0;
-  const plain = coldReads.filter(r => r.mb === 0);
+  // start-up-collects-before-the-first-tick: the SD is read from #1022's tree (every start on one path) only.
+  const plain = coldReads.filter(r => r.mb === 0 && r.source.startsWith("fix-"));
   for (const k of new Set(plain.map(groupKey))) {
     const v = plain.filter(r => groupKey(r) === k).map(r => b.roundPeakMb({ coldPeaksMb: r.cold })!);
     if (v.length < 2) continue;
@@ -156,7 +157,8 @@ const PLANTED_ERA_IDLE_BUDGET_MB = 231;
 
 test("scale planted (historical, the 231 MB budget of 12-16): the fixture's planted +10 MB fails the PR on most runs and no plain run fails it", () => {
   // The fixture's +10 MB runs (scale-check --retain-mb 10), read as the planted workflow reads them: over the leg's budget
-  // AND over the paired limit against the job's own plain runs. A PR fails when either leg is both.
+  // AND over the paired limit against the job's own plain runs. Idle only: these runs' peaks are the two-group cold starts
+  // from before start-up-collects-before-the-first-tick; the peak leg is judged on #1022's planted run below.
   const planted = jobs.map(job => job.map(r => ({ mb: r.kind === "retain" ? 10 : 0, idleMb: r.idleMb, peakMb: r.peakMb, inPhase: r.inPhase })));
   const rows = b.plantedTable(planted, { idleBudgetMb: PLANTED_ERA_IDLE_BUDGET_MB, peakBudgetMb: b.REALISTIC_PEAK_BUDGET_MB }).filter(r => r.mb === 10);
   for (const r of rows) assert.ok(r.runs >= 12 && r.caughtRate! >= 0.75, `${r.leg}: +10 MB caught in ${r.caughtRate} of ${r.runs}`);
@@ -183,6 +185,46 @@ test("scale planted: every planted +10 MB run is still over the re-derived peak 
   const planted = runs.filter(r => r.kind === "retain");
   assert.equal(planted.length, 12);
   for (const r of planted) assert.ok(b.peakVerdict([r.peakMb], b.REALISTIC_PEAK_BUDGET_MB).over, `+10 MB judged ${r.peakMb} over ${b.REALISTIC_PEAK_BUDGET_MB}`);
+
+/**
+ * start-up-collects-before-the-first-tick (2026-12-17): scale-planted run 50093868377 on #1022's tree, every cold start on
+ * one path (tests/fixtures/ci-planted-fix.txt). A held +10 MB reads its real size on the peak now (round pairs +4 to +14,
+ * mean +8): before, it also moved every start into the upper group, so the 12-16 fixture's +10 judged 12.6 and up.
+ */
+type PlantedRead = { role: "verify" | "base" | "head"; mb: number; idleMb: number; inPhase: boolean; peakMb: number; roundPeakMb: number };
+const plantedFix: PlantedRead[][] = (() => {
+  const byJob = new Map<string, PlantedRead[]>();
+  for (const l of readFileSync("tests/fixtures/ci-planted-fix.txt", "utf8").split("\n")) {
+    if (!l.trim() || l.startsWith("#")) continue;
+    const [job, role, mb, idle, inPhase, judged, cold] = l.trim().split(/\s+/);
+    if (!byJob.has(job!)) byJob.set(job!, []);
+    byJob.get(job!)!.push({ role: role as PlantedRead["role"], mb: Number(mb), idleMb: Number(idle), inPhase: inPhase === "true", peakMb: Number(judged), roundPeakMb: b.roundPeakMb({ coldPeaksMb: cold!.split(",").map(Number) })! });
+  }
+  return [...byJob.values()];
+})();
+
+test("start-up-collects-before-the-first-tick: at the 250 ruling a planted +10 MB passes the PR gate, and main's drift catches it", () => {
+  assert.equal(plantedFix.length, 4);
+  const budgets = { idleBudgetMb: b.REALISTIC_IDLE_BUDGET_MB, peakBudgetMb: b.REALISTIC_PEAK_BUDGET_MB };
+  const verify = (mb: number) => plantedFix.flatMap(job => job.filter(r => r.role === "verify" && r.mb === mb).map(r => r.peakMb));
+  // The PR gate: no plain read is over the peak budget, and neither is a +10 MB one, so no same-runner round runs on the
+  // PR for it. PR-level +10 MB peak detection is weaker at 250 than at the derived DERIVED_PEAK_BUDGET_MB.
+  assert.deepEqual(verify(0).filter(x => x > b.REALISTIC_PEAK_BUDGET_MB), [], "plain never reads over 250");
+  assert.deepEqual(verify(10).filter(x => x > b.REALISTIC_PEAK_BUDGET_MB), [], "+10 MB reads under 250: the PR passes");
+  assert.deepEqual(plantedFix.map(job => b.plantedTable([job], budgets).filter(r => r.mb === 10 && r.leg === "peak").some(r => r.caughtRate === 1)), [false, false, false, false], "no runner's PR catches +10 MB on the peak");
+  assert.ok(verify(10).some(x => x > b.DERIVED_PEAK_BUDGET_MB), "the derived budget would have sent +10 MB to the round");
+  // main's drift (peak-follows-main) judges the level against CI_PEAK_P50_MB, the one-path 232: a plain main raises no
+  // false "down" alert, and +10 MB after merge reads over its limit. Each window: the reads twice, ten minutes apart.
+  const window = (xs: number[]) => [...xs, ...xs].map((peakMb, i) => ({ at: new Date(Date.UTC(2026, 11, 20) + i * 600_000).toISOString(), peakMb }));
+  const plain = b.peakDriftVerdict(window(verify(0)));
+  assert.equal(plain.over, false, `plain main: shift ${plain.shiftMb}, no alert`);
+  const step = b.peakDriftVerdict(window(verify(10)));
+  assert.ok(step.over && step.shiftMb > b.PEAK_DRIFT_LIMIT_MB, `+10 MB on main: shift +${step.shiftMb} over ${b.PEAK_DRIFT_LIMIT_MB}`);
+  // At 12-19's two-group baseline (246) the same plain main would have alerted down, and +15 MB read as normal.
+  assert.equal(b.peakDriftVerdict(window(verify(0)), { p50Mb: 246 }).over, true);
+  assert.equal(b.peakDriftVerdict(window(verify(15)), { p50Mb: 246 }).over, false);
+});
+
 });
 
 test("scale-probe.yml caps both trees, so a base older than --young-cap is read under the same cap", async () => {
