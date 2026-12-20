@@ -24,7 +24,8 @@ import { liveBrief } from "../shared/brief";
 import { age, snoozeUntil } from "../shared/inbox";
 import { laterChoices } from "../shared/row-menu";
 import { CATCH_UP_RAIL_DEFAULT, CATCH_UP_RAIL_MAX, CATCH_UP_RAIL_MIN } from "../shared/display";
-import { CATCH_UP_KEYS, MODE, catchUpKey, contextFor, keyLabel, deckCards, groupOf, needsSource, park, prevPos, applySwipe, swipeLock, swipeOutcome, settle as settleCard, startSession, statsOf, sync, type ContextRequest, type DeckCard, type Outcome, type Session } from "../shared/catch-up";
+import { CATCH_UP_KEYS, MODE, catchUpKey, contextFor, keyLabel, deckCards, groupOf, needsSource, park, prevPos, applySwipe, swipeLock, swipeOutcome, settle as settleCard, sentMarkInFooter, sentOnCard, startSession, statsOf, sync, type ContextRequest, type DeckCard, type SentMark, type SentNote, type Outcome, type Session } from "../shared/catch-up";
+import { ROW_ICONS } from "../shared/sidebar-rows";
 import type { ListWorkspace } from "../shared/list";
 import { bottomInset, Button, errorText, focusSoon, IconButton, SubmitScope, text, type Theme } from "./kit";
 import { glyphColor } from "./home-list";
@@ -51,7 +52,7 @@ import { dictationOn, DictatedField } from "./dictation";
 import { ownsKey, surfaceVisible } from "../shared/list-keys";
 import { useReducedMotion } from "./motion";
 import { PRIMARY_FORM } from "./dock";
-import { MorePanel, MoveResult, ContextAnswer } from "./more-context";
+import { MorePanel, MoveResult, ContextAnswer, SentMarkLine } from "./more-context";
 import { AnswerActions, AnswerView, ReplyForm, useQuestionActs, useReadAnswer } from "./your-questions";
 import { READ_WORD } from "../shared/read";
 import { questionsByWorkspace } from "../shared/your-questions";
@@ -120,6 +121,10 @@ export function skipNoun(card: Pick<DeckCard, "kind" | "item">): string {
 /** The card Skip's tooltip and accessible name: what it does and that the card comes back. */
 export const skipCardHint = (noun: string) => `Skip this ${noun}. It comes back after the rest`;
 /** The newest ask about this card, if any, from whichever surface asked it (sameCard). */
+const noNotes = (): SentNote[] => NO_NOTES;
+const NO_NOTES: SentNote[] = [];
+/** catch-up-says-what-it-sent: the card's newest note, for its words in the More context panel. */
+const noteFor = (notes: readonly SentNote[], card: DeckCard) => notes.findLast(n => n.cardKey === card.key || sentOnCard([n], [], { workspaceId: card.s.workspaceId, cardKey: card.key })) ?? null;
 const askFor = (context: readonly ContextRequest[], card: DeckCard) => contextFor(context, { workspaceId: card.s.workspaceId, cardKey: card.key });
 
 export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: Theme; compact: boolean; deps: CatchUpDeps; navigation: Nav; onExit: () => void }) {
@@ -134,6 +139,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
   const rows = useInbox(inbox, () => inbox.rows());
   const version = useSyncExternalStore(live.subscribe, live.version, live.version);
   const context = useSyncExternalStore(extras.subscribe, extras.context, extras.context);
+  const notes = useSyncExternalStore(extras.subscribe, extras.notes ?? noNotes, extras.notes ?? noNotes);
   // Everything comes from what the client already holds: Home's model, the inbox rows, the listed workspaces.
   // Your questions: each unread answer is a card, last in its workstream (shared deckCards).
   const unread = useMemo(() => questionsByWorkspace(context), [context]);
@@ -318,7 +324,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
   const progress = <View style={{ gap: 6, paddingHorizontal: compact ? 16 : 20, paddingTop: compact ? 8 : 14, paddingBottom: 10 }}>
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, minHeight: compact ? 44 : 32 }}>
       {/* Phones: the host header's ← is the only back control (DESIGN.md "One header"). */}
-      {!compact && <IconButton theme={theme} compact={compact} icon="X" label={`Leave ${MODE.name} (X)`} tooltip onPress={onExit} />}
+      {!compact && <IconButton theme={theme} compact={compact} icon="X" label={`Leave ${MODE.name} (X)`} onPress={onExit} />}
       <Text accessibilityRole="header" style={[t.title, { flex: 1 }]}>{finished || !total ? MODE.name : <>{MODE.name} <Text style={{ color: c.foregroundMuted, fontWeight: "400", fontVariant: ["tabular-nums"] }}>{MODE.progress(session.pos + 1, total).slice(MODE.name.length + 1)}</Text></>}</Text>
       {waitingChip}
       {!compact && <Pressable accessibilityRole="button" accessibilityLabel="Show the keys (S)" onPress={() => setKeysOpen(v => !v)}><Text style={t.small}>{MODE.keysHint(finished)}</Text></Pressable>}
@@ -340,6 +346,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
     // The card on screen is the selected one: its x shows without hover (dismissing-anything-in-needs-you-sends-the-agent-nothing).
     : <DismissReveal.Provider value="always"><CardView key={card.key} card={card} w={w} theme={theme} compact={compact} deps={deps} navigation={navigation} gone={gone} more={more} setMore={setMore}
       request={askFor(context, card)} answer={card.requestId ? context.find(r => r.id === card.requestId) ?? null : null} waiting={!!session.parked[card.s.key]} onAsk={ask}
+      sent={sentOnCard(notes, context, { workspaceId: card.s.workspaceId, cardKey: card.key })} note={noteFor(notes, card)} sendNote={extras.sendNote}
       sameWorkspace={session.order.filter(k => cardOf(k)?.s.key === card.s.key)}
       onDone={() => settle("done")} onSkip={skip} onBack={session.pos > 0 ? back : undefined} onLater={() => settle("later")} /></DismissReveal.Provider>;
 
@@ -414,7 +421,9 @@ function CardView(props: Parameters<typeof CardViewBody>[0]) {
   </CardBoundary>;
 }
 /** One card: who and what, the ask through its own surface's component, then the deck's moves pinned to the bottom. */
-function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, setMore, request, answer, waiting, onAsk, sameWorkspace, onDone, onSkip, onBack, onLater }: {
+function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, setMore, request, answer, waiting, onAsk, sent = null, note = null, sendNote, sameWorkspace, onDone, onSkip, onBack, onLater }: {
+  /** catch-up-says-what-it-sent: what was last sent about this card (footer, More context panel), and the note's words. */
+  sent?: SentMark | null; note?: SentNote | null; sendNote?: HomeSources["extras"]["sendNote"];
   card: DeckCard; w: ListWorkspace | undefined; theme: Theme; compact: boolean; deps: CatchUpDeps; navigation: Nav; gone: boolean; more: boolean; setMore: (v: boolean | ((v: boolean) => boolean)) => void;
   request: ContextRequest | null; /** An `answer` card's question (Your questions). */ answer: ContextRequest | null; waiting: boolean; onAsk: (words: string, images?: ImageUpload[]) => Promise<void>;
   sameWorkspace: string[]; onDone: () => void; onSkip: () => void; onBack?: () => void; onLater: () => void;
@@ -518,12 +527,14 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
     </View>;
 
   // Add context without answering: every card that isn't a question has the agent's reply box (a question has its note).
-  const reply = card.kind !== "question" && !isAnswer && s.agentId && <NoteRow theme={theme} compact={compact} agentId={s.agentId} />;
+  const reply = card.kind !== "question" && !isAnswer && s.agentId && <NoteRow theme={theme} compact={compact} agentId={s.agentId} workspaceId={s.workspaceId} cardKey={card.key} sendNote={sendNote} />;
+  // catch-up-says-what-it-sent: the card's footer says what went to its agent from here, and where it stands.
+  const sentMark = sent && <SentMarkLine theme={theme} compact={compact} mark={sent} />;
   const contextBlock = request && <ContextAnswer theme={theme} compact={compact} request={request} waiting={waiting} agent={agentName} openChat={openChat} openAgent={navigation ? id => navigation.openAgent({ agentId: id }) : undefined} />;
   // a-move-bar-action-opens-in-view (MOVE_OPENS): More context and Later open where the eye is, a sheet above the
   // phone's bar or a popover on their button on desktop, never appended below the card.
   const closeMore = () => { setMore(false); if (!compact) focusSoon("catch-up-more"); };
-  const moreBlock = more && <MorePanel theme={theme} compact={compact} onClose={closeMore} onAsk={onAsk} target={s.workspaceId ? { kind: "workspace", workspaceId: s.workspaceId } : s.agentId ? { kind: "agent", agentId: s.agentId } : null} />;
+  const moreBlock = more && <MorePanel theme={theme} compact={compact} onClose={closeMore} onAsk={onAsk} sent={sent && { mark: sent, words: sent.what === "note" ? note?.words ?? null : null }} target={s.workspaceId ? { kind: "workspace", workspaceId: s.workspaceId } : s.agentId ? { kind: "agent", agentId: s.agentId } : null} />;
   const later = (until: string) => { setLaterOpen(false); if (s.agentId) void deps.sources.inbox.snooze([s.agentId], until); onLater(); };
   const laterBlock = laterOpen && <View {...({ dataSet: { catchUpLater: "1" } } as object)} accessibilityRole="menu" accessibilityLabel={tr("moves.later")} style={{ gap: 8 }}>
     <Text style={[t.small, { fontWeight: "600" }]}>{tr("moves.laterBack")}</Text>
@@ -546,14 +557,14 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
     : <View {...({ dataSet: { catchUpCardMoves: "1" } } as object)} style={{ flexDirection: "row", alignItems: "center", gap: compact ? 4 : 8, paddingHorizontal: compact ? 12 : 0, paddingTop: compact ? 10 : 4 }}>
     {/* Phones (P2-7): each icon move carries its name under it, as the labelled Skip beside it does. */}
     {compact ? <DockMove theme={theme} icon="ChevronLeft" caption="Back" label="Back" disabled={!onBack} onPress={() => onBack?.()} />
-      : <IconButton theme={theme} icon="ChevronLeft" label="Back (K or ←)" tooltip disabled={!onBack} onPress={() => onBack?.()} />}
+      : <IconButton theme={theme} icon="ChevronLeft" label="Back (K or ←)" disabled={!onBack} onPress={() => onBack?.()} />}
     {isAnswer ? null : compact ? <DockMove theme={theme} icon="Sparkles" caption="Context" label="More context" onPress={toggleMore} />
       : <View>{popover(moreBlock, "More context", 560)}<Tip label="More context (M)"><Button theme={theme} icon="Sparkles" title="More context" accessibilityHint="M" nativeID="catch-up-more" onPress={toggleMore} /></Tip></View>}
     {compact ? <DockMove theme={theme} icon="AlarmClock" caption={tr("moves.later")} label={tr("moves.later")} disabled={!s.agentId} onPress={toggleLater} />
-      : <View>{popover(laterBlock, tr("moves.later"), 380)}<IconButton theme={theme} icon="AlarmClock" label={tr("moves.laterKey")} tooltip disabled={!s.agentId} onPress={toggleLater} /></View>}
+      : <View>{popover(laterBlock, tr("moves.later"), 380)}<IconButton theme={theme} icon="AlarmClock" label={tr("moves.laterKey")} disabled={!s.agentId} onPress={toggleLater} /></View>}
     {compact ? <DockMove theme={theme} icon="MessageSquare" caption="Chat" label="Open chat" disabled={!navigation} onPress={openChat} />
-      : <IconButton theme={theme} icon="MessageSquare" label="Open chat (O)" tooltip disabled={!navigation} onPress={openChat} />}
-    {!compact && <View style={{ flex: 1 }} />}
+      : <IconButton theme={theme} icon="MessageSquare" label="Open chat (O)" disabled={!navigation} onPress={openChat} />}
+    {!compact && <View style={{ flex: 1, flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 8, minWidth: 0 }}>{sentMark}</View>}
     {/* Two skips, named apart: this card (J), and the whole workspace (⇧J), shown only while it has more than one card left. */}
     {compact ? ready ? <DockMove theme={theme} icon="ArrowRight" caption="Skip" label={skipCardHint(noun)} onPress={onSkip} />
         : <View style={{ flex: 1 }}><Button theme={theme} compact grow icon="ArrowRight" title={`Skip ${noun}`} accessibilityLabel={skipCardHint(noun)} onPress={onSkip} /></View>
@@ -571,6 +582,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
     contentContainerStyle={{ padding: compact ? 16 : 28, gap: compact ? 16 : 18, ...(compact ? {} : { maxWidth: 720, width: "100%", alignSelf: "center" }) }}
     dock={({ yields, typingInContent }) => compact && (sheet && !typingInContent || !yields) && <View style={[{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0 }, bottomInset(compact)]}>
       {sheet && !typingInContent && <MoveResult place="sheet" theme={theme} label={moreBlock ? "More context" : tr("moves.later")}>{sheet}</MoveResult>}
+      {!yields && sentMarkInFooter(sent, { phone: compact, moreOpen: more }) && <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>{sentMark}</View>}
       {!yields && moves}
     </View>}>
     {goneBanner}
@@ -649,7 +661,7 @@ export function KeysSheet({ theme, onClose, label = "Catch up keys", sections: g
   return <FloatingSurface modal={false} side="top-right" label={label} width={236 + keyWidth} onClose={onClose} style={{ padding: 16, gap: 12, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 12 }}>
     <View style={{ flexDirection: "row", alignItems: "center" }}>
       <Text style={[t.label, { flex: 1, fontWeight: "600" }]}>Keys</Text>
-      <IconButton theme={theme} compact={false} icon="X" label="Close the keys (S)" tooltip onPress={onClose} />
+      <IconButton theme={theme} compact={false} icon="X" label="Close the keys (S)" onPress={onClose} />
     </View>
     {sections.filter(s => s.keys.length).map(s => <View key={s.title} style={{ gap: 6 }}>
       <Text style={[t.small, { fontWeight: "600" }]}>{s.title}</Text>{s.keys.map(row)}
@@ -693,24 +705,30 @@ export function CatchUpButton({ theme, compact, count, onPress, plain = false, r
   if (!count) return null;
   // plain: the morning brief's, beside a list that counts something else (MODE.buttonPlain).
   const label = plain ? MODE.buttonPlainLabel : rows ? MODE.buttonNeedsLabel(count) : MODE.buttonLabel(count);
-  const button = <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Layers" title={plain ? MODE.buttonPlain : rows ? MODE.buttonNeeds(count) : MODE.button(count)} shortTitle={plain ? undefined : MODE.buttonShort(count)} accessibilityLabel={label} onPress={onPress} />;
+  const button = <Button theme={theme} compact={compact} grow={compact} kind="primary" icon={ROW_ICONS.catchUp} title={plain ? MODE.buttonPlain : rows ? MODE.buttonNeeds(count) : MODE.button(count)} shortTitle={plain ? undefined : MODE.buttonShort(count)} accessibilityLabel={label} onPress={onPress} />;
   return Platform.OS === "web" && !compact ? <View {...({ dataSet: { tooltip: label }, title: label } as object)} style={{ maxWidth: "100%", flexShrink: 1 }}>{button}</View> : button;
 }
 
 /** Tell the agent something with or without acting: a plain message, the detail pane's reply box in a line. */
-function NoteRow({ theme, compact, agentId }: { theme: Theme; compact: boolean; agentId: string }) {
+function NoteRow({ theme, compact, agentId, workspaceId, cardKey, sendNote }: { theme: Theme; compact: boolean; agentId: string; workspaceId: string | null; cardKey: string; sendNote?: HomeSources["extras"]["sendNote"] }) {
   const c = theme.colors;
   const agent = useAgentLive(agentId);
   const [words, setWords] = useKept(`note:${agentId}`, "");
-  // Pasted images go with the words through Paseo's own send (every-agent-field-takes-images).
+  const [error, setError] = useState<string | null>(null);
+  // Pasted images go with the words (every-agent-field-takes-images).
   const img = useImageAttachments({ target: { kind: "agent", agentId } });
   const send = () => {
-    const images = img.uploads()?.map(i => ({ data: i.data, mimeType: i.mimeType }));
-    void agent.handle?.send(words.trim(), images ? { images } : undefined); setWords(""); img.clear();
+    const uploads = img.uploads();
+    const images = uploads?.map(i => ({ data: i.data, mimeType: i.mimeType }));
+    // Straight to the card's own agent, recorded so the footer can say Sent (catch-up-says-what-it-sent); a worker
+    // without the note RPC gets Paseo's own send, as before. The words stay unless the note is recorded.
+    if (sendNote) { setError(null); void sendNote({ agentId, workspaceId, cardKey, text: words.trim(), ...(uploads?.length ? { images: uploads } : {}) }).then(() => { setWords(""); img.clear(); }, (e: unknown) => setError(errorText(e))); return; }
+    void agent.handle?.send(words.trim(), images ? { images } : undefined);
+    setWords(""); img.clear();
   };
   return <ImageField model={img} theme={theme} compact={compact}><View {...PRIMARY_FORM} style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
     <DictatedField theme={theme} compact={compact} accessibilityLabel="Tell the agent something" placeholder="Tell the agent something" placeholderTextColor={c.foregroundMuted} value={words} onChangeText={setWords} multiline
       style={{ flex: 1, minHeight: compact ? 44 : 36, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface0 }} />
-    <IconButton theme={theme} compact={compact} icon="Send" label="Send to the agent" tooltip={!compact} disabled={!words.trim() || !!img.blocked} onPress={send} />
-  </View></ImageField>;
+    <IconButton theme={theme} compact={compact} icon="Send" label="Send to the agent" disabled={!words.trim() || !!img.blocked} onPress={send} />
+  </View>{error ? <Text style={{ color: c.statusDanger, fontSize: 13, marginTop: 6 }}>{error}</Text> : null}</ImageField>;
 }

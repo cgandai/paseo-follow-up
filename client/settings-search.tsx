@@ -15,6 +15,7 @@ import { ROOT_ID, clearPending, pendingFor, pickSetting, revealPending, type Doc
 import { layoutHint } from "../shared/layout-swap/index.mjs";
 import { closestCategory, groupSettingHits, searchSettings, type SettingHit } from "../shared/settings-search.mjs";
 import { excerpt } from "../shared/search";
+import { hoverTitle } from "./hover-title";
 
 /**
  * Settings search (invariant 268, docs/settings.md#search): one field on top of every settings category that searches
@@ -107,7 +108,7 @@ export function SettingsSearch({ theme, compact, category, open, children }: {
         placeholderTextColor={c.foregroundMuted} autoCapitalize="none" autoCorrect={false} returnKeyType="go" blurOnSubmit={false}
         onSubmitEditing={() => pick(flat[active])} onKeyPress={onFieldKey as never}
         style={{ flex: 1, minWidth: 0, minHeight: height - 2, color: c.foreground, fontSize: compact ? 16 : 13, paddingVertical: 0, outlineStyle: "none" } as never} />
-      {searching && <Pressable accessibilityRole="button" accessibilityLabel={tr("settings.search.clearSearch")} hitSlop={8} onPress={() => { setQuery(""); field.current?.focus?.(); }}
+      {searching && <Pressable {...hoverTitle(tr("settings.search.clearSearch"))} accessibilityRole="button" accessibilityLabel={tr("settings.search.clearSearch")} hitSlop={8} onPress={() => { setQuery(""); field.current?.focus?.(); }}
         style={{ width: compact ? 36 : 24, height: compact ? 36 : 24, alignItems: "center", justifyContent: "center", marginRight: -4 }}>
         <Icon name="X" size={14} color={c.foregroundMuted} />
       </Pressable>}

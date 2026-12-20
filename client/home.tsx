@@ -20,7 +20,7 @@ import { ScrollView } from "./keyboard";
 import { useQuery } from "@tanstack/react-query";
 import { browserStatusRpc, controlRpc, inboxBriefRpc, sendRpc } from "../shared/contracts";
 import { needsYou, workspaceSnoozed } from "../shared/attention";
-import { briefAsks, briefCardShown, liveBrief } from "../shared/brief";
+import { briefAsks, briefCardShown, liveBrief, keepAgentBrief } from "../shared/brief";
 import { flagHeadline, FYI_KEYS } from "../shared/headline";
 import { HOME_GROUPS, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
 import type { HomeFilter } from "../shared/list-entries";
@@ -101,6 +101,7 @@ import { onDispatchSettled } from "./dispatch-toast";
 import { type Permission, useAgentLive, PermissionBlock } from "./agent-live";
 import { ReplyBox } from "./reply-box";
 import { DisplaySplit } from "./display-split";
+import { hoverTitle } from "./hover-title";
 
 /** Home without a search key (tests, older wiring): no subscription, no label. */
 const noSubscribe = () => () => undefined;
@@ -558,11 +559,11 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew,
     {/* New first, then the other header controls. */}
     {onNew && <Button theme={theme} compact={compact} kind="secondary" icon={NEW_ICON} title={NEW_NAME} iconAlign="end" keyHint={newLabel ?? undefined} keyBadge={newBadge} accessibilityLabel={newLabel ? `${NEW_NAME} (${newLabel})` : `${NEW_NAME}`} onPress={onNew} />}
     {/* The keys sheet's way in for the mouse (S from the keyboard); desktop web, where the keys are. */}
-    {onKeys && Platform.OS === "web" && <IconButton theme={theme} compact={compact} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
+    {onKeys && Platform.OS === "web" && <IconButton theme={theme} compact={compact} icon="Keyboard" label="Keys (S)" onPress={onKeys} />}
     {/* Shown once a repository has PR statistics (docs/pr-stats.md#where-it-opens-from). */}
     {/* The Pull requests page while it is on (its header switch holds PR stats), else PR stats itself. */}
-    {onPrs && <IconButton theme={theme} compact={compact} icon="GitPullRequest" label="Pull requests" tooltip onPress={onPrs} />}
-    {onStats && <IconButton theme={theme} compact={compact} icon="ChartNoAxesColumn" label="PR stats" tooltip onPress={onStats} />}
+    {onPrs && <IconButton theme={theme} compact={compact} icon="GitPullRequest" label="Pull requests" onPress={onPrs} />}
+    {onStats && <IconButton theme={theme} compact={compact} icon="ChartNoAxesColumn" label="PR stats" onPress={onStats} />}
     {activity}
     <IconButton theme={theme} compact={compact} icon="Settings" label="Follow-up settings" onPress={onSettings} />
   </View>;
@@ -578,7 +579,7 @@ function ActivityButton({ theme, compact, sources, onPress }: { theme: Theme; co
   const width = useWindowDimensions().width;
   const labeled = !compact || width >= ACTIVITY_LABEL_MIN;
   const label = dot ? `Follow-up activity: ${tone === "failing" ? "something is failing" : "something is held"}` : "Follow-up activity";
-  return <Pressable testID="follow-up-activity-button" accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+  return <Pressable {...hoverTitle(label)} testID="follow-up-activity-button" accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
     style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: compact ? 44 : 28, paddingHorizontal: labeled ? 8 : 0, width: labeled ? undefined : 44, justifyContent: "center", borderRadius: 6, backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" })}>
     <View>
       <Icon name="Activity" size={compact ? 18 : 15} color={c.foregroundMuted} />
@@ -646,7 +647,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   useMarkTimelineOnScreen(s.agentId);
   const readBrief = useRpc(inboxBriefRpc);
   const control = useRpc(controlRpc);
-  const brief = useQuery({ queryKey: ["follow-up", "home-brief", s.agentId, row?.seq ?? 0], queryFn: () => readBrief({ agentId: s.agentId! }), enabled: !!s.agentId && !!row?.brief });
+  const brief = useQuery({ queryKey: ["follow-up", "home-brief", s.agentId, row?.seq ?? 0], queryFn: () => readBrief({ agentId: s.agentId! }), enabled: !!s.agentId && !!row?.brief, placeholderData: keepAgentBrief(s.agentId) });
   const browserRead = useRpc(browserStatusRpc);
   const [sheet, setSheet] = useKept<{ key: string; intent: "merge" | "reviewers" } | null>(`home:${s.key}:sheet`, null);
   const browser = useQuery({ queryKey: browserKey, queryFn: () => browserRead({}), enabled: !!sheet, staleTime: 0, refetchOnMount: "always" });
