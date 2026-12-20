@@ -1,0 +1,1 @@
+- Follow-up's sidebar is now one row by default, with buttons for Catch up, Dispatch, Pull requests and Settings. If you had turned One row off, turn it off once more in Settings → Chats & display; it stays off after that.
