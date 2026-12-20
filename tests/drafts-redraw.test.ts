@@ -62,3 +62,21 @@ test("drafts redraw: useDrafts redraws on every change, even two in the same mil
     r.unmount();
   } finally { Date.now = realNow; forgetDrafts({ device: true }); }
 });
+
+test("drafts redraw: a draft dropped by the cap redraws its reader as empty", async () => {
+  forgetDrafts({ device: true });
+  const { DRAFTS_KEPT } = await import("../shared/question-draft");
+  const seen: string[] = [];
+  function Reader() { useDrafts(["q:w:old"]); seen.push(getDraft("q:w:old")?.choice ?? "-"); return null; }
+  let r!: { unmount(): void };
+  try {
+    await act(async () => { r = create(createElement(Reader, {})); });
+    await act(() => { setDraft("q:w:old", { choice: "A" }, clock); });
+    assert.equal(seen.at(-1), "A");
+    // Newer drafts past both caps: the old one leaves memory and the device.
+    await act(() => { for (let i = 0; i < DRAFTS_KEPT * 2 + 1; i++) setDraft(`q:w:new${i}`, { choice: "B" }, clock + 1000 + i); });
+    assert.equal(getDraft("q:w:old"), undefined, "the oldest draft is gone");
+    assert.equal(seen.at(-1), "-", `the reader redrew without it (renders: ${seen.slice(-3).join(", ")})`);
+    r.unmount();
+  } finally { forgetDrafts({ device: true }); }
+});
