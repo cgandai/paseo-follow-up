@@ -47,7 +47,8 @@ import { fakeGithub } from "./fake-github.mjs";
 // shared/onboarding.ts imports without extensions, which plain node can't load: read its step list as text.
 const ONBOARDING_STEPS = JSON.parse((await fs.readFile(new URL("../shared/onboarding.ts", import.meta.url), "utf8")).match(/ONBOARDING_STEPS = (\[[^\]]*\])/)[1]);
 import { cardNote, noteCard, openQuestion, questionRowName } from "./ui-question-card.mjs";
-import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } from "./ui-home.mjs";
+import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp, prRowName } from "./ui-home.mjs";
+import { openAsk } from "./view-ask.mjs";
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
@@ -2858,9 +2859,30 @@ async function inboxTicks(_home, n) {
   await new Promise(r => setTimeout(r, n * 15_000 + 2_000));
 }
 
+/**
+ * A run that installs a fake `claude` that answers as a model (the Compass reads, the Sources Ask preview, the rename
+ * review) pins Summaries to it. The harness turns Paseo's stubbed claude provider off, and since 56d66eb52 a role left
+ * on its default runs on a provider Paseo has, which here is the fixture: Compass then refuses to read on it ("Reading
+ * your sources is paused on Followup-fixture"), and every shot of a read's notes timed out (2026-12-17, class 7). A scene
+ * that changes the Summaries role puts it back with SUMMARIES_ON_CLAUDE, never null.
+ */
+let summariesOnClaude = false;
+const SUMMARIES_ON_CLAUDE = { provider: "claude", model: null };
+
 async function until(label, check, { tries = 120, every = 250 } = {}) {
   for (let i = 0; i < tries; i++) { if (await check()) return; await new Promise(r => setTimeout(r, every)); }
   throw new Error(`timed out waiting for ${typeof label === "function" ? label() : label}`);
+}
+
+/**
+ * Sources (`compass`) on, as on a host with a source connected. A fresh install's first worker start turns Sources off
+ * once (server/source-setup.ts freshDefault, not awaited), so a scene that turns it on must wait for that write first,
+ * or the switch depends on which lands last (2026-12-09: brief-design 5 of 5; 2026-12-17: compass, compass-readers,
+ * compass-suggest and morning-brief never turned it on or raced it). Every scene that draws Sources calls this.
+ */
+async function sourcesOn(call, home) {
+  await until("the fresh install's Sources default", async () => !!JSON.parse(await fs.readFile(join(home, "plugin-data", "follow-up", "source-setup.json"), "utf8").catch(() => "{}")).freshOffAt, { tries: 120, every: 250 });
+  await call("follow.set-feature", { id: "compass", on: true });
 }
 
 // ---------- shooting ----------
@@ -2943,11 +2965,13 @@ async function noRealHost(page) {
 const failures = [];
 function makeShooter({ browser, port, out, scheme: forced, optimiser, results, crashed }) {
   /** Opens the web app in a fresh context, runs `drive`, and returns the PNG (optionally clipped to what drive returns). */
-  async function capture(name, viewport, theme, drive, { seen = null, scale = null, init = null, ws = null, mobile = false, after = null } = {}) {
+  // `motion`: shots run with reduced motion (one still frame); a scene about motion itself (spinner-phase) passes
+  // "no-preference", else Spinner draws its still mark and there is no spin to judge (invariant 207).
+  async function capture(name, viewport, theme, drive, { seen = null, scale = null, init = null, ws = null, mobile = false, after = null, motion = "reduce" } = {}) {
     const colorScheme = forced ?? theme;
     // Always open at desktop width: on a phone Paseo's sidebar is a drawer, so phone frames open Home first, then narrow.
     // `mobile`: Chromium as a phone browser, where text-size-adjust (search-wrap's large font) takes effect.
-    const context = await browser.newContext({ viewport: DESKTOP, colorScheme, deviceScaleFactor: scale ?? (viewport.width < 768 ? 2 : desktopScale), reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US", ...(mobile ? { isMobile: true, hasTouch: true } : {}) });
+    const context = await browser.newContext({ viewport: DESKTOP, colorScheme, deviceScaleFactor: scale ?? (viewport.width < 768 ? 2 : desktopScale), reducedMotion: motion, timezoneId: "UTC", locale: "en-US", ...(mobile ? { isMobile: true, hasTouch: true } : {}) });
     try {
       await context.addInitScript(INIT, { seen, uiSize: SIZES });
       if (init) await context.addInitScript(init);
@@ -3323,6 +3347,10 @@ async function openChat(page, title, prompt) {
     await more.click();
   }
   await row.click({ timeout: 30000 });
+  // The pointer leaves the sidebar, as a person's does once the chat opens: left on the row, the row's hover card
+  // covers the chat's left half and eats the scene's next click there ("Ran N commands", pic-card-sent).
+  const view = page.viewportSize();
+  if (view) await page.mouse.move(view.width - 2, Math.round(view.height / 2));
   await page.getByText(prompt).first().waitFor();
   await composerSettled(page);
 }
@@ -3895,7 +3923,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     const panel = async page => {
       await openChat(page, billing.title, billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor({ timeout: 60000 });
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor({ timeout: 60000 });
     };
     /** Opens a section's search, types the query, and brings that card to the top of the panel. */
     const searchIn = (placeholder, query, wait) => async page => {
@@ -4587,15 +4615,13 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await openHome(page);
         const view = page.getByTestId("plugin-sidebar-view");
         await page.locator('[id^="follow-up-row-"] [role="progressbar"]').first().waitFor({ timeout: 60000 });
-        await view.locator('[role="progressbar"]').first().waitFor({ timeout: 60000 });
-        // The sidebar's spinners mount again about half a turn (RNW's spin is 750 ms) into Home's spinners' turn, so on
-        // a build where each spin starts at its mount they are far apart.
+        // The sidebar view lists Needs you first and draws its rows in a windowed list, so its Working rows sit below
+        // the fold and aren't mounted. Its Working badge mounts them, about half a turn (RNW's spin is 750 ms) into
+        // Home's spinners' turn, so on a build where each spin starts at its mount they are far apart.
         const into = (await angles(page)).find(s => s.where === "home")?.angle ?? 0;
         await page.waitForTimeout(Math.round(((180 - into + 360) % 360) / 360 * 750));
-        // Needs you alone (the Working rows leave), then the filter off again (they mount anew).
-        await view.getByTestId("follow-up-status-badge-needs").click();
-        await view.locator('[role="progressbar"]').first().waitFor({ state: "detached" });
-        await view.getByTestId("follow-up-status-badge-needs").click();
+        const working = view.getByTestId("follow-up-status-badge-running");
+        await working.click();
         await view.locator('[role="progressbar"]').first().waitFor();
         await page.waitForTimeout(300);
         await judge(`desktop-${scheme}`, page, 6);
@@ -4604,16 +4630,22 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await first.scrollIntoViewIfNeeded();
         const b = await view.boundingBox(), r = await first.boundingBox();
         await frames(page, `sidebar-${scheme}`, { x: b.x, y: Math.max(0, r.y - 40), width: Math.min(300, b.width), height: 240 });
-      });
+        await working.click(); // the filter is a saved view choice: off again for the shots after this one
+      }, { motion: "no-preference" });
       await shoot(`spinner-phase-${tag}-phone-${scheme}`, PHONE, scheme, async page => {
         await openHome(page);
         await page.setViewportSize(PHONE);
+        // Home lists Needs you first in a windowed list: on a phone its Working rows are below the fold and not mounted.
+        // Home's status strip (StatusStrip: "Working, 6. Show only these"), not the sidebar view's badge ("6 Working").
+        const working = page.getByRole("button", { name: /^Working, \d+\./ }).filter({ visible: true }).first();
+        await working.click();
         await page.locator('[id^="follow-up-row-"] [role="progressbar"]').first().waitFor({ timeout: 60000 });
         await page.locator('[id^="follow-up-row-"] [role="progressbar"]').first().scrollIntoViewIfNeeded();
         await page.waitForTimeout(300);
         await judge(`phone-${scheme}`, page, 3);
         await frames(page, `phone-${scheme}`, null);
-      });
+        await working.click();
+      }, { motion: "no-preference" });
     }
     await fs.writeFile(join(out, `spinner-phase-${tag}.json`), JSON.stringify(report, null, 2) + "\n");
   }
@@ -4751,7 +4783,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "panel") await shoot("panel", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor();
       await checkNeedDot(page);
     });
     // Repairs (Q49, Q141): Onboarding email's PR #160 has a conflict and review threads. With Auto on, the strip
@@ -4802,7 +4834,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "pr-sheet") await shoot("pr-sheet", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request #?142: / }).first().click();
+      await page.getByRole("button", { name: prRowName(142) }).first().click();
       await page.getByText("Pull request #142").first().waitFor();
       await page.getByText(/check.*failed.*test/i).first().waitFor();
     });
@@ -4860,10 +4892,10 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "notes-panel") await shoot("notes-panel", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor();
       // A taller window shows more of the panel; it stays 320 CSS px wide (its real width at 1440), shot at 3x.
       await page.setViewportSize({ width: DESKTOP.width, height: 1400 });
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+      await page.getByRole("button", { name: prRowName(142) }).first().waitFor();
       return { x: 1120, y: 0, width: 320, height: Number(process.env.NOTES_PANEL_HEIGHT ?? 910) };
     }, { scale: 3 });
     if (name === "whats-new") {
@@ -6625,7 +6657,18 @@ async function agentCardShots({ shoot, call, seeded, restart }) {
   // `agentTab`: the agent tab to put the side panel beside (a contributor's), by its title.
   const panel = (s, agentTab = null) => async page => {
     await page.setViewportSize(TAB); await openWs(page, s);
-    if (agentTab) { await page.mouse.move(900, 600); await page.getByText(agentTab).last().click({ force: true }); await page.waitForTimeout(800); }
+    // The contributor's tab, then its chat on screen, so the panel opens beside the contributor's chat
+    // (invariant 1056, a-forced-click-is-confirmed). The tab is its button, never its title's text: while the strip lays out, Paseo shows
+    // an inert copy of the title (pointer-events: none) that a text locator finds first; a forced click on it switched
+    // nothing, an ordinary one waits on it until it times out. A tab already selected isn't clicked.
+    if (agentTab) {
+      const tabButton = page.locator(`[data-testid^="workspace-tab-"][aria-label=${JSON.stringify(agentTab)}]`).filter({ visible: true }).first();
+      await tabButton.waitFor({ timeout: 30_000 });
+      if (await tabButton.getAttribute("aria-selected") !== "true") await tabButton.click({ timeout: 30_000 });
+      const prompt = s.helpers?.find(h => h.title === agentTab)?.prompt;
+      if (prompt) await page.getByText(prompt).filter({ visible: true }).first().waitFor({ timeout: 30_000 })
+        .catch(() => { throw new Error(`the ${agentTab} tab didn't open its chat`); });
+    }
     await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
     await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
     await page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
@@ -6680,8 +6723,9 @@ async function doneCheckShots({ shoot: shootAny, call, dc }) {
     await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
   };
   const openFinish = async page => {
-    await index(page).getByRole("button", { name: /^Ready to finish/ }).first().click({ position: { x: 48, y: 10 } });
-    await reader(page).getByRole("button", { name: /^Ask to finish/ }).first().waitFor({ timeout: 20_000 }); await page.waitForTimeout(800);
+    // The tab's index row, or the phone's Overview card (no ask rows there, invariant 343): openAsk finds it either way.
+    const holder = await openAsk(page, /^Ready to finish/);
+    await holder.getByRole("button", { name: /^Ask to finish/ }).first().waitFor({ timeout: 20_000 }); await page.waitForTimeout(800);
   };
   for (const theme of ["light", "dark"]) {
     await shoot(`dc-tab-${theme}`, TAB, theme, async page => { await openTab(page); await openFinish(page); await rest(page); await check(page, `dc-tab-${theme}`); });
@@ -6858,12 +6902,16 @@ async function slashCommandShots({ shoot, seeded, home, restart }) {
     if (broken.length && !argv.includes("--before")) throw new Error(`${name}: ${broken.join("; ")}`);
   };
   const homeAt = (width, title = "Billing retries") => async page => { await page.setViewportSize({ width, height: 900 }); await openHome(page); await openHomeRow(page, title); };
-  // Scrolls the pane until the box sits `room` px under the scroll view's top: a chat with little room above.
+  // Scrolls the pane until the box sits `room` px under the scroll view's top: a chat with little room above. A pane
+  // whose content ends too soon to scroll that far gets a blank spacer at its end first (the column free below the box).
   const cramp = room => page => page.evaluate(want => {
     const field = document.activeElement;
     for (let el = field.parentElement; el; el = el.parentElement) {
-      if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) {
-        el.scrollTop += field.getBoundingClientRect().top - el.getBoundingClientRect().top - want; return;
+      if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.clientHeight >= 300) { // the pane, not a box of its own
+        const need = () => field.getBoundingClientRect().top - el.getBoundingClientRect().top - want;
+        const short = need() - (el.scrollHeight - el.clientHeight - el.scrollTop);
+        if (short > 0) { const pad = document.createElement("div"); pad.dataset.shotSpacer = "1"; pad.style.cssText = `height:${Math.ceil(short) + 1}px;flex-shrink:0`; el.appendChild(pad); }
+        el.scrollTop += need(); return;
       }
     }
   }, room);
@@ -7298,7 +7346,21 @@ function prsRowFields(number) {
   return { ...node, rowCommits: node.commits };
 }
 const PRS_BODY_LONG = (number) => [`Moves the ${number === 246 ? "audit log export" : "CSV importer"} onto the shared job runner.`, "", "## What changes", "",
-  ...Array.from({ length: 14 }, (_, i) => `- Step ${i + 1}: a line that keeps the description long enough to scroll inside the preview.`), "", "## Testing", "", "Ran the suite twice on a copy of staging."].join("\n");
+  // Long enough to scroll inside the preview (the scrolled and selected shots), and reads like a real PR.
+  "- The export runs as a queued job instead of inside the request, so a large account no longer times out.",
+  "- Each run writes its rows in pages of 5,000 and streams them to the file, keeping memory flat.",
+  "- The admin page shows the job's progress and a Download button once the file is ready.",
+  "- Finished files expire after 7 days; the cleanup job removes them from the bucket.",
+  "- A failed run retries twice with backoff, then shows the error on the admin page.",
+  "- Only one export per account runs at a time; a second request joins the running one.",
+  "- `EXPORT_PAGE_SIZE` and `EXPORT_RETENTION_DAYS` replace the hardcoded limits.",
+  "", "## Not in this PR", "",
+  "- Scheduled exports (a follow-up once the runner has cron support).",
+  "- Filtering by date range; the export still covers the whole log.",
+  "", "## Risks", "",
+  "- The first run on a large account takes a few minutes; the page says so instead of spinning.",
+  "- Old export links in emails keep working until they expire.",
+  "", "## Testing", "", "Ran the suite twice on a copy of staging, then exported an account with 1.2M rows."].join("\n");
 function prsBody(number) {
   const id = `5c1f0e2a-${number}`;
   if (PRS_UNLISTED[number] && only.includes("pr-hover")) return PRS_BODY_LONG(number);
@@ -7546,7 +7608,7 @@ const GL_BODY_61 = `Retries a delivery up to three times on a 5xx.\n\n- backs of
 function prsGlFixture() {
   const host = "gitlab.acme.dev"; const at = new Date(BASE - 50 * 60_000).toISOString();
   const day = new Date(BASE - 24 * 3600_000).toISOString().slice(0, 10);
-  const u = "kai.d"; const open = "merge_requests?scope=all&state=opened";
+  const u = "kai.d"; const open = "merge_requests?scope=all&state=opened&non_archived=true";
   const mr = (iid, o) => ({ iid, title: o.title, web_url: `${GL_URL}/-/merge_requests/${iid}`, state: o.state ?? "opened", draft: !!o.draft, sha: `c0ffee${iid}`,
     source_branch: o.branch, target_branch: "main", author: o.mine ? { username: u, name: "Kai Doe" } : { username: "dana.dev", name: "Dana Dev" },
     updated_at: o.at ?? at, merged_at: o.state === "merged" ? at : null, reviewers: (o.reviewers ?? []).map(username => ({ username, name: username === u ? "Kai Doe" : username === "jane.doe" ? "Jane Doe" : "Rin Q" })),
@@ -7612,6 +7674,12 @@ function prsSendFixPulls() {
  * same function the worker uses, over invented inputs. Audit log export is the seeded working workspace; the others have
  * Needs-you rows. Shared by `day-message` and `overseer-panel`.
  */
+/**
+ * The day's headline as drawn: the stored headline plus what still waits ("… · 2 need you", withNeeds in
+ * shared/daily-message.ts, invariant 904), never part of the stored message.
+ */
+const dayHeadline = m => new RegExp(`^${m.headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( · \\d+ needs? you)?$`);
+
 async function seedFullDay({ call, home, now }) {
   // The full message: built by the same function the worker uses, over invented inputs, at the worker's own time.
   const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
@@ -7667,12 +7735,11 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
   // "Your Linear queue" link draws only then (compass:since). This home is a fresh install, whose worker start turns
   // Sources off once (server/source-setup.ts freshDefault, not awaited): wait for that write, then turn it on, or the
   // footer depends on which lands last (2026-12-09: it failed 5 of 5 on main with the default written).
-  await until("the fresh install's Sources default", async () => !!JSON.parse(await fs.readFile(join(home, "plugin-data", "follow-up", "source-setup.json"), "utf8").catch(() => "{}")).freshOffAt, { tries: 120, every: 250 });
-  await call("follow.set-feature", { id: "compass", on: true });
+  await sourcesOn(call, home);
   const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
   const reply = page => page.getByText(/^Two workspaces wait on you/);
   const check = async (page, name) => {
-    await visible(page.getByText(full.headline, { exact: true })).waitFor({ timeout: 60_000 });
+    await visible(page.getByText(dayHeadline(full))).waitFor({ timeout: 60_000 });
     await visible(reply(page)).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(800);
     if (await scrollsSideways(page)) throw new Error(`${name}: the panel scrolls sideways`);
@@ -7732,15 +7799,16 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
         await page.getByTestId("plugin-sidebar-view").getByRole("button", { name: /^Assistant\. / }).first().click();
       } else await fromCard(page);
       await check(page, "wide");
-      // Side by side: the conversation's column starts right of the message.
-      const [m, cv] = [await visible(page.getByText(full.headline, { exact: true })).boundingBox(), await visible(reply(page)).boundingBox()];
-      if (!m || !cv || cv.x < m.x + m.width) throw new Error("wide: the conversation isn't beside the message");
+      // Side by side: the conversation and the message in columns that don't overlap. The Assistant's chat sits left of
+      // the message's panel now (the Assistant as one interface), so either side counts.
+      const [m, cv] = [await visible(page.getByText(dayHeadline(full))).boundingBox(), await visible(reply(page)).boundingBox()];
+      if (!m || !cv || (cv.x < m.x + m.width && m.x < cv.x + cv.width)) throw new Error("wide: the conversation isn't beside the message");
     });
     await shoot(`overseer-panel-narrow-${theme}`, DESKTOP, theme, async page => { await openHome(page); await check(page, "narrow"); });
     await shoot(`overseer-panel-phone-${theme}`, PHONE, theme, async page => {
       await openHome(page); await page.setViewportSize(PHONE);
       await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
-      await visible(page.getByText(full.headline, { exact: true })).waitFor({ timeout: 60_000 });
+      await visible(page.getByText(dayHeadline(full))).waitFor({ timeout: 60_000 });
       await visible(page.getByPlaceholder("Ask, or give a task")).waitFor({ timeout: 60_000 });
       await page.waitForTimeout(800);
       if (await scrollsSideways(page)) throw new Error("phone: the panel scrolls sideways");
@@ -8299,6 +8367,8 @@ const kit = {
   settle,
   SI_STATES,
   SIDEBAR,
+  sourcesOn,
+  SUMMARIES_ON_CLAUDE,
   STALE_ROWS_STATES,
   statsHeaderAligned,
   STEPS_MD_STATES,
@@ -8330,7 +8400,11 @@ try {
   const onboardingProviders = variant ? Object.keys(PROVIDER_TOOLS) : [];
   await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, webUi: true, mcp: !!variant, real: onboardingProviders,
     providers: Object.fromEntries(onboardingProviders.map(id => [id, { command: { mode: "replace", argv: [join(variant.providers.includes(id) ? bin : join(root, "not-installed"), id)] } }])) })));
-  const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 120000 })).stdout)[0];
+  // One pack at a time per checkout: prepack writes the shipped client entry (index.client.ts) into the checkout and
+  // postpack deletes it, so a run packing beside another lost it to the other's postpack. Its tarball then had only the
+  // source entry, and Paseo 0.21.5's build refused shared/own-version.ts's package.json import (outside-runs, 2026-12-18).
+  const packLock = join(tmpdir(), `follow-shots-pack-${createHash("sha1").update(process.cwd()).digest("hex").slice(0, 12)}.lock`);
+  const packed = JSON.parse((await exec("flock", [packLock, "npm", "pack", "--json", "--pack-destination", root], { timeout: 300000 })).stdout)[0];
   await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
   await linkRuntimeDeps(plugin);
   if (argv.includes("--menus-before")) {
@@ -8392,11 +8466,11 @@ try {
     // read", far from its cause: check the fake parses before any shot uses it.
     await exec(process.execPath, ["--check", join(bin, "mcpproxy")]);
   }
-  if (argv.includes("--rename-review")) { await fs.writeFile(join(bin, "claude"), fakeClaude(join(home, "claude-mode"))); await fs.chmod(join(bin, "claude"), 0o700); }
-  else if (only.includes("morning-brief")) { await fs.writeFile(join(bin, "claude"), fakeAskClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
+  if (argv.includes("--rename-review")) { await fs.writeFile(join(bin, "claude"), fakeClaude(join(home, "claude-mode"))); await fs.chmod(join(bin, "claude"), 0o700); summariesOnClaude = true; }
+  else if (only.includes("morning-brief")) { await fs.writeFile(join(bin, "claude"), fakeAskClaude()); await fs.chmod(join(bin, "claude"), 0o700); summariesOnClaude = true; }
   // overseer-setup: Claude Code with no MCP servers yet (`claude mcp list`), and nothing else it answers: no model runs.
   else if (only.includes("overseer-setup")) { await fs.writeFile(join(bin, "claude"), `#!/bin/sh\ncase "$1 $2" in "mcp list") echo "No MCP servers configured."; exit 0;; esac\ncase "$1" in --version|-v) echo "claude 1.0.0 (stand-in)"; exit 0;; esac\nexit 1\n`); await fs.chmod(join(bin, "claude"), 0o700); }
-  else if (wants("compass-claude")) { await fs.writeFile(join(bin, "claude"), fakeCompassClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
+  else if (wants("compass-claude")) { await fs.writeFile(join(bin, "claude"), fakeCompassClaude()); await fs.chmod(join(bin, "claude"), 0o700); summariesOnClaude = true; }
   // switches only: every mcpproxy and claude run is logged (real ms, its arguments), for the off-means-off count.
   if (only.includes("switches")) for (const name of ["mcpproxy", "claude"]) {
     await fs.rename(join(bin, name), join(bin, `${name}-logged`));
@@ -8446,6 +8520,15 @@ try {
     catch { if (daemon.exitCode !== null) throw new Error(`isolated daemon exited; see ${join(root, "daemon.log")}`); if (i > 120) throw new Error("isolated daemon did not start"); await new Promise(r => setTimeout(r, 250)); }
   }
   if (!variant || variant.providers.includes("fixture")) await cli("plugin", "install", fixture);
+  // outside-runs: Follow-up reads Progress's run files only while Paseo lists a `progress` plugin (an uninstalled owner's
+  // runs show nowhere, server/outside-runs). An empty stand-in with that id, in before Follow-up so its worker's first
+  // plugin-list read (cached PLUGIN_LIST_TTL_MS) already sees it.
+  if (only.includes("outside-runs")) {
+    const stand = join(root, "progress-stand-in"); await fs.mkdir(stand, { recursive: true });
+    await fs.writeFile(join(stand, "paseo-plugin.json"), JSON.stringify({ id: "progress", name: "Progress (stand-in)", requirements: { paseo: ">=0.11.0" } }));
+    await fs.writeFile(join(stand, "index.server.ts"), "export default function contribute() { return () => {}; }\n");
+    await cli("plugin", "install", stand);
+  }
   await cli("plugin", "install", plugin);
   // progress: Progress 1.17.1 beside Follow-up (packed with --ignore-scripts; its scripts never run).
   // progress: Progress beside Follow-up, from an unpacked package directory you give (its scripts never run).
@@ -8690,6 +8773,7 @@ try {
   if (variant) await shootOnboarding({ shoot, call });
   else {
     await call("follow.set-onboarding", { action: "finish" });
+    if (summariesOnClaude) await call("follow.set-agent-setting", { role: "about", entry: SUMMARIES_ON_CLAUDE });
     const seeded = await seed({ call, home });
     log(`seeded ${seeded.workspaces.length} synthetic workspaces`);
     if (keep) { console.log(JSON.stringify({ root, home, port, ...seeded })); log("--keep: daemon left running; Ctrl-C to stop it"); await new Promise(() => {}); }
@@ -8741,7 +8825,9 @@ async function menuBoundsShots({ shoot }) {
         const height = (await first.boundingBox()).height;
         await page.keyboard.press("Escape");
         await first.waitFor({ state: "hidden" });
-        await page.clock.setFixedTime(BASE + VIEW + 1000); // A fresh gesture under this harness's frozen clock.
+        // A fresh gesture: the row menu drops a second open within 700 ms as the same gesture (client/row-menu.tsx
+        // SAME_GESTURE_MS), timed on the monotonic clock, which the harness's frozen Date doesn't hold.
+        await page.waitForTimeout(750);
         await row.evaluate((el, height) => {
           const view = el.closest('[data-testid="plugin-sidebar-view"]').getBoundingClientRect();
           const r = el.getBoundingClientRect();
@@ -8798,15 +8884,23 @@ async function menuBoundsShots({ shoot }) {
       await menu.waitFor(); // Escape backs out of confirmation, rather than dismissing the entire menu.
       await page.keyboard.press("Escape");
       await menu.waitFor({ state: "hidden" });
-      await page.clock.setFixedTime(BASE + VIEW + 1000);
+      await page.waitForTimeout(750); // a fresh gesture (SAME_GESTURE_MS, as above)
       await row.click({ button: "right", position: { x: 40, y: 12 } });
       await bounded(page, menu, "resized menu capture");
     });
+    // Home's sort is the Display menu's Sort by page (client/home-chrome.tsx DisplayMenu): open it, then its Sort by.
+    const homeSort = async (page, name) => {
+      await page.getByRole("button", { name: /^Display: / }).filter({ visible: true }).first().click();
+      const display = page.getByRole("menu", { name: "Display", exact: true });
+      await bounded(page, display, `${name} (Display)`);
+      await display.getByRole("menuitem", { name: /^Sort by/ }).click();
+      await display.getByRole("menuitem", { name: "Back from Sort by" }).waitFor();
+      await bounded(page, display, name);
+      return display;
+    };
     await shoot("menus-sort-light", { width: 1280, height: 720 }, "light", async page => {
       await openHome(page);
-      await page.getByRole("button", { name: /^Sort:/ }).first().click();
-      const sort = page.getByRole("menu", { name: "Sort workspaces" });
-      await bounded(page, sort, "Home sort");
+      const sort = await homeSort(page, "Home sort");
       await page.keyboard.press("Escape");
       await sort.waitFor({ state: "hidden" });
       const spec = WORKSPACES.find(w => w.key === "billing");
@@ -8819,8 +8913,7 @@ async function menuBoundsShots({ shoot }) {
       await bounded(page, page.getByRole("menu", { name: "Actions for Billing retries" }), "main tab More");
       await page.keyboard.press("Escape");
       await openHome(page);
-      await page.getByRole("button", { name: /^Sort:/ }).first().click();
-      await bounded(page, page.getByRole("menu", { name: "Sort workspaces" }), "Home sort capture");
+      await homeSort(page, "Home sort capture");
     });
     await shoot("menus-catch-up-dark", DESKTOP, "dark", async page => {
       await openHome(page);

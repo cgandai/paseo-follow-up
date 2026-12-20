@@ -116,6 +116,33 @@ merge request on GitLab (never Graphite, `viaGraphite`). Tests use `tests/fixtur
 logs each JSON body (`--input`) and upload (`--form`), answers raw bytes (`{"$file": path}`) and counts new ids
 (`{"$next": "id"}`), which `tests/pr-review-gitlab.test.ts` uses for draft notes, uploads and approvals.
 
+### Reading Forgejo pull requests
+
+A Forgejo repository is `owner/name`, the same shape as GitHub's, so a key can't say which forge it is on. Follow-up
+reads every `owner/name` PR on GitHub first; a PR GitHub couldn't read (an error and no complete status) is then asked
+about through the paseo-forgejo plugin, when it is installed (`server/forgejo.ts`, invariant 1004,
+`forgejo-reads-through-its-plugin`). The call is `callPlugin("paseo-forgejo", "forgejo.items.detail",
+{ owner, repo, number, kind: "pull", force })`, `force` only on a Refresh. Its answer becomes an ordinary snapshot:
+state, URL, head, branches, mergeability as `conflict`, reviews as `reviewDecision` and `changesRequested`, and the
+Forgejo Actions commit statuses as `failedChecks`, `checksPending`/`checksRunning`, `cancelledChecks` and
+`checksSeen`. A `checksError` leaves the snapshot incomplete (Status unavailable), never "passed".
+
+- **Zero effect without the plugin.** Whether it is there comes from Paseo's plugin list (`forgejoInstalled`, the
+  worker's one shared, cached read), read only when GitHub left a PR unread. Not listed, disabled or not running:
+  the plugin is never called and GitHub's observation stands unchanged (`tests/forgejo.test.ts`).
+- **A repository it answered for skips GitHub.** It is remembered in memory, so GitHub isn't asked (and doesn't 404)
+  on every pass; a restart or a removed plugin forgets it and GitHub is asked again first.
+- **GitHub off speaks only for GitHub PRs.** A workspace whose PRs are all in repositories paseo-forgejo answered for
+  shows no "GitHub not connected" line (`Github.onForgejo`, read by the engine); a workspace with any GitHub PR still
+  does.
+- **Pace.** An open PR is read at most every 30 s in the background (hot, fresh and Refresh reads every pass); a
+  merged or closed one isn't read again. A failed read keeps the last known status with one line saying Forgejo's
+  status is unavailable.
+- **Read-only.** Nothing writes to Forgejo; PR actions on these PRs stay as they were.
+- **The contract.** paseo-forgejo's RPC isn't published where Follow-up can read it, so `forgejoPullSchema` is the
+  shape this reader expects (from #981), lenient about extra fields and a few aliases; anything it can't read leaves
+  GitHub's observation as it was.
+
 ### Acting on GitLab merge requests
 
 Every surface writes a GitLab merge request as `!49` (on GitLab `#49` is an issue) and a GitHub PR as `#49`: the
@@ -514,9 +541,12 @@ Agents call `rerun_checks` (tracked PRs) or `pr_batch` `rerun_checks` (the page)
 - **Double clicks:** a click in flight is shared, and a second one at the same head within two minutes answers from
   the first without asking GitHub again. After a rerun, the button reads "Checks rerunning" until the PR's head or its
   failing checks change; the next read shows the checks running.
-- **On Needs you's cards:** a card that names a PR offers it for that PR; one that names none (a repair batch's "Send
-  1 repair", a brief like "1 repair ready") offers it beside Send only while exactly one open PR in the workspace has
-  failing checks (`onlyFailingPr`, `client/check-actions.tsx`), so it never guesses between two.
+- **On Needs you's cards:** a card that names a PR (its facts, a move or a link) offers it for that PR only. A
+  repair batch's "Send 1 repair", and a brief that states no ask of its own ("1 repair ready", kind `unknown`), offer
+  it beside Send only while exactly one open PR in the workspace has failing checks (`onlyFailingPr`). Any other card
+  that names no PR (an agent's action, decision or review ask, a permission, an error) never gets it: it is about
+  something else (`cardChecksPr`, `shared/rerun-checks.ts`, status invariant `a-checks-action-names-its-own-pr`;
+  2026-12-17, a card asking to renew a login showed Rerun failed checks).
 - **Not offered:** a closed PR, one whose checks pass, a head Follow-up hasn't read, a repository the developer can't
   write to (the page knows from its read).
 - **Add to repairs on the page:** the pane lists a tracked PR's failing optional checks (not required to merge) with
@@ -567,7 +597,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **GitLab merge requests** (invariant 347). The GitLab merge requests the developer is on are listed beside them:
   authored, asked to review, assigned, merged in the last day, and the open ones they approved, read from each GitLab
   host of a repository Follow-up follows with a few `glab api` list reads (`listMine`, `server/gitlab.ts`, loaded on the
-  first list). With GitLab and no GitHub sign-in the page is still offered, as "Merge requests". A GitLab row has
+  first list). An archived project's open merge requests aren't listed, nor an archived GitHub repository's
+  open PRs: both are read-only (invariant 1058, `NOT_ARCHIVED`). With GitLab and no GitHub sign-in the page is still offered, as "Merge requests". A GitLab row has
   Merge, Auto-merge, Add reviewers and Approve with Undo (through glab, invariant 409); draft or ready aren't built for
   GitLab yet, so those buttons are absent (`FORGE_ACTIONS`). Its pane shows the description from the list with the
   review box (invariant 410) and its uploaded images (invariant 411), without Conversation or Files,
@@ -766,7 +797,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   Every PR link in Follow-up goes through one wrapper: RichText's links (a PR URL, `owner/repo#N`, a tracked "#N"),
   Needs you's icon link and Open #N, a row's PR chip, a brief's links and Open PR, a workspace's PR resource lines and
   PR statistics' rows, an agent card's links and ref chips, and a linked item that is a PR. The workspace's PR sheet has
-  Open in Pull requests (feature on), which opens the same PR's page there; Back returns to the workspace. Resting on one (or focusing it) opens a popover with the PR as this page shows it: repository and
+  Open in Pull requests (feature on), which opens the same PR's page there; Back returns to the workspace. Resting on one (or focusing it) opens a popover
+  against the link (`previewPlace`, invariant 1015): under it with its top on the link's bottom and its left edge on the
+  link's, or above it when the room below is short, moved left only to stay in the window, so the pointer moves straight
+  into it; it may cover the card's text. The popover shows the PR as this page shows it: repository and
   number with Open full page and the forge's icon, title and line, state, then `PrDetailBody` with the page's facts,
   read-only. It reads only once open, through the pane's read (`useDescription`), so it shares the pane's cache: a PR
   previewed and then opened draws its detail at once. A plain press (feature on) opens the PR here; a PR the list holds
@@ -931,8 +965,14 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   `buildInbox`'s rule, the same on or off: an open PR follows its lowest open PR's section (so a PR still in review on
   top of an approved base sits under Ready to merge, its Merge waiting for the PRs under it), unless either is
   Returned to you or they belong to different people.
-- **Copy stack** (the stack rail's copy icon): the stack as one `#N title` line per PR, head first as the rail draws
-  it (`stackLines`, `refOf`, so GitLab reads `!N`). It only copies text; agents read the stack from `pr_inbox`.
+- **Copy stack** (the copy icon on a stack's quiet line in a section and on the pane's stack rail): Graphite's pasteable stack, one `[#N title](url) \`+a/-d\`` line per
+  PR, head first as the rail draws it (`stackCopy`, `refOf`, so GitLab reads `!N`; `prUrl`; a title's `[`, `]`,
+  backticks and backslashes escaped; the counts left out when unknown), with the same list as links in `text/html`
+  for Slack and Linear (`copyStack`, `copyRich` in `client/row-actions.ts`, the one path every Copy stack takes, the quiet line's and the rail's). It
+  only copies; agents read the stack from `pr_inbox`.
+- **Copy link** on the PR page (`CopyLinkButton`, in the head beside Open on GitHub, in `PrPane` and `LinkedPane`):
+  the row menu's own copy (`copyPrLink`, quiet: no success toast, which covered the list's header at 1440), then a
+  check and the label "Link copied" for a moment, announced to screen readers; a failed copy still toasts.
 - **Stats** is the page's header switch, List | Stats (the host bar and the heading already name the page): PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
 - **Reads** (invariants 328, 398): every 60 s while it is on screen, never while it is hidden. With the feature on, the

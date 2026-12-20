@@ -5,16 +5,15 @@
  */
 import { useEffect, useRef } from "react";
 import { Platform, View } from "react-native";
-import { Icon, copyText } from "@getpaseo/plugin/client/ui";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { useText } from "./i18n";
 import { hoverTitle } from "./hover-title";
 import { focusRing, type Theme } from "./kit";
 import { isLight, withAlpha } from "./theme";
 import { toneInk } from "./pr-detail";
-import { runAction } from "./toast-store";
+import { copyStack } from "./row-actions";
 import type { InboxPr, Row } from "../shared/pr-inbox";
-import { stackLines } from "../shared/pr-menu";
 import { elsewhereCue, elsewhereWords, stackLabel, stackTip } from "../shared/pr-stacks";
 
 const hovered = (s: unknown) => !!(s as { hovered?: boolean }).hovered;
@@ -88,7 +87,7 @@ export function StackCaption({ theme, compact, stack, elsewhere, left, first }: 
   const cueNode = useTitle(cue ? elsewhereWords(elsewhere, tr) : "");
   const copyLabel = tr("prs.stack.copy");
   const line = withAlpha(c.foregroundMuted, isLight(c) ? 0.42 : 0.5);
-  const copy = () => void runAction({ label: copyLabel, run: () => copyText(stackLines(stack.filter(p => p.state === "OPEN"))), success: tr("prs.stack.copied"), failure: tr("prs.stack.copyFailed") });
+  const copy = () => void copyStack(stack, tr);
   return <View accessibilityRole="header" accessibilityLabel={[tr("prs.stack.tipName", { name }), cue ? elsewhereWords(elsewhere, tr) : ""].filter(Boolean).join(", ")}
     style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 30 : 26, paddingLeft: left, paddingRight: compact ? 12 : 8, paddingTop: 2, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
     {/* The rail's start: from the line's middle down into the block's first row, with a short tick toward the name. */}

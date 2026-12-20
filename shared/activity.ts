@@ -12,7 +12,11 @@ import { refOf, prRef } from "./forge";
 export type ActivityTone = "merged" | "success" | "warning" | "danger" | "muted";
 export type Activity = { key: string; at: string; icon: string; tone: ActivityTone; text: string; detail: string | null; took: string | null;
   /** A question's number: its row's text is the title, and the number is drawn muted after it (QuestionTitle, invariant 274). */
-  number?: string };
+  number?: string;
+  /** The detail is the agent's own words (a batch's result, a task's evidence): it follows Content size, the rest of the row Interface (invariant 479). */
+  detailBy?: "agent" };
+/** `detailBy` for a detail that quotes the agent, when there is one. */
+const byAgent = (words: string | null | undefined): { detailBy?: "agent" } => words ? { detailBy: "agent" } : {};
 
 /** "12m", "1h 05m", "3d": how long something took, for the activity log. */
 export function duration(from: string | null | undefined, to: string | null | undefined): string | null {
@@ -40,22 +44,22 @@ export function activity(w: Workspace): Activity[] {
   const rows: Activity[] = [];
   for (const b of w.batches) {
     if (recoveryBatch(b)) {
-      if (b.sentAt) rows.push({ key: `recovery:${b.id}`, at: b.settledAt ?? b.sentAt, icon: "History", tone: b.state === "completed" ? "success" : b.state === "sent" ? "muted" : "warning", text: b.state === "completed" ? "Recovery finished" : b.state === "sent" ? "Recovery started" : "Recovery needs a check", detail: b.result || null, took: b.settledAt ? duration(b.sentAt, b.settledAt) : null });
+      if (b.sentAt) rows.push({ key: `recovery:${b.id}`, at: b.settledAt ?? b.sentAt, icon: "History", tone: b.state === "completed" ? "success" : b.state === "sent" ? "muted" : "warning", text: b.state === "completed" ? "Recovery finished" : b.state === "sent" ? "Recovery started" : "Recovery needs a check", detail: b.result || null, ...byAgent(b.result), took: b.settledAt ? duration(b.sentAt, b.settledAt) : null });
       continue;
     }
     if (!b.sentAt) continue;
     const n = sendItems(b.tasks);
     rows.push({ key: `sent:${b.id}`, at: b.sentAt, icon: "Send", tone: "muted", text: `Sent ${n} to the main agent`, detail: b.tasks.map(t => shortRefs(t.title, w)).join(" · "), took: null });
     // A human-only outcome (Batch.humanOnly) isn't finished work: it waits on a person.
-    if (b.settledAt && b.state === "completed" && b.humanOnly) rows.push({ key: `done:${b.id}`, at: b.settledAt, icon: "UserRound", tone: "warning", text: `${n} ${b.tasks.length === 1 ? "waits" : "wait"} on a person, not the agent`, detail: b.result || null, took: duration(b.sentAt, b.settledAt) });
+    if (b.settledAt && b.state === "completed" && b.humanOnly) rows.push({ key: `done:${b.id}`, at: b.settledAt, icon: "UserRound", tone: "warning", text: `${n} ${b.tasks.length === 1 ? "waits" : "wait"} on a person, not the agent`, detail: b.result || null, ...byAgent(b.result), took: duration(b.sentAt, b.settledAt) });
     // The agent is already on it (Batch.inProgress): progress, not a finish and not a failure, so no "took".
-    else if (b.settledAt && b.state === "completed" && b.inProgress) rows.push({ key: `done:${b.id}`, at: b.settledAt, icon: "Hourglass", tone: "muted", text: `Main agent is already on ${n}`, detail: b.result || null, took: null });
+    else if (b.settledAt && b.state === "completed" && b.inProgress) rows.push({ key: `done:${b.id}`, at: b.settledAt, icon: "Hourglass", tone: "muted", text: `Main agent is already on ${n}`, detail: b.result || null, ...byAgent(b.result), took: null });
     // Moved on since it went out (Batch.movedOn): updated, sent again, or no longer needed. Never a failure on screen.
     // The detail is the agent's own words; Follow-up's own reason would only repeat the title (gone keeps it: it names
     // what ended, "#270 merged").
-    else if (b.movedOn) rows.push({ key: `stopped:${b.id}`, at: b.settledAt ?? b.movedOn.at, icon: b.movedOn.why === "gone" ? "CircleSlash" : "RefreshCw", tone: "muted", text: b.movedOn.why === "changed" ? `${changedOnGithub(b, w)} · ${sentAgain(b, w) ? "sent again with what's new" : "the next message says what's new"}` : b.movedOn.why === "gone" ? `${n} no longer needed` : `${n} sent again`, detail: b.result && (b.movedOn.why === "gone" || b.result !== b.movedOn.reason) ? b.result : null, took: b.settledAt ? duration(b.sentAt, b.settledAt) : null });
-    else if (b.settledAt && b.state === "completed") rows.push({ key: `done:${b.id}`, at: b.settledAt, icon: "Wrench", tone: "success", text: `Main agent finished ${n}`, detail: b.result || null, took: duration(b.sentAt, b.settledAt) });
-    else if (b.settledAt && ["blocked", "cancelled"].includes(b.state)) rows.push({ key: `stopped:${b.id}`, at: b.settledAt, icon: "OctagonAlert", tone: b.state === "blocked" ? "danger" : "muted", text: b.state === "blocked" ? `${n} didn't finish` : `${n} cancelled`, detail: b.result || null, took: duration(b.sentAt, b.settledAt) });
+    else if (b.movedOn) rows.push({ key: `stopped:${b.id}`, at: b.settledAt ?? b.movedOn.at, icon: b.movedOn.why === "gone" ? "CircleSlash" : "RefreshCw", tone: "muted", text: b.movedOn.why === "changed" ? `${changedOnGithub(b, w)} · ${sentAgain(b, w) ? "sent again with what's new" : "the next message says what's new"}` : b.movedOn.why === "gone" ? `${n} no longer needed` : `${n} sent again`, detail: b.result && (b.movedOn.why === "gone" || b.result !== b.movedOn.reason) ? b.result : null, ...byAgent(b.result && (b.movedOn.why === "gone" || b.result !== b.movedOn.reason) ? b.result : null), took: b.settledAt ? duration(b.sentAt, b.settledAt) : null });
+    else if (b.settledAt && b.state === "completed") rows.push({ key: `done:${b.id}`, at: b.settledAt, icon: "Wrench", tone: "success", text: `Main agent finished ${n}`, detail: b.result || null, ...byAgent(b.result), took: duration(b.sentAt, b.settledAt) });
+    else if (b.settledAt && ["blocked", "cancelled"].includes(b.state)) rows.push({ key: `stopped:${b.id}`, at: b.settledAt, icon: "OctagonAlert", tone: b.state === "blocked" ? "danger" : "muted", text: b.state === "blocked" ? `${n} didn't finish` : `${n} cancelled`, detail: b.result || null, ...byAgent(b.result), took: duration(b.sentAt, b.settledAt) });
   }
   for (const p of w.prs) if (p.snapshot?.state === "MERGED" && p.snapshot.mergedAt)
     rows.push({ key: `merged:${p.key}`, at: p.snapshot.mergedAt, icon: "GitMerge", tone: "merged", text: `${refOf(p.repo, p.number)} merged`, detail: p.snapshot.title, took: null });
@@ -87,7 +91,7 @@ export function activity(w: Workspace): Activity[] {
   }
   // Finished tasks live here, not in Tasks (the Tasks card's footer points here): when, and the agent's evidence.
   for (const o of followUpObligations(w)) if (finishedTask(o) && o.finishedAt)
-    rows.push({ key: `task:${o.id}`, at: o.finishedAt, icon: o.status === "done" ? "ListChecks" : "CircleSlash", tone: o.status === "done" ? "success" : "muted", text: `${o.status === "done" ? "Task done" : o.waivedBy ? "Not needed" : "Task waived"} · ${o.title}`, detail: o.evidence?.trim() || null, took: null });
+    rows.push({ key: `task:${o.id}`, at: o.finishedAt, icon: o.status === "done" ? "ListChecks" : "CircleSlash", tone: o.status === "done" ? "success" : "muted", text: `${o.status === "done" ? "Task done" : o.waivedBy ? "Not needed" : "Task waived"} · ${o.title}`, detail: o.evidence?.trim() || null, ...byAgent(o.evidence?.trim()), took: null });
   // Another plugin's run: when it started and finished, in its owner's name (shared/outside-run.ts runActivity).
   rows.push(...runActivity(w.outsideRun));
   if (w.completion) rows.push({ key: "done", at: w.completion.declaredAt, icon: "CircleCheck", tone: "success", text: "Main agent declared Done", detail: null, took: null });
