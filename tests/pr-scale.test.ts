@@ -1,11 +1,10 @@
 // Invariant pr-scale-lists-batch-not-throw: a workspace far bigger than any real one (4x the busiest seen: one stack of
 // 65 PRs) runs through status, the panel, Home, PR actions, pr-workspaces and agent tool inputs without a schema
 // error, and a schema error that does happen reaches people as a plain sentence. Synthetic data only (example/app).
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, fileTempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import ts from "typescript-5";
 import { z } from "zod";
@@ -65,7 +64,7 @@ function extension(browser: BrowserBridge) {
 }
 
 async function fixture(w: Workspace) {
-  const root = await mkdtemp(join(tmpdir(), "follow-scale-")); const store = testStore(Store, root);
+  const root = fileTempDir("follow-scale-"); const store = testStore(Store, root);
   await store.mutate(s => s.workspaces.push(w));
   const calls: string[] = [];
   const github = {
@@ -211,7 +210,9 @@ const FIXED_CAPS: Record<string, string> = {
   "shared/secret-requests.ts:requests:500": "secret-requests.json: at most 300 open (MAX_OPEN, a new ask past it is refused) plus the newest 200 settled (KEEP_SETTLED)",
   "shared/model.ts:labels:100": "one PR's labels (GitHub's read asks for its first 30): a PR's own list, it doesn't grow with a workspace",
   "shared/model.ts:files:100": "one open PR's changed paths (GitHub's full read asks for its first 100, coordination's hot files): a PR's own list, it doesn't grow with a workspace",
+  "shared/landed-closes.ts:release_sources:50": "the release sources the developer names in agents.json, one per repository and kind: settings, it doesn't grow with a workspace",
   "shared/model.ts:touches:50": "the paths or globs one task declares it edits (update_obligation touches): one task's own list, it doesn't grow with a workspace",
+  "shared/model.ts:turns:10": "the developer turns one task records (update_obligation fromTurn keeps the last 10): one task's own list, it doesn't grow with a workspace",
   "shared/contracts.ts:touches:50": "the same task's touches as update_obligation takes them, under the same bound",
   "shared/model.ts:queueEvents:10": "one PR's latest merge queue and label events (queueEventsOf keeps the last 10)",
   "shared/pr-inbox.ts:queueEvents:10": "one PR's latest merge queue and label events (queueEventsOf keeps the last 10)",
@@ -222,6 +223,8 @@ const FIXED_CAPS: Record<string, string> = {
   "shared/contracts.ts:seen:50": "report outcomes the sheet just toasted; reports.json keeps at most 50 reports, never grows with a workspace",
   "shared/model.ts:alerts:ALERT_SOURCES_MAX * ALERT_ITEMS_MAX": "what other plugins send about one workspace (follow.attention-set): at most 20 items per plugin and 32 plugins, never grows with a workspace",
   "server/alerts.ts:dismissed:200": "Home-level rows the developer removed, pruned to the live ones on every tick; at most 32 plugins times 20 items, never grows with a workspace",
+  "shared/agent-open-work.ts:tasks:OPEN_WORK.maxTasks": "one agent's open tasks for Smart Session's post-compaction note (follow.agent-open-work): truncated to 12, the rest a count (`more`), never grows with a workspace",
+  "shared/agent-open-work.ts:undisposed:OPEN_WORK.maxTurns": "one agent's developer turns with no task (follow.agent-open-work): the newest 8 of the hook's list (itself at most 20), never grows with a workspace",
   "shared/contracts.ts:stack:5": "a client drop report's first stack lines (follow.client-drop, invariant 266): one error's, never grows with a workspace",
   "shared/model.ts:repairChecks:50": "one PR's checks the developer added to repairs by hand (follow.control repairCheck keeps the last 50), never grows with a workspace",
   "shared/usage-record.ts:refused:20": "a usage row's refused tool names: refusedCalls keeps at most 20 per job, never grows with a workspace",

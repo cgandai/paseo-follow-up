@@ -1,6 +1,6 @@
 // --only dialog-fit: moved from scripts/screenshots.mjs (one file per scene, AGENTS.md "Screenshots and the gallery").
 import { openQuestion } from "../ui-question-card.mjs";
-import { homeRow } from "../ui-home.mjs";
+import { homeRow, prRowName } from "../ui-home.mjs";
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
@@ -17,16 +17,18 @@ async function dialogFitShots({ shoot, billing }) {
   const openPanel = async page => {
     await openChat(page, "Billing retries", billing.prompt);
     await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-    await page.getByRole("button", { name: /^Pull request #?142: / }).first().waitFor();
+    await page.getByRole("button", { name: prRowName(142) }).first().waitFor();
   };
   const settle = async (page, vp) => { await page.setViewportSize(vp); await page.waitForTimeout(700); };
   const dialogs = [
     ["pr-sheet", /^Open .* (in Graphite|on GitHub)$/, async page => {
       await openPanel(page);
-      await page.getByRole("button", { name: /^Pull request #?142: / }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: prRowName(142) }).filter({ visible: true }).first().click();
       await page.getByText(/check.*failed.*test/i).filter({ visible: true }).first().waitFor();
     }],
-    ["report", /^(Send to agent|Start agent and send|Start workspace and send|Open on GitHub)$/, async page => {
+    // The form's one primary: Start report (it starts the report workspace and sends; client/report-issue.tsx), or Open on
+    // GitHub where no workspace can take it. Start report carries its quiet send key after the title on desktop.
+    ["report", /^(Start report|Open on GitHub)\b/, async page => {
       await openPanel(page);
       await page.getByRole("button", { name: "More actions for this workspace" }).first().click();
       await page.getByRole("menuitem", { name: "Report an issue…" }).filter({ visible: true }).first().click();
