@@ -13,6 +13,7 @@ import { readFileSync, readdirSync } from "node:fs";
  */
 const KEPT: Record<string, { count: number; why: string }> = {
   "about.test.ts": { count: 1, why: "a fake AI runner takes 10 ms so concurrent runs overlap (the peak is measured)" },
+  "ack-disk.test.ts": { count: 1, why: "a window where a held save must stay pending (a loaded runner's delay; the default 0 ms window lands inside it)" },
   "ack-ratchet.test.ts": { count: 1, why: "a dependency that answers in 5 ms is the fast case the ratchet times" },
   "agent-hooks.test.ts": { count: 1, why: "5 ms between hook runs so their millisecond stamps differ" },
   "brief.test.ts": { count: 2, why: "a permission answered inside a 40 ms fake read (the race under test), and a stamp 1 ms past the last" },

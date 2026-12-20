@@ -18,7 +18,7 @@ export default {
  * the sheet on a phone and in the sidebar view, then scrolled to its options), and a pick held with its Undo (the
  * frame is taken mid-window; the shot itself is the row after Undo: chips back, nothing sent). Every pick is undone,
  * so the seeded questions stay open throughout.
- * With --gifs: one frame sequence per surface (row -> Read -> pick -> Undo) as gif-<name>/NNNN.png plus frames.json
+ * With --gifs: one frame sequence per surface (row -> Read -> pick -> Undo) as gif-<name>/1122.png plus frames.json
  * ({file, ms}[]); any GIF encoder turns it into a GIF. Writes needs-you-chips.json (overflow checks).
  */
 /**

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pickBrief, validateNeedsYou, briefSchema } from "../shared/brief";
-import { COMMAND_LINES_ERROR, canOpenTerminal, commandError, commandFromContext, knownTerminal, openInTerminal, terminalName, type TerminalRef } from "../shared/terminal-command";
+import { COMMAND_LINES_ERROR, TERMINAL_PANEL, canOpenTerminal, commandError, commandFromContext, knownTerminal, openInTerminal, terminalInFront, terminalName, typedClaim, type TerminalRef } from "../shared/terminal-command";
 import { updateObligation } from "../server/obligations";
 import { syncTaskQuestions } from "../server/questions";
 import { isDoneOnly, isOpen } from "../shared/questions";
@@ -98,7 +98,7 @@ test("Open in terminal types the command without Enter, in a tab named after it,
     focus: id => { focused.push(id); },
     workspaceId: "ws-1", command: RUN, typed,
   });
-  assert.deepEqual(r, { id: "term-7", reused: false, focused: true });
+  assert.deepEqual(r, { id: "term-7", reused: false, focused: true, landed: null });
   assert.deepEqual(created, [{ workspaceId: "ws-1", name: "gh auth login" }], "the tab is named after the command");
   assert.deepEqual(writes, [RUN], "written once, literally");
   assert.ok(writes.every(w => !/[\r\n]/.test(w)), "never a newline, so nothing runs");
@@ -109,7 +109,7 @@ test("Open in terminal types the command without Enter, in a tab named after it,
     workspaceId: "ws-2", command: RUN, typed: new Map(), wait: async ms => { waits.push(ms); } });
   assert.equal(waits.length, 2);
   const slow = await openInTerminal({ create: async () => ({ id: "t", write: () => 0 }), focus: () => { throw new Error("not listed"); }, workspaceId: "w", command: RUN, typed: new Map(), wait: async () => undefined });
-  assert.deepEqual(slow, { id: "t", reused: false, focused: false }, "a focus that gives up still leaves the command typed, never an error");
+  assert.deepEqual(slow, { id: "t", reused: false, focused: false, landed: null }, "a focus that gives up still leaves the command typed, never an error");
   await assert.rejects(openInTerminal({ create: async () => { throw new Error("must not open"); }, focus: () => undefined, workspaceId: "w", command: "a\nb", typed: new Map() }), { message: COMMAND_LINES_ERROR });
 });
 
@@ -122,19 +122,19 @@ test("a second Open in terminal reuses the same tab and never types the command 
     focus: id => { if (!terminals.has(id)) throw new Error("gone"); focused.push(id); },
     alive: id => terminals.has(id), workspaceId: "ws-1", command: RUN, typed, wait: async () => undefined,
   });
-  assert.deepEqual(await open(), { id: "term-1", reused: false, focused: true });
-  assert.deepEqual(await open(), { id: "term-1", reused: true, focused: true }, "the second press focuses the same tab");
-  assert.deepEqual(await open(), { id: "term-1", reused: true, focused: true });
+  assert.deepEqual(await open(), { id: "term-1", reused: false, focused: true, landed: null });
+  assert.deepEqual(await open(), { id: "term-1", reused: true, focused: true, landed: null }, "the second press focuses the same tab");
+  assert.deepEqual(await open(), { id: "term-1", reused: true, focused: true, landed: null });
   assert.deepEqual(writes, [RUN], "typed exactly once over three presses");
   assert.deepEqual(focused, ["term-1", "term-1", "term-1"]);
   // The developer closed that tab: the next press opens a new one and types the command there, once.
   terminals.delete("term-1");
-  assert.deepEqual(await open(), { id: "term-2", reused: false, focused: true });
+  assert.deepEqual(await open(), { id: "term-2", reused: false, focused: true, landed: null });
   assert.deepEqual(writes, [RUN, RUN]);
   // While the app's list hasn't loaded (alive unknown), a known tab is still focused, not typed into again.
   const lists = new Map([[JSON.stringify(["ws-9", RUN]), "term-2"]]);
   const again = await openInTerminal({ create: async () => { throw new Error("must not create"); }, focus: id => { focused.push(id); }, alive: () => null, workspaceId: "ws-9", command: RUN, typed: lists });
-  assert.deepEqual(again, { id: "term-2", reused: true, focused: true });
+  assert.deepEqual(again, { id: "term-2", reused: true, focused: true, landed: null });
 });
 
 test("a new terminal is focused, then gets the command once its prompt is drawn and still, so the shell never shows it twice", async () => {
@@ -209,4 +209,101 @@ test("every surface draws the command through the one row, and the tools and ins
   assert.match(mcp.split("\n").find(l => l.includes('["update_obligation",'))!, /command: string/);
   const { needsYouInstruction } = await import("../shared/agent-text.mjs");
   assert.match(needsYouInstruction, /to run: command\)/);
+});
+
+/**
+ * open-in-terminal-lands-on-typed-tab (2026-12-20, the developer: "I clicked open in terminal, it opened a terminal and
+ * pasted it there, but routed me to a different terminal tab, one that was open from before, so I just waited and
+ * waited and the text didn't apear in the terminal"). Paseo accepted the focus and left the older tab in front; the
+ * card said "Typed in the terminal". What it types into is the tab the developer lands on, checked by id.
+ */
+function app(tabs: string[], front: string) {
+  // A workspace layout as Paseo's useWorkspaceLayout reports it: terminal tabs by id, one focused.
+  const state = { tabs: tabs.map(id => ({ id: `tab-${id}`, paneId: "main", panelId: TERMINAL_PANEL, params: { terminalId: id } })), panes: [{ id: "main", kind: "main" }], focusedTabId: `tab-${front}` };
+  return state;
+}
+
+test("Open in terminal lands the developer on the tab it typed into, checked by id, bringing it forward when the focus left another tab in front", async () => {
+  // The bug's shape: the focus call returns, the older terminal stays in front.
+  const state = app(["old"], "old"); const fronted: string[] = []; const events: string[] = [];
+  const r = await openInTerminal({
+    create: async () => { state.tabs.push({ id: "tab-new", paneId: "main", panelId: TERMINAL_PANEL, params: { terminalId: "new" } }); return { id: "new", write: (d: string) => { events.push(`write:${d}`); return 0; } }; },
+    focus: () => { events.push("focus"); /* accepted, but nothing moved */ },
+    landed: id => terminalInFront(state, id), front: id => { fronted.push(id); events.push("front"); state.focusedTabId = `tab-${id}`; },
+    workspaceId: "w", command: RUN, typed: new Map(), wait: async () => undefined,
+  });
+  assert.equal(r.landed, true, "in front by id once brought forward");
+  assert.deepEqual(fronted, ["new"]);
+  assert.ok(events.indexOf("front") < events.indexOf(`write:${RUN}`), "brought forward before the command is typed");
+  assert.equal(typedClaim(r.landed), "front");
+  // A layout that never lets it come forward: typed all the same, and the card must not claim it is in front.
+  const stuck = app(["old"], "old");
+  const miss = await openInTerminal({
+    create: async () => { stuck.tabs.push({ id: "tab-n2", paneId: "main", panelId: TERMINAL_PANEL, params: { terminalId: "n2" } }); return { id: "n2", write: () => 0 }; },
+    focus: () => undefined, landed: id => terminalInFront(stuck, id), front: () => undefined,
+    workspaceId: "w", command: RUN, typed: new Map(), wait: async () => undefined,
+  });
+  assert.equal(miss.landed, false); assert.equal(typedClaim(miss.landed), "behind");
+  // A focus that moves the developer off the tab while the shell starts is caught by the read after the write.
+  const late = app(["old"], "old"); let writes = 0;
+  const moved = await openInTerminal({
+    create: async () => { late.tabs.push({ id: "tab-n3", paneId: "main", panelId: TERMINAL_PANEL, params: { terminalId: "n3" } }); return { id: "n3", write: () => { writes++; late.focusedTabId = "tab-old"; return 0; } }; },
+    focus: () => { late.focusedTabId = "tab-n3"; }, landed: id => terminalInFront(late, id), front: id => { late.focusedTabId = `tab-${id}`; },
+    workspaceId: "w", command: RUN, typed: new Map(), wait: async () => undefined,
+  });
+  assert.equal(moved.landed, true); assert.equal(late.focusedTabId, "tab-n3"); assert.equal(writes, 1);
+  // A second press confirms the remembered tab the same way.
+  const typed = new Map([[JSON.stringify(["w", RUN]), "n3"]]); late.focusedTabId = "tab-old";
+  const again = await openInTerminal({ create: async () => { throw new Error("must not create"); }, focus: () => undefined, landed: id => terminalInFront(late, id), front: id => { late.focusedTabId = `tab-${id}`; }, workspaceId: "w", command: RUN, typed, wait: async () => undefined });
+  assert.deepEqual(again, { id: "n3", reused: true, focused: true, landed: true });
+});
+
+test("where the app can't say which tab is in front, the card names the tab instead of claiming it is in front", async () => {
+  assert.equal(terminalInFront({ tabs: [], focusedTabId: null }, "t"), null, "a workspace this client's layout doesn't know");
+  assert.equal(terminalInFront(null, "t"), null);
+  assert.equal(terminalInFront(app(["a", "b"], "a"), "b"), false);
+  assert.equal(terminalInFront(app(["a", "b"], "b"), "b"), true);
+  const r = await openInTerminal({ create: async () => ({ id: "x", write: () => 0 }), focus: () => undefined, landed: () => null, workspaceId: "w", command: RUN, typed: new Map(), wait: async () => undefined });
+  assert.equal(typedClaim(r.landed), "unconfirmed");
+  const words = await readFile(join(root, "shared/text/needs-you.ts"), "utf8");
+  assert.match(words, /typedTab: \["Typed in the terminal tab \\u201c\{\{name\}\}\\u201d\. Press Enter there to run it\."/);
+  assert.match(words, /typedBehind: \["Typed in the terminal tab \\u201c\{\{name\}\}\\u201d, but it isn't in front\./);
+  const card = await readFile(join(root, "client/command-row.tsx"), "utf8");
+  assert.match(card, /claim === "front" \? t\("needsYou\.command\.typed"\)/, "\"Typed in the terminal\" only for a confirmed landing");
+  assert.match(card, /typedTab/); assert.match(card, /typedBehind/);
+});
+
+test("the app's terminal list is read for the workspace's own host, so another host's terminal error never empties it", async () => {
+  // Paseo's useTerminals throws when any host it reaches reports a terminal error; unscoped, the boundary dropped the
+  // list and every focus failed while the card said the command was in front.
+  const card = await readFile(join(root, "client/command-row.tsx"), "utf8");
+  assert.match(card, /useTerminals!\(\{ hosts: \[hostId\] \}\)/);
+  assert.doesNotMatch(card, /useTerminals!\(\)/);
+});
+
+test("the landing check ends on a read, never a wait: a tab that comes forward during a last wait is not reported behind", async () => {
+  // Reuse path, a layout that never shows the tab: whatever the check returns was read last, not before a final pause.
+  const log: string[] = [];
+  const typed = new Map([[JSON.stringify(["w", RUN]), "t1"]]);
+  const r = await openInTerminal({ create: async () => { throw new Error("must not create"); }, focus: () => undefined,
+    landed: () => { log.push("read"); return false; }, front: () => undefined,
+    workspaceId: "w", command: RUN, typed, wait: async () => { log.push("wait"); } });
+  assert.equal(r.landed, false);
+  assert.equal(log.at(-1), "read", `the check ends on a read: ${log.join(",")}`);
+});
+
+test("the typed terminal is remembered as soon as the command is written, before the landing check settles", async () => {
+  // Another row with the same command, pressed while the check after the write runs, must find this terminal.
+  const typed = new Map<string, string>(); const key = JSON.stringify(["w", RUN]); let written = false; const seen: (string | undefined)[] = [];
+  await openInTerminal({ create: async () => ({ id: "n", write: () => { written = true; return 0; } }), focus: () => undefined,
+    landed: () => { if (written) seen.push(typed.get(key)); return true; },
+    workspaceId: "w", command: RUN, typed, wait: async () => undefined });
+  assert.ok(seen.length > 0, "the check runs after the write");
+  assert.deepEqual([...new Set(seen)], ["n"], "remembered before the check after the write");
+});
+
+test("a new press clears the card's earlier landing claim, so the line waits for this press's own check", async () => {
+  const card = await readFile(join(root, "client/command-row.tsx"), "utf8");
+  const open = card.slice(card.indexOf("const open = () => {"), card.indexOf("void openInTerminal("));
+  assert.match(open, /CLAIM\.delete\(key!?\)/, "the claim is cleared before the new press's check starts");
 });
