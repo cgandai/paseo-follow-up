@@ -216,7 +216,7 @@ test("off takes the feature's tools from agents: never offered, refused on call;
   // Settings stay reachable while off, so the developer (or an agent asked to) can set it up before turning it on.
   for (const tool of ["compass", "set_compass", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "dispatch_records", "dispatch_undo"]) assert.ok(!off.includes(tool), tool);
   assert.deepEqual(featuresOff({ enable_dispatch: true, enable_compass: true }), OFF_FIRST_TOOLS);
-  assert.deepEqual(featuresOff({ enable_issues: true }), [], "turned on, a feature that starts off offers its tools");
+  assert.deepEqual(featuresOff({ enable_issues: true, enable_slack: true }), [], "turned on, a feature that starts off offers its tools");
   for (const f of FEATURES) for (const t of f.tools) assert.ok(actionTools.some(a => a[0] === t), `${t} is a real action`);
 });
 

@@ -170,6 +170,9 @@ export const displayPreferences = defineSettings({
     // `issues`), and its settings (repositories, what the queue holds, labels, which decisions show, look-alikes) are
     // the developer's own, saved here so every device and agent reads the same (set_display takes them).
     enable_issues: z.boolean().default(false),
+    // 2.10 (shared/features.mjs `slack`): the Assistant on Slack, off by default. Per machine: the line's tokens are
+    // kept on the host that connected it, so the switch is never copied to another host.
+    enable_slack: z.boolean().default(false),
     issue_triage: triageSettingsSchema.optional(),
     // 2.9 (one-sidebar-row): one sidebar row instead of four. Follow-up's own row carries a button for each other row
     // that is on (Dispatch, Catch up, Pull requests) and Settings; the other rows are not registered. Off by default.
@@ -233,7 +236,7 @@ export const DISPLAY_KEYS: readonly string[] = [
   "enable_inbox_pr_closed", "enable_brief_nudge", "enable_overseer", "enable_ranker", "enable_trust_bypass",
   "home_sort", "sidebar_sort", "home_active", "sidebar_active", "notices_seen", "home_view", "home_detail_fraction",
   "catch_up_rail_fraction", "search_shortcut", "new_shortcut", "enable_new_sidebar_row",
-  "enable_catch_up_sidebar_row", "enable_dispatch", "enable_compass", "enable_prs", "enable_prs_sidebar_row", "enable_issues", "issue_triage",
+  "enable_catch_up_sidebar_row", "enable_dispatch", "enable_compass", "enable_prs", "enable_prs_sidebar_row", "enable_issues", "issue_triage", "enable_slack",
   "enable_one_sidebar_row",   "prs_files_view", "view_choices", "open_workspace_on", "header_button_opens", "enable_dock_beside_chat",
   "enable_cards", "enable_chat_questions", "enable_summaries", "enable_chat_cards", "enable_workspace_view_beta",
   "language", "sidebar_view_request",

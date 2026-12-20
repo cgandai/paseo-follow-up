@@ -1,0 +1,83 @@
+// slack-off-means-zero (invariant SLACKOFF): the Slack line starts off. While it is off, the worker never loads the
+// line's modules, reads its files or calls Slack, agents are not offered its tools, and a call by name gets the
+// switch's words. Turning it on starts the line; turning it off stops it.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
+import { featureById, featureOn } from "../shared/features.mjs";
+import { featuresOff } from "../shared/agent-text.mjs";
+import { displayPreferences } from "../shared/display";
+import { SETTING_SCOPE } from "../shared/settings-sync";
+
+const root = join(import.meta.dirname, "..");
+const LAZY = ["server/slack.ts", "server/slack-socket.ts", "server/slack-api.ts"];
+
+function valueImports(source: string): string[] {
+  const src = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]*\/\/.*$/gm, "");
+  const out: string[] = [];
+  for (const m of src.matchAll(/(?:^|[;\n])[ \t]*(?:import|export)[ \t]+(type[ \t]+)?([\w$\s{},*]*?)\s*from\s*["']([^"']+)["']/g)) {
+    if (m[1]) continue;
+    const braces = m[2]!.match(/\{([^}]*)\}/);
+    const outside = m[2]!.replace(/\{[^}]*\}/, "").replace(/,/g, "").trim();
+    if (braces && !outside && braces[1]!.split(",").map(s => s.trim()).filter(Boolean).every(s => /^type\s/.test(s))) continue;
+    out.push(m[3]!);
+  }
+  return out;
+}
+function resolveSpec(from: string, spec: string): string | null {
+  if (!spec.startsWith(".")) return null;
+  const base = join(dirname(from), spec);
+  for (const c of [base, `${base}.ts`, `${base}.tsx`, `${base}.mjs`, join(base, "index.ts")]) if (/\.(tsx?|mjs|js)$/.test(c) && existsSync(c)) return c;
+  return null;
+}
+
+test("slack-off-means-zero: the switch starts off, per machine, and takes both tools while off", () => {
+  const f = featureById("slack")!;
+  assert.equal(f.default, false);
+  assert.equal(featureOn("slack", {}), false, "unset is off");
+  assert.equal(featureOn("slack", null), false, "unknown is off for a feature that starts off");
+  assert.equal(featureOn("slack", { enable_slack: true }), true);
+  assert.equal(displayPreferences.schema.parse({}).enable_slack, false);
+  assert.equal(SETTING_SCOPE.display.enable_slack, "machine", "the tokens are per host, so the switch is never copied");
+  for (const tool of ["slack_status", "slack_act"]) {
+    assert.ok(featuresOff(null).includes(tool), `${tool} is not offered while off`);
+    assert.ok(!featuresOff({ enable_slack: true }).includes(tool), `${tool} is offered once on`);
+  }
+});
+
+test("slack-off-means-zero: the worker's static imports never reach the line", async () => {
+  const seen = new Set<string>();
+  const parents = new Map<string, string>();
+  const queue = [join(root, "index.server.ts")];
+  while (queue.length) {
+    const file = queue.pop()!;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const spec of valueImports(await readFile(file, "utf8"))) {
+      const next = resolveSpec(file, spec);
+      if (next && !seen.has(next)) { if (!parents.has(next)) parents.set(next, file); queue.push(next); }
+    }
+  }
+  for (const lazy of LAZY) {
+    const hit = join(root, lazy);
+    if (!seen.has(hit)) continue;
+    const chain: string[] = [];
+    for (let at: string | undefined = hit; at; at = parents.get(at)) chain.unshift(relative(root, at));
+    assert.fail(`${lazy} loads at worker start (${chain.join(" -> ")}): import it with import() behind gate("slack:run")`);
+  }
+});
+
+test("slack-off-means-zero: the line is built only behind its switch, and every RPC asks the switch first", async () => {
+  const src = await readFile(join(root, "index.server.ts"), "utf8");
+  const uses = [...src.matchAll(/slackChannel\(\)/g)].map(m => src.slice(src.lastIndexOf("\n", m.index) + 1, src.indexOf("\n", m.index)).trim());
+  // The sync behind its gate and slackOn behind its gate: nothing else builds the line.
+  assert.equal(uses.length, 2, uses.join("\n"));
+  assert.match(src, /if \(await gate\("slack:run"\)\) \(await slackChannel\(\)\)\.start\(\);\n\s+else if \(slackKept\) await slackKept\.stop\(\);/);
+  assert.match(src, /const slackOn = async \(\) => \{\n\s+if \(!await gate\("slack:run"\)\) throw new Error\(featureOffMessage\("slack"\)\);/);
+  for (const rpc of ["slackStatusRpc", "slackActRpc"]) assert.match(src, new RegExp(`handle\\(rpc\\.${rpc}, async [^\\n]*\\n?[^\\n]*slackOn\\(\\)`), `${rpc} asks the switch`);
+  // A switch change starts or stops it, from Settings, set_feature or another device's Display write.
+  assert.match(src, /if \(id === "slack"\) void slackSync\(\);/);
+  assert.match(src, /displaySettings\.subscribe\(\(\) => \{ void displayFeed\.changed\(\); void slackSync\(\); \}\)/);
+});

@@ -2103,6 +2103,40 @@ export default function contribute(server: PluginServerContext) {
     const target: ChannelTarget = actor.kind === "agent" && actor.agentId !== assistantId ? { kind: "agent", agentId: actor.agentId, label: actor.title || "Agent" } : { kind: "assistant" };
     return inbound.reply(chatId, text, `${actorBy(actor)}:${key}`, target);
   });
+
+  // The Slack channel (docs/channels.md#slack): off by default (shared/features.mjs `slack`, invariant SLACKOFF). Off:
+  // the module never loads and nothing of the line is read or connected. On: one Socket Mode connection while both
+  // tokens are kept; its state lives in slack/ and only the line reads it.
+  let slackKept: import("./server/slack").SlackChannel | null = null;
+  let slackMade: Promise<import("./server/slack").SlackChannel> | null = null;
+  const slackChannel = (): Promise<import("./server/slack").SlackChannel> => slackMade ??= import("./server/slack").then(({ SlackChannel }) => slackKept = new SlackChannel({
+    directory: join(directory, "slack"), secretsDirectory: join(paseoHome, "secrets"), log: telegramLog,
+  }));
+  /** Start or stop the line to match its switch: at start (once this worker is the one) and on every switch change. */
+  let slackSyncing: Promise<void> = Promise.resolve();
+  const slackSync = () => slackSyncing = slackSyncing.then(async () => {
+    if (stopped || loadError) return;
+    if (await gate("slack:run")) (await slackChannel()).start();
+    else if (slackKept) await slackKept.stop();
+  }).catch(error => telegramLog(`slack: ${String((error as Error)?.message ?? error).slice(0, 200)}`));
+  void ready.then(() => slackSync(), () => undefined);
+  /** The line, only while its switch is on: a call while off gets the switch's words and reads nothing. */
+  const slackOn = async () => {
+    if (!await gate("slack:run")) throw new Error(featureOffMessage("slack"));
+    return (await slackChannel());
+  };
+  handle(rpc.slackStatusRpc, async () => (await slackOn()).status());
+  handle(rpc.slackActRpc, async ({ action, app_token_file, bot_token_file, user }) => {
+    const line = await slackOn();
+    if (action === "connect") {
+      if (!app_token_file || !bot_token_file) throw new Error("Connect needs app_token_file and bot_token_file: the files request_secrets wrote for SLACK_APP_TOKEN and SLACK_BOT_TOKEN.");
+      const status = await line.connect({ app_token_file, bot_token_file, ...(user ? { user } : {}) });
+      line.start();
+      return status;
+    }
+    if (action === "user") { if (!user) throw new Error("User needs user: the member id the line answers (in Slack: your profile, the menu, Copy member ID)."); return line.setUser(user); }
+    return line.disconnect();
+  });
   handle(rpc.sendToPaseoRpc, async ({ fresh }) => sendToPaseo.view(!!fresh));
   handle(rpc.setUpSendToPaseoRpc, async ({ action }) => action === "install" ? sendToPaseo.install() : sendToPaseo.enable());
   // Works well with (shared/works-well.ts): read on demand, never on a timer; Install through Paseo's own plugin install.
@@ -2859,6 +2893,7 @@ export default function contribute(server: PluginServerContext) {
     // Progress runs: the engine's reader holds its own copy of the switch.
     if (id === "progress") { outsideRuns.enabled = on; void engine.nudge(); }
     if (id === "compass") void sourceSetup?.switchSet().catch(() => undefined);
+    if (id === "slack") void slackSync();
     if (id === "task-links") { taskLinksOn = on; void store.snapshot().then(writeScopes).catch(() => undefined); }
     if (id === "task-nudges") { taskNudgesOn = on; void store.snapshot().then(writeScopes).catch(() => undefined); }
     if (id === "turn-dispositions") { dispositionsOn = on; void store.snapshot().then(writeScopes).catch(() => undefined); }
@@ -3989,7 +4024,7 @@ export default function contribute(server: PluginServerContext) {
   priorityStore.onWrite = feeds.home;
   ranker!.onRunChange = feeds.home;
   let displayOff: (() => void) | null = null;
-  try { if (typeof (displaySettings as { subscribe?: unknown }).subscribe === "function") displayOff = displaySettings.subscribe(() => void displayFeed.changed()); } catch { /* 0.15: polled */ }
+  try { if (typeof (displaySettings as { subscribe?: unknown }).subscribe === "function") displayOff = displaySettings.subscribe(() => { void displayFeed.changed(); void slackSync(); }); } catch { /* 0.15: polled */ }
   // Straight to the host, never into `handlers` (see handle above). Every feed goes through `subscription`
   // (server/subscription.ts, invariant 477): a synchronous handler that returns its cleanup, also run on abort for hosts
   // before 0.21, which ignore the return value.
@@ -4438,7 +4473,7 @@ export default function contribute(server: PluginServerContext) {
     if (secretTimer) clearInterval(secretTimer);
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
-    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); inboundKept?.stop(); relayKept?.stop(); void telegram.stop(); voicePoolKept?.close(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
+    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); inboundKept?.stop(); relayKept?.stop(); void telegram.stop(); void slackKept?.stop(); voicePoolKept?.close(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.

@@ -22,9 +22,9 @@ test("the new switches default on, and a document saved before them parses on (i
 });
 
 test("only an explicit false turns a feature off for agents", () => {
-  // Issue triage starts off (invariant 1012): its tools are off until enable_issues is true.
-  const on = { enable_issues: true };
-  assert.deepEqual(featuresOff(null), ["triage_issues", "decide_issue"]);
+  // Issue triage (invariant 1012) and the Slack line start off: their tools are off until their switch is true.
+  const on = { enable_issues: true, enable_slack: true };
+  assert.deepEqual([...featuresOff(null)].sort(), ["decide_issue", "slack_act", "slack_status", "triage_issues"]);
   assert.deepEqual(featuresOff(on), []);
   assert.deepEqual(featuresOff({ ...on, enable_cards: "no" }), []);
   assert.deepEqual(featuresOff({ ...on, enable_cards: false }), ["show_card"]);
