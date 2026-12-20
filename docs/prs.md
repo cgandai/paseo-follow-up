@@ -846,7 +846,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   nowhere for a thread: the composer says so ("No changed files, so this goes in the review's text and can't be
   resolved") and its comments go as `> quote` sections in the one review body, as before (`reviewBody`). A push since
   refuses Approve and Request changes ("Commits were pushed since you looked") and keeps everything, while Comment
-  still sends. A toast follows ("Approved #2210 with 2 comments", Open on GitHub; no Undo:
+  still sends. A toast follows ("Approved #12 with 2 comments", Open on GitHub; no Undo:
   GitHub can't take a review back), and a failure keeps everything and quotes GitHub. A row with unsent comments reads
   **Submit review · N** and opens the pane's review box; batch Approve, `A` and `pr_batch approve` skip it and say why
   ("has 2 comments not sent", `unsentWhy`). **Sent threads read back in place:** the pane draws each thread Follow-up
@@ -857,7 +857,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   review's quote, the review box's list): a press scrolls the description to it, marks the quote in the accent and
   underlined (the CSS Custom Highlight API; other quotes stay a soft highlight, found by their context, `placeOf`),
   pulses its block once and rings an image (its box drawn), and keeps it marked until another lands or the same quote
-  is pressed again (`landOn`). A quote no longer in the description says so in a toast. Agents: `pr_review` (planned;
+  is pressed again (`landOn`). A quote no longer in the description says so in a toast. Deleting a Pending comment (the card's trash) shows a toast whose **Undo** puts it back with its quote and context or its image and box, and its words, in its place (`restoreAct`). Esc in the composer closes it and keeps the words as a draft for that quote: selecting the same text again brings them back (`composeKey`, per PR and quote); Cancel clears them. Agents: `pr_review` (planned;
   its plan shows the exact review body, each thread's file and body (`threads`) and any refusal; an agent's quote must be in the description as written; refused where Review comments is Fix only or Off,
   like `pr_reply`), and `pr_detail` returns `review`. Image files in Files come later (the design's part 3).
 - **Reviews on a GitLab merge request** (invariants 409, 410, 411; `server/gitlab-review.ts`, loaded on demand like the

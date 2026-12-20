@@ -8,7 +8,7 @@ import { checkedApi } from "./support/checked-graphql";
 import { PrReviews } from "../server/pr-review";
 import { DEVELOPER, agentActor } from "../shared/actor";
 import {
-  DESCRIPTION_MARKER, blockOfThread, descriptionBlocks, descriptionText, descriptionThread, imageFile, quoteOf, threadBody, threadFile,
+  DESCRIPTION_MARKER, blockOfThread, composeKey, restoreAct, descriptionBlocks, descriptionText, descriptionThread, imageFile, quoteOf, threadBody, threadFile,
 } from "../shared/pr-review";
 
 const NOW = Date.parse("2026-05-04T09:00:00Z");
@@ -21,7 +21,7 @@ const BODY = [
   "",
   "![New banner](docs/banner.png)",
   "",
-  "Returns 429 with a Retry-After header.",
+  "Returns a rate-limit error with a Retry-After header.",
 ].join("\n");
 const FILES = [
   { path: "README.md", changeType: "DELETED" },
@@ -53,7 +53,8 @@ function fake(o: { calls: Call[]; files?: typeof FILES; pending?: { id: string; 
 }
 const reviews = async (t: Parameters<typeof tempDir>[0], o: Parameters<typeof fake>[0]) => {
   const dir = await tempDir(t, "pr-review-threads-");
-  return trackPersistence(dir, new PrReviews({ dir, now: () => NOW, graphql: fake(o).graphql }));
+  // The pane's kept read of the description, so a view orders comments by their place in it.
+  return trackPersistence(dir, new PrReviews({ dir, now: () => NOW, graphql: fake(o).graphql, kept: () => ({ body: BODY, pending: null }) }));
 };
 const q = (exact: string) => { const text = descriptionText(BODY); const at = text.indexOf(exact); return quoteOf(text, at, at + exact.length); };
 const writes = (calls: Call[]) => calls.filter(c => /mutation/.test(c.query));
@@ -61,7 +62,7 @@ const writes = (calls: Call[]) => calls.filter(c => /mutation/.test(c.query));
 test("a-description-comment-is-a-resolvable-thread: a pending review, one FILE thread per comment, then submit with the verdict", async t => {
   const calls: Call[] = [];
   const r = await reviews(t, { calls });
-  await r.act({ key: KEY, op: "add", quote: q("Returns 429 with a Retry-After header."), body: "Which header casing?" }, DEVELOPER);
+  await r.act({ key: KEY, op: "add", quote: q("Returns a rate-limit error with a Retry-After header."), body: "Which header casing?" }, DEVELOPER);
   await r.act({ key: KEY, op: "add", quote: q("40 requests a second"), body: "Per client or per token?" }, DEVELOPER);
   const out = await r.act({ key: KEY, op: "submit", event: "approve", summary: "Looks right." }, DEVELOPER);
   const w = writes(calls);
@@ -77,7 +78,7 @@ test("a-description-comment-is-a-resolvable-thread: a pending review, one FILE t
     assert.match(th.variables.body!, /\*\*From the description:\*\*\n> /);
   }
   assert.match(w[1]!.variables.body!, /> 40 requests a second\n\nPer client or per token\?/, "description order: the first paragraph's comment first");
-  assert.match(w[2]!.variables.body!, /> Returns 429 with a Retry-After header\.\n\nWhich header casing\?/);
+  assert.match(w[2]!.variables.body!, /> Returns a rate-limit error with a Retry-After header\.\n\nWhich header casing\?/);
   assert.match(w[3]!.query, /submitPullRequestReview\(input: \{ pullRequestReviewId: \$review, body: \$body, event: APPROVE \}\)/);
   assert.equal(w[3]!.variables.review, "PRR_new");
   assert.equal(w[3]!.variables.body, "Looks right.", "the review body is the summary alone: the comments are threads");
@@ -158,13 +159,13 @@ test("pr_review's plan lists each thread's file and exact body; an agent's plan 
   const calls: Call[] = [];
   const r = await reviews(t, { calls });
   const agent = agentActor("agent-3", "Reviewer");
-  await r.act({ key: KEY, op: "add", quote: { exact: "Returns 429 with a Retry-After header.", prefix: "", suffix: "" }, body: "Why 429?" }, agent);
+  await r.act({ key: KEY, op: "add", quote: { exact: "Returns a rate-limit error with a Retry-After header.", prefix: "", suffix: "" }, body: "Why this error?" }, agent);
   calls.length = 0;
   const plan = await r.plan({ key: KEY, op: "submit", event: "request_changes", summary: "One question." }, agent);
   assert.equal(plan.body, "One question.");
   assert.equal(plan.threads!.length, 1);
   assert.equal(plan.threads![0]!.path, "docs/banner.png");
-  assert.match(plan.threads![0]!.body, /> Returns 429 with a Retry-After header\.\n\nWhy 429\?\n<!-- follow-up:description v1 -->$/);
+  assert.match(plan.threads![0]!.body, /> Returns a rate-limit error with a Retry-After header\.\n\nWhy this error\?\n<!-- follow-up:description v1 -->$/);
   assert.ok(writes(calls).length === 0, "a plan writes nothing");
 });
 
@@ -181,4 +182,28 @@ test("a sent thread reads back to its place in the description: the quote's para
   assert.equal(multi!.quote, "line one\nline two");
   assert.equal(blockOfThread(blocks, multi!), -1, "text no longer there: the end of the description");
   assert.equal(descriptionThread("Nit: rename this."), null, "anyone else's thread stays under its file");
+});
+
+test("Undo after a delete puts the comment back as it was: its quote and context, its image and box, its words, its place", async t => {
+  const calls: Call[] = [];
+  const r = await reviews(t, { calls });
+  await r.act({ key: KEY, op: "add", quote: q("40 requests a second"), body: "Per client or per token?" }, DEVELOPER);
+  await r.act({ key: KEY, op: "add", image: 1, box: { x: 0.2, y: 0.3, w: 0.25, h: 0.2 }, body: "Axis labels missing." }, DEVELOPER);
+  await r.act({ key: KEY, op: "add", quote: q("Retry-After"), body: "Seconds or a date?" }, DEVELOPER);
+  const shape = (v: Awaited<ReturnType<typeof r.view>>) => v.comments.map(c => ({ quote: c.quote, image: c.image, body: c.body }));
+  const before = await r.view(KEY);
+  for (const victim of [before.comments[1]!, before.comments[0]!]) {
+    await r.act({ key: KEY, op: "remove", id: victim.id }, DEVELOPER);
+    await r.act({ key: KEY, ...restoreAct(victim) }, DEVELOPER);
+    assert.deepEqual(shape(await r.view(KEY)), shape(before), "restored in place, the same quote, box and words");
+  }
+  assert.ok(writes(calls).length === 0, "nothing reaches GitHub");
+});
+
+test("the composer keeps its words per quote: Esc keeps a draft, the same quote brings it back, another quote starts empty", () => {
+  const a = q("40 requests a second"); const b = q("Retry-After");
+  assert.equal(composeKey(KEY, a), composeKey(KEY, { ...a }), "the same quote, the same draft");
+  assert.equal(composeKey(KEY, a), composeKey(KEY, { ...a, exact: ` ${a.exact}\n` }), "whitespace from the selection doesn't matter");
+  assert.notEqual(composeKey(KEY, a), composeKey(KEY, b));
+  assert.notEqual(composeKey(KEY, a), composeKey("acme/app#4418", a), "per PR");
 });

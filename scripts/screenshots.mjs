@@ -7474,7 +7474,7 @@ const PRS_FILES = new Map([[142, [
   ["test/audit/queue.test.ts", "ADDED", 6, 0], ["test/http/audit.test.ts", "MODIFIED", 2, 3], ["src/audit/legacy-sink.ts", "DELETED", 0, 5],
   ["src/audit/README.md", "RENAMED", 0, 0], ["docs/img/audit-flow.png", "ADDED", 0, 0],
 ]]]);
-// prs-review-threads (invariant 1122): #2210 changes files, so each description comment goes as its own FILE thread.
+// prs-review-threads (invariant 1122): the webhook-retry PR changes files, so each description comment goes as its own FILE thread.
 if (only.includes("prs-review-threads")) PRS_FILES.set(2210, [["src/webhooks/retry.ts", "MODIFIED", 120, 30], ["src/webhooks/queue.ts", "ADDED", 64, 0], ["docs/webhooks.md", "MODIFIED", 30, 11]]);
 const PRS_PATCHES = {
   // prs-files-tree (invariant 434): more languages for the highlighted shots; invented code.

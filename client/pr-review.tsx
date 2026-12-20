@@ -23,7 +23,7 @@ import { changeNoun, forgeOf } from "../shared/forge";
 import { bodyMarkdown } from "../shared/pr-inbox";
 import { commentKey } from "../shared/prs-keys";
 import {
-  EVENT_LABEL, QUOTE_MAX, REVIEW_EVENTS, blockOfImage, blockOfThread, descriptionThread, startedOn, blockOfQuote, boxWhere, commentWhere, descriptionBlocks, descriptionImages, descriptionText, drawnWords, fold, locateQuote, reviewSections, quoteOf, reviewRefusal, sentWords, startEvent, submitLabel, submitShort,
+  EVENT_LABEL, QUOTE_MAX, composeKey, restoreAct, REVIEW_EVENTS, blockOfImage, blockOfThread, descriptionThread, startedOn, blockOfQuote, boxWhere, commentWhere, descriptionBlocks, descriptionImages, descriptionText, drawnWords, fold, locateQuote, reviewSections, quoteOf, reviewRefusal, sentWords, startEvent, submitLabel, submitShort,
   type ImageRef, type Quote, type ReviewAct, type ReviewEvent, type ReviewView,
 } from "../shared/pr-review";
 import type { PrSubject } from "../shared/pr-subject";
@@ -133,7 +133,7 @@ function useHighlights(root: { current: unknown }, quotes: readonly Q[], focus: 
     const H = (globalThis as { Highlight?: new (...r: unknown[]) => unknown }).Highlight;
     if (!d || !css?.highlights || !H) return;
     if (!d.getElementById(`${HIGHLIGHT}-style`)) { const st = d.createElement("style"); st.id = `${HIGHLIGHT}-style`; d.head.appendChild(st); }
-    (d.getElementById(`${HIGHLIGHT}-style`) as { textContent: string }).textContent = `::highlight(${HIGHLIGHT}) { background-color: ${withAlpha(c.statusWarning, 0.24)}; } ::highlight(${HIGHLIGHT}-on) { background-color: ${withAlpha(c.accent, 0.3)}; text-decoration: underline 2px ${c.accent}; text-underline-offset: 3px; }`;
+    (d.getElementById(`${HIGHLIGHT}-style`) as { textContent: string }).textContent = `::highlight(${HIGHLIGHT}) { background-color: ${withAlpha(c.statusWarning, 0.24)}; } ::highlight(${HIGHLIGHT}-on) { background-color: ${withAlpha(c.accent, 0.3)}; text-decoration: underline 2px ${c.accent}; }`;
     const box = root.current; if (!box) return;
     const nodes: { node: unknown; at: number }[] = []; let all = "";
     const walk = d.createTreeWalker(box, 4); for (let n = walk.nextNode(); n; n = walk.nextNode()) { nodes.push({ node: n, at: all.length }); all += n.nodeValue ?? ""; }
@@ -187,7 +187,7 @@ export function ReviewDescription({ ctx, s, body, raw = body, shown = {}, style,
       { scrollIntoView?(o: object): void; animate?(k: object[], o: object): unknown } | null | undefined;
     el?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     if (block < 0) { pushToast("info", tr("prs.review.gone")); return; }
-    el?.animate?.([{ backgroundColor: withAlpha(c.accent, 0.16), outline: `2px solid ${c.accent}` }, { backgroundColor: "transparent", outline: "2px solid transparent" }], { duration: 1500, easing: "ease-out" });
+    el?.animate?.([{ backgroundColor: withAlpha(c.accent, 0.2) }, { backgroundColor: "transparent" }], { duration: 1500, easing: "ease-out" });
   }, [focus?.n]);
   // Each loaded image knows its comments' boxes and opens in drawing mode (invariant 386): matched by the source drawn
   // (a data URL) back to the source the body writes.
@@ -305,7 +305,7 @@ const FIELD = (c: Colors, compact: boolean) => ({ minHeight: compact ? 88 : 72, 
 function Composer({ ctx, keep, quote, files, onAdd, onCancel, trimmable = false }: { ctx: Ctx; keep: string; quote: Quote; files?: number; onAdd: (q: Quote, words: string) => Promise<boolean>; onCancel: () => void; trimmable?: boolean }) {
   const { theme, compact } = ctx; const c = theme.colors; const tr = useText();
   // The words outlive a view rebuild (open-work-survives-a-view-rebuild): kept per PR until added or cancelled.
-  const [words, setWords] = useKept(`pr-review:${keep}:compose`, ""); const [busy, setBusy] = useState(false);
+  const [words, setWords] = useKept(composeKey(keep, quote), ""); const [busy, setBusy] = useState(false);
   const [exact, setExact] = useState(quote.exact); const [trimming, setTrimming] = useState(false);
   const go = async () => { if (!words.trim() || busy) return; setBusy(true); if (await onAdd({ ...quote, exact: exact.trim() || quote.exact }, words.trim())) setWords(""); setBusy(false); };
   const cancel = () => { setWords(""); onCancel(); };
@@ -319,7 +319,7 @@ function Composer({ ctx, keep, quote, files, onAdd, onCancel, trimmable = false 
       : trimmable ? <Pressable accessibilityRole="button" accessibilityLabel="Trim the quote" onPress={() => setTrimming(true)}><QuoteBlock c={c}>{exact}</QuoteBlock></Pressable>
       : <QuoteBlock c={c}>{exact}</QuoteBlock>}
     <DictatedField theme={theme} compact={compact} multiline autoFocus value={words} onChangeText={setWords} placeholder={["Comment on this…"]} accessibilityLabel="Your comment" editable={!busy}
-      onKeyPress={e => { if (e.nativeEvent.key === "Escape") cancel(); }} style={FIELD(c, compact)} />
+      onKeyPress={e => { if (e.nativeEvent.key === "Escape") onCancel(); }} style={FIELD(c, compact)} />
     {files === 0 && <Text style={text(c, compact).meta}>{tr("prs.review.noFiles")}</Text>}
   </>;
   const scope = (inner: ReactNode) => <SubmitScope enabled={!!words.trim() && !busy} onSubmit={() => void go()} compact={compact} style={{ gap: 8 }}>{inner}</SubmitScope>;
@@ -328,11 +328,14 @@ function Composer({ ctx, keep, quote, files, onAdd, onCancel, trimmable = false 
   return <View style={{ padding: 12, borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface1 }}>{scope(<>{body}{actions}</>)}</View>;
 }
 
+/** After a delete: a toast whose Undo puts the comment back as it was (its quote or box, its words; its place follows). */
+const undoable = (act: ReturnType<typeof useReview>["act"], cm: ReviewView["comments"][number], tr: ReturnType<typeof useText>) =>
+  pushToast("info", tr("prs.review.deleted"), [{ label: tr("prs.review.undo"), onPress: () => void act(restoreAct(cm)).catch(e => pushToast("error", errorText(e))) }]);
 /** A comment waiting to be sent, in place under its paragraph: its number, Pending, the words, Edit and Delete. */
 function PendingCard({ ctx, k, n, comment: cm, act, on }: { ctx: Ctx; k: string; n: number; comment: ReviewView["comments"][number]; act: ReturnType<typeof useReview>["act"]; on: boolean }) {
-  const { theme, compact } = ctx; const c = theme.colors; const t = text(c, compact);
+  const { theme, compact } = ctx; const c = theme.colors; const t = text(c, compact); const tr = useText();
   const [editing, setEditing] = useState(false); const [words, setWords] = useKept(`pr-review:edit:${cm.id}`, cm.body); const [busy, setBusy] = useState(false);
-  const run = async (a: Omit<ReviewAct, "key">, failed: string) => { setBusy(true); try { await act(a); setEditing(false); } catch (e) { pushToast("error", `${failed}: ${errorText(e)}`); } finally { setBusy(false); } };
+  const run = async (a: Omit<ReviewAct, "key">, failed: string) => { setBusy(true); try { await act(a); setEditing(false); if (a.op === "remove") undoable(act, cm, tr); } catch (e) { pushToast("error", `${failed}: ${errorText(e)}`); } finally { setBusy(false); } };
   return <View nativeID={`follow-up-review-${cm.id}`} accessibilityLabel={`Pending comment ${n}`} style={{ flexDirection: "row", gap: 10, padding: 10, borderWidth: 1, borderColor: on ? c.accent : withAlpha(c.statusWarning, 0.45), borderRadius: 8, backgroundColor: withAlpha(c.statusWarning, 0.06) }}>
     <View style={{ width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: withAlpha(c.statusWarning, 0.25) }}>
       <Text style={{ color: c.foreground, fontSize: 11, fontWeight: "700" }}>{String(n)}</Text>

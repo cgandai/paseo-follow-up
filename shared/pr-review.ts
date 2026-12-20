@@ -422,6 +422,13 @@ export function blockOfThread(blocks: readonly { source: string; plain: string }
   return t.quote ? blockOfQuote(blocks, { exact: t.quote, prefix: "", suffix: "" }) : -1;
 }
 
+/** What Undo sends to put a deleted comment back: its quote with its context, or its image and box, and its words. */
+export function restoreAct(c: Pick<ReviewComment, "quote" | "image" | "body">): Pick<ReviewAct, "op" | "quote" | "image" | "box" | "body"> {
+  return c.image ? { op: "add", image: c.image.index, ...(c.image.box ? { box: c.image.box } : {}), body: c.body } : { op: "add", quote: c.quote, body: c.body };
+}
+/** Where the composer keeps its words: per PR and per quote, so Esc keeps a draft and the same quote brings it back. */
+export const composeKey = (key: string, q: Pick<Quote, "exact" | "prefix" | "suffix">) => `pr-review:${key}:compose:${fold(q.prefix)}|${fold(q.exact).slice(0, 200)}|${fold(q.suffix)}`;
+
 // ---------- refusals and words ----------
 
 export type ReviewFacts = {

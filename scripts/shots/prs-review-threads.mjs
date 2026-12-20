@@ -1,5 +1,5 @@
 // --only prs-review-threads (invariant 1122, docs/prs.md#reviews-on-the-description): description comments as resolvable
-// threads, and a quote's press landing on its text or image. Invented data: example/app #2210 by Dana, reviewed by Kai.
+// threads, and a quote's press landing on its text or image. Invented data: the fixture's webhook-retry PR by Dana, reviewed by Kai.
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
 
@@ -14,7 +14,7 @@ export default {
 };
 
 /**
- * #2210 in the pane at 1440 and on a 390x844 phone, dark: the composer's labelled quote, the Pending cards, landing on a
+ * The webhook-retry PR in the pane on a desktop and on a 390x844 phone, dark: the composer's labelled quote, the Pending cards, landing on a
  * quote from the review box and on an image comment (before and after), Submit (the fake GitHub takes a pending review,
  * one FILE thread per comment, then the submit; their bodies checked), the sent threads drawn back under their
  * paragraph and image, and landing on a sent thread. Writes prs-review-threads.json.
@@ -26,7 +26,7 @@ async function threadShots({ shoot, call }) {
   const title = "Retry failed webhook deliveries with backoff";
   const url = (params = {}) => `${kit.ORIGIN.replace(/\/$/, "")}/h/${kit.SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
   const visible = l => l.filter({ visible: true }).first();
-  const MID = { width: 1440, height: 900 };
+  const MID = kit.BASE_DESKTOP;
   const theme = "dark";
   const view = await call("follow.pr-inbox", { fresh: true, wait: true });
   for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
@@ -108,7 +108,7 @@ async function threadShots({ shoot, call }) {
     await visible(page.getByRole("button", { name: /Submit review · 2/ })).click(); await page.waitForTimeout(400);
     await visible(page.getByRole("radio", { name: /^Comment/ })).click();
     await visible(page.getByRole("button", { name: /^Submit(?! review)/ }).last()).click();
-    await visible(page.getByText(/Commented on #2210 with 2 comments/)).waitFor({ timeout: 30_000 });
+    await visible(page.getByText(/Commented on #\d+ with 2 comments/)).waitFor({ timeout: 30_000 });
     await visible(page.getByText(/every 30 min for a day/)).waitFor();
     await visible(page.getByLabel(/^Thread on Description/)).waitFor({ timeout: 30_000 });
     await visible(page.getByLabel(/^Thread on Description/)).evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(600);
