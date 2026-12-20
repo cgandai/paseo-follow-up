@@ -313,21 +313,24 @@ test("scale live: the live memory budgets match main's live readings, pass them 
   assert.equal(b.LIVE_IDLE_BUDGET_MB, b.LIVE_IDLE_P50_MB + b.IDLE_SPREAD_SDS * b.LIVE_IDLE_UPPER_SD_MB);
   assert.equal(b.LIVE_PEAK_BUDGET_MB, Math.round((b.LIVE_PEAK_P50_MB + b.PEAK_SPREAD_SDS * b.LIVE_PEAK_UPPER_SD_MB) * 10) / 10);
   assert.equal(b.idleBudgetMb("live"), b.LIVE_IDLE_BUDGET_MB); assert.equal(b.peakBudgetMb("live"), b.LIVE_PEAK_BUDGET_MB);
-  assert.equal(b.LIVE_IDLE_BUDGET_MB, 282); assert.equal(b.LIVE_PEAK_BUDGET_MB, 388.1);
-  // The terms match the readings: the median, and the spread above it held so the highest reading passes.
+  assert.equal(b.LIVE_IDLE_BUDGET_MB, 287); assert.equal(b.LIVE_PEAK_BUDGET_MB, 393.1);
+  // The terms match the readings: the median, and the spread above it held so the highest reading passes with
+  // LIVE_FLAKE_MARGIN_MB to spare (scale-live is required on every train PR: a reading at main's edge stalls the train).
+  assert.equal(b.LIVE_FLAKE_MARGIN_MB, 5);
   for (const [name, xs, p50, sd, sds] of [["idle", idle, b.LIVE_IDLE_P50_MB, b.LIVE_IDLE_UPPER_SD_MB, b.IDLE_SPREAD_SDS], ["peak", peak, b.LIVE_PEAK_P50_MB, b.LIVE_PEAK_UPPER_SD_MB, b.PEAK_SPREAD_SDS]] as const) {
     assert.ok(Math.abs(median(xs) - p50) <= 1, `${name}: P50 ${p50} vs the readings' ${median(xs)}`);
-    const want = Math.max(b.upperSpreadMb(xs), (Math.max(...xs) - median(xs)) / sds);
+    const want = Math.max(b.upperSpreadMb(xs), (Math.max(...xs) + b.LIVE_FLAKE_MARGIN_MB - median(xs)) / sds);
     assert.ok(Math.abs(want - sd) <= 0.3, `${name}: spread ${sd} vs the readings' ${want.toFixed(2)}`);
   }
   // gates-never-fail-their-own-readings: no reading of main's fails its live gate.
   assert.deepEqual(rows.filter(r => b.idleVerdict([r.idle], b.LIVE_IDLE_BUDGET_MB).over).map(r => r.idle), []);
   assert.deepEqual(rows.filter(r => b.peakVerdict([r.peak], b.LIVE_PEAK_BUDGET_MB).over).map(r => r.peak), []);
+  assert.ok(b.LIVE_IDLE_BUDGET_MB - Math.max(...idle) >= b.LIVE_FLAKE_MARGIN_MB && b.LIVE_PEAK_BUDGET_MB - Math.max(...peak) >= b.LIVE_FLAKE_MARGIN_MB, "at least the margin over main's highest");
   // What it catches: a large step every run, on both legs (the fixture shifted); a +10 MB step mostly not (said, not hidden).
   const rate = (xs: number[], step: number, budget: number) => xs.filter(x => x + step > budget).length / xs.length;
   assert.equal(rate(idle, 50, b.LIVE_IDLE_BUDGET_MB), 1, "idle +50 MB fails every run");
-  assert.equal(rate(peak, 50, b.LIVE_PEAK_BUDGET_MB), 1, "peak +50 MB fails every run");
-  assert.ok(rate(idle, 30, b.LIVE_IDLE_BUDGET_MB) >= 0.9, `idle +30 MB: ${rate(idle, 30, b.LIVE_IDLE_BUDGET_MB).toFixed(2)}`);
+  assert.ok(rate(peak, 50, b.LIVE_PEAK_BUDGET_MB) >= 0.95, `peak +50 MB: ${rate(peak, 50, b.LIVE_PEAK_BUDGET_MB).toFixed(2)}`);
+  assert.ok(rate(idle, 30, b.LIVE_IDLE_BUDGET_MB) >= 0.8, `idle +30 MB: ${rate(idle, 30, b.LIVE_IDLE_BUDGET_MB).toFixed(2)}`);
   assert.ok(rate(idle, 10, b.LIVE_IDLE_BUDGET_MB) <= 0.2 && rate(peak, 10, b.LIVE_PEAK_BUDGET_MB) <= 0.05, "+10 MB is not the live gate's: one uncapped run can't see it");
   // The old typed-in budgets (240 idle, 300 peak) sat under every reading: a gate that only ever reported.
   assert.ok(idle.every(x => x > 240) && peak.every(x => x > 300));

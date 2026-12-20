@@ -49,6 +49,7 @@ export const MIN_READINGS: number;
 export const DERIVED_IDLE_BUDGET_MB: number;
 export const IDLE_BUDGET_RULING_MB: number;
 export const REALISTIC_IDLE_BUDGET_MB: number;
+export const LIVE_FLAKE_MARGIN_MB: number;
 export const LIVE_IDLE_P50_MB: number;
 export const LIVE_IDLE_UPPER_SD_MB: number;
 export const LIVE_IDLE_BUDGET_MB: number;

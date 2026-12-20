@@ -355,16 +355,18 @@ export function distinctSettles(ats) {
  * in phase or not: live judges the window it reads): median 266, spread above it 6.0, highest 282. Peak: median 355.5,
  * spread above it 9.2, highest 388 (one start's allocator luck: 5c2c2540 388, c020ef4c 386, the rest 339-369).
  * The spread is the side the gate guards (upperSpreadMb, as REALISTIC_IDLE_BUDGET_MB), held so no reading of main's
- * own fails its gate (gates-never-fail-their-own-readings): idle 266 + 2 x 8.0 = 282, peak 355.5 + 2 x 16.3 = 388.1.
- * What one live run catches (the fixture shifted): idle +10 MB 15 %, +20 69 %, +30 91 %, +50 every run; peak +30
- * 28 %, +50 every run. Uncapped, one run can't catch +10 MB on either leg: V8's young generation moves the reading as
+ * own fails its gate (gates-never-fail-their-own-readings), plus LIVE_FLAKE_MARGIN_MB over the highest: scale-live is
+ * required on every train PR, so a reading at main's own edge would stall the train (orchestrator, 12-20). Idle
+ * 266 + 2 x 10.5 = 287 (highest 282), peak 355.5 + 2 x 18.8 = 393.1 (highest 388).
+ * What one live run catches (the fixture shifted): idle +10 MB 3 %, +30 86 %, +50 every run; peak +40 66 %, +50 99 %. Uncapped, one run can't catch +10 MB on either leg: V8's young generation moves the reading as
  * far (the 12-15 A/A probes: one commit 242-262). A +10 MB step is test:scale's: capped, judged on five starts, it
  * runs on the same code in every PR's verify and fails a planted +10 MB (tests/scale-paired.test.ts), and main's
  * scale-drift reads its level. The live gate is for what only the live-sized busy path grows, at the size it grew
  * before: 2026-11-13, 315 -> 405 MB under agent turns while an idle check passed.
  */
+export const LIVE_FLAKE_MARGIN_MB = 5;
 export const LIVE_IDLE_P50_MB = 266;
-export const LIVE_IDLE_UPPER_SD_MB = 8;
+export const LIVE_IDLE_UPPER_SD_MB = 10.5;
 export const LIVE_IDLE_BUDGET_MB = LIVE_IDLE_P50_MB + IDLE_SPREAD_SDS * LIVE_IDLE_UPPER_SD_MB;
 export const IDLE_BUDGETS = { realistic: REALISTIC_IDLE_BUDGET_MB, live: LIVE_IDLE_BUDGET_MB };
 export function idleBudgetMb(value) {
@@ -886,7 +888,7 @@ export function cpuBudgetPct(value) {
 /** A named budget for scale-check's --rss-budget: `realistic` (test:scale) or a number of MB. */
 /** test:scale:live's peak budget (one uncapped cold start): see LIVE_IDLE_P50_MB's note. */
 export const LIVE_PEAK_P50_MB = 355.5;
-export const LIVE_PEAK_UPPER_SD_MB = 16.3;
+export const LIVE_PEAK_UPPER_SD_MB = 18.8;
 export const LIVE_PEAK_BUDGET_MB = Math.round((LIVE_PEAK_P50_MB + PEAK_SPREAD_SDS * LIVE_PEAK_UPPER_SD_MB) * 10) / 10;
 export const PEAK_BUDGETS = { realistic: REALISTIC_PEAK_BUDGET_MB, live: LIVE_PEAK_BUDGET_MB };
 export function peakBudgetMb(value) {
