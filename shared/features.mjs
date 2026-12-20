@@ -94,6 +94,7 @@ export const FEATURES = [
     tools: ["slack_status", "slack_act", "slack_send"],
     gates: [
       { id: "slack:run", kind: "background", where: "index.server.ts", guards: ["(await slackChannel())"], what: "the Socket Mode connection, the line's files and every Slack call" },
+      { id: "slack:settings", kind: "surface", where: "client/slack-settings.tsx", what: "the Slack section's status, setup and member id under the switch (no status read while off)" },
     ],
   },
   {

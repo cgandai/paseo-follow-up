@@ -84,3 +84,12 @@ test("slack-off-means-zero: the line is built only behind its switch, and every 
   assert.match(src, /if \(id === "slack"\) void slackSync\(\);/);
   assert.match(src, /displaySettings\.subscribe\(\(\) => \{ void displayFeed\.changed\(\); void slackSync\(\); \}\)/);
 });
+
+test("slack-off-means-zero: Settings reads the line's status only while the switch is on", async () => {
+  const src = await readFile(join(root, "client", "slack-settings.tsx"), "utf8");
+  assert.match(src, /const on = useFeature\("slack"\)\.on;/);
+  assert.match(src, /queryKey: KEY, enabled: on,/, "the status query waits for the switch");
+  assert.equal([...src.matchAll(/read\(\{\}\)/g)].length, 1, "one status read, the query's");
+  // The tokens never pass through Settings: Connect asks the Assistant, which uses request_secrets.
+  assert.doesNotMatch(src, /app_token_file|bot_token_file|xoxb|xapp/);
+});

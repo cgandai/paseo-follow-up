@@ -73,6 +73,7 @@ test("a harness daemon never reads the real GitHub: every script that fakes gh f
   assert.equal(harnessEnv("/tmp/follow-x", { base: { PATH: "/bin", FOLLOW_UP_GITHUB_API: "https://api.github.com" } }).FOLLOW_UP_GITHUB_API, "http://127.0.0.1:9");
   assert.equal(harnessEnv("/tmp/follow-x", { base: {}, set: { FOLLOW_UP_GITHUB_API: "http://127.0.0.1:5" } }).FOLLOW_UP_GITHUB_API, "http://127.0.0.1:5");
   assert.equal(harnessEnv("/tmp/follow-x", { base: {} }).FOLLOW_UP_AVATAR_BASE, "http://127.0.0.1:9/avatars", "a harness daemon never asks the real avatar host (invariant 393)");
+  for (const [key, host] of [["FOLLOW_UP_SLACK_API", "slack"], ["FOLLOW_UP_TELEGRAM_API", "telegram"]]) assert.equal(harnessEnv("/tmp/follow-x", { base: { [key]: "https://example.invalid" } })[key], `http://127.0.0.1:9/${host}`, `a harness daemon never calls the real ${host} (2026-12-20: a render sent an invented token to slack.com)`);
   const offenders: string[] = [];
   for (const name of (await readdir("scripts")).filter(n => n.endsWith(".mjs"))) {
     const text = await readFile(join("scripts", name), "utf8");
@@ -248,4 +249,18 @@ test("a harness process never sees the real hostname: os.hostname() (ESM and CJS
     }
     assert.ok(!JSON.stringify(harnessConfig({ port: 1, mcp: true, webUi: true })).includes(real), "harnessConfig carries no hostname");
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("every outside host a harness daemon could call by default is 127.0.0.1 unless a run sets it (2026-12-20)", async () => {
+  // Each API base the worker reads from the environment with a real host as its fallback (`process.env.X ?? "https://…"`
+  // or `?? SOME_API`): a harness daemon must get a local default for it, so a channel or a fetch it forgot to fake fails
+  // locally instead of reaching the real service (a render sent an invented token to slack.com's auth.test before this).
+  const files = ["index.server.ts", ...(await readdir("server")).filter(f => /\.(ts|mjs)$/.test(f)).map(f => `server/${f}`)];
+  const keys = new Set<string>();
+  for (const f of files) for (const m of (await readFile(f, "utf8")).matchAll(/process\.env\.(FOLLOW_UP_\w+?(?:_API|_BASE))\s*\?\?/g)) keys.add(m[1]);
+  assert.ok(keys.has("FOLLOW_UP_SLACK_API") && keys.has("FOLLOW_UP_TELEGRAM_API") && keys.has("FOLLOW_UP_GITHUB_API"), [...keys].join(", "));
+  const env = harnessEnv("/tmp/follow-x", { base: Object.fromEntries([...keys].map(k => [k, "https://example.invalid"])) });
+  for (const key of keys) assert.match(env[key] ?? "", /^http:\/\/127\.0\.0\.1:9(\/|$)/, `${key}: add it to HARNESS_DEFAULTS (scripts/harness-env.mjs)`);
+  // An explicit set still wins, so a check can point a daemon at its own fake.
+  assert.equal(harnessEnv("/tmp/follow-x", { set: { FOLLOW_UP_SLACK_API: "http://127.0.0.1:4242/api" } }).FOLLOW_UP_SLACK_API, "http://127.0.0.1:4242/api");
 });
