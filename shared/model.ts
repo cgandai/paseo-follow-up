@@ -165,6 +165,8 @@ function liftedState<P extends { disposition: string | null; snapshot: { complet
 export const statusKnown = <P extends { snapshot: { complete: boolean } | null }>(pr: P): pr is P & { snapshot: NonNullable<P["snapshot"]> } => !!pr.snapshot?.complete;
 /** The most agents one task keeps linked (a-hand-off-carries-its-task); the oldest drop first. */
 export const TASK_LINKS_MAX = 20;
+/** The most agent writes one task keeps in its audit (a-task-s-agent-updates-its-task); the oldest drop first. */
+export const TASK_AUDIT_MAX = 20;
 export const obligationSchema = lazySchema(() => z.object({
   id: idSchema, title: textSchema,
   status: z.enum(["pending", "waiting", "working", "blocked", "done", "waived"]),
@@ -245,10 +247,24 @@ export const obligationSchema = lazySchema(() => z.object({
    */
   linked: z.array(z.object({ agentId: idSchema, title: z.string().max(200).nullable(), at: z.string() })).max(TASK_LINKS_MAX).optional(),
   /**
+   * a-task-s-agent-updates-its-task (shared/task-links.ts): every update_obligation write made by a non-root agent
+   * through its link (`linked`) or as the task's working agent or one of its descendants (`owner`): who called, the
+   * status it set and when, oldest first, at most TASK_AUDIT_MAX.
+   */
+  audit: z.array(z.object({ agentId: idSchema, via: z.enum(["linked", "owner"]), status: z.string().max(20), at: z.string() })).max(TASK_AUDIT_MAX).optional(),
+  /**
    * working-means-something-is-moving (shared/task-movers.ts): an outside wait the agent named, an upstream issue or PR
    * link (update_obligation `waitsFor`). While set it counts as what moves the task; the row reads "Waits for owner/repo#12".
    */
   waitsFor: z.object({ url: z.string().url().max(500), at: z.string() }).optional(),
+  /**
+   * landed-work-closes-itself (shared/landed-closes.ts): Follow-up closed it because its PRs landed. `landedAt` is when
+   * the last one landed (merged, or released for a repository with a release source), `notice` the words its owner and
+   * linked agents hear once. Dropped when the task reopens (a new PR, an open question, reopen_task).
+   */
+  closedBy: z.object({ at: z.string(), landedAt: z.string(), notice: z.string().max(600) }).optional(),
+  /** every-developer-turn-has-a-disposition: the developer turns (4 hex characters) this task records, oldest first, at most 10. */
+  turns: z.array(z.string().max(8)).max(10).optional(),
 }));
 // blockedOnDeveloper and waitsOnDeveloper live in shared/questions.ts (task-due reads them too; no import cycle).
 export const taskSchema = lazySchema(() => z.object({
@@ -388,6 +404,8 @@ export const workspaceSchema = lazySchema(() => z.object({
     parentAgentId: idSchema.nullable().optional(), since: z.string().nullable().optional(), paused: z.literal(true).optional(), jobEnded: z.literal(true).optional() })).optional(),
   /** What moves a task (`enable_task_movers`) as the last pass read it; absent: on (unknown is not off). */
   taskMovers: z.boolean().optional(),
+  /** Parked work names its wake (`enable_parked_wakes`, shared/parked.ts) as the last pass read it; absent: on. */
+  parkedWakes: z.boolean().optional(),
   /** pr-events-go-to-the-pr-owner (shared/coordination.ts prRoutes): open PRs a coordinator owns in its own workspace, by
    * PR key, written by the engine's pass. Their repairs and check results go there; this workspace sends none. */
   prRoutes: z.record(z.string(), z.object({ agentId: idSchema, workspaceId: idSchema, title: z.string().nullable() })).optional(),

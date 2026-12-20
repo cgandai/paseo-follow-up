@@ -59,14 +59,15 @@ async function prHoverShots({ shoot, call, out }) {
       const chip = visible(page.getByText("Open #170", { exact: true }));
       await chip.waitFor({ timeout: 60_000 }); await hover(page, chip); await facts(page, `ph-row-1440-${theme}`);
     });
-    // A question's PR url (listed #2210, long description): scrolled inside, then a line selected.
+    // A question's PR urls: the unlisted one (so the long description, PRS_BODY_LONG) scrolled inside; the listed one
+    // (short description) with a line selected. The scrolled shot fails when nothing in the preview scrolled.
     const qLink = (page, n) => visible(page.locator(`a[href="https://github.com/example/app/pull/${n}"]`));
     const homeImport = async (page, vp) => { await page.setViewportSize(vp); await openHome(page); await openHomeRow(page, imp.title); await qLink(page, 2210).waitFor({ timeout: 60_000 }); };
     await shot(`ph-scrolled-1440-${theme}`, SIZES[0][1], theme, async page => {
-      await homeImport(page, SIZES[0][1]); await hover(page, qLink(page, 2210));
+      await homeImport(page, SIZES[0][1]); await hover(page, qLink(page, 2299));
       const box = await preview(page).boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7); await page.mouse.wheel(0, 600); await page.waitForTimeout(600);
       await facts(page, `ph-scrolled-1440-${theme}`);
-      results.at(-1).scrolled = await preview(page).evaluate(el => [...el.querySelectorAll("*")].some(n => n.scrollTop > 0));
+      results.at(-1).scrolled = await preview(page).evaluate(el => [...el.querySelectorAll("*")].some(n => n.scrollTop > 0)); results.at(-1).ok &&= results.at(-1).scrolled;
     });
     await shot(`ph-selected-1440-${theme}`, SIZES[0][1], theme, async page => {
       await homeImport(page, SIZES[0][1]); await hover(page, qLink(page, 2210));
