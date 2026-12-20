@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { alertCard, joinedAsks } from "../shared/one-ask";
 import { validateNeedsYou } from "../shared/brief";
 import { isOpen } from "../shared/questions";
-import type { Alert } from "../shared/alerts";
+import { alertFailed, alertNeedKey, type Alert } from "../shared/alerts";
 import type { Workspace } from "../shared/model";
 import { violations } from "../shared/status-invariants";
 import { clock, workspace } from "./fixtures";
@@ -49,8 +49,8 @@ test("one-request-one-item: a plugin's row about the same agent's blocked ask is
   const [card] = items;
   assert.equal(card.kind, "question");
   assert.ok(card.kind === "question" && card.alerts?.length === 1, "the card carries the plugin's button");
-  assert.equal(card.kind === "question" && card.alerts?.[0].label, "Sign in");
-  assert.equal(card.kind === "question" && card.alerts?.[0].key, "alert:example-proxy/sign-in:skyhost", "the button presses the plugin's own item");
+  assert.equal(card.kind === "question" && card.alerts?.[0].action?.label, "Sign in");
+  assert.equal(card.kind === "question" && card.alerts && alertNeedKey(card.alerts[0]), "alert:example-proxy/sign-in:skyhost", "the button presses the plugin's own item");
   holds(w);
 });
 
@@ -186,13 +186,13 @@ test("one-request-one-item: every plugin item about the same card rides it, with
   assert.ok(card.kind === "question");
   assert.equal(card.alerts?.length, 3, "all three ride the card, none stays a row of its own");
   assert.equal(card.alerts?.find(a => a.source === "acme-vault")?.detail, "Use the ops@acme.example account.", "a button-less item's instructions are kept");
-  assert.equal(card.alerts?.find(a => a.source === "acme-vault")?.label, null);
-  assert.equal(card.alerts?.find(a => a.alertKey === "sign-in:skyhost-2")?.failed, "Didn't work: The link expired");
+  assert.equal(card.alerts?.find(a => a.source === "acme-vault")?.action, null);
+  assert.equal(alertFailed(card.alerts!.find(a => a.key === "sign-in:skyhost-2")!), "Didn't work: The link expired");
   holds(w);
   const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
   assert.match(src("client/card-alert.tsx"), /<AlertAction key=\{alertId\(a\)\}/, "the card's button is keyed by its item: a typed value never moves to another");
   assert.match(src("client/card-alert.tsx"), /a\.detail\?\.trim\(\) && <RichText/, "the card draws the plugin's words");
-  assert.match(src("client/needs-you.tsx"), /<AlertAction key=\{a\.key\}/, "the row's buttons are keyed by their item");
+  assert.match(src("client/needs-you.tsx"), /case "question": return <>\s*\{!!item\.alerts && <CardAlert [^\n]*part="buttons"/, "the row draws the card's own keyed buttons");
   assert.match(src("client/needs-you.tsx"), /item\.kind === "question" && item\.alerts\?\.map\(a => a\.failed/, "the row says why a carried press failed");
 });
 

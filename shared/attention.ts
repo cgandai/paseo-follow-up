@@ -24,7 +24,7 @@ import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 import { flagFate, sectionOf, type InboxRow } from "./inbox";
-import { alertLive, alertNeedKey, alertOrder, type Alert, type AlertField } from "./alerts";
+import { alertFailed, alertLive, alertNeedKey, alertOrder, type Alert, type AlertField } from "./alerts";
 import { alertCard } from "./one-ask";
 import { fixHandled, shownTone } from "./overview-waits";
 import { refOf, prRef, changeNoun, refsIn, hasRef, dropRepoFromRefs } from "./forge";
@@ -191,7 +191,7 @@ type NeedItemBase =
        * one of them: each with its words and its button (pressed through the plugin's own item, `key` alert:<source>/<key>)
        * beside the card's own answer.
        */
-      alerts?: CardAlert[] }
+      alerts?: Alert[] }
   /**
    * An outside run's stuck item (shared/outside-run.ts): a ticket blocked on something that isn't another ticket, or one
    * the agent set stuck; never overdue. Open chat, never a question. `plugin` names the owner ("From Progress · …").
@@ -426,11 +426,6 @@ export const needsYou = (w: Workspace, now = Date.now()): NeedItem[] => [...need
  */
 export const sendAsk = (items: readonly NeedItem[]): Extract<NeedItem, { kind: "send" }> | null =>
   items.find((i): i is Extract<NeedItem, { kind: "send" }> => i.kind === "send" && !i.blocker) ?? null;
-/** Another plugin's item carried by the card it is about (one-request-one-item): what its button needs. */
-export type CardAlert = { key: string; source: string; alertKey: string; severity: "warning" | "critical"; label: string | null; failed: string | null; title: string;
-  /** The plugin's own instructions (which account, what to check), shown on the card, with or without a button. */ detail: string; opens?: "link"; field?: AlertField };
-export const cardAlert = (a: Alert): CardAlert => ({ key: alertNeedKey(a), source: a.source, alertKey: a.key, severity: a.severity, label: a.action?.label ?? null,
-  failed: a.failed ? `Didn't work: ${a.failed.text}` : null, title: a.title, detail: a.detail ?? "", ...(a.action?.opens ? { opens: a.action.opens } : {}), ...(a.action?.field ? { field: a.action.field } : {}) });
 /**
  * one-request-one-item: which live alerts are a blocked task's card (`alertCard`), by question id, every one that
  * matches (two plugins, or one plugin's two items, about the same ask all ride the one card). Such an alert is that
@@ -450,7 +445,7 @@ export function alertsOnCards(w: Pick<Workspace, "alerts" | "questions" | "oblig
 /** A workspace's live alerts (shared/alerts.ts), critical first, then the oldest. */
 export const liveAlerts = (w: Pick<Workspace, "alerts">, now: number): Alert[] => (w.alerts ?? []).filter(a => alertLive(a, now)).sort(alertOrder);
 const alertItem = (a: Alert): NeedItem => ({ kind: "alert", key: alertNeedKey(a), source: a.source, alertKey: a.key, severity: a.severity, label: a.action?.label ?? null,
-  failed: a.failed ? `Didn't work: ${a.failed.text}` : null, agentId: a.agentId, title: a.title, detail: a.detail ?? "",
+  failed: alertFailed(a), agentId: a.agentId, title: a.title, detail: a.detail ?? "",
   ...(a.action?.opens ? { opens: a.action.opens } : {}), ...(a.action?.field ? { field: a.action.field } : {}) });
 /** A workspace whose Needs you is shown: tracked and not archived. Every other one lists nothing, on purpose. */
 export const needsYouShown = (w: Pick<Workspace, "enable_tracking" | "archived">): boolean => !!w.enable_tracking && !w.archived;
@@ -470,7 +465,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   const carried = new Set([...onCards.values()].flat());
   const questionItem = (q: (typeof open)[number], state: QuestionState): NeedItem => {
     const on = onCards.get(q.id);
-    return { kind: "question", key: `question:${q.id}`, questionId: q.id, title: q.title, detail: q.question, state, big: q.big, ...(on ? { alerts: on.map(cardAlert) } : {}) };
+    return { kind: "question", key: `question:${q.id}`, questionId: q.id, title: q.title, detail: q.question, state, big: q.big, ...(on ? { alerts: on } : {}) };
   };
   for (const q of open.filter(q => questionState(q) === "stopped")) items.push(questionItem(q, "stopped"));
   // Another plugin's urgent item comes next: the machine or a guard needs a person before work can move.

@@ -442,7 +442,7 @@ export const INVARIANTS: Invariant[] = [
       const live = liveNeedItems(w, now);
       const items = live.filter(i => i.kind === "alert");
       // one-request-one-item: an item a blocked task's card carries is shown as that card.
-      const onCards = live.flatMap(i => i.kind === "question" && i.alerts ? i.alerts.map(a => a.key) : []);
+      const onCards = live.flatMap(i => i.kind === "question" && i.alerts ? i.alerts.map(alertNeedKey) : []);
       for (const a of w.alerts ?? []) {
         const key = alertNeedKey(a);
         const shown = items.filter(i => i.key === key).length + onCards.filter(k => k === key).length;

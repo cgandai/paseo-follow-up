@@ -72,9 +72,7 @@ export function carriesBriefWords(item: { kind: string }, brief: { source?: stri
 // ---------- one request, one item across sources (invariant one-request-one-item) ----------
 
 /** Words an item's title uses for what to do, never for what it is about: "Sign in to", "failed", "again". */
-const ACTION_WORDS = new Set(["sign", "signin", "log", "login", "logged", "into", "the", "for", "and", "with", "your", "you", "from", "again", "failed",
-  "needed", "needs", "need", "required", "requires", "approve", "allow", "trust", "connect", "reconnect", "finish", "open", "set", "setup", "please",
-  "now", "this", "that", "card", "chat", "link", "server", "mcp", "access", "agent", "agents", "tools", "waiting", "wait", "pending", "authorize", "authorise", "auth"]);
+const ACTION_WORDS = new Set("sign signin log login logged into the for and with your you from again failed needed needs need required requires approve allow trust connect reconnect finish open set setup please now this that card chat link server mcp access agent agents tools waiting wait pending authorize authorise auth".split(" "));
 const wordSet = (s: string) => new Set(s.toLowerCase().replace(/[\u2019']/g, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean));
 /** What an item names (a server, a service): its title's words left after the action words. "Sign in to Skyhost" names "skyhost". */
 export const itemNames = (title: string): string[] => [...wordSet(title)].filter(w => w.length >= 3 && !ACTION_WORDS.has(w));
