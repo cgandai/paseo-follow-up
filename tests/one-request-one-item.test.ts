@@ -155,9 +155,9 @@ test("one-request-one-item: an answer given to a card's old words is refused onc
   const seen = q.question;
   block(w, SIGN_IN, o.id);
   assert.equal(q.question, SIGN_IN, "reworded in place");
-  assert.throws(() => developerAnswer(w, q.id, "A", undefined, "send", clock, undefined, seen), /changed since you saw it, so nothing was sent\. It now asks: Sign in to Skyhost/);
+  assert.throws(() => developerAnswer(w, q.id, "A", undefined, "send", clock, undefined, { asked: seen }), /changed since you saw it, so nothing was sent\. It now asks: Sign in to Skyhost/);
   assert.ok(!q.answer, "nothing recorded on the new ask");
-  developerAnswer(w, q.id, "A", undefined, "send", clock, undefined, SIGN_IN);
+  developerAnswer(w, q.id, "A", undefined, "send", clock, undefined, { asked: SIGN_IN });
   assert.equal(w.questions.find(x => x.id === q.id)?.answer?.choice, "A", "the words on screen are the words on the card: the answer is recorded");
   // Every surface the developer answers from sends what it showed.
   const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
