@@ -57,7 +57,13 @@ test("each role's tool list stays inside its token budget", () => {
 // wait the task row says and that counts as moving it), 63 B over, and perTool 2,800 → 2,900 for the same field on
 // update_obligation, the largest tool; the field's description is two words.
 // 2026-12-17, invariant 1001: total 16,800 → 17,000 for the same `command` field (~140 B over two tools).
-const TOOL_BYTES = { total: 17_000, perTool: 2_900, description: 850 };
+// 2026-12-17 (every-developer-turn-has-a-disposition): total 16,900 → 17,000 for sync_workspace's `answered` and
+// update_obligation's `fromTurn` (the one-call clear and the turn a task records, named by the turn-end line), 79 B over;
+// each field's description is two or three words and the line says the rest.
+// 2026-12-19 (merging main into the stack): main's `command` and this stack's `answered`/`fromTurn` were each budgeted
+// to 17,000 from different bases; together 17,113 B, update_obligation 2,926. Raised to cover both (next 100 / 50),
+// not to restore headroom.
+const TOOL_BYTES = { total: 17_200, perTool: 2_950, description: 850 };
 const sent = (t: { name: string; description: string; inputSchema: unknown }) => JSON.stringify({ name: `mcp__paseo__follow_${t.name}`, description: t.description, input_schema: t.inputSchema }).length;
 
 test("agent-text-has-one-home: a main agent's tool definitions stay inside their byte budget", () => {
@@ -104,7 +110,9 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   // took it to ~21,120.
   // 21,500 (2026-12-17): telegram_send, the Assistant's answer on Telegram, took it to ~21,300.
   // 21,800 (2026-12-17, secret requests): request_secrets adds ~250; an action, so it costs no role's list. turn_on_paseo_tools (tools-turn-on-waits-for-a-person, landed 2026-12-17) adds ~120.
-  assert.ok(JSON.stringify(all).length < 21_800, "the whole list stays a few thousand tokens");
+  // 22,000 (2026-12-19, landed work closes itself): reopen_task, the way back for a task closed because its PRs landed,
+  // took it from ~21,800 to ~21,910; an action, so it costs no role's list.
+  assert.ok(JSON.stringify(all).length < 22_000, "the whole list stays a few thousand tokens");
   assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 4, "a contributor sees only its own four");
 });
 

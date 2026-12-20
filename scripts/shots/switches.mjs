@@ -41,8 +41,9 @@ async function switchesShots({ shoot, call, seeded, home }) {
     while (await locator.filter({ visible: true }).count()) { if (Date.now() > end) throw new Error(`${what} is still drawn with the switch off`); await new Promise(r => setTimeout(r, 250)); }
   };
   // Compass: Dana's DM as a source, her notes (one on Billing retries for Why it matters), the Linear queue for
-  // Nobody's-on-it rows and the Since block (readDay today: no read replaces them), and a priorities write naming Compass.
+  // Nobody's-on-it rows (readDay today: no read replaces them), and a priorities write naming Compass.
   await fs.writeFile(join(home, "sources-fixture.json"), JSON.stringify({ compass: true }));
+  await kit.sourcesOn(call, home);
   await call("follow.brief-sources", { check: true });
   const view = await call("follow.set-compass", { source: { label: "Dana · product", who: { kind: "person", person: { id: "UDANA00001", name: "Dana" } }, places: [{ kind: "conversation", sub: "dm", id: "UDANA00001", name: "Dana" }], roles: ["priorities"] } });
   const src = view.settings.sources[0].id;
@@ -142,15 +143,13 @@ async function switchesShots({ shoot, call, seeded, home }) {
       await openHome(page); await page.setViewportSize(size);
       await nobody(page).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
       await reason(page).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
-      // No Since block to wait for: the brief pane that drew "Since Friday · your Linear queue" became the Overseer panel
-      // (f4ada81328, invariant 338); a match came only from the daily message's "N changes in your Linear queue" line,
-      // drawn when the day's message was built after the Linear seed (2026-12-19: "Nothing new since yesterday", 30 s timeout).
       await page.waitForTimeout(600);
       await shoot.now(`sw-home-compass-on-${device}-${theme}`, page, theme);
       await setFeature("compass", false);
       await gone(nobody(page), "a Nobody's-on-it row");
       await gone(page.getByText(/nobody's on it/i), "Nobody's on it");
-      // A saved priority's Compass reason goes too (shownPriorities, invariant 242).
+      // A saved priority's Compass reason goes too (shownPriorities, invariant 242). Home has had no brief pane (its Since
+      // block) since 2.8.0 (f4ada8132).
       await gone(reason(page), "AI priority's Compass reason line");
       await page.waitForTimeout(600); await noSideways(page, "sw-home-compass-off");
     }, compassOn);

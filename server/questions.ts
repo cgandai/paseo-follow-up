@@ -7,6 +7,8 @@ import { randomUUID } from "node:crypto";
 import { blockedOnDeveloper, type Workspace } from "../shared/model";
 import { followUpObligations } from "../shared/follow-up";
 import { resolveTask } from "../shared/task-dup";
+import { reopenForQuestion } from "./obligations";
+import { deferralUntil } from "../shared/question-later";
 import { DISMISS_REASON, OTHER, questionTitle, TASK_DONE, currentQuestion, findTaskCover, pointedQuestions, taskCardsFor, turnQuestions, taskNeed, OTHER_LABEL, QUESTION_MODE_RULES, choiceError, findDismissedMatch, findOpenMatch, isDismissed, isOpen, isOther, nextQuestionId, validChoice, type Question, type QuestionMode } from "../shared/questions";
 
 /** "other" and its label both mean Something else, so an agent recording "Something else" lands on the same answer. */
@@ -95,6 +97,8 @@ export function askQuestion(w: Workspace, agentId: string, input: AskInput, mode
     askedBy: agentId, askedAt: new Date(now).toISOString(), mode, answer: null, closed: null, via: opts.via ?? "ask",
   };
   w.questions.push(question);
+  // 985.4: a question about a task Follow-up closed reopens it; the open question then moves it.
+  reopenForQuestion(w, taskId, now);
   if (replace && isOpen(replace)) replace.closed = { at: question.askedAt, reason: `Superseded by ${question.id}.`, by: agentId };
   const rule = QUESTION_MODE_RULES[mode].rule({ recommend, big: question.big });
   const instruction = [
@@ -167,7 +171,7 @@ export const RESENDABLE: readonly string[] = ["queued", "retrying", "failed", "u
 export type AnswerAction = "send" | "resend";
 
 /** The developer's answer from the UI. Sending happens outside the state lock; this only records it. */
-export function developerAnswer(w: Workspace, id: string, choice: string, words: string | undefined, action: AnswerAction, now: number, actor: Actor = DEVELOPER): Question {
+export function developerAnswer(w: Workspace, id: string, choice: string, words: string | undefined, action: AnswerAction, now: number, actor: Actor = DEVELOPER, opts: { later?: boolean; timeZone?: string | null } = {}): Question {
   const q = w.questions.find(q => q.id === id);
   if (!q) throw new Error(`No question ${id} in this workspace.`);
   if (isDismissed(q)) throw new Error(`${id} was dismissed, so nothing was sent.`);
@@ -181,6 +185,15 @@ export function developerAnswer(w: Workspace, id: string, choice: string, words:
   // Copy and Put in chat are drafts on the client; nothing is recorded until a message goes (invariant 292).
   if (action !== "send") throw new Error(`Only a sent answer is recorded; ${String(action)} isn't one.`);
   if (q.answer) throw new Error(`${id} is already answered.`);
+  // parked-names-its-wake: an answer that only says "later" is no answer. The question keeps its place, leaves Needs
+  // you until the time it names (tomorrow 09:00 by default) and comes back by itself; nothing goes to the agent.
+  // A picked option is an answer, whatever words ride with it; only free words (or a typed choice) can defer.
+  const picked = q.options.some(o => o.letter === normalChoice(choice));
+  const until = opts.later && !picked ? deferralUntil(words?.trim() || choice, now, opts.timeZone) : null;
+  if (until) {
+    q.later = { until, at, by: actor.kind === "agent" ? `agent:${actor.agentId}` : "developer" };
+    return q;
+  }
   choice = normalChoice(choice);
   if (!validChoice(q, choice, words)) throw new Error(choiceError(q, choice));
   // An agent answering for the developer (answer_question) is recorded as that agent, never as the developer.
