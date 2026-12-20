@@ -132,6 +132,12 @@ your account. Telegram bot chats are cloud chats, not end-to-end encrypted: Tele
 the Assistant's words go there as written, from every workspace. Only the bot token is always cut out; anything else
 an agent writes, a secret included, goes as written unless a redaction rule rewrites it. Rules are off by default.
 
+Or in a Slack DM, with your own Slack app (off by default; turn it on in Settings → Agents → Slack). Settings shows
+the app's manifest. The app connects over Socket Mode, so the host needs no public address, and it answers one member,
+you, in one workspace. Answers come in the thread, decisions come with a button per option, and voice clips are
+transcribed with your dictation engine. AAC clips (Slack's phone apps) need ffmpeg on the host. The tokens go in as
+secrets through the Assistant, never typed into a chat.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-dark.png">
   <img alt="Home with the Assistant selected: asked what's blocked on review, it names the two workspaces waiting and why" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-light.png">

@@ -2,7 +2,9 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "./atomic-write";
 import { backoffMs, channelInput, type ChannelTarget } from "../shared/channel";
-import type { SlackMessage, SlackPress } from "./slack";
+import { MissingFilesScope, type SlackClip, type SlackMessage, type SlackPress } from "./slack";
+import { NeedsFfmpeg } from "./slack-voice";
+import { UnreadableVoice, type VoiceResult } from "./telegram-voice";
 import type { SlackApi, SlackBlock } from "./slack-api";
 import { slackText } from "./slack-text";
 
@@ -36,6 +38,8 @@ export type SlackInboundOptions = {
     claims: (dm: string, threadTs: string | null, text: string) => Promise<boolean>;
     typed: (dm: string, threadTs: string | null, text: string) => Promise<string | null>;
   };
+  /** A voice clip to text (download + server/slack-voice.ts); absent, a clip gets the text-only line. */
+  transcribe?: (clip: SlackClip) => Promise<VoiceResult>;
   write?: (path: string, text: string) => Promise<void>;
   quietMs?: number;
   firstMs?: number;
@@ -44,7 +48,7 @@ export type SlackInboundOptions = {
   log?: (line: string) => void;
 };
 
-type Item = { key: string; ts: string; root: string; text: string; at: number; target: ChannelTarget };
+type Item = { key: string; ts: string; root: string; text: string; at: number; target: ChannelTarget; kind?: "text" | "voice"; seconds?: number; transcribing?: SlackClip };
 type Batch = { key: string; target: ChannelTarget; items: Item[] };
 type Thread = { root: string; target: ChannelTarget };
 type Sent = { key: string; ts: string };
@@ -93,6 +97,7 @@ export class SlackInbound {
   /** Resume after a start: frozen batches go again, collected ones wait out their quiet. */
   async start(): Promise<void> {
     const s = await this.read();
+    for (const item of s.items) if (item.transcribing) void this.transcribeItem(item.key);
     if (s.batches.length) void this.flush(false); else this.schedule();
   }
 
@@ -114,14 +119,15 @@ export class SlackInbound {
       s.dm = m.dm;
       if (decides) { await this.save(); return { kind: "letter" as const }; }
       const root = m.threadTs ?? m.ts;
-      if (!text) { await this.save(); return { kind: "unsupported" as const, root }; }
+      const clip = !text && m.clip && this.o.transcribe ? m.clip : null;
+      if (!text && !clip) { await this.save(); return { kind: "unsupported" as const, root }; }
       const target = (m.threadTs ? s.threads.find(t => t.root === m.threadTs)?.target : null) ?? ASSISTANT;
-      s.items.push({ key: m.key, ts: m.ts, root, text, at: m.at, target });
+      s.items.push({ key: m.key, ts: m.ts, root, text, at: m.at, target, ...(clip ? { kind: "voice" as const, transcribing: clip } : {}) });
       s.prevAt = s.lastAt;
       s.lastAt = this.now();
       s.last = { ts: m.ts, root };
       await this.save();
-      return { kind: "item" as const };
+      return { kind: clip ? "clip" as const : "item" as const };
     });
     if (!fresh) return;
     if (fresh.kind === "letter") {
@@ -130,6 +136,7 @@ export class SlackInbound {
       return;
     }
     if (fresh.kind === "unsupported") { if (m.files) await this.post(m.dm, slackText.textOnly, fresh.root); return; }
+    if (fresh.kind === "clip") void this.transcribeItem(m.key);
     this.schedule();
   }
 
@@ -189,6 +196,34 @@ export class SlackInbound {
     await this.o.withApi(api => api.update({ channel: dm, ts, text: kept, blocks: messageBlocks(kept) }));
   }
 
+  /**
+   * A clip to text, then into its batch; the batch waits while any clip in it is transcribing. A clip that can't be read
+   * leaves the batch with one line in its thread saying why (no ffmpeg, no files:read scope, a bad file).
+   */
+  private async transcribeItem(key: string): Promise<void> {
+    const item = (await this.read()).items.find(i => i.key === key);
+    if (!item?.transcribing || !this.o.transcribe) return;
+    let result: VoiceResult | null = null, why: string | null = null;
+    try { result = await this.o.transcribe(item.transcribing); } catch (error) {
+      const message = String((error as Error)?.message ?? error);
+      why = error instanceof NeedsFfmpeg ? slackText.clipNeedsFfmpeg : error instanceof MissingFilesScope ? slackText.clipNeedsScope
+        : error instanceof UnreadableVoice ? slackText.clipUnreadable(/\((.*)\)\.$/.exec(message)?.[1] ?? message) : slackText.clipFailed(message);
+      this.o.log?.(`slack: a clip couldn't be transcribed: ${message.slice(0, 200)}`);
+    }
+    if (this.stopped) return;
+    const dm = await this.locked(async () => {
+      const s = await this.read();
+      const at = s.items.findIndex(i => i.key === key);
+      if (at < 0) return null;
+      if (result && result.text) { s.items[at] = { ...s.items[at], text: result.text, seconds: result.seconds, transcribing: undefined }; }
+      else { s.items.splice(at, 1); why ??= slackText.clipUnreadable("no words in it"); }
+      await this.save();
+      return s.dm;
+    });
+    if (why && dm) await this.post(dm, why, item.root);
+    this.schedule(0);
+  }
+
   /** The DM and the thread of the developer's newest message (where an answer goes), or null before any. */
   async lastMessage(): Promise<{ dm: string; root: string } | null> {
     const s = await this.read();
@@ -206,13 +241,15 @@ export class SlackInbound {
   }
 
   private schedule(delayMs?: number): void {
-    if (this.stopped || !this.state?.items.length) return;
+    if (this.stopped || !this.state?.items.length || this.transcribing(this.state)) return; // a clip in transcription reschedules when it ends
     if (this.timer) clearTimeout(this.timer);
     const s = this.state;
     const wait = delayMs ?? Math.max(0, s.lastAt + this.waitFor(s) - this.now());
     this.timer = setTimeout(() => { this.timer = null; void this.flush(false); }, wait);
     (this.timer as { unref?: () => void }).unref?.();
   }
+
+  private transcribing(s: State): boolean { return s.items.some(i => i.transcribing); }
 
   private waitFor(s: State): number {
     const lone = s.items.length <= 1 && s.lastAt - (s.prevAt ?? 0) >= this.quietMs;
@@ -228,7 +265,7 @@ export class SlackInbound {
   private async flushOnce(now: boolean): Promise<void> {
     const plan = await this.locked(async () => {
       const s = await this.current();
-      const due = now || this.now() >= s.lastAt + this.waitFor(s);
+      const due = !this.transcribing(s) && (now || this.now() >= s.lastAt + this.waitFor(s));
       if (s.items.length && due) {
         const app = s.app ?? "app";
         const out: Batch[] = [];
@@ -247,7 +284,7 @@ export class SlackInbound {
     for (const batch of plan.batches) {
       if (!(await this.read()).delivered.includes(batch.key)) {
         try {
-          await this.o.deliver(batch.target, channelInput({ channel: "slack", name: "", items: batch.items.map(i => ({ kind: "text", text: i.text, at: i.at })) }), batch.key);
+          await this.o.deliver(batch.target, channelInput({ channel: "slack", name: "", items: batch.items.map(i => ({ kind: i.kind ?? "text", text: i.text, at: i.at, ...(i.seconds !== undefined ? { seconds: i.seconds } : {}) })) }), batch.key);
         } catch (error) {
           this.o.log?.(`slack: delivering a batch failed: ${String((error as Error)?.message ?? error)}`);
           this.retry();

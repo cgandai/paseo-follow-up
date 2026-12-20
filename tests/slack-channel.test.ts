@@ -124,6 +124,7 @@ test("slack manifest: generic, Socket Mode, the minimum scopes and no names", ()
   assert.equal(m.settings.socket_mode_enabled, true);
   assert.equal(m.settings.interactivity.is_enabled, true);
   assert.deepEqual(m.oauth_config.scopes.bot, [...BOT_SCOPES]);
+  assert.deepEqual([...BOT_SCOPES], ["chat:write", "im:history", "files:read"], "answers, the DMs, the developer's clips: nothing more");
   assert.deepEqual(m.settings.event_subscriptions.bot_events, ["message.im"]);
   // The DM works only with the Messages tab on (and writable) and the message.im event subscribed.
   assert.equal(m.features.app_home.messages_tab_enabled, true);

@@ -325,15 +325,14 @@ member is set, nobody is answered. The app's own messages echo back as events an
 ### The app
 
 Settings shows a generic manifest (`slackManifest`): Socket Mode and interactivity on, the App Home's Messages tab on
-and writable, the bot subscribed to `message.im`, and two bot scopes, `chat:write` and `im:history`. No channel,
-user, file or search scope: the app reads nothing but the DMs sent to it. The app id comes from Socket Mode's hello
+and writable, the bot subscribed to `message.im`, and three bot scopes, `chat:write`, `im:history` and `files:read` (only to fetch the developer's voice clips). No
+channel, user or search scope: the app reads nothing but the DMs sent to it and their clips. The app id comes from Socket Mode's hello
 and the workspace id from `auth.test`, so the "open this DM" link, `slack://app?team=<team>&id=<app>&tab=messages`
 (`slackDmLink`), is filled in once connected. Android has no built-in pin for a Slack conversation; a home-screen
 shortcut app takes this link.
 
-**Voice.** Not yet: Slack's clips are webm or AAC (Follow-up decodes only Ogg/Opus today) and reading them needs the
-`files:read` scope. A follow-up for 2.10.0 adds both and sends clips through the same transcription path as
-Telegram's voice notes.
+**Voice.** See [Slack voice](#slack-voice). The manifest asks for `files:read` for it; an app made before voice needs
+the scope added under OAuth & Permissions and a reinstall (until then a clip gets a line saying so).
 
 ### Settings
 
@@ -368,7 +367,30 @@ or at start when `slack/inbound.json` is there; with the switch off it never loa
   press or a typed letter in the thread answers it as the card does, and the message is rewritten without its
   buttons. Slack shows no toast for a press, so a refusal ("Already answered.") goes in the thread. What the bot says
   lives in `server/slack-text.ts` (worker-only).
-- **Text only for now.** A message with only a file or a clip gets one line saying so and goes nowhere.
+- **Text and voice clips.** A clip is transcribed ([Slack voice](#slack-voice)); a message with only another kind of
+  file gets one line saying so and goes nowhere.
+
+### Slack voice
+
+A DM with a voice clip and no words becomes a voice item in its batch (`SlackInbound`, like a Telegram note: the batch
+waits while it transcribes). The clip goes to text through the same dictation engine as Telegram's voice notes
+(`server/slack-voice.ts`):
+
+- **Only the developer's clips.** The one-user rule runs in `SlackChannel.handle` before anything else
+  (invariant 1110.2): a stranger's file is never downloaded, decoded or handed on.
+- **The download** (`SlackChannel.download`) uses the bot token, only from `files.slack.com` (or the API's own host,
+  for the local fake). It is capped at 20 MB, checked against the size Slack declares (a larger clip is never
+  requested) and again while it streams.
+- **The container is read from the first bytes**, never from Slack's mimetype. WebM/Opus (a browser's recorder) is
+  demuxed in process (`server/webm-demux.ts`) and decoded by the `opus-decoder` Follow-up already ships. MP4/AAC
+  (Slack's phone apps, and the copy Slack serves of a clip) goes through **ffmpeg from the host's PATH**: no AAC decoder
+  ships with Follow-up, since every one on npm is GPL or LGPL. ffmpeg is checked once, on the first AAC clip or the
+  first status read while the line is on, and the answer is kept. It runs with an argument array (never a shell) on a
+  0600 temp copy that is removed after, and a run past 120 s is killed. Ogg/Opus goes as a Telegram note does.
+- **What the developer sees.** A clip that can't be transcribed gets one line in its thread: AAC with no ffmpeg ("AAC
+  clips need ffmpeg on the host"), no `files:read` scope, or a damaged or empty file. `slack_status` and Settings
+  show `aacVoice` (ready, or needs ffmpeg) once connected, so a missing ffmpeg shows before the first clip fails.
+  `FOLLOW_UP_FFMPEG_BIN` points at another ffmpeg.
 
 ### Tests
 

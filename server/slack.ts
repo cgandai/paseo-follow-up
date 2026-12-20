@@ -3,6 +3,7 @@ import { join, resolve, sep } from "node:path";
 import { writeFileAtomic } from "./atomic-write";
 import { appKey, SlackSocket, type Envelope, type SocketLike } from "./slack-socket";
 import { redactAll, SlackError, slackApi, SLACK_API, type SlackApi } from "./slack-api";
+import { UnreadableVoice } from "./slack-voice";
 import { TRANSPORT_OFF, type SlackStatus } from "../shared/channel";
 import { APP_ID, APP_TOKEN_SHAPE, BOT_TOKEN_SHAPE, MEMBER_ID, SLACK_APP_TOKEN, SLACK_BOT_TOKEN, TEAM_ID, slackDmLink, slackSenderIs } from "../shared/slack";
 
@@ -39,7 +40,19 @@ type Line = {
 const EMPTY: Line = { version: 1, team: null, bot: null, app: null, user: null, dropped: { count: 0, lastAt: null } };
 
 /** A DM from the developer, as the rest of Follow-up sees it. */
-export type SlackMessage = { channel: "slack"; key: string; dm: string; ts: string; threadTs: string | null; user: string; text: string; at: number; files: boolean };
+export type SlackMessage = { channel: "slack"; key: string; dm: string; ts: string; threadTs: string | null; user: string; text: string; at: number; files: boolean; clip?: SlackClip | null };
+/** A voice clip attached to the developer's DM: where Slack serves it (with the bot token) and its declared size. */
+export type SlackClip = { id: string; url: string; size: number; mimetype: string };
+/** The clip of a message's files: the first audio file (Slack's recorder marks its clips slack_audio). */
+export function clipOf(files: unknown): SlackClip | null {
+  if (!Array.isArray(files)) return null;
+  for (const f of files as Record<string, unknown>[]) {
+    const mimetype = String(f?.mimetype ?? ""), url = f?.url_private_download ?? f?.url_private;
+    if ((mimetype.startsWith("audio/") || f?.subtype === "slack_audio") && typeof url === "string" && typeof f?.id === "string")
+      return { id: f.id, url, size: Number(f.size) || 0, mimetype };
+  }
+  return null;
+}
 /** A button the developer pressed under one of the app's messages. */
 export type SlackPress = { channel: "slack"; key: string; dm: string; ts: string; user: string; value: string };
 
@@ -53,10 +66,17 @@ export type SlackChannelOptions = {
   open?: (url: string) => SocketLike;
   onMessage?: (message: SlackMessage) => Promise<void>;
   onPress?: (press: SlackPress) => Promise<void>;
+  /** Whether ffmpeg runs on this host (AAC clips), asked on the first status read and then kept. */
+  ffmpeg?: () => Promise<boolean>;
   log?: (line: string) => void;
   now?: () => number;
   socket?: { backoff?: { min: number; max: number }; helloMs?: number };
 };
+
+/** The app has no files:read scope (made before voice): the developer is told how to add it. */
+export class MissingFilesScope extends Error {
+  constructor() { super("Voice clips need the files:read scope"); this.name = "MissingFilesScope"; }
+}
 
 export class SlackChannel {
   readonly socket: SlackSocket;
@@ -94,6 +114,36 @@ export class SlackChannel {
     }
   }
 
+  /**
+   * A clip's bytes as they download, with the bot token: only from Slack's file host (or the API's own host, for the
+   * local fake), at most `max` bytes by its declared size and again while it streams. Only the developer's clips get
+   * here (the one-user rule runs in handle, before onMessage).
+   */
+  async *download(clip: SlackClip, max: number): AsyncGenerator<Uint8Array> {
+    if (clip.size > max) throw new UnreadableVoice(`larger than ${Math.round(max / 1024 / 1024)} MB`);
+    const url = new URL(clip.url);
+    const apiHost = new URL(this.o.base ?? process.env.FOLLOW_UP_SLACK_API ?? SLACK_API).host;
+    if (url.protocol !== "https:" && url.host !== apiHost) throw new Error("A clip link that isn't Slack's: not downloaded.");
+    if (url.host !== "files.slack.com" && url.host !== apiHost) throw new Error("A clip link that isn't Slack's: not downloaded.");
+    const bot = await this.botToken();
+    if (!bot) throw new Error("Slack isn't connected.");
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 120_000);
+    try {
+    const res = await (this.o.fetch ?? fetch)(url, { headers: { authorization: `Bearer ${bot}` }, redirect: "follow", signal: abort.signal });
+    // Without files:read Slack answers with its sign-in page, not the file.
+    if (res.status === 401 || res.status === 403 || (res.headers.get("content-type") ?? "").startsWith("text/html")) { await res.body?.cancel(); throw new MissingFilesScope(); }
+    if (!res.ok || !res.body) { await res.body?.cancel(); throw new Error(`Slack didn't serve the clip (HTTP ${res.status}).`); }
+    if (Number(res.headers.get("content-length") ?? 0) > max) { await res.body.cancel(); throw new UnreadableVoice(`larger than ${Math.round(max / 1024 / 1024)} MB`); }
+    let total = 0;
+    for await (const piece of res.body as unknown as AsyncIterable<Uint8Array>) {
+      total += piece.length;
+      if (total > max) throw new UnreadableVoice(`larger than ${Math.round(max / 1024 / 1024)} MB`);
+      yield piece;
+    }
+    } finally { clearTimeout(timer); abort.abort(); }
+  }
+
   /** The connected app's key (the inbound state is per app), or null. */
   async appKey(): Promise<string | null> { const t = await this.appToken(); return t ? appKey(t) : null; }
 
@@ -110,6 +160,7 @@ export class SlackChannel {
     return {
       connected, team: connected ? l.team : null, app: connected ? l.app : null, user: l.user,
       dmLink: connected ? slackDmLink(l.team?.id, l.app) : null, dropped: l.dropped.count,
+      aacVoice: connected && this.o.ffmpeg ? (await this.o.ffmpeg().catch(() => false)) ? "ready" : "needs-ffmpeg" : null,
       transport: connected ? transport : { ...TRANSPORT_OFF, state: "off" },
     };
   }
@@ -188,7 +239,7 @@ export class SlackChannel {
       const sender = { user: e.user, team: e.team ?? p.team_id, im: e.channel_type === "im", bot: !!e.bot_id || e.subtype === "bot_message" };
       if (edit || slackSenderIs(sender, line) !== "developer") return this.drop();
       await this.o.onMessage?.({ channel: "slack", key: String(p.event_id ?? e.ts), dm: String(e.channel), ts: String(e.ts), threadTs: e.thread_ts ? String(e.thread_ts) : null,
-        user: String(e.user), text: String(e.text ?? ""), at: Math.round(Number(e.ts) * 1000) || this.now(), files: Array.isArray(e.files) && e.files.length > 0 });
+        user: String(e.user), text: String(e.text ?? ""), at: Math.round(Number(e.ts) * 1000) || this.now(), files: Array.isArray(e.files) && e.files.length > 0, clip: clipOf(e.files) });
       return;
     }
     if (envelope.type === "interactive" && p.type === "block_actions") {

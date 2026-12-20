@@ -35,6 +35,8 @@ export type FakeSlack = {
   /** Withhold the hello on new sockets (a socket that never comes up). */
   holdHello(on: boolean): void;
   posts(): Call[];
+  /** Host a file; returns its url_private_download. scope: false answers as an app without files:read (a sign-in page); lie: no content-length. */
+  file(name: string, bytes: Uint8Array, o?: { type?: string; scope?: boolean; lie?: boolean }): string;
   close(): Promise<void>;
 };
 
@@ -76,6 +78,7 @@ export async function fakeSlack({ port: wanted = 0 }: { port?: number } = {}): P
   const failures = new Map<string, { how: { error?: string; status?: number; retryAfter?: number }; count: number }>();
   let revoked = false, hold = false, ts = 1_700_000_000;
   const raw = new Set<Duplex>();
+  const files = new Map<string, { bytes: Buffer; type: string; scope: boolean; lie: boolean }>();
 
   const reply = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
     res.writeHead(status, { "content-type": "application/json", ...headers });
@@ -86,6 +89,17 @@ export async function fakeSlack({ port: wanted = 0 }: { port?: number } = {}): P
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
     const method = (req.url ?? "").replace(/^\/api\//, "").split("?")[0];
+    // A file Slack hosts (url_private_download): served with the bot token only, as Slack does with files:read.
+    if (method.startsWith("files/")) {
+      const name = method.slice("files/".length), token = (req.headers.authorization ?? "").replace(/^Bearer /, "") || null;
+      calls.push({ method: `file:${name}`, token, body: {} });
+      const file = files.get(name);
+      if (!file) return reply(res, 404, { ok: false, error: "file_not_found" });
+      if (revoked || token !== botToken || !file.scope) { res.writeHead(200, { "content-type": "text/html" }); res.end("<html>sign in</html>"); return; }
+      res.writeHead(200, { "content-type": file.type, ...(file.lie ? {} : { "content-length": String(file.bytes.length) }) });
+      res.end(file.bytes);
+      return;
+    }
     const token = (req.headers.authorization ?? "").replace(/^Bearer /, "") || null;
     let body: Record<string, unknown> = {};
     try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {}; } catch { body = {}; }
@@ -154,6 +168,7 @@ export async function fakeSlack({ port: wanted = 0 }: { port?: number } = {}): P
     fail(method, how, count = 1) { failures.set(method, { how, count }); },
     holdHello(on) { hold = on; },
     posts: () => calls.filter(c => c.method === "chat.postMessage" || c.method === "chat.update"),
+    file: (name, bytes, o = {}) => { files.set(name, { bytes: Buffer.from(bytes), type: o.type ?? "audio/webm", scope: o.scope ?? true, lie: !!o.lie }); return `http://127.0.0.1:${port}/api/files/${name}`; },
     async close() {
       for (const s of live()) s.close(1001);
       for (const r of raw) r.destroy();
@@ -163,12 +178,12 @@ export async function fakeSlack({ port: wanted = 0 }: { port?: number } = {}): P
 }
 
 /** A DM message event from `user` in `team` (defaults: the invented developer in the invented workspace). */
-export function dmEvent(text: string, o: { user?: string; team?: string; channel_type?: string; channel?: string; ts?: string; event_id?: string; bot_id?: string; subtype?: string; thread_ts?: string } = {}) {
+export function dmEvent(text: string, o: { user?: string; team?: string; channel_type?: string; channel?: string; ts?: string; event_id?: string; bot_id?: string; subtype?: string; thread_ts?: string; files?: unknown[] } = {}) {
   const ts = o.ts ?? `${1_700_000_000 + Math.floor(Math.random() * 1e6)}.000200`;
   return {
     token: "unused", team_id: o.team ?? FAKE_TEAM.id, api_app_id: FAKE_APP, type: "event_callback", event_id: o.event_id ?? `Ev${randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`, event_time: 1_700_000_000,
     event: { type: "message", channel: o.channel ?? "D0ACMEDM01", channel_type: o.channel_type ?? "im", user: o.user ?? FAKE_DEVELOPER, text, ts, team: o.team ?? FAKE_TEAM.id,
-      ...(o.bot_id ? { bot_id: o.bot_id } : {}), ...(o.subtype ? { subtype: o.subtype } : {}), ...(o.thread_ts ? { thread_ts: o.thread_ts } : {}) },
+      ...(o.bot_id ? { bot_id: o.bot_id } : {}), ...(o.subtype ? { subtype: o.subtype } : {}), ...(o.thread_ts ? { thread_ts: o.thread_ts } : {}), ...(o.files ? { files: o.files } : {}) },
   };
 }
 

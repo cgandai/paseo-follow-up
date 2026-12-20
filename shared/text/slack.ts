@@ -18,6 +18,8 @@ export default texts(() => ({
       unauthorized: ["Slack refused the tokens. Connect again with new ones.", "The Slack line's status when Slack says the tokens are revoked or wrong."],
       answers: ["Answers {{user}} only", "Under the status: the one Slack member id the line answers."],
       noUser: ["Set your member id below: until then nobody's messages are read.", "Under the status when no member id is set."],
+      aacReady: ["AAC voice: ready (ffmpeg found)", "Under the status: phone clips (AAC) can be transcribed on this host."],
+      aacNeedsFfmpeg: ["AAC voice: needs ffmpeg on the host. Clips from Slack's phone apps won't transcribe until it's installed.", "Under the status, as a warning: no ffmpeg on this host, so AAC clips can't be transcribed."],
       dropped_one: ["{{count}} message from someone else was ignored", "Under the status: messages from anyone but the developer, never read or answered."],
       dropped_other: ["{{count}} messages from others were ignored", "Under the status: messages from anyone but the developer, never read or answered."],
     },
@@ -44,7 +46,7 @@ export default texts(() => ({
     dmHint: ["Opens the DM in the Slack app. On Android, a home-screen shortcut app can take this link.", "Hint under the DM link."],
     disconnect: ["Disconnect", "Button that deletes the kept tokens and closes the connection."],
     disconnectHint: ["Deletes the kept tokens. Your member id stays.", "Hint beside Disconnect."],
-    voice: ["Voice clips aren't transcribed yet: that needs the files:read scope, coming in an update. Text works now.", "Note at the end of the section."],
+    voice: ["Voice clips are transcribed with your dictation engine. AAC clips (Slack's phone apps) need ffmpeg on the host. An app made before voice needs the files:read scope added and a reinstall.", "Note at the end of the Slack section: what voice clips need."],
     readFailed: ["Couldn't read the Slack line: {{why}}", "Shown when the status read failed."],
   },
 }));
