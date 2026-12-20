@@ -41,7 +41,9 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 - Write font sizes as plain numbers, tuned at Paseo's default size, and draw text through `Text` and `Field`
   (`client/text.tsx`, `client/field.tsx`): they follow Paseo's Settings → Appearance → Interface size on 0.21+
   (`client/type-scale.tsx`, invariant 479). An agent's words follow Content size and code follows Code size instead:
-  wrap such text in `TextRole` (`RichText` with `markdown` already does; code blocks use `role="code"`). Text drawn
+  every `RichText` that isn't `plain` is Content size by default, so agent text needs nothing; a line Follow-up
+  composes itself (a status line, a timeline event) passes `textRole="ui"` and joins the list in
+  `tests/type-scale.test.ts`, monospace text `textRole="code"`; other text wraps in `TextRole`. Text drawn
   outside React Native (a DOM node) takes `useScaledSize`.
 - Use the type scale in `client/kit.tsx`.
 - A kit `Button` never cuts a word (`a-button-never-cuts-a-word`): in a narrow column it drops its key hint, then

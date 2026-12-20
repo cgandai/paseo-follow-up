@@ -471,7 +471,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     {heading && <View style={{ gap: 6, padding: 10, borderRadius: 8, backgroundColor: heading.delivered ? tint(c.statusSuccess, c) : c.surface1 }}>
       <View style={{ flexDirection: "row", gap: 6 }}>
         <View style={{ paddingTop: 2 }}><Icon name="CircleCheck" size={13} color={heading.delivered ? c.statusSuccess : c.foregroundMuted} /></View>
-        <RichText selectable style={[t.label, { flex: 1 }]}>{heading.text}</RichText>
+        <RichText textRole="ui" selectable style={[t.label, { flex: 1 }]}>{heading.text}</RichText>
       </View>
       {!!q.answer?.words && <RichText selectable style={[t.meta, { color: c.foreground, paddingLeft: 19 }]}>{q.answer.words}</RichText>}
       {delivery && <View style={{ flexDirection: "row", gap: 6, paddingLeft: 19 }}>
@@ -710,10 +710,10 @@ export function ActivityCard({ workspace: w, theme, compact, now, open, toggle, 
           <View style={{ flex: 1, minWidth: 0, gap: 2, paddingTop: 6, paddingBottom: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
               {r.number ? <QuestionTitle plain numberOfLines={2} question={{ id: r.number, title: r.text }} colors={c} style={[t.body, { flex: 1 }]} marks={hit ? { title: hit.ranges[0], number: hit.ranges[r.detail ? 2 : 1] } : undefined} />
-                : hit ? <Marked numberOfLines={2} text={r.text} ranges={hit.ranges[0]} theme={theme} style={[t.body, { flex: 1 }]} /> : <RichText numberOfLines={2} style={[t.body, { flex: 1 }]}>{r.text}</RichText>}
+                : hit ? <Marked numberOfLines={2} text={r.text} ranges={hit.ranges[0]} theme={theme} style={[t.body, { flex: 1 }]} /> : <RichText textRole="ui" numberOfLines={2} style={[t.body, { flex: 1 }]}>{r.text}</RichText>}
               <Text style={t.small}>{ago(r.at, now)}</Text>
             </View>
-            {(r.detail || r.took) && <RichText marks={hit && r.detail ? { ranges: hit.ranges[1], colors: c } : undefined} linkColor={c.foreground} numberOfLines={2} style={t.meta}>{[r.detail, r.took ? `took ${r.took}` : null].filter(Boolean).join(" · ")}</RichText>}
+            {(r.detail || r.took) && <RichText textRole="ui" marks={hit && r.detail ? { ranges: hit.ranges[1], colors: c } : undefined} linkColor={c.foreground} numberOfLines={2} style={t.meta}>{[r.detail, r.took ? `took ${r.took}` : null].filter(Boolean).join(" · ")}</RichText>}
           </View>
         </View>;
       })}
