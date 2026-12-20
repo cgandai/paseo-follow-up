@@ -331,6 +331,8 @@ export function railHolds(s: Pick<Workstream, "badges" | "pr">, ratio = 1): numb
  * chip that doesn't fit whole, the first included below that floor, drops into "+N". The ask text is what people read,
  * so the line is never a stub.
  */
+/** A written text size at the Interface size's ratio, rounded as the client draws it (client/type-scale.tsx `scaleSize`). */
+export const textPx = (size: number, ratio = 1): number => ratio === 1 ? size : Math.max(1, Math.round(size * ratio));
 export const LINE_FLOOR = 160;
 export const lineFloor = (text: string, ratio = 1): number => Math.min(Math.round(LINE_FLOOR * ratio), Math.ceil(text.length * CHAR_PX * ratio));
 /**
@@ -344,11 +346,13 @@ export const titleFloor = (title: string, ratio = 1): number => Math.min(Math.ro
 /**
  * nothing-runs-onto-the-time (invariant 34): what a wide row's line must leave for the rest of its line when the list is
  * narrow, generously estimated (7 px a character at 12-13 px): the title's floor, the word, the running mark, the rail
- * at "+N", Send now, the gaps. The line's floor is LINE_FLOOR only while the row has that much beside it; below, it
+ * at "+N", Send now, the gaps. Its gaps and paddings are pixels that never shrink, so below the default Interface size
+ * it keeps its default-size width (`Math.max(1, ratio)`); the mark counts at its drawn size (`markWhole`, `textPx`).
+ * The line's floor is LINE_FLOOR only while the row has that much beside it; below, it
  * gives way before the title's floor does, so in a 400 px list the line shortens instead of drawing over the time.
  */
 export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }, ratio = 1): number {
-  return 10 + titleFloor(r.title, ratio) + Math.ceil(((r.word ? r.word.length * 7 : 0) + (r.mark ? markWhole(r.mark, 12) : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0)) * ratio) + (r.holds ?? 0) + 10;
+  return 10 + titleFloor(r.title, ratio) + Math.ceil(((r.word ? r.word.length * 7 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0)) * Math.max(1, ratio)) + (r.mark ? markWhole(r.mark, textPx(12, ratio)) : 0) + (r.holds ?? 0) + 10;
 }
 /**
  * An update's Read pill on a wide row (client/home-list.tsx `ReadPill`): about 59 px drawn, its 8 px margin and the
@@ -358,7 +362,7 @@ export function rowReserve(r: { title: string; word: string | null; mark: string
 export const READ_PX = 80;
 /** What a wide row's title leaves for the rest of its line (`titleMaxCss`): the word, the line's floor, the mark, "+N", Send now, Read, the gaps. */
 export function titleRoom(r: { word: string | null; line: string; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }, ratio = 1): number {
-  return 10 + Math.ceil(((r.word ? r.word.length * 7 + 10 : 0) + (r.mark ? markWhole(r.mark, 12) : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0)) * ratio) + lineFloor(r.line, ratio) + (r.holds ?? 0);
+  return 10 + Math.ceil(((r.word ? r.word.length * 7 + 10 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0)) * Math.max(1, ratio)) + (r.mark ? markWhole(r.mark, textPx(12, ratio)) : 0) + lineFloor(r.line, ratio) + (r.holds ?? 0);
 }
 /**
  * A wide row's running mark ("· ◌ 2 running") keeps its whole width while the row has `reserve` (the title's floor,
@@ -379,10 +383,10 @@ export const titleMaxCss = (title: string, others: number, ratio = 1, leaves?: n
  * (the line's included, empty or not). All of it is sized to text, so it takes the ratio.
  */
 export function titleLeaves(r: { word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean }, ratio = 1): number {
-  // The same reserve the line and the mark give way to (`rowReserve`), without the title, with the mark at its spinner:
+  // The same reserve the line and the mark give way to (`rowReserve`), without the title, with the mark at its spinner and its gap:
   // the mark shrinks to its spinner while the title keeps its floor, and only then does the title's floor give way.
-  const size = ratio === 1 ? 12 : Math.max(1, Math.round(12 * ratio));
-  return rowReserve({ title: "", word: r.word, mark: null, rail: r.rail, sendNow: r.sendNow, read: r.read }, ratio) + (r.mark ? 8 + 4 + size : 0);
+  const size = textPx(12, ratio);
+  return rowReserve({ title: "", word: r.word, mark: null, rail: r.rail, sendNow: r.sendNow, read: r.read }, ratio) + (r.mark ? 8 + 4 + size + 10 : 0);
 }
 /**
  * The title's floor as CSS: `titleFloor` while the row has `leaves` beside it, less below, so the floor gives way

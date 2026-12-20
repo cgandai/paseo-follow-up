@@ -17,5 +17,5 @@
    and factors summing below 1 absorb only that share of it.
    2026-11-16: in a 1024 px window the
    list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts`,
-   `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes
-   `rowchips.json`) and `--only read-pill` (a pinned update's Read beside its time; writes `read-pill.json`).
+   `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400, at the run's
+   Interface size and again at 18, invariant 1126; writes `rowchips.json`) and `--only read-pill` (a pinned update's Read beside its time; writes `read-pill.json`).

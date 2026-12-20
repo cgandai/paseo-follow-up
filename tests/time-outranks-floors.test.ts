@@ -31,9 +31,9 @@ for (const base of [14, 18, 21]) test(`at Interface size ${base} a row's floors 
     const parts = { word: r.word, mark: r.mark, rail: true, sendNow: false, read: r.read };
     const reserve = (mark: string | null) => h.rowReserve({ title: r.title, ...parts, mark }, k);
     const leaves = h.titleLeaves(parts, k);
-    // What can't give way, as drawn: the word (about 6.2 px a character at 12 px), the mark's spinner, "+N", Read, and
+    // What can't give way, as drawn: the word (about 6 px a character at 12 px: 5.75 measured, "Permission" at 74 px at Interface size 18), the mark's spinner, "+N", Read, and
     // the row's 10 px gaps around the line (always there, if empty) and each part.
-    const word = r.word ? Math.ceil(r.word.length * 6.2 * k) : 0;
+    const word = r.word ? Math.ceil(r.word.length * 6 * k) : 0;
     const more = h.morePx(r.hidden, k);
     const drawnMore = 6 + Math.ceil((1 + String(r.hidden).length) * 6.4 * scaled(11, k) / 11);
     assert.ok(more >= drawnMore, `size ${base}: "+${r.hidden}" keeps ${more} px for the ${drawnMore} it draws`);

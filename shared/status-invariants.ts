@@ -21,7 +21,7 @@ import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEven
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary, type Pr } from "./model";
 import { isDismissedNeed, liveLine, liveNeedItems, needsYou, needsYouShown, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
-import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel, type Workstream } from "./home";
+import { HOME_GROUPS, homeCounts, lineFloor, markWhole, morePx, prChip, rowReserve, titleFloor, titleLeaves, trackedGroup, type HomeModel, type Workstream } from "./home";
 import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW, rowDetail } from "./home-arrange";
 import { filteredModel, filterKeeps } from "./filters";
 import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, CHIP_SLOP_DOWN, TOUCH_TARGET, chipLineTop } from "./row-chips";
@@ -218,6 +218,30 @@ export const INVARIANTS: Invariant[] = [
           const dragged = toFraction(Math.round(total * (lo + hi) / 2), total, [lo, hi]);
           if (splitFraction({ pushed: dragged, ready: true, host: undefined, seed: undefined }) !== dragged) return `${field}: a drag at ${total} px doesn't read back`;
           if (splitFraction({ pushed: null, ready: false, host: undefined, seed: dragged }) !== dragged) return `${field}: a reload at ${total} px draws the default before the saved share`;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: "the-time-outranks-every-floor",
+    why: "2026-12-21, rowchips at Interface size 18, list 320: a narrow Home row drew \"+N\" over its time. Its floors (the title's, the word, the running mark, \"+N\") are sized to text and grow with the Interface size, and the title's never gave way. Every floor gives way in one order (line, mark to its spinner, then the title) against one reserve, so at any size their sum fits the row's middle down to what can't give way.",
+    check() {
+      const rows = [{ title: "Search filters", word: "Permission" as string | null, mark: "1 running" as string | null, read: false }, { title: "Push settings", word: null, mark: null, read: false }, { title: "acme-order-export-to-the-warehouse", word: "Merged", mark: "2 running", read: true }];
+      for (const base of [12, 14, 16, 18, 21]) {
+        const k = base / 14, size = k === 1 ? 12 : Math.max(1, Math.round(12 * k));
+        for (const r of rows) {
+          const parts = { word: r.word, rail: true, sendNow: false, read: r.read };
+          const word = r.word ? Math.ceil(r.word.length * 6 * k) : 0, more = morePx(3, k), spinner = r.mark ? 8 + 4 + size : 0;
+          const gaps = 10 * (2 + (r.word ? 1 : 0) + (r.mark ? 1 : 0) + (r.read ? 1 : 0)), pill = r.read ? 67 : 0;
+          const cap = (floor: number, w: number, reserve: number, least = 0) => Math.min(floor, Math.max(least, w - reserve));
+          for (let w = Math.ceil(word + spinner + more + pill + gaps); w <= 480; w += 2) {
+            const title = cap(titleFloor(r.title, k), w, titleLeaves({ ...parts, mark: r.mark }, k));
+            const line = cap(lineFloor("x".repeat(80), k), w, rowReserve({ title: r.title, ...parts, mark: r.mark }, k));
+            const mark = r.mark ? cap(markWhole(r.mark, size), w, rowReserve({ title: r.title, ...parts, mark: null }, k), spinner) : 0;
+            const drawn = title + word + line + mark + more + pill + gaps;
+            if (drawn > w + 0.5) return `Interface size ${base}, ${r.title}: ${Math.round(drawn)} px of floors in a ${w} px middle`;
+          }
         }
       }
       return null;
