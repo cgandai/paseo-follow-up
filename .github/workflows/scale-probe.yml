@@ -92,6 +92,6 @@ jobs:
           for t in $order; do
             echo "PROBE-TREE $t"
             if [ "$t" = base ]; then from="--plugin-from $GITHUB_WORKSPACE/base"; else from=""; fi
-            echo "PROBE-HARNESS the head's scale-check${from:+ (base's plugin from base/)}"
+            echo "PROBE-HARNESS the head's scale-check${from:+ (the base plugin from base/)}"
             (cd head && npm run test:scale -- $from 2>&1 | grep -E 'scale-diag') || true
           done

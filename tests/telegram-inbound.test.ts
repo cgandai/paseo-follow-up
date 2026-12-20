@@ -215,12 +215,33 @@ test("outbound: the Assistant lists telegram_send directly; any acting agent rea
 
 test("outbound: the filter is the channel's redaction setting, as the worker wires it (async), on every send", async t => {
   let channel: TelegramChannel | null = null;
-  const made = await line(t, { filter: body => channel!.outgoing(body) });
+  const made = await line(t, { filter: (body, mode) => channel!.outgoing(body, mode) });
   channel = made.channel;
   await channel.setRedaction({ enable_redaction: true, rules: [{ pattern: "ACME-\\d+", replace: "[issue]" }] });
   await made.inbound.reply(DANA, `ACME-7 merged (${made.fake.token})`, "k-redact", { kind: "assistant" });
-  assert.equal(made.fake.sent.at(-1)?.text, "[issue] merged (<token>)");
+  assert.equal(made.fake.sent.at(-1)?.text, "[issue] merged (&lt;token&gt;)", "HTML: the cut is escaped, so Telegram shows it as written");
 });
+
+test("outbound (1063, #1032): every path redacts what the developer reads: an agent's HTML, the bot's own replies, the plain fallback, button labels", async t => {
+  let channel: TelegramChannel | null = null;
+  const modes: string[] = [];
+  const made = await line(t, { filter: (body, mode) => { modes.push(`${mode}:${body}`); return channel!.outgoing(body, mode); } });
+  channel = made.channel;
+  await channel.setRedaction({ enable_redaction: true, rules: [{ pattern: "ACME-\\d+", replace: "[issue]" }] });
+  // An agent's telegram_send, written with markup and an entity.
+  await made.inbound.reply(DANA, "<b>ACME</b>-4&#50; and ACME-&#55; merged", "k-1032", { kind: "assistant" });
+  assert.equal(made.fake.sent.at(-1)?.text, "<b>[issue]</b> and [issue] merged");
+  // Telegram refusing the HTML: the plain words that go instead are the redacted ones, entities read as characters.
+  made.fake.fail("sendMessage", 400, "Bad Request: can't parse entities: unclosed tag", 1);
+  await made.inbound.reply(DANA, "<b>ACME-&#55; broke <i>it", "k-1032-plain", { kind: "assistant" });
+  assert.equal(made.fake.sent.at(-1)?.text, "[issue] broke it");
+  // The /to picker's labels (plain text): an entity-looking label is plain text, a real id is redacted.
+  made.fake.push(text("/to"));
+  await until(() => made.fake.sent.some(m => m.text === "Where should your messages go?"), "the picker");
+  assert.ok(modes.includes("plain:Fix the acme checkout total"), "a button label is plain words");
+  assert.ok(modes.includes("html:Where should your messages go?"), "the bot's own message is HTML");
+});
+
 
 // The worker's own calls, without Telegram (withApi answers null: not connected): what inbound.json keeps and when.
 function bare(t: { after(fn: () => unknown): void }, root: string, over: Partial<InboundOptions> = {}) {
@@ -596,4 +617,13 @@ test("inbound: a decision sent here is answered by a button or a typed letter, a
   await decisions.forward(route, "agent-uploads", "ws-uploads", { ...q, id: "Q9" });
   await decisions.questionsChanged([{ id: "ws-uploads", questions: [{ ...q, id: "Q9", answer: { choice: "A" } }] }]);
   assert.match(fake.edits.at(-1)!.text, /Answered in Paseo: <b>A\. Retry twice<\/b>\.$/);
+});
+
+test("outbound: a decision's button labels pass the filter as plain text, its settled rewrite as HTML", async t => {
+  const seen: [string, string][] = [];
+  const { fake, inbound } = await line(t, { filter: (body, mode) => { seen.push([body, mode]); return body; } });
+  const sent = await inbound.reply(DANA, "<b>Which cache?</b>", "k-modes", { kind: "assistant" }, null, [[{ text: "A. Keep R&D's", data: "qa:m1:A" }]]);
+  await inbound.edit(DANA, sent.messageId!, "You chose <b>A</b>.");
+  assert.deepEqual(seen, [["<b>Which cache?</b>", "html"], ["A. Keep R&D's", "plain"], ["You chose <b>A</b>.", "html"]]);
+  assert.equal(fake.edits.length, 1);
 });
