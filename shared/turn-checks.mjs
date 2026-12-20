@@ -7,7 +7,7 @@
  * Plain JS that imports only ./agent-text.mjs, so scripts/build.mjs can inline it into the hook (types:
  * turn-checks.d.mts). Internal helpers carry a `tc` prefix so the inlined copy can't collide with the file it lands in.
  */
-import { dueHeader, named, restartToolsLine, ownerDueHeader, nudgeReasonFor, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
+import { closedHeader, doneRollupLine, dueHeader, named, nothingMovingAsk, nothingMovingHeader, restartToolsLine, ownerDueHeader, nudgeReasonFor, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
 
 const tcRecord = v => typeof v === "object" && v !== null && !Array.isArray(v);
 const tcAsks = v => tcRecord(v) && typeof v.question === "string" && v.question.trim().length > 0 && Array.isArray(v.options) && v.options.length > 0;
@@ -142,6 +142,50 @@ export function pickNudges(entries, receipt, now) {
   }
   return { lines, receipt: next };
 }
+
+/**
+ * One nudge list (a-nudge-checks-the-leaf-first): at most one list an hour (NOTHING_MOVING_EVERY_MS), each entry once
+ * for its key (task + the moment nothing started moving it), at most NOTHING_MOVING_MAX lines; the rest wait for the
+ * next hour. `receipt` is `{ at, said: { key: at } }`; said keys are kept NOTHING_MOVING_KEEP_MS so a task that leaves
+ * the list and comes back with the same stop is never said twice. Pure.
+ */
+export const NOTHING_MOVING_EVERY_MS = 3_600_000;
+export const NOTHING_MOVING_KEEP_MS = 7 * 86_400_000;
+export const NOTHING_MOVING_MAX = 10;
+export function pickNothingMoving(entries, receipt, now) {
+  const said = tcRecord(receipt?.said) ? receipt.said : {};
+  const last = typeof receipt?.at === "string" ? Date.parse(receipt.at) : NaN;
+  if (!Array.isArray(entries) || !entries.length || Number.isFinite(last) && now - last < NOTHING_MOVING_EVERY_MS) return { lines: [], receipt: null };
+  const fresh = entries.filter(e => tcRecord(e) && typeof e.key === "string" && typeof e.line === "string" && !Object.hasOwn(said, e.key)).slice(0, NOTHING_MOVING_MAX);
+  if (!fresh.length) return { lines: [], receipt: null };
+  const at = new Date(now).toISOString();
+  const next = {};
+  for (const [k, v] of Object.entries(said)) if (typeof v === "string" && now - Date.parse(v) < NOTHING_MOVING_KEEP_MS) next[k] = v;
+  for (const e of fresh) next[e.key] = at;
+  return { lines: fresh.map(e => e.line), receipt: { at, said: next } };
+}
+/**
+ * 985.2 (a-close-notice-reaches-its-owner-without-waking-it): each task Follow-up closed that this agent owns or is linked
+ * to, said once at its next turn end (any role; no hourly cap, a close is news for this agent). `receipt` is
+ * `{ said: { key: at } }`, kept CLOSED_KEEP_MS. Nothing is sent to an idle agent: it hears this when it next runs. Pure.
+ */
+export const CLOSED_KEEP_MS = 3 * 86_400_000;
+export function pickClosed(entries, receipt, now) {
+  const said = tcRecord(receipt?.said) ? receipt.said : {};
+  if (!Array.isArray(entries) || !entries.length) return { lines: [], receipt: null };
+  const fresh = entries.filter(e => tcRecord(e) && typeof e.key === "string" && typeof e.line === "string" && !Object.hasOwn(said, e.key));
+  if (!fresh.length) return { lines: [], receipt: null };
+  const at = new Date(now).toISOString();
+  const next = {};
+  for (const [k, v] of Object.entries(said)) if (typeof v === "string" && now - Date.parse(v) < CLOSED_KEEP_MS) next[k] = v;
+  for (const e of fresh) next[e.key] = at;
+  return { lines: fresh.map(e => e.line), receipt: { said: next } };
+}
+/** The closes' block: a header and one line each. */
+export const closedBlock = lines => `${closedHeader(lines.length)}\n${lines.map(l => `- ${l}`).join("\n")}`;
+
+/** The list's block, named for the agent's tools. */
+export const nothingMovingBlock = (lines, native) => `${nothingMovingHeader(lines.length)}\n${lines.map(l => `- ${l}`).join("\n")}\n${named(nothingMovingAsk, native)}`;
 
 /**
  * What a turn end says, from facts either trigger can give. Pure.
@@ -290,9 +334,43 @@ export function turnEndDecision(f) {
   const ownerAny = owner.lines.length > 0 || owner.due.length > 0;
   // pr-events-go-to-the-pr-owner: the main agent hears its coordinators' PRs once per change of what's green or failing.
   const said = f.rollupSaid && typeof f.rollupSaid === "object" ? f.rollupSaid : {};
-  const rollup = f.role === "main" && f.rollup?.line && Object.entries(f.rollup.prs ?? {}).some(([k, v]) => said[k] !== v) ? f.rollup.line : null;
+  const prNews = f.role === "main" && !!f.rollup?.line && Object.entries(f.rollup.prs ?? {}).some(([k, v]) => said[k] !== v);
+  // a-nudge-checks-the-leaf-first: the main agent's one list of tasks nothing moves, at most once an hour.
+  const moving = f.role === "main" && f.nothingMoving?.length ? pickNothingMoving(f.nothingMoving, f.nothingMovingSaid ?? {}, f.now) : { lines: [], receipt: null };
+  // 985.2: tasks Follow-up closed that this agent owns or is linked to, each once.
+  const closed = f.closed?.length ? pickClosed(f.closed, f.closedSaid ?? {}, f.now) : { lines: [], receipt: null };
+  // every-developer-turn-has-a-disposition: the main agent's turn the developer started with a request, which recorded
+  // nothing (no task, question or hand-off naming a task). a-disposition-is-asked-once: once per turn (`dispositionSaid`).
+  // In dry run (`dispositionDry`) it is only logged for the shadow (`shadow`): the agent hears nothing and no turn is
+  // held for it, so `any` leaves it out.
+  const due9 = f.role === "main" && f.developerAsk && !f.disposed && f.dispositionSaid !== f.developerAsk.turn ? f.developerAsk : null;
+  const disposition = due9 && !f.dispositionDry ? due9 : null;
+  const shadow = due9 && f.dispositionDry ? due9 : null;
+  const others = sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 || ownerAny || prNews || moving.lines.length > 0 || closed.lines.length > 0 || !!disposition;
+  // 876.2: how many tasks its coordinators finished that it hasn't heard of (`rollupDoneSaid`, the receipt's `done`).
+  // a-count-never-costs-a-turn: it rides only on a turn end that continues for something else; otherwise the next
+  // prompt's hook text says it (`promptDone`), so it never makes a turn of its own.
+  const fresh = f.role === "main" && others ? freshDone(f.rollup, f.rollupDoneSaid) : 0;
+  const rollup = [prNews ? f.rollup.line : null, fresh ? doneRollupLine(fresh) : null].filter(Boolean).join(" ") || null;
   // The nudge's update_obligation clause only for a session that has it (nudgeReasonFor).
-  return { sync, nudge, nudgeTasks: can("due"), due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, owner, rollup, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 || ownerAny || !!rollup };
+  return { sync, nudge, nudgeTasks: can("due"), due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, owner, rollup, moving, closed, disposition, shadow, any: others };
+}
+
+/** 876.2: the finished-task keys in the roll-up (`rollup.done`) the agent hasn't heard counted (`heard`, the receipt's `done`). */
+export function freshDone(rollup, heard) {
+  const done = rollup?.done && typeof rollup.done === "object" ? rollup.done : {};
+  const said = heard && typeof heard === "object" ? heard : {};
+  return Object.keys(done).filter(k => !Object.hasOwn(said, k)).length;
+}
+
+/**
+ * a-count-never-costs-a-turn (876.2): the main agent's finished-task count for the hook text at its next prompt, when a
+ * turn end didn't carry it. `line` null when nothing is new; `receipt` the roll-up receipt to save with the count said.
+ */
+export function promptDone(role, rollup, heard) {
+  if (role !== "main") return { line: null, receipt: null };
+  const n = freshDone(rollup, heard?.done);
+  return n ? { line: doneRollupLine(n), receipt: { prs: heard?.prs && typeof heard.prs === "object" ? heard.prs : {}, done: rollup.done, at: Date.now() } } : { line: null, receipt: null };
 }
 
 /**
@@ -383,3 +461,118 @@ export function unlinkedHandoff(tool, input, tasks, workspaceId, owned) {
   const ids = [...(workspaceId && Array.isArray(tasks[workspaceId]) ? tasks[workspaceId] : []), ...(Array.isArray(owned) ? owned.map(t => String(t?.id ?? "")).filter(Boolean) : [])];
   return ids.length > 0 && !namesAnyTask(brief, ids);
 }
+
+// ── every-developer-turn-has-a-disposition (design cause 9) ─────────────────────────────────────────────────────────
+/**
+ * The developer's own words in a prompt, or null when someone else wrote it: another agent's envelope or marked
+ * message, a Paseo or harness wrapper, a provider's hook feedback, or Follow-up's own batch, recovery, answer or hook
+ * text. The Assistant's forward is the developer's words. The hook's copy of shared/message-sender.ts's rule (that
+ * module is TypeScript the hook can't carry); tests/turn-disposition.test.ts holds the two to the same answer.
+ */
+// An older forward prefix is left as it is: its text still reads as the developer's words, prefix and all.
+const TC_FORWARDS = ["From the developer via the Assistant:"];
+const TC_HOOK_TEXT = ["Silently complete this workspace's sidebar bookkeeping", "Before you stop, call ", "Follow-up was updated while this session was open", "Do routine bookkeeping silently.", "Maintain this tracked workspace's Follow-up sidebar", "Follow-up turn-end check:"];
+export function developerText(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text) return null;
+  const forward = TC_FORWARDS.find(p => text.startsWith(p));
+  if (forward) return text.slice(forward.length).trim() || null;
+  // Paseo 0.18.1+: bodies followed by a <paseo-message …/> marker; only kind="user-message" is the developer's.
+  const marker = /\n\n<paseo-message((?:\s+[a-z-]+=\x22[^\x22<>]*\x22)+)\/>\s*$/.exec(text);
+  if (marker) return /\bkind=\x22user-message\x22/.test(marker[1]) ? text.slice(0, marker.index).trim() || null : null;
+  const envelope = /^<paseo-system((?:\s+[a-z-]+=\x22[^\x22<>]*\x22)*)\s*>([\s\S]*?)(?:<\/paseo-system>\s*)?$/.exec(text);
+  if (envelope) return /\bkind=\x22user-message\x22/.test(envelope[1]) ? envelope[2].trim() || null : null;
+  if (/^(?:Stop|PostToolUse|UserPromptSubmit|SessionStart) hook feedback:/.test(text) || /^<hook_prompt\b/.test(text)) return null;
+  if (TC_HOOK_TEXT.some(p => text.startsWith(p))) return null;
+  if (/^(?:Workspace )?Follow-up batch\b|^Follow-up (?:recovery|answer)\b/.test(text)) return null;
+  if (/^(?:<([A-Za-z][\w-]*)\b[^>]*>[\s\S]*<\/[A-Za-z][\w-]*>\s*$|# AGENTS\.md instructions|<INSTRUCTIONS>|Caveat: The messages below)/.test(text)) return null;
+  return text;
+}
+/**
+ * Whether the developer's words carry a request (design §9 "not the next paperwork loop"). Not: a Needs-you Done click
+ * ("Done: <ask>", the agent's own ask answered), an acknowledgement (6 words or fewer with no verb of request), a
+ * status or opinion question (ends in "?", 25 words or fewer, not "can you…"), or a short remark with no request verb.
+ * Replayed against a long session's typed developer messages, under 10% of the lines fell on messages with no ask.
+ */
+const TC_REQUEST = /\b(?:please|pls|make|fix|add|remove|build|change|update|release|ship|install|merge|create|send|show|hide|move|rename|write|draft|post|credit|spin|turn|open|close|delete|put|let\x27?s|lets|should|(?:i|we) (?:need|want)|needs? to|want (?:you|to|an?|the))\b|(?:^|[.!?\n,]\s*)(?:don\x27?t|do not)\b/i;
+const TC_CAN_YOU = /^(?:\W*)(?:can|could|would|will) (?:you|we)\b|\b(?:can|could|would) you\b/i;
+const TC_OPINION = /^(?:\W*)(?:so |and |also |ok |okay )?(?:what do you think|wdyt|thoughts)\b/i;
+export function developerAsk(words) {
+  const text = String(words ?? "").trim();
+  if (!text) return { ask: false, why: "empty" };
+  if (/^Done: /.test(text)) return { ask: false, why: "done" };
+  const count = (text.match(/[\p{L}\p{N}\x27\u2019]+/gu) ?? []).length;
+  const request = TC_REQUEST.test(text) || TC_CAN_YOU.test(text);
+  if (count <= 6 && !request) return { ask: false, why: "ack" };
+  if (TC_OPINION.test(text)) return { ask: false, why: "question" };
+  if (/\?\s*$/.test(text) && count <= 25 && !TC_CAN_YOU.test(text) && !/^(?:please|pls)\b/i.test(text)) return { ask: false, why: "question" };
+  if (count < 12 && !request) return { ask: false, why: "short" };
+  return { ask: true, why: "" };
+}
+/** A developer turn's short id: 4 hex characters of the agent and the turn's start, the same in the line and the clear. */
+export function turnId(agentId, startedAt) {
+  let h = 2166136261;
+  for (const c of `${agentId}:${startedAt}`) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return (h & 0xffff).toString(16).padStart(4, "0");
+}
+/** The brief or message a call sends another agent (a start or a send), or null. */
+function tcHandoffText(tool, input) {
+  const started = handoffBrief(tool, input);
+  if (started !== null) return started;
+  const name = String(tool ?? "");
+  if (/send_agent_prompt|send_to_agent|^SendMessage$/i.test(name)) return JSON.stringify(input ?? {});
+  const cmd = tcCommandOf(input) ?? "";
+  return /\bpaseo\s+(?:agent\s+)?send\b/.test(cmd) ? cmd : null;
+}
+/**
+ * Whether a call gives the developer's turn its disposition: a task write (update_obligation, also through run_action),
+ * a question asked or noted, an answer recorded, sync_workspace with `answered`, or a hand-off whose words name one of
+ * the caller's open tasks (`tasks`; null when Hand-offs link their task is off, and then any hand-off counts). A hand-off
+ * naming no task is the untracked hand-off this rule exists for.
+ */
+export function disposingCall(tool, input, tasks) {
+  const name = String(tool ?? "");
+  const args = JSON.stringify(input ?? {});
+  if (/(?<![a-z])(?:update_obligation|ask_question|note_question|record_answer)(?![a-z])/.test(`${name} ${/run_action/.test(name) ? args : ""}`)) return true;
+  if (/sync_workspace/.test(name) && tcRecord(input) && typeof input.answered === "string" && input.answered.trim()) return true;
+  const sent = tcHandoffText(tool, input);
+  if (sent === null) return false;
+  return !Array.isArray(tasks) || namesAnyTask(sent, tasks);
+}
+/** The turn a call clears by name: sync_workspace `answered` or update_obligation `fromTurn` (also through run_action). */
+export function clearedTurn(tool, input) {
+  if (!tcRecord(input)) return null;
+  const args = tcRecord(input.args) ? input.args : input;
+  const v = /sync_workspace/.test(String(tool)) ? input.answered : args.fromTurn;
+  return typeof v === "string" && /^[0-9a-f]{4}$/.test(v) ? v : null;
+}
+/**
+ * The developer turns still without a disposition (hook-state/dispositions-<agent>.json, the hook its one writer): at
+ * most DISPOSITION_MAX, none older than DISPOSITION_KEEP_MS. `add` records a turn the line named; `clear` drops one a
+ * call disposed of. Read before a compaction (request_compaction, S3). Pure.
+ */
+export const DISPOSITION_MAX = 20;
+export const DISPOSITION_KEEP_MS = 7 * 86_400_000;
+export function pickDisposition(file, change, now) {
+  const kept = (Array.isArray(file?.pending) ? file.pending : []).filter(p => tcRecord(p) && typeof p.turn === "string" && now - Date.parse(p.at) < DISPOSITION_KEEP_MS && p.turn !== change?.clear && p.turn !== change?.add?.turn);
+  if (change?.add) kept.push(change.add);
+  return { pending: kept.slice(-DISPOSITION_MAX) };
+}
+/**
+ * What a call leaves open at the turn's end, for the dry run's shadow log (which signal, if any, tells a request that
+ * needed a task from one done in the turn): a hand-off, a background job, a PR opened or pushed, a scheduled or
+ * deferred message, or a question put to the developer. Null for anything else. Pure.
+ */
+export function openWork(tool, input) {
+  const name = String(tool ?? "");
+  const cmd = tcCommandOf(input) ?? "";
+  if (tcHandoffText(tool, input) !== null) return "handoff";
+  if ((tcRecord(input) && input.run_in_background === true) || /^(?:mcp__paseo__)?(?:follow_)?wait_/.test(name) || /\bnohup\b|\bharness-slot\b/.test(cmd)) return "background";
+  if (/register_pr/.test(name) || /\bgh\s+pr\s+create\b|\bgit\s+push\b|\bgt\s+(?:submit|ss)\b/.test(cmd)) return "pr";
+  if (/schedule|heartbeat|CronCreate|ScheduleWakeup/i.test(name) || /\bpaseo\s+(?:schedule|heartbeat)\b/.test(cmd)) return "scheduled";
+  if (/AskUserQuestion|needs_you/.test(name) || isAskInput(input)) return "asked";
+  return null;
+}
+/** Whether the turn's last reply promises later work ("I'll …", "once it lands"), for the shadow log. Pure. */
+const TC_LATER = /\b(?:I\x27ll|I\u2019ll|I will|will (?:do|add|build|fix|ship|open|send|look|check|merge|release|install|start|move|write|draft|post|make)|next (?:release|beta|version|turn)|later|once (?:it|that|the|#)|when (?:it|that|the) (?:lands|merges|finishes|is ready)|after (?:it|that|the|#))\b/i;
+export const promisesLater = text => TC_LATER.test(String(text ?? ""));
