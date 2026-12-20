@@ -14,14 +14,14 @@ import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspa
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
 import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, pointedQuestions, TASK_DONE, taskCardsFor, taskNeed, turnQuestions, parseAnswerMessage, parseAnswersMessage } from "./questions";
-import { BRIEF_KINDS, askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
+import { BRIEF_KINDS, BRIEF_STATES, askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEvent, REASONS, reduce, subagentsOf, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary, type Pr } from "./model";
 import { isDismissedNeed, liveLine, liveNeedItems, needsYou, needsYouShown, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel, type Workstream } from "./home";
-import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW } from "./home-arrange";
+import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW, rowDetail } from "./home-arrange";
 import { filteredModel, filterKeeps } from "./filters";
 import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, CHIP_SLOP_DOWN, TOUCH_TARGET, chipLineTop } from "./row-chips";
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
@@ -35,7 +35,8 @@ import { messageStrip, obligationDelivery, repairRows } from "./task-rows";
 import { followUpObligations } from "./follow-up";
 import { changeRequestAnswer, reviewAsks as reviewAsksOf, someoneElses, threadsToFix as fixThreads } from "./pr-ownership";
 import { needsRepair } from "./attention";
-import { PRESENCE, claimsWorking, taskStatus, waitedAgent } from "./task-status";
+import { PRESENCE, claimsWorking, taskStatus, waitedAgent, type TaskAgents } from "./task-status";
+import { movable, taskBacking } from "./task-movers";
 import { cadence, movingReason, OBSERVATION_FRESH_MS, POLL_IDLE_MS, RUNNING_POLL_MS, TICK_MS } from "./poll";
 import { staleUpdatePhase, type UpdatePhase } from "./updates";
 import { foldedAsk, needsYouBlock, onceViolation } from "./needs-block";
@@ -50,7 +51,7 @@ import { taskDue } from "./task-due";
 import { taskViewRows } from "./task-view";
 import { askRefusal } from "./reopen";
 import { ISSUES, cardRemoval, withPendingIssues, withPendingRemovals } from "./optimistic-removals";
-import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
+import { cardReplyKey, decisionDraftKey, draftsToDrop, emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
@@ -96,6 +97,20 @@ export const INVARIANTS: Invariant[] = [
         if (arrangedCounts(m, a).needs + a.outsideFilter !== all) return `filter ${projects.join(",")}: kept ${arrangedCounts(m, a).needs} + elsewhere ${a.outsideFilter} ≠ ${all}`;
         const fm = filteredModel(m, a.byGroup, view);
         if (fm.groups.some(g => g.items.some(s => !filterKeeps(view, filterFacts(s.workspaceId!))))) return `filter ${projects.join(",")}: the filtered model holds a row outside it`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "an-item-row-never-shows-workspace-labels",
+    why: "2026-12-17, the developer on a Needs-you Question row ending in \"● Deferred\": \"why does it say deferred here if you don't have deferred messages?\" A Paseo workspace label describes the workspace (another plugin set it for some agent there), so drawn inside an ask's or an update's line it reads as that item's state. Item rows leave labels out; the workspace's own row and header show them, with a hover that says what they are.",
+    check() {
+      const m = filterFixture();
+      const view = { ...DEFAULT_HOME_VIEW, show: { ...DEFAULT_HOME_VIEW.show, labels: true } };
+      const labelled = (id: string) => ({ ...filterFacts(id), labels: ["billing"] });
+      for (const s of m.byKey.values()) for (const narrow of [false, true]) for (const group of HOME_GROUPS) {
+        const shown = rowDetail({ ...s, group }, view, labelled, narrow).labels;
+        if ((group === "needs" || group === "updates") && shown.length) return `${s.workspaceId} in ${group}: an item row shows ${shown.join(", ")}`;
       }
       return null;
     },
@@ -294,6 +309,24 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "a-re-sent-ask-keeps-its-draft",
+    why: "2026-12-19, the developer: \"When I'm answering a needs you card in the card itself, sometimes the card disappears and appears again, because the agent continues working and bumps it up again, but I lose all my text I wrote\". An agent re-stating an open ask makes a new brief each turn; every card still showing the old one (now superseded) cleared the drafts of its decisions, the question's shared draft with them. A draft goes only when what it answers is over (draftsToDrop): never because the brief around it is no longer the open one; a brief-only decision and the card's Reply are keyed by what they ask, not by the brief.",
+    check(w) {
+      for (const q of w.questions.filter(isOpen)) {
+        for (const state of BRIEF_STATES) {
+          const drop = draftsToDrop({ state, questionIds: [q.id], decisions: [{ id: q.id }] }, () => false);
+          if (drop.decisions.length) return `a ${state} brief drops open ${q.id}'s draft`;
+        }
+      }
+      const d = { id: "D1", question: w.title, options: [{ letter: "A", label: "Yes" }, { letter: "B", label: "No" }] };
+      if (decisionDraftKey(w.id, d) !== decisionDraftKey(w.id, { ...d, id: "D2" })) return "the same decision re-sent gets another draft key";
+      if (decisionDraftKey(w.id, d) === decisionDraftKey(w.id, { ...d, options: [...d.options].reverse().map((o, i) => ({ ...o, letter: d.options[i].letter })) })) return "a kept pick could change meaning when the options are reordered";
+      if (cardReplyKey(w.id, { kind: "review", ask: w.title, questionIds: [] }) !== cardReplyKey(w.id, { kind: "review", ask: w.title, questionIds: [] })) return "the same ask re-sent gets another Reply key";
+      if (draftsToDrop({ state: "superseded", questionIds: [], decisions: [d] }, () => true).decisions.length) return "a superseded brief drops a brief-only decision's draft";
+      return null;
+    },
+  },
+  {
     id: "every-remove-is-instant",
     why: "2026-12-02, the developer: \"when removing custom panels, it takes a couple seconds instead of being instant\". A card's Remove and the Needs-you x waited for the request and the next push. Every surface reads the client's removals in flight (withPendingRemovals): whatever is removed is gone from the overlaid workspace at once, and nothing else changes. Amended the same day: Undo, and Home's \"Nobody's on it\" rows, waited the same way; an Undo puts the item back where it stood at once, from a copy that no longer has it.",
     check(w, now) {
@@ -482,15 +515,19 @@ export const INVARIANTS: Invariant[] = [
       const agents = w.taskAgents ?? {};
       const running = (id: string | undefined) => !!id && agents[id]?.state === "working";
       // The task row and sheet, with the stored live states and with none.
-      for (const o of followUpObligations(w)) for (const known of [agents, {}]) {
+      for (const o of followUpObligations(w)) for (const known of [agents, {}] as TaskAgents[]) {
         const s = taskStatus(o, w, known, now);
-        if ((claimsWorking(s.text) || s.tone === "working") && !(known === agents && running(o.workingAgentId))) return `task row "${s.text}" with no live working agent`;
+        // working-means-something-is-moving widens "its agent" to the agent the row names: the deepest one at work.
+        if ((claimsWorking(s.text) || s.tone === "working") && !(known === agents && (running(o.workingAgentId) || (w.taskMovers !== false && !!s.agentId && running(s.agentId))))) return `task row "${s.text}" with no live working agent`;
         if (o.status !== "working" || !o.workingAgentId) continue;
         const live = known[o.workingAgentId];
+        const b = w.taskMovers !== false ? taskBacking(o, w, known, now) : null;
+        const moved = !!b && (!!b.leaf || b.movers.length > 0 || (!!b.stopped?.agentId && !!known[b.stopped.agentId]));
         // An agent the directory doesn't know is words only: no live state, no link, and never "In progress".
-        if (!live && (s.tone !== "unknown" || s.agentId || s.text === "In progress")) return `task row "${s.text}" (${s.tone}) for an agent the directory doesn't know`;
+        if (!live && !moved && (s.tone !== "unknown" || s.agentId || s.text === "In progress")) return `task row "${s.text}" (${s.tone}) for an agent the directory doesn't know`;
         // A known agent's link follows PRESENCE, the table the chat cards read too.
-        if (live && (!!s.agentId !== PRESENCE[live.state].opens || (s.link ?? null) !== PRESENCE[live.state].link)) return `task row "${s.text}" links unlike PRESENCE.${live.state}`;
+        const named = s.agentId ? known[s.agentId] : !moved ? live : undefined;
+        if (named && (!!s.agentId !== PRESENCE[named.state].opens || (s.link ?? null) !== PRESENCE[named.state].link)) return `task row "${s.text}" links unlike PRESENCE.${named.state}`;
       }
       // Anything else that spins or says handling needs a running agent or Follow-up's own batch in flight.
       const working = followUpObligations(w).find(o => o.status === "working" && !running(o.workingAgentId));
@@ -498,6 +535,54 @@ export const INVARIANTS: Invariant[] = [
       if (working && live.icon === "spinner" && live.text.startsWith(working.title)) return `live line spins on "${working.title}" with no live working agent`;
       if (summary(w, now).status === "handling" && !w.runtimeBusy && !inFlight(w) && !liveWorkingTask(w)) return `"${summary(w, now).label}: ${summary(w, now).reason}" with no live working agent`;
       if (trackedGroup(w, now) === "running" && !w.runtimeBusy) return "Home's running group with no live working agent";
+      return null;
+    },
+  },
+  {
+    id: "working-means-something-is-moving",
+    why: "2026-12-16: 19 of 54 task chains were dead (the coordinator idle, its builder idle or closed, no PR moving) while their rows read working or named an idle agent with no age; nobody noticed for 25 min to 2.4 h. A working task's row now says what moves it (shared/task-movers.ts): the deepest agent at work below its owner or linked to it, else a PR's checks, the merge queue, an open question, a Guard pause, a check-back or an outside wait, else \"Stopped <age> · <agent> idle\". Never working without a live mover.",
+    check(w, now) {
+      if (w.taskMovers === false) return null;
+      const agents = w.taskAgents ?? {};
+      for (const o of followUpObligations(w)) {
+        if (o.status !== "working") continue;
+        const s = taskStatus(o, w, agents, now);
+        const b = taskBacking(o, w, agents, now);
+        if (b.leaf && s.agentId !== b.leaf) return `task ${o.id} has ${b.leaf} at work but its row names ${s.agentId ?? "nobody"}: "${s.text}"`;
+        if (!b.leaf && b.movers.length && s.text !== b.movers[0]!.text) return `task ${o.id} is moved by "${b.movers[0]!.text}" but reads "${s.text}"`;
+        if (!b.leaf && !b.movers.length && b.stopped?.agentId && agents[b.stopped.agentId] && !s.text.startsWith("Stopped")) return `nothing moves task ${o.id} but it reads "${s.text}"`;
+        if (s.text.startsWith("Stopped") && (b.leaf || b.movers.length)) return `task ${o.id} reads "${s.text}" while "${b.movers[0]?.text}" moves it`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "waiting-is-working-only-while-the-wait-is-alive",
+    why: "2026-12-16: an agent's background job ended during a Session Guard pause, the turn that would have answered it was cancelled, and Paseo still counted the job, so the agent read working for hours and the dead-chain list missed it. Invariant 416 holds only while the wait is alive: an agent whose job ended unheard (jobEnded, server/task-movers.ts) reads idle and no task row calls it working.",
+    check(w, now) {
+      const agents = w.taskAgents ?? {};
+      for (const [id, a] of Object.entries(agents)) if (a.jobEnded && a.state === "working") return `agent ${id} reads working after its job ended unheard`;
+      for (const o of followUpObligations(w)) {
+        if (!movable(o)) continue;
+        const s = taskStatus(o, w, agents, now);
+        if (s.agentId && agents[s.agentId]?.jobEnded && (s.tone === "working" || claimsWorking(s.text))) return `task ${o.id} reads "${s.text}" on a job that ended unheard`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "a-queue-claim-is-a-fact",
+    why: "2026-12-16: two tasks said their PR was \"with the captain\" when no agent had registered or watched it. A row says a PR is with an agent only when that agent registered the PR and runs (shared/task-movers.ts); otherwise the PR is no mover and the row says what is true.",
+    check(w, now) {
+      const agents = w.taskAgents ?? {};
+      for (const o of followUpObligations(w)) {
+        if (!movable(o)) continue;
+        for (const m of taskBacking(o, w, agents, now).movers) {
+          if (m.kind !== "pr" || !/ · with /.test(m.text)) continue;
+          const p = w.prs.find(p => o.afterPrs.includes(p.key) && p.registeredAgentId === m.agentId);
+          if (!p || agents[m.agentId!]?.state !== "working") return `task ${o.id} says "${m.text}" without a running agent that registered it`;
+        }
+      }
       return null;
     },
   },
@@ -1381,11 +1466,24 @@ export function violations(w: Workspace, now: number): { id: string; detail: str
   // One reading: every invariant asks needsYou and batchView of the same workspace and clock (shared/status.ts perSnapshot).
   return oneReading(() => checkAll(w, now));
 }
+/**
+ * A check that takes no parameters reads neither the workspace nor the clock (it proves the code on a fixture), so its
+ * answer is the same for every workspace and tick: it runs once per process and the answer is reused
+ * (a-workspace-free-check-runs-once). 2026-12-18: #1017's fixture check ran per workspace on every worker tick and
+ * sweep, and the same-runner idle check read the churn as +10 MB.
+ */
+const fixtureAnswers = new Map<Invariant, string | null>();
+const run = (inv: Invariant, w: Workspace, now: number): string | null => {
+  try { return inv.check(w, now); } catch (error) { return `check threw: ${error instanceof Error ? error.message : String(error)}`; }
+};
 function checkAll(w: Workspace, now: number): { id: string; detail: string }[] {
   const out: { id: string; detail: string }[] = [];
   for (const inv of INVARIANTS) {
     let detail: string | null;
-    try { detail = inv.check(w, now); } catch (error) { detail = `check threw: ${error instanceof Error ? error.message : String(error)}`; }
+    if (inv.check.length === 0) {
+      if (!fixtureAnswers.has(inv)) fixtureAnswers.set(inv, run(inv, w, now));
+      detail = fixtureAnswers.get(inv)!;
+    } else detail = run(inv, w, now);
     if (detail) out.push({ id: inv.id, detail });
   }
   return out;
