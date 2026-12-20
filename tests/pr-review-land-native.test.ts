@@ -56,7 +56,7 @@ test("a landed comment on a phone scrolls its block into view through the pane, 
 
 test("scrollToView puts the target the given gap under the scroller's top, from where it has scrolled", () => {
   const calls: { y: number; animated?: boolean }[] = [];
-  const root = { measureInWindow: (cb: (x: number, y: number) => void) => cb(0, 100), scrollTo: (o: { y: number; animated?: boolean }) => { calls.push(o); } };
+  const root = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => cb(0, 100, 0, 0), scrollTo: (o: { y: number; animated?: boolean }) => { calls.push(o); } };
   // The block sits 640 px down the window; the pane's top is at 100 and it has scrolled 220; the held line is 49 + 8.
   scrollToView(root, { measureInWindow: cb => cb(0, 640, 0, 0) }, 220, 57);
   assert.deepEqual(calls, [{ y: 220 + 640 - 100 - 57, animated: true }]);
