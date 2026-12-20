@@ -143,14 +143,17 @@ stop.
    was already published (`EPUBLISHCONFLICT` or its duplicate-version message); an ordinary authorization E403
    still fails, and verification still rejects different contents.
 
-7. **After a stable, update the plugin's listing** on [getpaseo/plugins](https://github.com/getpaseo/plugins), the same day and
-   never for a beta or an rc. Open a PR titled `Bump tomgrin10/follow-up to X.Y.Z` without waiting for the registry's bump
-   bot: in `plugins/tomgrin10/follow-up.json`, repin the artifact (version, `resolved` and `integrity` from npm), set
-   `repository.commit` to the commit `vX.Y.Z` points to and `reviewedAt` to now. Compare the old and new npm tarballs and
-   update the `review` block to match what the release does: a `changes` entry, plus every capability, note or
-   dependency entry it widens ([REVIEW.md](https://github.com/getpaseo/plugins/blob/main/REVIEW.md)). Never understate
-   it. Run `npm run validate -- --changed --online` there, open the PR, and never merge it or nudge the maintainers. If
-   the icon, name, description or screenshots changed, check https://paseo.sh/plugins/tomgrin10/follow-up shows them.
+7. **After a stable, update the plugin's listing** on [getpaseo/plugins](https://github.com/getpaseo/plugins), the
+   same day and never for a beta or an rc. Open a PR titled `Bump tomgrin10/follow-up to X.Y.Z` without waiting for
+   the registry's bump bot: in `plugins/tomgrin10/follow-up.json`, repin the artifact (version, `resolved` and
+   `integrity` from npm), set `repository.commit` to the commit `vX.Y.Z` points to and `reviewedAt` to now. Replace
+   the previous release's review evidence: rewrite every `passed` entry that names the old version (the `integrity`
+   summary at least) for the new tarball, and point `review.reviewUrl` at the new PR once it is open (a second commit
+   on the same branch). Compare the old and new npm tarballs and update the `review` block to match what the release
+   does: a `changes` entry, plus every capability, note or dependency entry it widens
+   ([REVIEW.md](https://github.com/getpaseo/plugins/blob/main/REVIEW.md)). Never understate it. Run `npm run validate
+   -- --changed --online` there, open the PR, and never merge it or nudge the maintainers. If the icon, name,
+   description or screenshots changed, check https://paseo.sh/plugins/tomgrin10/follow-up shows them.
 
 ## Stable hotfix
 
