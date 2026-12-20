@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { ACK_READ_MS, idleVerdict, median, PR_READ_MS, SEND_ROUNDS, SEND_SETTLE_MS, settleBoundMs, settleState } from "../scripts/scale-budget.mjs";
 import { NO_PROGRESS_CAP, SETTLE_MS } from "../shared/send-decision";
 import { POLL_IDLE_MS } from "../shared/poll";
+import { fileTempDir } from "./support/store-temp-dir";
 
 /**
  * scale-budgets-judge-the-typical-cost (2026-11-13): #152 failed CI on "Worker idle RSS peaked at 279 MB, over 240 MB"
@@ -512,8 +513,10 @@ test("ci.yml checks main's idle drift after every push to main", async () => {
 test("scale budget: the realistic peak budget is computed from its named terms, which match CI's readings", async () => {
   const { readFile } = await import("node:fs/promises");
   const b = await import("../scripts/scale-budget.mjs");
-  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, b.CI_PEAK_P50_MB + b.PEAK_SPREAD_SDS * b.CI_PEAK_MEDIAN_SD_MB, "the total is the sum of its terms");
-  assert.match(await readFile("scripts/scale-budget.mjs", "utf8"), /REALISTIC_PEAK_BUDGET_MB = CI_PEAK_P50_MB \+ PEAK_SPREAD_SDS \* CI_PEAK_MEDIAN_SD_MB;/, "computed, not typed in");
+  assert.equal(b.DERIVED_PEAK_BUDGET_MB, Math.round((b.CI_PEAK_P50_MB + b.PEAK_SPREAD_SDS * b.CI_PEAK_MEDIAN_SD_MB) * 10) / 10, "the derived budget is the sum of its terms");
+  // Tom Q336 12-19: the per-run gate is a ruling over the derived budget, as idle's is.
+  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, Math.max(b.PEAK_BUDGET_RULING_MB, b.DERIVED_PEAK_BUDGET_MB));
+  assert.match(await readFile("scripts/scale-budget.mjs", "utf8"), /REALISTIC_PEAK_BUDGET_MB = Math\.max\(PEAK_BUDGET_RULING_MB, DERIVED_PEAK_BUDGET_MB\);/, "computed, not typed in");
   assert.equal(b.peakBudgetMb("realistic"), b.REALISTIC_PEAK_BUDGET_MB);
   assert.equal(b.peakBudgetMb("300"), 300); assert.equal(b.peakBudgetMb(undefined), 0);
   assert.throws(() => b.peakBudgetMb("roomy"), /Unknown peak budget/);
@@ -528,19 +531,19 @@ test("scale budget: the realistic peak budget is computed from its named terms, 
   const overOne = xs.filter(x => x > b.ONE_START_PEAK_MB);
   assert.ok(overOne.length <= Math.max(1, Math.floor(xs.length / 500)), `at most one start in 500 over one start's limit (${b.ONE_START_PEAK_MB}): ${overOne.join(", ")}`);
   assert.ok(Math.abs(b.medianSpreadMb(xs, 1) - sd) < 0.01, "one start's spread is the readings' own");
-  // 2026-12-19 (Tom Q336, re-measured on today's code): starts land in two groups (about 230 and 248), so independent
-  // starts' median spread (5.5) and the judged medians' SD (5.7) measure the low group, which only pulls a reading down.
-  // The budget takes the judged medians' spread above their median (idle-budget-measures-the-side-it-guards), held
-  // so no judged peak CI read fails (checked in the test below).
-  const judged = (await readFile("tests/fixtures/ci-judged-peak.txt", "utf8")).split("\n").filter(Boolean).map(Number);
-  assert.ok(b.medianSpreadMb(xs, b.PEAK_COLD_STARTS) > 2 * b.CI_PEAK_MEDIAN_SD_MB, "the starts' two groups: their spread is the low group's, not the gate's");
+  // 2026-12-19 (Tom Q336, re-measured on today's code, before start-up-collects-before-the-first-tick): main's starts
+  // landed in two groups (about 230 and 248), and the ruling of 250 was set on those readings (the -1219 fixtures). It
+  // still holds for them: no plain judged peak of that day reads over it, and a step in a high run fails.
+  const judged = (await readFile("tests/fixtures/ci-judged-peak-1219.txt", "utf8")).split("\n").filter(Boolean).map(Number);
+  const starts1219 = (await readFile("tests/fixtures/ci-peak-rss-1219.txt", "utf8")).split("\n").filter(Boolean).map(Number);
+  assert.ok(b.medianSpreadMb(starts1219, b.PEAK_COLD_STARTS) > 2 * b.medianSpreadMb(xs, b.PEAK_COLD_STARTS), "the two groups of 12-19 spread over twice as wide as the one path");
   const rate = (step: number) => judged.filter(x => b.peakVerdict([x + step], b.REALISTIC_PEAK_BUDGET_MB).over).length / judged.length;
   // over-budget-is-paired: no plain judged peak reads over.
   assert.equal(rate(0), 0, "today's judged peaks never read over");
   // A step in the runs whose starts land high (judged at the median or over) fails every one; over all runs, the low
   // group hides a step from one run (main's peakDriftVerdict reads the level), and the share falls only a little from
   // the old 247.6 (whose plain runs failed 9 of these 55).
-  const high = judged.filter(x => x >= b.CI_PEAK_P50_MB);
+  const high = judged.filter(x => x >= median(judged));
   for (const step of [10, 15, 20]) assert.ok(high.every(x => b.peakVerdict([x + step], b.REALISTIC_PEAK_BUDGET_MB).over), `+${step} MB fails every high run`);
   assert.ok(rate(10) >= 0.65 && rate(15) >= 0.8, `+10 MB fails ${rate(10).toFixed(2)} of all runs, +15 ${rate(15).toFixed(2)}`);
   const at = (budget: number, step: number) => judged.filter(x => b.peakVerdict([x + step], budget).over).length / judged.length;
@@ -558,12 +561,14 @@ test("scale budget: the peak is the median of several cold starts, so one start 
   const b = await import("../scripts/scale-budget.mjs");
   const budget = b.REALISTIC_PEAK_BUDGET_MB;
   assert.ok(b.PEAK_COLD_STARTS >= 5 && b.PEAK_COLD_STARTS % 2 === 1, "an odd count, at least five");
-  const steady = [246, 247, 243, 245, 244]; // one capped run's five starts, 2026-12-16 (tests/fixtures/ci-capped-runs.txt)
+  const steady = [231, 237, 234, 228, 234]; // one capped run's five starts, 2026-12-17 (scale-planted 50093868377, #1022's tree)
   assert.equal(b.peakVerdict(steady, budget).over, false);
-  assert.equal(b.peakVerdict([246, 247, 270, 245, 244], budget).over, false, "one outlier start passes (over ONE_START_PEAK_MB)");
-  assert.equal(b.peakVerdict([246, 262, 270, 245, 244], budget).over, false, "two outliers still pass");
-  const step = steady.map(x => x + 15);
-  assert.equal(b.peakVerdict(step, budget).over, true, "a +15 MB step moves every start and fails");
+  assert.equal(b.peakVerdict([231, 237, 270, 228, 234], budget).over, false, "one outlier start passes (over ONE_START_PEAK_MB)");
+  assert.equal(b.peakVerdict([231, 262, 270, 228, 234], budget).over, false, "two outliers still pass");
+  // At the 250 ruling over a one-path run (median 234) a step fails one run from about +17 MB (a smaller one is
+  // main's drift's: the planted test in scale-paired.test.ts).
+  const step = steady.map(x => x + 20);
+  assert.equal(b.peakVerdict(step, budget).over, true, "a +20 MB step moves every start and fails");
   assert.deepEqual(b.peakVerdict(step, budget).peaksMb, step, "every start is reported");
   assert.equal(b.peakVerdict(step, 0).over, false, "budget 0 reports only");
   // The script judges coldPeaks, never the lifetime VmHWM alone.
@@ -806,8 +811,11 @@ test("scale budget: the peak budget's median must describe main's latest judged 
 test("scale budget: the gates' budgets are repo constants, never read from CI at run time", async () => {
   const { readFile } = await import("node:fs/promises");
   const b = await import("../scripts/scale-budget.mjs");
-  // 2026-12-19 (Tom Q336): re-measured on today's code, 246 + 2 x 2.0.
+  // Tom Q336 12-19: the ruling of 250 over the one-path tree's derived budget, 232 + 2 x 2.3 = 236.6 (#1022).
   assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 250);
+  assert.equal(b.PEAK_BUDGET_RULING_MB, 250);
+  assert.equal(b.CI_PEAK_P50_MB, 232);
+  assert.equal(b.DERIVED_PEAK_BUDGET_MB, 236.6);
   assert.equal(b.REALISTIC_CPU_BUDGET_PCT, 3.44);
   // Tom Q336 12-19: the idle gate is a ruling, 250 MB, set over the derived budget (DERIVED_IDLE_BUDGET_MB), which
   // today's readings put at 243.6 (median 231 + 2 x 6.3); CI_IDLE_P50_MB 231 is scale-drift's baseline.
@@ -828,11 +836,11 @@ test("scale budget: the gates' budgets are repo constants, never read from CI at
  * job (every push to main, no continue-on-error) goes red on main's commit. Run on recorded readings (--from).
  */
 test("scale drift: a peak step on main fails the scale-drift job (exit 1, ::error::); a steady main passes", async () => {
-  const { writeFile, mkdtemp, readFile } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+  const { writeFile, readFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
   const { CI_IDLE_P50_MB, CI_PEAK_P50_MB } = await import("../scripts/scale-budget.mjs");
-  const dir = await mkdtemp(join(tmpdir(), "drift-"));
+  const dir = fileTempDir("drift-");
   const run = async (peak: (i: number) => number) => {
     const f = join(dir, `r${Math.random()}.jsonl`);
     await writeFile(f, Array.from({ length: 20 }, (_, i) => JSON.stringify({ youngCapMb: 8, at: `2026-12-07T${String(i).padStart(2, "0")}:00:00Z`, sha: `c0ffee${String(i).padStart(2, "0")}`, idleMb: CI_IDLE_P50_MB, peakMb: peak(i) })).join("\n") + "\n");
@@ -854,14 +862,14 @@ test("scale drift: a peak step on main fails the scale-drift job (exit 1, ::erro
  * line per known image plus the pooled one, and a note for an image too new for its own entry. Run on recorded readings.
  */
 test("scale drift: the job log names each reading's runner image, and a red idle verdict names the image that moved", async () => {
-  const { writeFile, mkdtemp } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+  const { writeFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
   const b = await import("../scripts/scale-budget.mjs");
   // An image without its own entry (CI_IDLE_IMAGES) is judged in the pooled window only, and the log says so; a known
   // image also gets its own verdict line.
   const level = b.CI_IDLE_P50_MB; const known = "v24.22.3 7.0.0-1020-azure";
-  const dir = await mkdtemp(join(tmpdir(), "drift-image-"));
+  const dir = fileTempDir("drift-image-");
   const run = async (reading: (i: number) => { idleMb: number; image: string }) => {
     const f = join(dir, `r${Math.random()}.jsonl`);
     await writeFile(f, Array.from({ length: 40 }, (_, i) => JSON.stringify({ youngCapMb: 8, at: `2026-12-07T${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}:00Z`, sha: `c0ffee${String(i).padStart(2, "0")}`, peakMb: b.CI_PEAK_P50_MB, ...reading(i) })).join("\n") + "\n");
@@ -953,11 +961,11 @@ test("idle phase: scale-diag readings carry inPhase, from scale-check's verdict 
 });
 
 test("idle phase: scale-readings leaves out-of-phase readings out of the idle numbers, never the peak's", async () => {
-  const { writeFile, mkdtemp } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+  const { writeFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
   const { CI_IDLE_P50_MB, CI_PEAK_P50_MB } = await import("../scripts/scale-budget.mjs");
-  const f = join(await mkdtemp(join(tmpdir(), "phase-")), "r.jsonl");
+  const f = join(fileTempDir("phase-"), "r.jsonl");
   await writeFile(f, Array.from({ length: 20 }, (_, i) => JSON.stringify({ youngCapMb: 8, at: `2026-12-15T${String(i).padStart(2, "0")}:00:00Z`, sha: `beef${String(i).padStart(2, "0")}`, idleMb: i % 4 === 0 ? CI_IDLE_P50_MB - 30 : CI_IDLE_P50_MB, peakMb: CI_PEAK_P50_MB, ...(i % 4 === 0 ? { inPhase: false } : {}) })).join("\n") + "\n");
   const out = spawnSync(process.execPath, ["scripts/scale-readings.mjs", "--drift", "--from", f], { encoding: "utf8", timeout: 20_000, env: { ...process.env, GH_TOKEN: "" } });
   assert.equal(out.status, 0, out.stderr + out.stdout);

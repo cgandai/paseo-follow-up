@@ -57,6 +57,8 @@ export const IDLE_BUDGETS: Record<string, number>;
 export function idleBudgetMb(value: string | null | undefined): number;
 export const CI_PEAK_P50_MB: number;
 export const CI_PEAK_SD_MB: number;
+export const DERIVED_PEAK_BUDGET_MB: number;
+export const PEAK_BUDGET_RULING_MB: number;
 export const REALISTIC_PEAK_BUDGET_MB: number;
 export const LIVE_PEAK_P50_MB: number;
 export const LIVE_PEAK_UPPER_SD_MB: number;

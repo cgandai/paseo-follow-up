@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           specs=$(node scripts/pins.mjs --npm)
-          npm install --global $specs
+          scripts/global-install.sh $specs
       # The live-sized busy window (live's outliers, 20 turns/min). It fails on its own derived idle and peak budgets
       # (live-scale-enforces-its-memory: LIVE_IDLE_BUDGET_MB, LIVE_PEAK_BUDGET_MB) and reports busy growth, CPU, requests
       # and drain (--report-only-budgets, not derived for the live path yet); wakes, sends, pages, the feed and burst-return fail.

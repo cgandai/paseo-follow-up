@@ -3,20 +3,19 @@
 // card, and the card's footer, the More context panel and catch_up_deck all say it was sent.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ContextRequests, CONTEXT_FILE, noteRecipient } from "../server/context-requests";
 import { sentMarkInFooter, sentOnCard, sentWords, type ContextRequest, type SentNote } from "../shared/catch-up";
 import { catchUpDeckRpc, catchUpNoteRpc } from "../shared/contracts";
 import { PARITY } from "../server/agent-parity";
-import { rm, trackPersistence } from "./support/store-temp-dir";
+import { rm, trackPersistence, fileTempDir } from "./support/store-temp-dir";
 
 const T0 = Date.parse("2026-11-17T10:00:00.000Z");
 const note = { workspaceId: "w-acme", agentId: "agent-lumen", cardKey: "agent:agent-lumen|item:merge", words: "The staging deploy is paused, merge after 15:00." };
 
 async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
-  const directory = await mkdtemp(join(tmpdir(), "catch-up-sent-"));
+  const directory = fileTempDir("catch-up-sent-");
   let now = T0;
   const clock = () => now;
   const store = trackPersistence(directory, new ContextRequests(directory, clock));
@@ -78,7 +77,7 @@ test("a note goes straight to the agent that owns the card, never rerouted (no A
 
 const ask = (over: Partial<ContextRequest>): ContextRequest => ({ id: "ctx-0a1b2c3d", workspaceId: "w-acme", agentId: "agent-lumen", cardKey: "agent:agent-lumen|Q4", card: "Q4: Which import mode?", target: "agent",
   ask: "I don't get it", askedOf: "agent-lumen", state: "asking", answer: null, error: null, askedAt: new Date(T0).toISOString(), settledAt: null, deliveredAt: null, by: "developer", via: "more",
-  parentId: null, readAt: null, done: null, task: null, ...over });
+  parentId: null, readAt: null, done: null, task: null, origin: null, ...over });
 const sentNote = (over: Partial<SentNote>): SentNote => ({ id: "note-0a1b2c3d", workspaceId: "w-acme", agentId: "agent-lumen", cardKey: "agent:agent-lumen|Q4", words: "Use the newer list.", by: "developer",
   state: "queued", at: new Date(T0).toISOString(), sentAt: null, error: null, ...over });
 
