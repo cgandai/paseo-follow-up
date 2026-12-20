@@ -585,3 +585,12 @@ test("inbound: a decision sent here is answered by a button or a typed letter, a
   await decisions.questionsChanged([{ id: "ws-uploads", questions: [{ ...q, id: "Q9", answer: { choice: "A" } }] }]);
   assert.match(fake.edits.at(-1)!.text, /Answered in Paseo: <b>A\. Retry twice<\/b>\.$/);
 });
+
+test("outbound: a decision's button labels pass the filter as plain text, its settled rewrite as HTML", async t => {
+  const seen: [string, string][] = [];
+  const { fake, inbound } = await line(t, { filter: (body, mode) => { seen.push([body, mode]); return body; } });
+  const sent = await inbound.reply(DANA, "<b>Which cache?</b>", "k-modes", { kind: "assistant" }, null, [[{ text: "A. Keep R&D's", data: "qa:m1:A" }]]);
+  await inbound.edit(DANA, sent.messageId!, "You chose <b>A</b>.");
+  assert.deepEqual(seen, [["<b>Which cache?</b>", "html"], ["A. Keep R&D's", "plain"], ["You chose <b>A</b>.", "html"]]);
+  assert.equal(fake.edits.length, 1);
+});
