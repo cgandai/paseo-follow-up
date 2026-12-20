@@ -15,7 +15,7 @@
 /** Words that start a second ask after a comma ("…, then add the scopes"). */
 const THEN = /,?\s+(?:and\s+)?then\s+/i;
 /** A part that is the agent's own next step, not something for the developer: "I'll …", "I will …", "we'll …", "next I …". */
-const OWN_STEP = /^(?:and\s+|then\s+|next\s+|after that\s+)*(?:i|we)(?:['\u2019](?:ll|m going to)|\s+will|\s+then|\s+can then)\b/i;
+const OWN_STEP = /^(?:and\s+|then\s+|next\s+|after that\s+)*(?:i|we)(?:['\u2019](?:ll|m going to)|\s+will|\s+then|\s+can then)\b(?!\s+(?:need|want|ask|have|get|wait (?:for|on))\s+(?:you|your|the developer)\b)/i;
 /** "1) … 2) …", "(1) … (2) …", "1. … 2. …" with at least two numbered parts. */
 const NUMBERED = /(?:^|\s)\(?([1-9])[.)]\s+/g;
 

@@ -19,3 +19,9 @@
    refused its first two calls. Guarded by `tests/one-request-one-item.test.ts` and `INVARIANTS`
    (`one-request-one-item`), with `another-plugin-s-ask-is-one-needs-you-row` counting a carried item as shown
    ([docs/needs-you.md](../docs/needs-you.md#one-request-one-item-invariant-1096)).
+
+   Every item that matches one card rides it (two plugins, or one plugin's two items), each with its own words, its
+   button (keyed by the item, so a typed value never moves to another) and why a press failed; one the developer
+   dismissed rides nowhere until the plugin changes it. The list copy keeps a blocked task's creator, so every surface
+   matches the same card. An answer sent from a surface carries the ask it showed (`asked`): a card reworded since is
+   refused ("changed since you saw it"), never answered with the old words' Done. 2026-12-20, review of #1096.

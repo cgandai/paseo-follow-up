@@ -187,10 +187,11 @@ type NeedItemBase =
     /** Only the backlog Auto-send found when it turned on (invariant 203): Home folds these into one line (invariant 249). */ backlog?: true }
   | { kind: "question"; key: string; questionId: string; title: string; detail: string; state: QuestionState; big: string | null;
       /**
-       * one-request-one-item: another plugin's item about this same blocked ask (`alertCard`), folded into this card: its
-       * button (pressed through the plugin's own item, `key` alert:<source>/<key>) beside the card's own answer.
+       * one-request-one-item: other plugins' items about this same blocked ask (`alertCard`), folded into this card, every
+       * one of them: each with its words and its button (pressed through the plugin's own item, `key` alert:<source>/<key>)
+       * beside the card's own answer.
        */
-      alert?: CardAlert }
+      alerts?: CardAlert[] }
   /**
    * An outside run's stuck item (shared/outside-run.ts): a ticket blocked on something that isn't another ticket, or one
    * the agent set stuck; never overdue. Open chat, never a question. `plugin` names the owner ("From Progress · …").
@@ -426,18 +427,23 @@ export const needsYou = (w: Workspace, now = Date.now()): NeedItem[] => [...need
 export const sendAsk = (items: readonly NeedItem[]): Extract<NeedItem, { kind: "send" }> | null =>
   items.find((i): i is Extract<NeedItem, { kind: "send" }> => i.kind === "send" && !i.blocker) ?? null;
 /** Another plugin's item carried by the card it is about (one-request-one-item): what its button needs. */
-export type CardAlert = { key: string; source: string; alertKey: string; severity: "warning" | "critical"; label: string | null; failed: string | null; title: string; opens?: "link"; field?: AlertField };
+export type CardAlert = { key: string; source: string; alertKey: string; severity: "warning" | "critical"; label: string | null; failed: string | null; title: string;
+  /** The plugin's own instructions (which account, what to check), shown on the card, with or without a button. */ detail: string; opens?: "link"; field?: AlertField };
 export const cardAlert = (a: Alert): CardAlert => ({ key: alertNeedKey(a), source: a.source, alertKey: a.key, severity: a.severity, label: a.action?.label ?? null,
-  failed: a.failed ? `Didn't work: ${a.failed.text}` : null, title: a.title, ...(a.action?.opens ? { opens: a.action.opens } : {}), ...(a.action?.field ? { field: a.action.field } : {}) });
+  failed: a.failed ? `Didn't work: ${a.failed.text}` : null, title: a.title, detail: a.detail ?? "", ...(a.action?.opens ? { opens: a.action.opens } : {}), ...(a.action?.field ? { field: a.action.field } : {}) });
 /**
- * one-request-one-item: which live alerts are a blocked task's card (`alertCard`), by question id. Such an alert is that
- * card in every list and count: never a row of its own.
+ * one-request-one-item: which live alerts are a blocked task's card (`alertCard`), by question id, every one that
+ * matches (two plugins, or one plugin's two items, about the same ask all ride the one card). Such an alert is that
+ * card in every list and count: never a row of its own. One the developer dismissed (and the plugin hasn't changed
+ * since, the alert row's own print) rides nowhere: its button doesn't come back on the card without Undo.
  */
-export function alertsOnCards(w: Pick<Workspace, "alerts" | "questions" | "obligations">, now: number): Map<string, Alert> {
-  const out = new Map<string, Alert>();
+export function alertsOnCards(w: Pick<Workspace, "alerts" | "questions" | "obligations" | "dismissed">, now: number): Map<string, Alert[]> {
+  const out = new Map<string, Alert[]>();
   for (const a of liveAlerts(w, now)) {
+    const key = alertNeedKey(a);
+    if (isDismissedNeed(w, key, `${key}|${a.title}|${a.severity}`)) continue;
     const card = alertCard(a, w.questions ?? [], w.obligations);
-    if (card && !out.has(card.id)) out.set(card.id, a);
+    if (card) out.set(card.id, [...out.get(card.id) ?? [], a]);
   }
   return out;
 }
@@ -461,10 +467,10 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   const open = questions.filter(questionOpen);
   // one-request-one-item: another plugin's item about a blocked task's ask is that task's card, with the plugin's button.
   const onCards = alertsOnCards(w, now);
-  const carried = new Set([...onCards.values()]);
+  const carried = new Set([...onCards.values()].flat());
   const questionItem = (q: (typeof open)[number], state: QuestionState): NeedItem => {
-    const a = onCards.get(q.id);
-    return { kind: "question", key: `question:${q.id}`, questionId: q.id, title: q.title, detail: q.question, state, big: q.big, ...(a ? { alert: cardAlert(a) } : {}) };
+    const on = onCards.get(q.id);
+    return { kind: "question", key: `question:${q.id}`, questionId: q.id, title: q.title, detail: q.question, state, big: q.big, ...(on ? { alerts: on.map(cardAlert) } : {}) };
   };
   for (const q of open.filter(q => questionState(q) === "stopped")) items.push(questionItem(q, "stopped"));
   // Another plugin's urgent item comes next: the machine or a guard needs a person before work can move.

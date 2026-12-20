@@ -152,11 +152,12 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
             after={reply => { if (reply.gone) resyncLists(); refresh(); actions.after?.(); }}
             button={(press, pressing, shape) => <Button theme={theme} compact={compact} kind={item.severity === "critical" ? "primary" : "secondary"} icon={shape.link ? "ExternalLink" : undefined} title={shape.label} accessibilityLabel={`${shape.label}: ${item.title}`} loading={pressing} disabled={busy || pressing} onPress={press} />} />
         : item.agentId && actions.openAgent ? <Button theme={theme} compact={compact} icon="MessageSquare" title={tr("needsYou.needsYou.openChat")} onPress={() => actions.openAgent!(item.agentId!)} /> : null;
-      // one-request-one-item: a card carrying another plugin's item draws that plugin's button first, then Answer.
-      case "question": return item.alert?.label ? <>
-          <AlertAction theme={theme} compact={compact} id={item.alert.key.slice("alert:".length)} action={{ label: item.alert.label, opens: item.alert.opens, field: item.alert.field }} workspaceId={w.id}
+      // one-request-one-item: a card carrying other plugins' items draws each plugin's button first (keyed by its item, so a
+      // typed value never moves to another item), then Answer.
+      case "question": return item.alerts?.some(a => a.label) ? <>
+          {item.alerts.filter(a => a.label).map(a => <AlertAction key={a.key} theme={theme} compact={compact} id={a.key.slice("alert:".length)} action={{ label: a.label!, opens: a.opens, field: a.field }} workspaceId={w.id}
             after={reply => { if (reply.gone) resyncLists(); refresh(); actions.after?.(); }}
-            button={(press, pressing, shape) => <Button theme={theme} compact={compact} kind="primary" icon={shape.link ? "ExternalLink" : undefined} title={shape.label} accessibilityLabel={`${shape.label}: ${item.title}`} loading={pressing} disabled={busy || pressing} onPress={press} />} />
+            button={(press, pressing, shape) => <Button theme={theme} compact={compact} kind="primary" icon={shape.link ? "ExternalLink" : undefined} title={shape.label} accessibilityLabel={`${shape.label}: ${item.title}`} loading={pressing} disabled={busy || pressing} onPress={press} />} />)}
           {actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title={tr("needsYou.needsYou.answer")} accessibilityLabel={tr("needsYou.needsYou.answer2", { detail: questionSpoken({ id: item.questionId, title: item.title }) })} onPress={() => actions.openQuestion!(item.questionId)} />}
         </> : actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title={tr("needsYou.needsYou.answer")} accessibilityLabel={tr("needsYou.needsYou.answer2", { detail: questionSpoken({ id: item.questionId, title: item.title }) })} onPress={() => actions.openQuestion!(item.questionId)} />;
       case "answer": return <>
@@ -248,6 +249,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
             {"detail" in item && !!item.detail && !sameText(item.detail, item.title) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "question" ? 2 : item.kind === "alert" && item.field?.secret ? undefined : 3} style={t.meta}>{item.detail}</RichText>}
             {scopeLine && <RichText style={t.meta}>{scopeLine}</RichText>}
             {item.kind === "alert" && item.failed && <Text style={[t.small, { color: c.statusDanger }]}>{item.failed}</Text>}
+            {item.kind === "question" && item.alerts?.map(a => a.failed && <Text key={`failed:${a.key}`} style={[t.small, { color: c.statusDanger }]}>{a.failed}</Text>)}
             {item.kind === "question" && <QuestionState workspace={w} questionId={item.questionId} theme={theme} />}
             {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={repoOfKey(item.prKey)} theme={theme} compact={compact} />}
             {(button || ((item.kind === "send" || item.kind === "finish") && item.blocker)) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 5 }}>

@@ -543,11 +543,11 @@ export class Engine {
     return activated;
   }
   /** Records the developer's answer, then queues it unless they chose to copy it or put it in chat. */
-  async answer(workspaceId: string, questionId: string, choice: string, words: string | undefined, action: AnswerAction, actor: Actor = DEVELOPER, images: ImageRef[] = []): Promise<{ workspace: Workspace; question: Question }> {
+  async answer(workspaceId: string, questionId: string, choice: string, words: string | undefined, action: AnswerAction, actor: Actor = DEVELOPER, images: ImageRef[] = [], asked?: string): Promise<{ workspace: Workspace; question: Question }> {
     if (parseOutsideId(questionId)) return this.answerOutside(workspaceId, questionId, choice, words, action, actor, images);
     await this.store.mutateWorkspace(workspaceId, w => {
       if (!w.enable_tracking || w.archived) throw new Error("Follow-up isn't following this workspace. Turn it back on in Follow-up settings, under Workspace exceptions.");
-      developerAnswer(w, questionId, choice, words, action, this.now(), actor);
+      developerAnswer(w, questionId, choice, words, action, this.now(), actor, asked);
       if (!w.questions.some(isOpenQuestion)) w.updatedAt = new Date(this.now()).toISOString();
     });
     // Recorded: the reply goes back now. The message goes through the queue (server/message-queue.ts), which saves it

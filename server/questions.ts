@@ -154,7 +154,9 @@ export const RESENDABLE: readonly string[] = ["queued", "retrying", "failed", "u
 export type AnswerAction = "send" | "resend";
 
 /** The developer's answer from the UI. Sending happens outside the state lock; this only records it. */
-export function developerAnswer(w: Workspace, id: string, choice: string, words: string | undefined, action: AnswerAction, now: number, actor: Actor = DEVELOPER): Question {
+export function developerAnswer(w: Workspace, id: string, choice: string, words: string | undefined, action: AnswerAction, now: number, actor: Actor = DEVELOPER,
+  /** The ask the developer answered, as their surface showed it. A task card can be reworded in place (one-request-one-item), so an answer given to its old words is refused, never recorded on the new ask. */
+  asked?: string): Question {
   const q = w.questions.find(q => q.id === id);
   if (!q) throw new Error(`No question ${id} in this workspace.`);
   if (isDismissed(q)) throw new Error(`${id} was dismissed, so nothing was sent.`);
@@ -168,6 +170,7 @@ export function developerAnswer(w: Workspace, id: string, choice: string, words:
   // Copy and Put in chat are drafts on the client; nothing is recorded until a message goes (invariant 292).
   if (action !== "send") throw new Error(`Only a sent answer is recorded; ${String(action)} isn't one.`);
   if (q.answer) throw new Error(`${id} is already answered.`);
+  if (asked !== undefined && asked.trim() !== q.question.trim()) throw new Error(`${id} changed since you saw it, so nothing was sent. It now asks: ${q.question}`);
   choice = normalChoice(choice);
   if (!validChoice(q, choice, words)) throw new Error(choiceError(q, choice));
   // An agent answering for the developer (answer_question) is recorded as that agent, never as the developer.
@@ -314,7 +317,7 @@ export function needsYouQuestions(w: Workspace, agentId: string, call: { kind?: 
     if (!q) throw new Error(`No question ${id} in this workspace.`);
     if (isDismissed(q)) throw new Error(dismissedInstruction(q));
     if (!isOpen(q)) throw new Error(`${id} is already ${q.answer ? "answered" : "closed"}, so it isn't open any more. Leave it out.`);
-    if (call.kind === "action" && q.need !== "action") throw new Error(`${id} asks for a decision: point at it with kind "decision", questions=["${id}"].`);
+    if (call.kind === "action" && q.need !== "action") throw new Error(`${id} asks for a decision, so point at it with kind "decision". Example: needs_you ${JSON.stringify({ kind: "decision", ask: q.title, questions: [id] })}`);
     if (questionIds.includes(id)) continue;
     questionIds.push(id); decisions.push(decisionOf(q));
   }

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { coverNote, developerAnswer, needsYouQuestions, syncTaskQuestions } from "../server/questions";
 import { updateObligation } from "../server/obligations";
 import { needsYou } from "../shared/attention";
+import { listForm, type ListWorkspace } from "../shared/list";
+import { readFileSync } from "node:fs";
 import { alertCard, joinedAsks } from "../shared/one-ask";
 import { validateNeedsYou } from "../shared/brief";
 import { isOpen } from "../shared/questions";
@@ -46,9 +48,9 @@ test("one-request-one-item: a plugin's row about the same agent's blocked ask is
   assert.equal(items.length, 1, `one request, one item: ${items.map(i => i.key).join(", ")}`);
   const [card] = items;
   assert.equal(card.kind, "question");
-  assert.ok(card.kind === "question" && card.alert, "the card carries the plugin's button");
-  assert.equal(card.kind === "question" && card.alert?.label, "Sign in");
-  assert.equal(card.kind === "question" && card.alert?.key, "alert:example-proxy/sign-in:skyhost", "the button presses the plugin's own item");
+  assert.ok(card.kind === "question" && card.alerts?.length === 1, "the card carries the plugin's button");
+  assert.equal(card.kind === "question" && card.alerts?.[0].label, "Sign in");
+  assert.equal(card.kind === "question" && card.alerts?.[0].key, "alert:example-proxy/sign-in:skyhost", "the button presses the plugin's own item");
   holds(w);
 });
 
@@ -60,7 +62,7 @@ test("one-request-one-item: when the plugin clears its row, the same card stays 
   w.alerts = [];
   const after = needsYou(w, clock);
   assert.deepEqual(after.map(i => i.key), before);
-  assert.equal(after[0].kind === "question" && after[0].alert, undefined);
+  assert.equal(after[0].kind === "question" && after[0].alerts, undefined);
 });
 
 test("one-request-one-item: no merge without the same agent and the same target", () => {
@@ -144,4 +146,102 @@ test("one-request-one-item: kind action may point only at an action card", () =>
   const w = empty();
   const d = needsYouQuestions(w, MAIN, { kind: "decision", ask: "Pick the Skyhost plan", decisions: [{ question: "Which Skyhost plan should acme.example use?", options: [{ label: "Free" }, { label: "Pro" }], recommend: 0 }] }, "work-around", clock, null);
   assert.throws(() => needsYouQuestions(w, MAIN, { kind: "action", ask: "Pick the plan", questions: [d.questionIds[0]] }, "work-around", clock, null), /kind "decision"/);
+});
+
+test("one-request-one-item: an answer given to a card's old words is refused once the card was reworded (CodeRabbit, #1096)", () => {
+  const w = empty();
+  const o = block(w, "Trust Skyhost from the card in this chat");
+  const [q] = cards(w);
+  const seen = q.question;
+  block(w, SIGN_IN, o.id);
+  assert.equal(q.question, SIGN_IN, "reworded in place");
+  assert.throws(() => developerAnswer(w, q.id, "A", undefined, "send", clock, undefined, seen), /changed since you saw it, so nothing was sent\. It now asks: Sign in to Skyhost/);
+  assert.ok(!q.answer, "nothing recorded on the new ask");
+  developerAnswer(w, q.id, "A", undefined, "send", clock, undefined, SIGN_IN);
+  assert.equal(w.questions.find(x => x.id === q.id)?.answer?.choice, "A", "the words on screen are the words on the card: the answer is recorded");
+  // Every surface the developer answers from sends what it showed.
+  const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  assert.match(src("client/questions.tsx"), /const input = \{ workspaceId: w\.id, questionId: q\.id, choice: chosen, words: said, action, asked: q\.question/);
+  assert.match(src("client/brief.tsx"), /qid: doneQ\.id, asked: doneQ\.question[\s\S]*action: "send", asked: card\.asked/);
+  assert.match(src("client/row-chips.tsx"), /action: "send", asked: t\.asked/);
+});
+
+test("one-request-one-item: an agent's answer_question (no asked) answers the card as it stands", () => {
+  const w = empty();
+  const o = block(w, "Trust Skyhost from the card in this chat");
+  const [q] = cards(w);
+  block(w, SIGN_IN, o.id);
+  developerAnswer(w, q.id, "A", undefined, "send", clock);
+  assert.equal(q.answer?.choice, "A");
+});
+
+test("one-request-one-item: every plugin item about the same card rides it, with its words, keyed buttons and failures (CodeRabbit, #1096)", () => {
+  const w = empty();
+  block(w, SIGN_IN);
+  w.alerts = [alert(), alert({ source: "acme-vault", key: "account:skyhost", title: "Skyhost sign-in", detail: "Use the ops@acme.example account.", action: null, failed: null }),
+    alert({ key: "sign-in:skyhost-2", failed: { text: "The link expired", at: iso(clock) } })];
+  const items = needsYou(w, clock);
+  assert.equal(items.length, 1, `one request, one item: ${items.map(i => i.key).join(", ")}`);
+  const [card] = items;
+  assert.ok(card.kind === "question");
+  assert.equal(card.alerts?.length, 3, "all three ride the card, none stays a row of its own");
+  assert.equal(card.alerts?.find(a => a.source === "acme-vault")?.detail, "Use the ops@acme.example account.", "a button-less item's instructions are kept");
+  assert.equal(card.alerts?.find(a => a.source === "acme-vault")?.label, null);
+  assert.equal(card.alerts?.find(a => a.alertKey === "sign-in:skyhost-2")?.failed, "Didn't work: The link expired");
+  holds(w);
+  const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  assert.match(src("client/card-alert.tsx"), /<AlertAction key=\{alertId\(a\)\}/, "the card's button is keyed by its item: a typed value never moves to another");
+  assert.match(src("client/card-alert.tsx"), /a\.detail\?\.trim\(\) && <RichText/, "the card draws the plugin's words");
+  assert.match(src("client/needs-you.tsx"), /<AlertAction key=\{a\.key\}/, "the row's buttons are keyed by their item");
+  assert.match(src("client/needs-you.tsx"), /item\.kind === "question" && item\.alerts\?\.map\(a => a\.failed/, "the row says why a carried press failed");
+});
+
+test("one-request-one-item: a dismissed plugin item doesn't come back on the card (CodeRabbit, #1096)", () => {
+  const w = empty();
+  w.alerts = [alert()];
+  w.dismissed = [{ key: "alert:example-proxy/sign-in:skyhost", print: "alert:example-proxy/sign-in:skyhost|Sign in to Skyhost|warning", title: "Sign in to Skyhost", at: iso(clock), by: "developer" }];
+  assert.equal(needsYou(w, clock).length, 0, "dismissed before the card existed");
+  block(w, SIGN_IN);
+  const items = needsYou(w, clock);
+  assert.equal(items.length, 1, "the card itself stays");
+  assert.equal(items[0].kind === "question" && items[0].alerts, undefined, "without the dismissed button");
+  holds(w);
+  // The plugin says something new (another title): it comes back, on the card.
+  w.alerts = [alert({ title: "Sign in to Skyhost again" })];
+  const back = needsYou(w, clock);
+  assert.equal(back[0].kind === "question" && back[0].alerts?.length, 1);
+});
+
+test("one-request-one-item: the list copy matches a card by its task's creator too (CodeRabbit, #1096)", () => {
+  // Main agent A made the task, B blocked it: the card is B's ask about A's task. An item naming A matches on the
+  // whole workspace, and so on the list copy every client surface reads.
+  const w = empty();
+  const o = block(w, SIGN_IN);
+  o.createdBy = "agent-a";
+  const [q] = cards(w);
+  q.askedBy = "agent-b";
+  w.alerts = [alert({ agentId: "agent-a" })];
+  assert.equal(alertCard(w.alerts[0], w.questions, w.obligations)?.id, q.id);
+  const list = listForm({ ...w, settled: 0, settledPrs: 0, settledTasks: 0, settledQuestions: 0 } as never) as ListWorkspace;
+  assert.equal(list.obligations.find(t => t.id === o.id)?.createdBy, "agent-a");
+  assert.equal(alertCard(w.alerts[0], list.questions, list.obligations)?.id, q.id, "the same match on the list copy");
+});
+
+test("one-request-one-item: \"I'll need you to …\" is the developer's ask, not the agent's own step (CodeRabbit, #1096)", () => {
+  assert.equal(joinedAsks("I'll need you to approve DNS; approve the certificate").length, 2);
+  assert.equal(joinedAsks("Approve DNS; we'll need your sign-off on the certificate").length, 2);
+  assert.equal(joinedAsks("Approve DNS; I'll send the sign-in next").length, 1, "a real next step of the agent's stays out");
+});
+
+test("one-request-one-item: the kind-action refusal ends with one valid call to copy (CodeRabbit, #1096)", () => {
+  const w = empty();
+  const d = needsYouQuestions(w, MAIN, { kind: "decision", ask: "Pick the Skyhost plan", decisions: [{ question: "Which Skyhost plan should acme.example use?", options: [{ label: "Free" }, { label: "Pro" }], recommend: 0 }] }, "work-around", clock, null);
+  const id = d.questionIds[0];
+  let message = "";
+  try { needsYouQuestions(w, MAIN, { kind: "action", ask: "Pick the plan", questions: [id] }, "work-around", clock, null); } catch (e) { message = (e as Error).message; }
+  const m = /Example: needs_you (\{.*\})$/.exec(message);
+  assert.ok(m, message);
+  const call = JSON.parse(m![1]);
+  assert.deepEqual(validateNeedsYou(call, r => r).questions, [id], "the example is a call needs_you accepts");
+  assert.equal(call.kind, "decision");
 });
