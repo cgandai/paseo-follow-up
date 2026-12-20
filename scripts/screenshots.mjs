@@ -7225,7 +7225,7 @@ async function writePrImages(dir) {
   await png("9002-8f4b2d31-5c7e-4a2f-8b3c-4d5e6f702210.png", 900, 500, fill => { fill(0, 0, 900, 500, [255, 255, 255]); fill(0, 0, 900, 56, [246, 247, 249]); fill(330, 170, 570, 330, [236, 238, 242]); fill(370, 360, 530, 380, [120, 126, 136]); fill(0, 470, 900, 500, [220, 60, 60]); });
   await png("9003-9a5c3e42-6d8f-4b3a-9c4d-5e6f70812210.png", 600, 1000, fill => { fill(0, 0, 600, 1000, [246, 247, 249]); fill(0, 0, 600, 90, [255, 255, 255]); for (let i = 0; i < 8; i++) fill(24, 120 + i * 100, 576, 200 + i * 100, [255, 255, 255]); fill(24, 120, 576, 200, [253, 240, 220]); });
 }
-/** prs-markdown (invariant 374): #2205's description holds GitHub's extras, a table, a task list and a <details>. */
+/** prs-markdown (invariant 374): #2205's description holds GitHub's extras, a table, a task list and a <details>; pr-reading shoots it too. */
 const PRS_MARKDOWN_BODY = [
   "Plan lookups hit the database on every call in a request; this caches the plan for the request's lifetime.", "",
   "## Numbers", "",
@@ -7235,6 +7235,10 @@ const PRS_MARKDOWN_BODY = [
   "![Plan queries per request, before and after](https://github.com/user-attachments/assets/5c1f0e2a-2205)", "",
   "## Checklist", "",
   "- [x] Clear the cache at the end of each request", "- [x] Test a plan change in the middle of a request", "- [ ] Watch the hit rate on staging for a day", "",
+  // pr-reading (invariant 479): nested bullets and a code block outside the fold, so the reading size shows on each.
+  "## Rollout", "",
+  "- Staging first, for a day", "  - internal accounts on the first morning", "  - then a tenth of the teams", "- Production once the hit rate holds", "",
+  "```sh", "npm run plan-cache:warm -- --region north", "```", "",
   "<details>", "<summary>Query log, before and after</summary>", "",
   "```", "before: 14 plan queries per /invoices request", "after:   1 plan query per /invoices request", "```", "",
   "The other endpoints drop the same way.", "</details>", "",
