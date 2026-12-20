@@ -44,6 +44,9 @@ const AGENT_FIELDS = [
   /\b(?:q|question|featured|item|task|o|obligation)\.title\b/, // question and task titles
   /\.question\b/, /\.background\b/, /\.consequence\b/, /\.words\b/, // questions, options, answers
   /\b(?:o|option|chosen)\.label\b/, // option labels
+  /\bchip\.label\b/, // an option's label on a Needs-you row's answer chip (client/row-chips.tsx; invariant 187, 2026-12-19)
+  /\b(?:l|link)\.label\b/, // a brief's links and a question's context links (the agent names them)
+  /\bremoved\.label\b/, // a linked item's label on Undo: an agent's link_item may set its title
   /\.ask\b/, /\.context\b/, /\b(?:b|brief)\.mono\b/, // briefs
   /\.evidence\b/, /\.summary\b/, /\.result\b(?!\])/, // tasks, Done, batches (not a lookup key like LABEL[h.result])
   /\bfeatured\.detail\b/, /\bitem\.detail\b/, // Needs-you rows (a question's body)
@@ -71,6 +74,7 @@ const EXEMPT: [string, RegExp, string][] = [
   ["kit.tsx", /^\{o\.label\}$/, "a Segmented option's label, Follow-up's own copy (Description, Conversation, List, Stats)"],
   ["dictation.tsx", /\bbar\.words\b/, "the dictation bar's line: Follow-up's own state words, or the developer's own dictated words (shared/dictation.ts engineBar)"],
   ["view-r.tsx", /\bd\.words\b/, "a dock tile's state, Follow-up's own counts (sectionSummary: \"1 to fix\", \"in review\")"],
+  ["row-chips.tsx", /READ_WORD : chip\.label\b/, "a send or open-PR chip's label, Follow-up's own copy (sendButton's count, \"Open #N\"); an option's label is drawn by RichText"],
 ];
 
 async function clientFiles(): Promise<string[]> {
