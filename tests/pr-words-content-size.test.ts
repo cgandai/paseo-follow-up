@@ -82,7 +82,8 @@ test("every RichText on the PR page draws people's words with the reading style,
   assert.match(detail, /<ReviewDescription [^>]*style=\{t\.reading\}/);
   assert.match(detail, /<RichText markdown=\{c\} style=\{t\.reading\}>\{bodyMarkdown\(description\.body\)\}/);
   assert.match(detail, /<ReviewBodyView [^>]*style=\{tx\.reading\}/);
-  assert.match(detail, /<RichText markdown=\{c\} style=\{tx\.reading\}>\{bodyMarkdown\(m\.body\)\}/);
+  // A thread comment (a description thread's first comment draws its words without the quote, invariant 1122).
+  assert.match(detail, /<RichText markdown=\{c\} style=\{tx\.reading\}>\{[^}]*bodyMarkdown\(m\.body\)\}/);
   assert.match(review, /<RichText markdown=\{c\} style=\{t\.reading\}>\{cm\.body\}/);
 });
 
@@ -96,9 +97,12 @@ test("the description's loading lines are the reading lines, at the Content rati
 
 test("a quoted line of the description follows Content size too", async () => {
   const review = await readFile(join(ROOT, "client/pr-review.tsx"), "utf8");
-  const quotes = review.match(/<Text numberOfLines=\{4\}[^>]*fontStyle: "italic"[^>]*>/g) ?? [];
-  assert.equal(quotes.length, 2);
-  assert.equal((review.match(/<TextRole role="content"><Text numberOfLines=\{4\}/g) ?? []).length, 2);
+  // One quote block draws every quoted line (the composer, a Pending card, a sent thread, a sent review: QuoteBlock,
+  // invariant 1122), and it follows Content size.
+  const quotes = review.match(/<Text numberOfLines=\{4\}[^>]*fontStyle: [^>]*"italic"[^>]*>/g) ?? [];
+  assert.equal(quotes.length, 1);
+  assert.equal((review.match(/<TextRole role="content"><Text numberOfLines=\{4\}/g) ?? []).length, 1);
+  assert.match(review, /<QuoteBlock c=\{c\} muted=\{!there\}>\{sec\.quote\}<\/QuoteBlock>/, "a sent review's quote is the same block");
 });
 
 // The 12-20 render at Content 19: the description's table drew its last head as "Chan" over "ge" (invariant 430). The

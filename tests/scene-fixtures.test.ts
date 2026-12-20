@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { NARROWS_SEED, RIDES_ON_SEED, loadScenes, seedConflict } from "../scripts/shots/index.mjs";
-import { drawnHeadline } from "../scripts/shots/brief-design.mjs";
+import { drawnHeadline } from "../scripts/ui-home.mjs";
 import { askStepName } from "../scripts/view-ask.mjs";
 import { withNeeds } from "../shared/daily-message.ts";
 import { questionRowName } from "../scripts/ui-question-card.mjs";
@@ -43,13 +43,21 @@ test("scene fixtures: every scene file's names are accepted by --only", async ()
   assert.ok((await loadScenes()).some(s => s.names.includes("overseer-pane")));
 });
 
-test("scene fixtures: brief-design waits for today's headline as the page draws it", () => {
+test("scene fixtures: scenes wait for today's headline as the page draws it", () => {
   const stored = "2 asks from Slack, ACME-431 raised to Urgent";
   for (const needs of [0, 1, 2, 12]) assert.match(withNeeds(stored, needs), drawnHeadline(stored), `with ${needs} waiting`);
   // Still exact: another headline, or the Assistant row's dated line, is not today's headline.
   assert.doesNotMatch("Nothing new since yesterday", drawnHeadline(stored));
   assert.doesNotMatch(`Wed, Mar 4 · ${stored}`, drawnHeadline(stored));
   assert.match(withNeeds("A (b) [c] + d?", 3), drawnHeadline("A (b) [c] + d?"), "regex characters in a headline");
+});
+
+test("scene fixtures: no scene waits for a headline exactly", () => {
+  // 2026-12-17 (#926 scan, class 4): day-message, overseer-panel, overseer-panel-rows and pane-width still matched the
+  // stored headline with { exact: true } after brief-design moved to drawnHeadline, and timed out the same way.
+  const files = ["scripts/screenshots.mjs", ...readdirSync("scripts/shots").filter(f => f.endsWith(".mjs")).map(f => `scripts/shots/${f}`)];
+  const hits = files.flatMap(f => readFileSync(f, "utf8").split("\n").map((l, i) => /getByText\([\w.]*\.headline, \{ exact: true \}\)/.test(l) ? `${f}:${i + 1}` : null).filter(Boolean));
+  assert.deepEqual(hits, [], "wait for a headline with drawnHeadline(headline) from scripts/ui-home.mjs");
 });
 
 test("scene fixtures: a scene that connects a source turns Sources on through kit.sourcesOn", async () => {
@@ -125,3 +133,20 @@ test("scene fixtures: a card in a finished turn is reached by opening the turn, 
 function loadScenesFiles(): string[] {
   return readdirSync("scripts/shots").filter(f => f.endsWith(".mjs") && f !== "index.mjs").map(f => `scripts/shots/${f}`);
 }
+
+test("scene fixtures: new's Dispatch shots keep their wide copies, and a repeated drive changes nothing it depends on", () => {
+  // 2026-12-20 (#1046 review): fail-worktree, fail-agent and new-row-off/on skipped the wide re-drive (noWide), so a
+  // default --wide run drew no wide copy of them. A re-drive is safe when the Undo row's shot comes before the failed
+  // dispatches (Home shows the newest 3) and the switch shots set the switch to a state instead of flipping it.
+  const text = readFileSync("scripts/shots/new.mjs", "utf8");
+  assert.doesNotMatch(text, /noWide/, "every desktop shot in new.mjs keeps its wide copy");
+  const at = (s: string) => text.indexOf(s);
+  assert.ok(at('name("home-row")') >= 0 && at('name("home-row")') < at('name("fail-worktree")'), "home-row is shot before the failed dispatches");
+  // Each shot's own body, so swapped arguments fail: new-row-off up to new-row-on, new-row-on up to the new.json write.
+  const off = text.slice(at("`new-row-off-"), at("`new-row-on-")), on = text.slice(at("`new-row-on-"), at('"new.json"'));
+  assert.ok(off.length > 0 && on.length > 0, "new-row-off comes before new-row-on, and both before the new.json write");
+  assert.match(off, /setRowSwitch\(page, false\)/, "new-row-off sets the switch off");
+  assert.doesNotMatch(off, /setRowSwitch\(page, true\)/, "new-row-off never sets the switch on");
+  assert.match(on, /setRowSwitch\(page, true\)/, "new-row-on sets the switch on");
+  assert.doesNotMatch(on, /setRowSwitch\(page, false\)/, "new-row-on never sets the switch off");
+});
