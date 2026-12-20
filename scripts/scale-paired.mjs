@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { deadline, killGroup } from "./deadline.mjs";
-import { firstParentAncestors, nearestBuildable, pairedTrees, resolvePairedBase } from "./paired-base.mjs";
+import { firstParentAncestors, nearestBuildable, pairedTrees, resolvePairedBase, pairedReadCommand } from "./paired-base.mjs";
 import { ancestorLine, baseBrokenLine, budgetLine, headOnlyVerdict, moreSettled, pairOrder, pairedLine, pairedVerdict, roundReadings, scaleDiagReadings, SPLIT_PAIRS } from "./scale-budget.mjs";
 import { clientBuildError } from "./client-size.mjs";
 
@@ -62,10 +62,11 @@ const runArgs = legs.includes("peak") ? args : args.filter((a, i) => a !== "--rs
 const reads = [];
 async function read(order, settled = () => false) {
   for (const tree of order) {
-    console.log(`SCALE-PAIRED-TREE ${tree}`);
+    const cmd = pairedReadCommand(tree, { headDir, baseDir: pairDir, args: runArgs });
+    console.log(`SCALE-PAIRED-TREE ${tree} (${cmd.harness})`);
     phase = `read ${reads.length + 1} (${tree}), ${reads.length} done`;
     const readStarted = Date.now();
-    const { out, code } = await run("node", ["scripts/scale-check.mjs", ...runArgs, "--budgets-report-only"], tree === "base" ? pairDir : headDir, true, { minutes: READ_DEADLINE_MIN, what: `scale-paired's read ${reads.length + 1} (${tree})` });
+    const { out, code } = await run("node", cmd.argv, cmd.cwd, true, { minutes: READ_DEADLINE_MIN, what: `scale-paired's read ${reads.length + 1} (${tree})` });
     const [r] = scaleDiagReadings(out);
     // exit: a head-only round fails on a head read that failed (headOnlyVerdict); a paired round judges its pairs as before.
     reads.push({ tree, idleMb: r?.idleMb ?? null, peakMb: r?.peakMb ?? null, roundPeakMb: r?.roundPeakMb ?? null, inPhase: r ? r.inPhase : false, exit: code, readS: Math.round((Date.now() - readStarted) / 1000) });

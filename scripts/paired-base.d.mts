@@ -4,3 +4,4 @@ export const ANCESTOR_WALK: number;
 export function firstParentAncestors(base: string, opts?: { cwd?: string }): Promise<string[]>;
 export function nearestBuildable(ancestors: readonly string[], buildError: (commit: string) => Promise<string | null>): Promise<{ commit: string; back: number } | null>;
 export function pairedTrees(o: { tmp: string; base: string; head: string }): { tree: "base" | "head"; dir: string; commit: string }[];
+export declare function pairedReadCommand(tree: "base" | "head", o: { headDir: string; baseDir: string; args: string[] }): { cwd: string; argv: string[]; harness: string };
