@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildInbox, type InboxPr, type Section, type SortKey } from "../shared/pr-inbox";
-import { connectStacks, stackElsewhere } from "../shared/pr-stacks";
+import { stackElsewhere } from "../shared/pr-stacks";
+import { VIEW_CHOICES, mergeViewChoices, viewChoice, viewChoicesSchema } from "../shared/view-choices";
 import { H, NOW, pr } from "./support/inbox-pr";
 
 // Invariant 1101 (prs-stacks-in-sections). Invented data only: people, repositories, numbers and titles are made up.
@@ -31,7 +32,7 @@ const nums = (s: Section) => s.rows.map(r => r.pr.number);
 test("prs-stacks-in-sections: a stack's rows sit together in its section under every sort", () => {
   for (const sort of ["updated", "waiting", "title", "changes"] as const) {
     const inbox = sorted(sort);
-    const rows = waitingOf(connectStacks(inbox)).rows;
+    const rows = waitingOf(inbox.sections).rows;
     for (const id of new Set(rows.flatMap(r => r.stack ? [r.stack.id] : []))) {
       const at = rows.flatMap((r, i) => r.stack?.id === id ? [i] : []);
       assert.equal(at[at.length - 1]! - at[0]!, at.length - 1, `${sort}: stack ${id} is one block`);
@@ -41,28 +42,31 @@ test("prs-stacks-in-sections: a stack's rows sit together in its section under e
 
 test("prs-stacks-in-sections: a block sits where its best PR sorts, its rows head first", () => {
   // Waiting longest: the base #4101 waits longest (30 h), so its whole stack leads, head first.
-  assert.deepEqual(nums(waitingOf(connectStacks(sorted("waiting")))), [4103, 4102, 4101, 4307, 52, 51, 4200]);
+  assert.deepEqual(nums(waitingOf(sorted("waiting").sections)), [4103, 4102, 4101, 4307, 52, 51, 4200]);
   // Updated: #4200 is the newest; the acme/api stack's #52 (2 h) is next, then the ledger stack by #4103 (5 h).
-  assert.deepEqual(nums(waitingOf(connectStacks(sorted("updated")))), [4200, 52, 51, 4103, 4102, 4101, 4307]);
+  assert.deepEqual(nums(waitingOf(sorted("updated").sections)), [4200, 52, 51, 4103, 4102, 4101, 4307]);
   // Title: "Audit the ledger nightly" (#4103) is first, so the ledger stack leads; "Paginate the keys list" (#52) places acme/api.
-  assert.deepEqual(nums(waitingOf(connectStacks(sorted("title")))), [4103, 4102, 4101, 4307, 52, 51, 4200]);
+  assert.deepEqual(nums(waitingOf(sorted("title").sections)), [4103, 4102, 4101, 4307, 52, 51, 4200]);
   // Changes: #4307 (1202 lines) leads; #52 (700) places acme/api before the ledger stack's largest (#4102, 40).
-  assert.deepEqual(nums(waitingOf(connectStacks(sorted("changes")))), [4307, 52, 51, 4103, 4102, 4101, 4200]);
+  assert.deepEqual(nums(waitingOf(sorted("changes").sections)), [4307, 52, 51, 4103, 4102, 4101, 4200]);
 });
 
-test("prs-stacks-in-sections: off, Title and Changes stay the flat list (the switch is what joins them)", () => {
-  assert.deepEqual(nums(waitingOf(sorted("title").sections)), [4103, 4307, 52, 4102, 4200, 4101, 51]);
+test("prs-stacks-in-sections: there is no switch; a saved prs_group is ignored without an error", () => {
+  assert.ok(!("prs_group" in VIEW_CHOICES), "no Group by stack choice");
+  assert.equal(viewChoice({ view_choices: { prs_group: "stack", prs_view: "stats" } }, "prs_view"), "stats", "the other choices still read");
+  assert.deepEqual(mergeViewChoices({ prs_group: "stack", prs_view: "list" }, {}), { prs_view: "list" }, "the old value drops out quietly");
+  assert.ok(viewChoicesSchema.safeParse({ prs_group: "stack" }).success, "an old Display document still reads");
 });
 
-test("prs-stacks-in-sections: every section holds the same PRs and counts as the flat list", () => {
-  for (const sort of ["updated", "waiting", "title", "changes"] as const) {
-    const inbox = sorted(sort);
-    const on = connectStacks(inbox);
-    assert.deepEqual(on.map(s => s.id), inbox.sections.map(s => s.id), "the same sections, in the same order");
+test("prs-stacks-in-sections: a section holds the same PRs and count under every sort (blocks never move a PR between sections)", () => {
+  const base = sorted("updated").sections;
+  for (const sort of ["waiting", "title", "changes"] as const) {
+    const on = sorted(sort).sections;
+    assert.deepEqual(on.map(s => s.id), base.map(s => s.id), "the same sections, in the same order");
     on.forEach((s, i) => {
-      const flat = inbox.sections[i]!;
-      assert.equal(s.count, flat.count, `${s.id} counts the same`);
-      assert.deepEqual([...s.rows.map(r => r.key)].sort(), [...flat.rows.map(r => r.key)].sort(), `${s.id} holds the same PRs`);
+      const other = base[i]!;
+      assert.equal(s.count, other.count, `${s.id} counts the same`);
+      assert.deepEqual([...s.rows.map(r => r.key)].sort(), [...other.rows.map(r => r.key)].sort(), `${s.id} holds the same PRs`);
       assert.ok(!s.id.startsWith("stack:"), "no stack cards");
     });
   }
@@ -71,10 +75,10 @@ test("prs-stacks-in-sections: every section holds the same PRs and counts as the
 test("prs-stacks-in-sections: ties keep a stable order", () => {
   const same = fixture().map(p => ({ ...p, title: "Same title", additions: 10, deletions: 0, updatedAt: NOW - 4 * H }));
   for (const sort of ["updated", "waiting", "title", "changes"] as const) {
-    const a = nums(waitingOf(connectStacks(sorted(sort, same))));
-    const b = nums(waitingOf(connectStacks(sorted(sort, [...same].reverse()))));
+    const a = nums(waitingOf(sorted(sort, same).sections));
+    const b = nums(waitingOf(sorted(sort, [...same].reverse()).sections));
     assert.deepEqual(a, b, `${sort}: the input's order never decides a tie`);
-    assert.deepEqual(a, nums(waitingOf(connectStacks(sorted(sort, same)))), `${sort}: the same read draws the same order`);
+    assert.deepEqual(a, nums(waitingOf(sorted(sort, same).sections)), `${sort}: the same read draws the same order`);
   }
 });
 
@@ -82,7 +86,7 @@ test("prs-stacks-in-sections: a stack split across sections says where its other
   // #4102 came back with changes: it sits in Returned to you, its stack's base and head stay in Waiting on others.
   const prs = fixture().map(p => p.number === 4102 ? { ...p, decision: "changes" as const, reviewers: [{ login: "dana-l", state: "changes" as const }] } : p);
   const inbox = sorted("waiting", prs);
-  const on = connectStacks(inbox);
+  const on = inbox.sections;
   assert.deepEqual(nums(waitingOf(on)).slice(0, 2), [4103, 4101], "the members here stay together");
   assert.ok(on.find(s => s.id === "returned")!.rows.some(r => r.pr.number === 4102));
   const id = inbox.rows.get("example/app#4101")!.stack!.id;

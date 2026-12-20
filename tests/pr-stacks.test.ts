@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildInbox, countLine, type InboxPr } from "../shared/pr-inbox";
-import { GROUP_STACK, connectStacks, railLinks, sharedPrefix, stackLabel, stackTip } from "../shared/pr-stacks";
-import { VIEW_CHOICES, mergeViewChoices } from "../shared/view-choices";
+import { buildInbox, type InboxPr } from "../shared/pr-inbox";
+import { railLinks, sharedPrefix, stackLabel, stackTip } from "../shared/pr-stacks";
 import { H, NOW, pr } from "./support/inbox-pr";
 
 // Invented data only: people, repositories, numbers and titles are made up.
@@ -21,7 +20,7 @@ function fixture(): InboxPr[] {
   ];
 }
 
-test("prs-group-by-stack: not grouped, a stack's rows sit head first and its rail joins them", () => {
+test("prs-group-by-stack: a stack's rows sit head first and its rail joins them", () => {
   const inbox = buildInbox({ prs: fixture(), logins: ME, now: NOW });
   const ready = inbox.sections.find(s => s.id === "ready")!;
   assert.deepEqual(ready.rows.map(r => r.pr.number), [3103, 3102, 3101]);
@@ -33,13 +32,6 @@ test("prs-group-by-stack: not grouped, a stack's rows sit head first and its rai
   assert.equal(railLinks(waiting.rows).get("example/app#3200"), undefined, "a lone PR has no rail");
   const row = inbox.rows.get("example/app#3102")!;
   assert.equal(stackTip(row, inbox.stacks.get(row.key)!.prs), "Stack Change 3101 · 2 of 3 open, counting from the base · on #3101 · under #3103");
-});
-
-test("prs-group-by-stack: the choice is a kept view choice (invariant 500)", () => {
-  assert.ok(VIEW_CHOICES.prs_group(GROUP_STACK));
-  assert.ok(!VIEW_CHOICES.prs_group("sections"));
-  assert.deepEqual(mergeViewChoices({}, { prs_group: GROUP_STACK }), { prs_group: "stack" });
-  assert.deepEqual(mergeViewChoices({ prs_group: "stack" }, { prs_group: null }), {});
 });
 
 test("prs-group-by-stack: a stack's name is its registered name, else its branches' shared prefix, else the bottom PR's title", () => {
@@ -56,8 +48,3 @@ test("prs-group-by-stack: a stack's name is its registered name, else its branch
   assert.match(stackTip(row, inbox.stacks.get(row.key)!.prs), /^Stack kai\/roles · /, "the place's hover names the same stack");
 });
 
-
-test("prs-stacks-in-sections: the one-line index keeps the sections, grouped or not", () => {
-  const inbox = buildInbox({ prs: fixture(), logins: ME, now: NOW });
-  assert.deepEqual(countLine(connectStacks(inbox)), countLine(inbox.sections));
-});

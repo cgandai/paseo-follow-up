@@ -6,7 +6,7 @@ import { lazySchema } from "./lazy-schema";
 
 /**
  * The view choices the developer makes on Follow-up's pages (invariant 500, `view-choices-are-kept`): the Pull requests
- * page's repository, its List / Stats tab and its grouping, the PR stats period and sort, and the period of Follow-up activity
+ * page's repository, its List / Stats tab, the PR stats period and sort, and the period of Follow-up activity
  * (its usage). Saved per developer on the host, in Display `view_choices`, so they survive a reload, a plugin update
  * and another device, and an agent reads them with display_settings and sets them with set_display.
  *
@@ -19,8 +19,8 @@ export const VIEW_CHOICES = {
   prs_repo: (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200 && v.includes("/"),
   /** The Pull requests page's tab when it opens without a link saying which (List, Stats or Issues). Absent: list. */
   prs_view: (v: unknown): v is "list" | "stats" | "issues" => v === "list" || v === "stats" || v === "issues",
-  /** The Pull requests page's Group by stack: `stack` joins each stack's PRs inside their sections (shared/pr-stacks.ts, invariant 1101). Absent: the flat list. */
-  prs_group: (v: unknown): v is "stack" => v === "stack",
+  // prs_group (Group by stack, 2.9) is gone: stacks always sit together inside their sections (invariant 1101). A saved
+  // value is dropped on read, like any value a later version stops knowing.
   /** PR stats' period. Absent: week. */
   stats_period: (v: unknown): v is string => typeof v === "string" && (STATS_PERIODS as readonly string[]).includes(v),
   /** PR stats' sort column. Absent: opened. */

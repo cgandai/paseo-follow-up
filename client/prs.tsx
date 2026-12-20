@@ -48,8 +48,8 @@ import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
 import { useViewChoice } from "./view-choice";
-import { GroupToggle, RailMark, StackCaption, StackPlace } from "./prs-stacks";
-import { GROUP_STACK, connectStacks, railLinks, stackCounts, stackElsewhere, stackLabel } from "../shared/pr-stacks";
+import { RailMark, StackCaption, StackPlace } from "./prs-stacks";
+import { railLinks, stackCounts, stackElsewhere, stackLabel } from "../shared/pr-stacks";
 import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, PrHeadline, GLYPH_ICON, MONO, PrDetailBody, PaneRerun, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
 import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
 import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type PrLinkTarget } from "../shared/pr-link";
@@ -209,12 +209,8 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   const openSearch = () => { setSearching(true); searchRef.current?.focus(); };
   // The worker's read carries whom Add reviewers asks (invariant 395), so the row names who the click asks.
   const read = useMemo(() => buildInbox(v ? { ...inboxInputOf(v, now), repo } : { prs: [], logins: [], now, repo }), [v, now, repo]);
-  // Group by stack (docs/prs.md#group-by-stack), kept per developer like the page's other view choices (invariant 500).
-  const [groupChoice, setGroupChoice] = useViewChoice<string | null>("prs_group", null);
-  const grouped = groupChoice === GROUP_STACK;
-  // Grouped (invariant 1101): the same sections, each stack's PRs together inside them.
-  const inbox = useMemo(() => { const found = searchInbox(read, search); return grouped ? { ...found, sections: connectStacks(found) } : found; }, [read, search, grouped]);
-  const setGrouped = (on: boolean) => setGroupChoice(on ? GROUP_STACK : null);
+  // Invariant 1101: every section draws each stack's PRs together (sortRows), with no switch.
+  const inbox = useMemo(() => searchInbox(read, search), [read, search]);
   /** The review box open on a PR, with its first verdict (invariant 384; the row's Submit review · N opens it too). */
   const [reviewing, setReviewing] = useState<{ key: string; event: ReviewEvent } | null>(null);
   const quoting = useQuoting();
@@ -228,7 +224,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   // Invariant 489: rows never move under the pointer, and a press lands only on the PR it was aimed at. The layout is
   // held while the pointer is over the list (a quiet "N updates" applies it); a choice of the developer's own (focus,
   // search, repository) takes the new one at once.
-  const steady = useSteadySections(drawnSections(inbox, focus, search.trim()), `${focus}|${search.trim()}|${repo}|${grouped}`, inbox.sections);
+  const steady = useSteadySections(drawnSections(inbox, focus, search.trim()), `${focus}|${search.trim()}|${repo}`, inbox.sections);
   const tr = useText();
   const navSections = useMemo(() => heldCounts(inbox.sections, steady.counts), [inbox.sections, steady.counts]);
   // The refused press's hint is drawn in the list's own bottom slot, never Paseo's top toast: that one covered the
@@ -344,7 +340,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   const keyMerge = keyBatch("merge", targets, inbox, running);
   const keyApprove = keyBatch("approve", targets, inbox, running);
   const ctx: RowCtx = {
-    theme, compact, now, inbox, grouped, navSections, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref, guard: moves.guard,
+    theme, compact, now, inbox, navSections, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref, guard: moves.guard,
     openGear: (id, anchor, returnTo) => setGear({ id, anchor: compact ? null : anchor, returnTo }), gearId: gear?.id ?? null,
     addSection: canAddSection(inbox, v?.sections) ? () => setForm({ field: "name" }) : null,
     editFilter: id => setForm({ id, field: "filter" }),
@@ -447,7 +443,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
   const toasts = <ToastHost theme={theme} compact={compact} />;
-  const header = <PageHeader ctx={ctx} group={view === "list" && on ? { on: grouped, set: setGrouped } : null} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos} issueRepos={issueRepos}
+  const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos} issueRepos={issueRepos}
     selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onSearch={openSearch} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
   if (view === "issues") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     <IssuesView theme={theme} compact={compact} repo={repo} header={header} onRepos={setIssueRepos} openLink={openLink} openWorkspace={openWorkspace} />
@@ -573,7 +569,6 @@ function metaLine(v: PrInboxView | undefined, now: number): string | null {
 
 type RowCtx = {
   theme: Theme; compact: boolean; now: number; inbox: Inbox;
-  /** Group by stack (invariant 1101): a stack's block in a section opens with its quiet line (`StackCaption`). */ grouped: boolean;
   /** The sections with the counts to show: held with the list while the pointer holds it (invariant 489). */ navSections: Inbox["sections"];
   selected: string[]; outcomes: Record<string, Outcome>; open: string | null;
   selecting: boolean; toggle: (key: string) => void; openRow: (key: string) => void; act: (action: BatchKind, keys: string[]) => void;
@@ -621,11 +616,10 @@ function ViewSwitch({ theme, compact, view, onView, issues }: { theme: Theme; co
   return <Segmented theme={theme} compact={compact} value={view} onChange={v => onView?.(v)} options={options} />;
 }
 
-function PageHeader({ ctx, group, view, meta, warn, repo, onRepo, deps, statsRepos, issueRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
+function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, issueRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
   /** The repositories Stats reads and the one it shows (its picker, invariant 428); null until Stats has read. */ statsRepos: { choices: RepoChoice[]; shown: string | null } | null;
   /** The Issues view's repositories and the one it shows (docs/prs.md#issues); null until it has read. */ issueRepos?: { choices: string[]; shown: string | null } | null;
   /** Opens the page's search ("/" from the keyboard). */ onSearch: () => void;
-  /** Group by stack's switch: on the list from its first frame, so nothing moves when the read lands. */ group: { on: boolean; set: (on: boolean) => void } | null;
   ctx: RowCtx; view: PrsView; meta: string | null; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
   selecting: boolean; onSelecting: () => void; refreshing: boolean; onRefresh: () => void;
   /** The keys sheet's way in for the mouse (S from the keyboard), as on Home. */ onKeys?: () => void;
@@ -658,8 +652,7 @@ function PageHeader({ ctx, group, view, meta, warn, repo, onRepo, deps, statsRep
       {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} compact icon="Search" label="Search" onPress={onSearch} />}
       <IconButton theme={theme} compact icon="Settings" label={`${noun} settings`} onPress={() => deps.openSettings?.()} />
     </View>
-    {/* Group by stack sits with the repository menu: the first row is full (List/Stats, Select, Search, Settings). */}
-    {view === "list" ? (picker || group ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>{picker}{group && <GroupToggle theme={theme} compact on={group.on} onChange={group.set} />}{metaText}</View> : metaText) : picker || null}
+    {view === "list" ? (picker ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>{picker}{metaText}</View> : metaText) : picker || null}
     {view === "list" && useLink}
   </View>;
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
@@ -673,7 +666,6 @@ function PageHeader({ ctx, group, view, meta, warn, repo, onRepo, deps, statsRep
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 6 }}>
       {sw}
       {picker}
-      {group && <GroupToggle theme={theme} compact={false} on={group.on} onChange={group.set} />}
       {view === "list" && metaText}
     </View>
   </View>;
@@ -1069,12 +1061,12 @@ function elsewhereOf(ctx: RowCtx, row: Row, section: string) {
 }
 
 /**
- * A row as its section draws it; grouped by stack (invariant 1101), the first row of a stack's block opens with the
+* A row as its section draws it (invariant 1101): the first row of a stack's block opens with the
  * stack's quiet line (`StackCaption`), the rail running from it down through the block.
  */
 function StackedRow({ ctx, row, first, section, rail, left, draw }: { ctx: RowCtx; row: Row; first: boolean; section: Section; rail?: { up: boolean; down: boolean }; left: number;
   draw: (first: boolean, rail?: { up: boolean; down: boolean }) => ReactNode }) {
-  const opens = ctx.grouped && !!row.stack && !!rail && !rail.up && rail.down;
+  const opens = !!row.stack && !!rail && !rail.up && rail.down;
   if (!opens) return <>{draw(first, rail)}</>;
   const stack = ctx.inbox.stacks.get(row.key)?.prs ?? [row.pr];
   return <>

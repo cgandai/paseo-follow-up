@@ -1,12 +1,12 @@
 /**
- * Stacks on the Pull requests page (invariants 1003 and 1101, docs/prs.md#group-by-stack). Pure: the page and its tests
+ * Stacks on the Pull requests page (invariants 1003 and 1101, docs/prs.md, Stacks in sections). Pure: the page and its tests
  * read it, over the same `Inbox` the sections come from (shared/pr-inbox.ts).
  *
  * - Every stacked row shows it: a rail through its stack's neighbours drawn beside it (`railLinks`) and its place
  *   ("2/3", whose tip names the stack and where its other PRs sit, `stackTip`).
- * - Group by stack (the `prs_group` view choice is `stack`): the sections stay exactly as they are; inside each, a
- *   stack's PRs sit together, head first, the block placed where its best PR sorts under the section's sort
- *   (`connectStacks`). A stack split over sections says where its other PRs are (`stackElsewhere`).
+ * - The sections stay exactly as they are; inside each, a stack's PRs always sit together, head first, the block placed
+ *   where its best PR sorts under the section's sort (`sortRows`, invariant 1101; no switch). A stack split over
+ *   sections says where its other PRs are (`stackElsewhere`).
  *
  * 2026-12-17, the developer: "can you do an option to group pull requests in the PRs page by PR stacks? Make it the
  * best UI I've seen" and "I want to also easily know which PRs belong to a stack". 2026-12-20: "I anyway thought the
@@ -14,22 +14,7 @@
  */
 import { refOf } from "./forge";
 import { english, type Tr } from "./i18n";
-import { SECTION_IDS, prKey, sortRows, type Inbox, type InboxPr, type Row, type Section } from "./pr-inbox";
-
-/** The `prs_group` view choice's value that joins each stack's PRs inside their sections (absent: the flat list). */
-export const GROUP_STACK = "stack";
-
-/**
- * Group by stack (invariant 1101): every section as it is, the same PRs and counts, but each stack's PRs in one block,
- * head first, the block placed by its best PR under the section's own sort (ties by that PR's key, never the order
- * the read came in).
- */
-export function connectStacks(inbox: Pick<Inbox, "sections" | "stacks">): Section[] {
-  return inbox.sections.map(s => {
-    const rows = sortRows(s.rows, s.sort, inbox.stacks, s.id, true);
-    return rows.every((r, i) => r === s.rows[i]) ? s : { ...s, rows };
-  });
-}
+import { SECTION_IDS, prKey, type InboxPr, type Row, type Section } from "./pr-inbox";
 
 /** Where else a stack's open PRs sit: each other built-in section that holds some, with their refs head first. */
 export function stackElsewhere(sections: readonly Section[], section: string, stackId: string): { section: string; name: string; refs: string[] }[] {
