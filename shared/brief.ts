@@ -6,9 +6,10 @@ import { z } from "zod";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { agentMergesKey } from "./pr-workflow";
 import { reviewersAsk } from "./reviewers";
-import { ANSWER_PREFIX, OTHER_LABEL, answerLabel, answerTitle, isOther, type Question } from "./questions";
+import { ANSWER_PREFIX, CONTINUE_LINES, NOT_AN_OPTION, OTHER_LABEL, answerLabel, answerTitle, isOther, type Question } from "./questions";
 import { numberOfKey, prRef, refsIn } from "./forge";
 import { lazySchema } from "./lazy-schema";
+import { checkedCommand, commandFromContext } from "./terminal-command";
 
 /**
  * The brief: "what you need to do", appended as one card at the end of an agent's timeline when it needs
@@ -75,6 +76,8 @@ export const briefSchema = lazySchema(() => z.object({
   decisions: z.array(briefDecisionSchema).default([]),
   context: z.string().nullable().default(null),
   mono: z.string().nullable().default(null),
+  /** An Action's one-line command the developer runs (`ask-to-run-shows-the-command`): Copy and Open in terminal. */
+  command: z.string().nullable().default(null),
   facts: z.array(briefFactSchema).default([]),
   /** The PR whose state `facts` shows: one the brief references (its review's PR or a PR it links). Null: no PR facts. */
   factsPr: z.string().nullable().default(null),
@@ -137,6 +140,8 @@ export type NeedsYouCall = {
   questions?: string[];
   context?: string;
   links?: { label: string; url?: string; path?: string; pr?: string }[];
+  /** kind action only: the one line the developer runs (shared/terminal-command.ts). */
+  command?: string;
 };
 /** What the bridge records after a valid call; the turn end reads the newest one for the turn. */
 export type NeedsYouRecord = { at: number; turnId: string | null; call: NeedsYouCall; questionIds?: string[];
@@ -191,6 +196,11 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
     if (!options.length && d.recommend !== undefined) throw new Error(`decisions[${i}] has no options to recommend.`);
   }
   if (questions.length && input.context?.trim()) throw new Error(QUESTIONS_CONTEXT_ERROR);
+  // ask-to-run-shows-the-command: one line, refused otherwise; an older ```sh block in context still becomes one.
+  if (input.command !== undefined && input.kind !== "action") throw new Error("command is only for kind \"action\": a command the developer runs.");
+  let command = input.command !== undefined ? checkedCommand(input.command) : undefined;
+  let context = input.context;
+  if (command === undefined && input.kind === "action") { const found = commandFromContext(context); if (found) { command = found.command; context = found.context ?? undefined; } }
   if ((input.context?.length ?? 0) > 400) throw new Error("Keep context to 400 characters: only what's needed to decide or act.");
   const links = input.links ?? [];
   if (links.length > 4) throw new Error("Give at most 4 links.");
@@ -201,7 +211,7 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
     if (l.url !== undefined && !/^https?:\/\//i.test(l.url)) throw new Error(`links[${i}].url must be an http(s) link.`);
     return l.pr !== undefined ? { ...l, pr: resolvePr(l.pr) } : l;
   });
-  return { ask, kind: input.kind, ...(decisions.length ? { decisions } : {}), ...(questions.length ? { questions: [...new Set(questions)] } : {}), ...(input.context?.trim() ? { context: input.context.trim() } : {}), ...(checked.length ? { links: checked } : {}) };
+  return { ask, kind: input.kind, ...(decisions.length ? { decisions } : {}), ...(questions.length ? { questions: [...new Set(questions)] } : {}), ...(context?.trim() ? { context: context.trim() } : {}), ...(checked.length ? { links: checked } : {}), ...(command ? { command } : {}) };
 }
 
 // ---------- sources and precedence (§5) ----------
@@ -226,7 +236,7 @@ export type BriefSources = {
   /** S6 extraction is out of scope (Phase 2); kept so the precedence reads like the design. */
   extracted?: null;
 };
-export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "askedAt" | "slim" | "decisions" | "context" | "mono" | "facts" | "factsPr" | "links" | "moves" | "also" | "sourceLine">;
+export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "askedAt" | "slim" | "decisions" | "context" | "mono" | "command" | "facts" | "factsPr" | "links" | "moves" | "also" | "sourceLine">;
 
 const line = (text: string, max = 140) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t; };
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -238,9 +248,9 @@ export const NO_ASK_LINE = "See its last message";
 /** The finish detail Follow-up writes for a turn that ended while it was offline: its own note, never the agent's words. */
 export const OFFLINE_FINISH = "Finished while Follow-up was offline";
 
-function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "decisions" | "context" | "links"> {
+function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "decisions" | "context" | "links" | "command"> {
   return {
-    kind: call.kind, ask: line(call.ask), context: call.context ?? null,
+    kind: call.kind, ask: line(call.ask), context: call.context ?? null, command: call.kind === "action" ? call.command ?? null : null,
     decisions: (call.decisions ?? []).map((d, i) => ({ id: `D${i + 1}`, question: d.question, options: (d.options ?? []).map((o, j) => ({ letter: letter(j), label: o.label, consequence: o.consequence ?? null })), recommend: d.recommend !== undefined && d.options?.length ? letter(d.recommend) : null, chosen: null, words: null })),
     links: (call.links ?? []).map(l => ({ label: l.label, url: l.url ?? null, path: l.path ?? null, pr: l.pr ?? null })),
   };
@@ -279,7 +289,7 @@ export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "que
  * when nothing else exists; otherwise the honest fallback. Never invents an ask.
  */
 export function pickBrief(s: BriefSources): BriefContent {
-  const base = { decisions: [], context: null, mono: null, facts: [], factsPr: null, links: [], moves: [], also: null } satisfies Partial<BriefContent>;
+  const base = { decisions: [], context: null, mono: null, command: null, facts: [], factsPr: null, links: [], moves: [], also: null } satisfies Partial<BriefContent>;
   const also = s.agent ? { ask: line(s.agent.ask), context: s.agent.context ?? null } : null;
   if (s.permission) {
     const sub = s.permission.subagent;
@@ -381,6 +391,7 @@ export const RESOLVED = {
   withdrawn: "The agent withdrew this question",
   dismissed: "You dismissed this question",
   factEnded: "No longer needed · the PR moved on",
+  reviewersRequested: "Reviewers requested",
 } as const;
 const OWN_OUTCOMES: readonly string[] = Object.values(RESOLVED);
 
@@ -468,7 +479,7 @@ export type BriefEvent =
   /** Every question the brief points at is settled, by any path (briefQuestionsEvent): an answer, or null if withdrawn. */
   | { type: "questions"; answers: Record<string, { choice: string; words: string | null } | null>; /** Every unanswered one was dismissed by the developer. */ dismissed?: boolean }
   /** The PR facts a Follow-up card reported no longer hold (shared/inbox.ts FACT_REASONS): its card of these kinds closes. */
-  | { type: "fact_ended"; kinds: BriefKind[] }
+  | { type: "fact_ended"; kinds: BriefKind[]; /** PRs a review request went out for: an Add reviewers card on one ends "Reviewers requested". */ requested?: string[] }
   /** Every PR the agent's open Review or Action links has ended (askExpired): that ask closes. */
   | { type: "ask_ended"; briefId: string };
 
@@ -561,7 +572,11 @@ export function briefStep(prev: Brief | null, event: BriefEvent, now: string): {
     case "fact_ended":
       // Only Follow-up's own PR card: an agent's ask, or a card with questions, waits for the developer.
       if (prev?.state !== "open" || prev.source !== "followup" || prev.questionIds.length || !event.kinds.includes(prev.kind)) return keep;
-      { const b = collapse(prev, "superseded", RESOLVED.factEnded); return { brief: b, appends: [b] }; }
+      {
+        // The card's own Add reviewers (or any request on its PR) is why the fact ended: say so, not "moved on".
+        const asked = prev.kind === "reviewers" && prev.moves.some(m => m.kind === "add_reviewers" && !!m.prKey && !!event.requested?.includes(m.prKey));
+        const b = collapse(prev, "superseded", asked ? RESOLVED.reviewersRequested : RESOLVED.factEnded); return { brief: b, appends: [b] };
+      }
     case "ask_ended": {
       if (prev?.state !== "open" || prev.id !== event.briefId || prev.questionIds.length) return keep;
       const b = collapse(prev, "superseded", RESOLVED.factEnded);
@@ -667,9 +682,13 @@ export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined
   settled: readonly { id: string; answer: unknown; closed: unknown }[] = []): { brief: Brief; actionable: boolean } {
   const mine = wholeBrief(live?.brief?.id === row.id ? live.brief! : row);
   const byId = new Map(questions.map(q => [q.id, q]));
+  // Invariant 292 with 392: a pick sent from the message box settles the question, but the developer's message seals the
+  // card's row and the turn ends with a newer card, so this row is still stored open. How it ended comes from the
+  // question: its pick (a link-form one carries the choice and words, never its options; the card has its own) and when.
+  const linkForm = (id: string) => settled.find(q => q.id === id)?.answer as { choice?: string; words?: string; at?: string } | null | undefined;
   const decisions = mine.decisions.map(d => {
     const q = byId.get(d.id);
-    if (!q) return d;
+    if (!q) { const a = linkForm(d.id); return a?.choice && !d.chosen ? { ...d, chosen: a.choice, words: d.words ?? a.words ?? null } : d; }
     const options = q.options?.length ? q.options.map(o => ({ letter: o.letter, label: o.label, consequence: o.consequence ?? null })) : d.options;
     const chosen = d.chosen ?? q.answer?.choice ?? null;
     return { ...d, question: q.question, options, chosen, words: d.words ?? (chosen ? q.answer?.words ?? null : null) };
@@ -685,7 +704,9 @@ export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined
     const linked = brief.questionIds.filter(id => !!ended(id));
     const allAnswered = linked.length > 0 && linked.length === brief.questionIds.length && linked.every(id => !!ended(id)!.answer);
     const elsewhere = !!live && live.brief?.id !== row.id;
-    if (allAnswered) brief = { ...brief, state: "answered", outcome: answeredOutcome(decisions), outcomeAt: brief.outcomeAt ?? null };
+    // Answered when the last of them was, so the corner reads "Answered <time>" as on a card that settled live.
+    const answeredAt = () => linked.map(id => (byId.get(id)?.answer as { at?: string } | null | undefined)?.at ?? linkForm(id)?.at ?? "").sort().at(-1) || null;
+    if (allAnswered) brief = { ...brief, state: "answered", outcome: answeredOutcome(decisions), outcomeAt: brief.outcomeAt ?? answeredAt() };
     else if (elsewhere) brief = { ...brief, state: "superseded", outcome: live!.brief ? RESOLVED.replaced : RESOLVED.movedOn, outcomeAt: brief.outcomeAt ?? null };
   }
   return { brief, actionable: !!live && live.brief?.id === row.id && live.brief.state === "open" && brief.state === "open" };
@@ -723,9 +744,9 @@ export function briefReply(ask: string, words: string): string {
 /** The developer's option click, in the existing answer format so Follow-up's answer card renders it. */
 export function briefAnswer(id: string, question: string, letter: string, label: string, words?: string): string {
   const title = answerTitle(question).slice(0, 80);
-  if (isOther(letter)) return `${ANSWER_PREFIX} ${id} (${title}): ${OTHER_LABEL} — "${(words ?? "").trim()}"\nNone of your options: the developer's own answer is in the quotes.`;
+  if (isOther(letter)) return `${ANSWER_PREFIX} ${id} (${title}): ${OTHER_LABEL} — "${(words ?? "").trim()}"\n${NOT_AN_OPTION}`;
   const note = words?.trim() ? `\nThe developer added: ${words.trim()}` : "";
-  return `${ANSWER_PREFIX} ${id} (${title}): ${letter} — ${label}${note}\nContinue with this choice.`;
+  return `${ANSWER_PREFIX} ${id} (${title}): ${letter} — ${label}${note}\n${CONTINUE_LINES[4]}`;
 }
 /**
  * Several decisions answered together (1.4.0): one message, a summary line the developer reads at a glance, then one
@@ -868,3 +889,12 @@ export function sealedStep(prev: Brief | null, event: BriefEvent, now: string, s
   const result = briefStep(prev, event, now);
   return { ...result, appends: result.appends.filter(b => b.id !== seal), sealed: seal };
 }
+
+/**
+ * a-re-sent-ask-keeps-its-draft: the placeholder for a surface that re-reads an agent's brief on every change to its
+ * inbox row (the query key carries the row's seq: Home's pane, the panel, the Overseer's pane). Until the new read lands
+ * the agent's last brief stays on screen, so the card never unmounts and mounts again on each event (the field typed in
+ * lost its focus, and the card blinked out and back while the agent worked). Another agent's brief never stands in.
+ */
+export const keepAgentBrief = (agentId: string | null | undefined) => <T>(prev: T | undefined, prevQuery?: { queryKey: readonly unknown[] }): T | undefined =>
+  agentId && prevQuery?.queryKey[2] === agentId ? prev : undefined;

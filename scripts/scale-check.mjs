@@ -20,7 +20,7 @@ import { compact } from "../server/mcp.mjs";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, mkdir, appendFile, readFile, writeFile, readdir, rm, cp } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { freePort } from "./free-port.mjs";
@@ -33,15 +33,16 @@ import { seedProgressRuns } from "./scale-progress.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { fakeGithub } from "./fake-github.mjs";
 import { scaleGh } from "./scale-github.mjs";
-import { budgetLine, ACK_READ_MS, distinctSettles, IDLE_EXTRA_WINDOWS, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, BURST_RETURN_BUDGET_MB, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState } from "./scale-budget.mjs";
+import { budgetLine, ACK_READ_MS, distinctSettles, IDLE_EXTRA_WINDOWS, IDLE_SETTLE_WAIT_MS, idleSettleState, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState, idleFeedVerdict, idleWindowEvents } from "./scale-budget.mjs";
 
 import { linkRuntimeDeps } from "./plugin-deps.mjs";
 import { deadline } from "./deadline.mjs";
+import { readSameServer, sameServerNote } from "./server-fingerprint.mjs";
 const exec = promisify(execFile);
 // The check drives a real Paseo daemon, so it needs the paseo CLI (CI installs @getpaseo/cli). Without it, local
 // runs skip with a message; in CI a missing CLI is a failure, so the resource budget is always enforced there.
 try { await exec("paseo", ["--version"], { timeout: 30_000 }); } catch {
-  const message = "scale check: the paseo CLI isn't on PATH (npm i -g @getpaseo/cli@0.15.2).";
+  const message = "scale check: the paseo CLI isn't on PATH (npm i -g $(node scripts/pins.mjs --npm @getpaseo/cli)).";
   if (process.env.CI) { console.error(`${message} Required in CI.`); process.exit(1); }
   console.warn(`${message} Skipping.`); process.exit(0);
 }
@@ -55,20 +56,25 @@ const LIVE_SIZED = process.argv.includes("--live-sized");
 // test:scale:live uses it, until its derived budgets land; dormant wakes and unsettled sends still fail.
 const REPORT_ONLY = process.argv.includes("--budgets-report-only");
 const over = message => { console.error(REPORT_ONLY ? `[report] ${message}` : message); if (!REPORT_ONLY) process.exitCode = 1; };
+// same-server-skips-memory-gates: CI names the server fingerprint's verdict (scripts/server-fingerprint.mjs) in
+// SCALE_SAME_SERVER. When the worker is byte-identical to the base's, the memory gates (idle, peak, the busy window's
+// growth, burst-return) print their readings with a note instead of judging. Unset (local runs, the publish gate) or
+// not identical: judged as before. CPU, requests, wakes, sends, feeds and pages are judged either way.
+const SAME_SERVER = readSameServer(process.env.SCALE_SAME_SERVER);
 const CHURN = Number(arg("churn", "0")); const DATA_FROM = arg("data-from", null); const REALISTIC = process.argv.includes("--realistic") || LIVE_SIZED || !!DATA_FROM;
 const { liveShape, copyLive } = DATA_FROM ? await import("./scale-data-from.mjs") : {};
 const shape = DATA_FROM ? await liveShape(DATA_FROM) : null;
 const N = shape ? shape.workspaces.length : Number(arg("workspaces", "120")); const AWAKE = Number(arg("awake", "5")); const POLLS = 3; const POLL_MS = 15_000;
 /** Agents per workspace: live has ~300 listed agents at 141 workspaces, so --realistic makes two. */
 const PER = Number(arg("agents-per-workspace", REALISTIC ? "2" : "1")); const IDLE_MS = Number(arg("idle", "30")) * 1000;
-const budget = { burstReturnMb: Number(arg("burst-return-budget", String(BURST_RETURN_BUDGET_MB))), burstGrowthMb: Number(arg("burst-growth-budget", String(BURST_RETURN_GROWTH_MB))), busyGrowthMb: Number(arg("busy-growth-budget", String(BUSY_GROWTH_BUDGET_MB))), idleRssMb: idleBudgetMb(arg("idle-rss-budget", "0")), rssMb: peakBudgetMb(arg("rss-budget", "0")), cpuPct: cpuBudgetPct(arg("cpu-budget", "0")), requestsPerMin: Number(arg("request-budget", "0")) };
+const budget = { burstGrowthMb: Number(arg("burst-growth-budget", String(BURST_RETURN_GROWTH_MB))), busyGrowthMb: Number(arg("busy-growth-budget", String(BUSY_GROWTH_BUDGET_MB))), idleRssMb: idleBudgetMb(arg("idle-rss-budget", "0")), rssMb: peakBudgetMb(arg("rss-budget", "0")), cpuPct: cpuBudgetPct(arg("cpu-budget", "0")), requestsPerMin: Number(arg("request-budget", "0")) };
 // --cold-starts <k>: the peak is judged on k cold starts of the worker on the same seed (peakVerdict: their median), so
 // one start's allocator luck decides nothing. The derived `realistic` budget assumes PEAK_COLD_STARTS of them.
 const COLD_STARTS = Math.max(1, Number(arg("cold-starts", arg("rss-budget", "") === "realistic" ? String(PEAK_COLD_STARTS) : "1")));
 const titleIndexCheck = process.argv.includes("--title-index");
 let titleProbe = null;
 const root = await mkdtemp(join(tmpdir(), "follow-scale-"));
-const home = join(root, "home"); const fixture = join(root, "fixture"); let plugin = arg("plugin", null);
+const home = join(root, "home"); const fixture = join(root, "fixture"); let plugin = arg("plugin", null); const PLUGIN_FROM = resolve(arg("plugin-from", null) ?? process.cwd());
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = await freePort(); const url = `ws://127.0.0.1:${port}/ws`;
 // Every client but this script reaches the daemon through a counting proxy, so the worker's request rate is measured.
@@ -127,9 +133,12 @@ try {
   await writeFile(join(fixture, "index.server.ts"), await readFile("scripts/fixture-provider.ts", "utf8"));
   if (!plugin) {
     plugin = join(root, "plugin"); await mkdir(plugin);
-    const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 60_000 })).stdout)[0];
+    // --plugin-from <tree> (a-paired-round-measures-both-trees-with-one-scale-check, invariant 1087): this scale-check
+    // measures another tree's plugin, packed and linked from that tree, so a paired round reads base and head with one
+    // harness. Unset: this tree's own plugin, as before.
+    const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 60_000, cwd: PLUGIN_FROM })).stdout)[0];
     await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
-    await linkRuntimeDeps(plugin);
+    await linkRuntimeDeps(plugin, PLUGIN_FROM);
   }
   await start();
   await cli("plugin", "install", fixture);
@@ -326,13 +335,32 @@ try {
     // Drain before the idle window starts (drainState, drainPlan): after the busy window, or after the send phase alone.
     // Turns still running, their turn-end reads and the directory re-read after them would otherwise land in the idle
     // window, a different amount each run (2026-11-14 busy, 2026-11-16 a late send in plain test:scale).
+    // the-idle-client-opens-before-the-drain (invariant 1085): the idle window reads a worker whose client is already open,
+    // as a user's app is. Opened at the window's start, the client's first list filled the worker's list cache inside it
+    // (2026-12-19, heap snapshots: empty at the start, 5.3 MB 500 s later) and the median read wherever that climb had
+    // got to. So it opens before the drain (after the burst cycles, whose app reads already list), and the feed is
+    // judged on the window's answers only (idleWindowEvents).
+    // An open client's list through the idle window (feedIdleVerdict, read-stamps-never-count): with nothing on screen
+    // changing, it carries read stamps alone. On a host with plugin subscriptions (Paseo 0.16+) it's the workspaces
+    // feed, judged whole (its first answer is the full list); on 0.15 (CI's floor) it's the client's poll, follow.list
+    // with its revision every 15 s, judged on the entries it resends (stamps ride every poll there, by design).
+    const feedEvents = []; const feedAbort = new AbortController(); let feedMode = "feed"; let offFeed = null; let listSince; let nextListPoll = Date.now();
+    const toPoll = () => { feedMode = "poll"; nextListPoll = Date.now(); if (typeof offFeed === "function") offFeed(); offFeed = null; };
+    const openIdleClient = () => { try {
+      if (client.lastServerInfoMessage?.features?.pluginSubscriptions !== true) throw new Error("no plugin subscriptions");
+      offFeed = client.subscribeRawMessages(m => { const e = m?.type === "plugin.rpc.event" ? m.payload?.event : null; if (e && Array.isArray(e.workspaces) && "revision" in e) feedEvents.push({ at: Date.now(), bytes: JSON.stringify(e).length, full: e.full === true }); });
+      client.observePluginRpc("follow-up", "follow.workspaces-feed", {}, { signal: feedAbort.signal }).ready?.catch?.(() => { if (!feedAbort.signal.aborted) toPoll(); });
+    } catch { toPoll(); } };
+    const pollList = () => { if (feedMode !== "poll" || Date.now() < nextListPoll) return; nextListPoll += 15_000;
+      void client.invokePluginRpc("follow-up", "follow.list", listSince === undefined ? {} : { since: listSince }).then(out => { if (out?.revision !== undefined) listSince = out.revision; feedEvents.push({ at: Date.now(), ...listPollEvent(out) }); }, () => undefined); };
+    if (!CYCLE_SPEC) openIdleClient();
     const plan = drainPlan({ busyMs: BUSY_MS });
     let drain = null;
     phase = "draining before the idle window";
     {
       const from = Date.now(); const polls = []; const count = type => counter.snapshot().requests["follow-up-worker"]?.[type] ?? 0; const listedAtEnd = count("fetch_workspaces_request"); const ids = new Set(created.map(c => c.agentId));
       for (;;) {
-        await sleep(2_000);
+        await sleep(2_000); pollList();
         const lists = count("fetch_workspaces_request");
         const running = (await agents().catch(() => [])).filter(a => ids.has(a.id) && a.status === "running").length;
         // The worker writes heartbeat.json's `directory` when a re-read becomes owed or is done (the-idle-window-starts-with-a-clean-directory).
@@ -357,9 +385,15 @@ try {
       let turnN = 0, rpcN = 0; cycles = [];
       // scale-burst-diag: the settler's own view (heartbeat.json's memory, written every minute): the minute's
       // utilization and every settle, timed from the first burst, so a gap that stays high says why.
-      const beatFile = join(home, "plugin-data/follow-up/heartbeat.json"); const cyclesFrom = Date.now(); const beats = new Map(); const settles = new Map();
-      const readBeat = async () => { const m = JSON.parse(await readFile(beatFile, "utf8").catch(() => "{}")).memory; if (!m) return; beats.set(m.at, { s: Math.round((m.at - cyclesFrom) / 1000), u: m.utilization, rss: Math.round(m.rssMb), ...(m.samples ? { us: m.samples } : {}) }); for (const x of m.settles ?? []) settles.set(x.at, { s: Math.round((x.at - cyclesFrom) / 1000), before: x.beforeMb, after: x.afterMb, forced: x.forced }); };
+      const beatFile = join(home, "plugin-data/follow-up/heartbeat.json"); let cyclesFrom = Date.now(); const beats = new Map(); const settles = new Map();
+      const readBeat = async () => { const m = JSON.parse(await readFile(beatFile, "utf8").catch(() => "{}")).memory; if (!m) return; beats.set(m.at, { s: Math.round((m.at - cyclesFrom) / 1000), ...(m.at < cyclesFrom || beats.get(m.at)?.pre ? { pre: true } : {}), u: m.utilization, rss: Math.round(m.rssMb), ...(Number.isFinite(m.floorMb) ? { floor: m.floorMb } : {}), ...(m.samples ? { us: m.samples } : {}) }); for (const x of m.settles ?? []) settles.set(x.at, { s: Math.round((x.at - cyclesFrom) / 1000), ms: x.at - cyclesFrom, ...(x.at < cyclesFrom || settles.get(x.at)?.pre ? { pre: true } : {}), before: x.beforeMb, after: x.afterMb, forced: x.forced, ...(x.burst ? { burst: true } : {}) }); };
       cycleDiag = { beats, settles, readBeat, from: cyclesFrom, edges: [] };
+      // burst-return-has-a-baseline: the beat before the first burst, read now; the minute's writer may replace it before
+      // the burst's first sample, and a floor read after the bursts start is never the baseline.
+      await cycleDiag.readBeat();
+      // The bursts start now: everything read so far is before them, whatever its rounded second.
+      cyclesFrom = cycleDiag.from = Date.now();
+      for (const m of [beats, settles]) for (const [at, x] of m) Object.assign(x, { s: Math.round((at - cyclesFrom) / 1000), pre: true }, "ms" in x ? { ms: at - cyclesFrom } : {});
       for (let k = 1; k <= n; k++) {
         writeFileSync(epochFile, String(k));
         const c = { k, turns: 0, rpcs: 0, rpcFailed: 0, asked: false, answered: false, burstSamplesMb: [], gapSamplesMb: [], burstCpuS: 0, gapCpuS: 0 };
@@ -371,7 +405,7 @@ try {
           if (!c.asked && Date.now() - from > burstS * 500) { c.asked = true; void client.sendMessage(askAgent, "Fixture: permission tool Bash", { messageId: `cycle-ask-${k}` }).catch(() => undefined); }
           if (Date.now() >= nextSample) { nextSample += 5_000; c.burstSamplesMb.push(Math.round(await rss())); await cycleDiag.readBeat(); }
         }
-        const gapFrom = Date.now(); const cpuMid = await ticks(); nextSample = gapFrom; cycleDiag.edges.push({ k, burstS: Math.round((from - cycleDiag.from) / 1000), gapS: Math.round((gapFrom - cycleDiag.from) / 1000) });
+        const gapFrom = Date.now(); const cpuMid = await ticks(); nextSample = gapFrom; cycleDiag.edges.push({ k, burstS: Math.round((from - cycleDiag.from) / 1000), gapS: Math.round((gapFrom - cycleDiag.from) / 1000), gapMs: gapFrom - cycleDiag.from });
         while (Date.now() - gapFrom < gapS * 1000) {
           await sleep(500);
           if (!c.answered && Date.now() - gapFrom > 30_000) { const p = (await agents().catch(() => [])).find(a => a.id === askAgent)?.pendingPermissions?.[0]; if (p) { await client.respondToPermission(askAgent, p.id, { behavior: "allow" }).catch(() => undefined); c.answered = true; } }
@@ -382,21 +416,9 @@ try {
         cycles.push(c);
       }
     }
+    if (CYCLE_SPEC) openIdleClient();
     phase = "the idle window";
     const t0 = await ticks(); const started = Date.now(); const requestsBefore = counter.snapshot();
-    // An open client's list through the idle window (feedIdleVerdict, read-stamps-never-count): with nothing on screen
-    // changing, it carries read stamps alone. On a host with plugin subscriptions (Paseo 0.16+) it's the workspaces
-    // feed, judged whole (its first answer is the full list); on 0.15 (CI's floor) it's the client's poll, follow.list
-    // with its revision every 15 s, judged on the entries it resends (stamps ride every poll there, by design).
-    const feedEvents = []; const feedAbort = new AbortController(); let feedMode = "feed"; let offFeed = null; let listSince; let nextListPoll = Date.now();
-    const toPoll = () => { feedMode = "poll"; nextListPoll = Date.now(); if (typeof offFeed === "function") offFeed(); offFeed = null; };
-    try {
-      if (client.lastServerInfoMessage?.features?.pluginSubscriptions !== true) throw new Error("no plugin subscriptions");
-      offFeed = client.subscribeRawMessages(m => { const e = m?.type === "plugin.rpc.event" ? m.payload?.event : null; if (e && Array.isArray(e.workspaces) && "revision" in e) feedEvents.push({ at: Date.now(), bytes: JSON.stringify(e).length, full: e.full === true }); });
-      client.observePluginRpc("follow-up", "follow.workspaces-feed", {}, { signal: feedAbort.signal }).ready?.catch?.(() => { if (!feedAbort.signal.aborted) toPoll(); });
-    } catch { toPoll(); }
-    const pollList = () => { if (feedMode !== "poll" || Date.now() < nextListPoll) return; nextListPoll += 15_000;
-      void client.invokePluginRpc("follow-up", "follow.list", listSince === undefined ? {} : { since: listSince }).then(out => { if (out?.revision !== undefined) listSince = out.revision; feedEvents.push({ at: Date.now(), ...listPollEvent(out) }); }, () => undefined); };
     const idleSamples = [await rss()];
     // --live-mix <turns/min>,<rpcs/min>: the idle window carries live's load instead of none: awake agents end turns
     // with live-sized timelines (turn hooks read their tails) and an app reads the usual RPCs. Compare with a plain run.
@@ -416,17 +438,22 @@ try {
     // Live load (--live-mix, --app-burst) reads the whole window as before: its samples are indexed by the burst.
     const phased = !mix && !burst;
     const beatPath = join(home, "plugin-data/follow-up/heartbeat.json");
-    const beatSettles = async () => (JSON.parse(await readFile(beatPath, "utf8").catch(() => "{}")).memory?.settles ?? []).map(x => x.at);
+    // idle-reads-after-a-settle (scale-budget.mjs idleSettleState): the window is held until the heartbeat reports a
+    // settle, or that none is owed, for at most IDLE_SETTLE_WAIT_MS.
+    const beatMemory = async () => JSON.parse(await readFile(beatPath, "utf8").catch(() => "{}")).memory ?? null;
+    const beatSettles = async () => { const m = await beatMemory(); settleState = idleSettleState(m); return (m?.settles ?? []).map(x => x.at); };
+    let settleState = "owed"; const settleWaitUntil = started + IDLE_SETTLE_WAIT_MS;
     const sampleAts = [Date.now()]; const settleAts = new Set(phased ? await beatSettles() : []); let nextBeat = Date.now() + 5_000;
-    let windowFrom = phased ? phasedWindowStart(started, [...settleAts]) : started;
-    const capAt = started + IDLE_MS + IDLE_EXTRA_WINDOWS * (SETTLE_CLEAR_MS + IDLE_MS);
+    const placeWindow = () => { const from = phasedWindowStart(started, [...settleAts]); return settleState === "owed" && Date.now() < settleWaitUntil ? Math.max(from, Date.now()) : from; };
+    let windowFrom = phased ? placeWindow() : started;
+    const capAt = started + IDLE_SETTLE_WAIT_MS + IDLE_MS + IDLE_EXTRA_WINDOWS * (SETTLE_CLEAR_MS + IDLE_MS);
     while (Date.now() - windowFrom < IDLE_MS && !(phased && Date.now() >= capAt)) {
       await sleep(500); idleSamples.push(await rss()); sampleAts.push(Date.now());
       if (phased) {
         if (Date.now() >= nextBeat) { nextBeat = Date.now() + 5_000; for (const at of await beatSettles()) settleAts.add(at); }
         const tail = idleSamples.slice(-SETTLE_DROP_SAMPLES - 1).map((mb, i, all) => ({ at: sampleAts[sampleAts.length - all.length + i], mb }));
         for (const at of settleDrops(tail)) settleAts.add(at);
-        windowFrom = phasedWindowStart(started, [...settleAts]);
+        windowFrom = placeWindow();
       }
       pollList();
       if (appBurst && Date.now() >= nextBurst && Date.now() < burstAt + burst[1] * 1000) {
@@ -448,7 +475,7 @@ try {
     const requests = ratePerMinute(requestsBefore, counter.snapshot(), "follow-up-worker", Date.now() - started);
     feedAbort.abort(); if (typeof offFeed === "function") offFeed();
     // Live load (--live-mix, --app-burst) changes workspaces on purpose: then the feed is reported, not judged.
-    const feed = { mode: feedMode, ...feedIdleVerdict(feedEvents, Date.now() - started), readsKb: Math.round(feedEvents.reduce((a, e) => a + (e.readsBytes ?? 0), 0) / 1024), judged: !mix && !burst };
+    const feed = { mode: feedMode, ...idleFeedVerdict(feedEvents, started, Date.now() - started), readsKb: Math.round(idleWindowEvents(feedEvents, started).reduce((a, e) => a + (e.readsBytes ?? 0), 0) / 1024), judged: !mix && !burst };
     const cpuPct = Math.round(((await ticks()) - t0) / hz / ((Date.now() - started) / 1000) * 1000) / 10;
     // The worker's own breakdown (heap vs native), from the governor's sample in follow.usage.
     const memory = async () => { try { return (await client.invokePluginRpc("follow-up", "follow.usage", {}))?.resources?.worker ?? null; } catch { return null; } };
@@ -463,7 +490,7 @@ try {
     for (let grew = true; grew;) { grew = false; for (const r of rows) if (!tree.has(r.pid) && tree.has(r.ppid)) { tree.add(r.pid); grew = true; } }
     const hostRss = rows.filter(r => tree.has(r.pid) && r.pid !== pid && /plugin-process/.test(r.args)).map(r => r.rssMb);
     if (cycleDiag) { await cycleDiag.readBeat(); console.log(`scale-burst-diag ${JSON.stringify({ edges: cycleDiag.edges, idleS: Math.round((started - cycleDiag.from) / 1000), gapsMb: cycles.map(c => c.gapSamplesMb), settles: [...cycleDiag.settles.values()], beats: [...cycleDiag.beats.values()] })}`); }
-    worker = { pid, idleWindow: { from: judgedFrom, to: ended }, idleWindows: 1 + idleRestarts, idleWaitS: Math.round((judgedFrom - started) / 1000), memory: memoryIdle, memoryAfterGc, hostPluginBaselineMb: hostRss.length ? Math.min(...hostRss) : null, rssMb: Math.round(await rss()), idleMedianRssMb: idleVerdict(judged, 0).medianMb, idlePeakRssMb: idleVerdict(judged, 0).peakMb, idleSamplesMb: judged.map(Math.round), lifetimePeakRssMb: Math.round(await rss("VmHWM")), cpuPct, idleSeconds: IDLE_MS / 1000, ...(BUSY_MS > 0 ? { busy: { seconds: BUSY_MS / 1000, turns: busyTurns, ...busyVerdict(busySamples, 0), samplesMb: busySamples.map(Math.round) } } : {}), drain, ...(appBurst ? { appBurst: { ...appBurst, beforeMedianMb: idleVerdict(idleSamples.slice(0, appBurst.startSample), 0).medianMb, afterMedianMb: idleVerdict(idleSamples.slice(appBurst.endSample + 60), 0).medianMb } } : {}), ...(cycles ? { cycles: { spec: arg("cycles"), each: cycles.map(c => ({ k: c.k, turns: c.turns, rpcs: c.rpcs, rpcFailed: c.rpcFailed, asked: c.asked, answered: c.answered, burstPeakMb: Math.max(...c.burstSamplesMb), gapMedianMb: idleVerdict(c.gapSamplesMb, 0).medianMb, burstCpuS: c.burstCpuS, gapCpuS: c.gapCpuS, burstSamplesMb: c.burstSamplesMb, gapSamplesMb: c.gapSamplesMb })), ...burstReturnVerdict(cycles.map(c => c.gapSamplesMb), { baselineMb: cycleDiag ? burstBaselineMb([...cycleDiag.settles.values()]) : null, settleMb: cycleDiag?.edges.length ? burstSettleMb([...cycleDiag.settles.values()], cycleDiag.edges.at(-1).gapS) : null, growthBudgetMb: budget.burstGrowthMb, budgetMb: budget.burstReturnMb }) } } : {}), feed, stateWrites: writes, stateBytesBefore, stateBytesAfter: statSync(statePath).size, daemonRequestsPerMin: requests };
+    worker = { pid, idleWindow: { from: judgedFrom, to: ended }, idleWindows: 1 + idleRestarts, idleWaitS: Math.round((judgedFrom - started) / 1000), memory: memoryIdle, memoryAfterGc, hostPluginBaselineMb: hostRss.length ? Math.min(...hostRss) : null, rssMb: Math.round(await rss()), idleMedianRssMb: idleVerdict(judged, 0).medianMb, idlePeakRssMb: idleVerdict(judged, 0).peakMb, idleSamplesMb: judged.map(Math.round), lifetimePeakRssMb: Math.round(await rss("VmHWM")), cpuPct, idleSeconds: IDLE_MS / 1000, ...(BUSY_MS > 0 ? { busy: { seconds: BUSY_MS / 1000, turns: busyTurns, ...busyVerdict(busySamples, 0), samplesMb: busySamples.map(Math.round) } } : {}), drain, ...(appBurst ? { appBurst: { ...appBurst, beforeMedianMb: idleVerdict(idleSamples.slice(0, appBurst.startSample), 0).medianMb, afterMedianMb: idleVerdict(idleSamples.slice(appBurst.endSample + 60), 0).medianMb } } : {}), ...(cycles ? { cycles: { spec: arg("cycles"), each: cycles.map(c => ({ k: c.k, turns: c.turns, rpcs: c.rpcs, rpcFailed: c.rpcFailed, asked: c.asked, answered: c.answered, burstPeakMb: Math.max(...c.burstSamplesMb), gapMedianMb: idleVerdict(c.gapSamplesMb, 0).medianMb, burstCpuS: c.burstCpuS, gapCpuS: c.gapCpuS, burstSamplesMb: c.burstSamplesMb, gapSamplesMb: c.gapSamplesMb })), ...burstReturnVerdict(cycles.map(c => c.gapSamplesMb), { baselineMb: cycleDiag ? burstBaselineMb([...cycleDiag.settles.values()], [...cycleDiag.beats.values()]) : null, settleMb: cycleDiag?.edges.length ? burstSettleMb([...cycleDiag.settles.values()], cycleDiag.edges.at(-1).gapS, cycleDiag.edges.at(-1).gapMs) : null, growthBudgetMb: budget.burstGrowthMb }) } } : {}), feed, stateWrites: writes, stateBytesBefore, stateBytesAfter: statSync(statePath).size, daemonRequestsPerMin: requests };
     // The idle reading's phase (idle-reading-names-its-settles): the worker's HeapSettler drops RSS ~40 MB when it runs,
     // so a settle before or inside the window moves the median. Each settle the heartbeat reports, in seconds from the
     // window's start (negative: before it), rides the scale-diag line so CI's readings say which phase they read.
@@ -471,7 +498,8 @@ try {
     // In phase: no settle from SETTLE_CLEAR_MS before the judged window to its end, by the heartbeat's times or a drop
     // seen in the samples (the heartbeat lags up to a minute). Live-load windows aren't phased: null.
     const windowS = Math.round((ended - judgedFrom) / 1000);
-    worker.idleInPhase = phased ? idleInPhase(worker.idleSettles, windowS) !== false && ![...settleAts].some(at => at > judgedFrom - SETTLE_CLEAR_MS && at <= ended) : null;
+    worker.idleSettle = phased ? settleState : null;
+    worker.idleInPhase = phased ? settleState !== "owed" && idleInPhase(worker.idleSettles, windowS) !== false && ![...settleAts].some(at => at > judgedFrom - SETTLE_CLEAR_MS && at <= ended) : null;
     worker.idleWindowS = windowS;
     // The seeded Progress runs were read: an even workspace shows its run, an odd one none.
     if (progressRuns) {
@@ -518,7 +546,7 @@ try {
     const first = trace.coldPeakMb ?? worker.lifetimePeakRssMb; const later = [];
     for (let k = 1; k < COLD_STARTS; k++) { phase = `cold start ${k + 1} of ${COLD_STARTS}`; later.push(await laterColdStart()); }
     worker.coldPeaks = peakVerdict([first, ...later], budget.rssMb);
-    console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, cpuPct: worker.cpuPct, idleSettles: worker.idleSettles, idleInPhase: worker.idleInPhase, idleWindows: worker.idleWindows, idleWaitS: worker.idleWaitS, idleWindowS: worker.idleWindowS, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner, youngCapMb: YOUNG_CAP_MB || null })}`);
+    console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, cpuPct: worker.cpuPct, idleSettles: worker.idleSettles, idleInPhase: worker.idleInPhase, idleSettle: worker.idleSettle, idleWindows: worker.idleWindows, idleWaitS: worker.idleWaitS, idleWindowS: worker.idleWindowS, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner, youngCapMb: YOUNG_CAP_MB || null })}`);
   }
   // The peak budget judges the cold starts' median (coldPeaks, below), start-up tick included: 2026-11-12's spike was over before idle began.
   // The idle budget judges the window's median (a GC sawtooth's one spike decides nothing); the peak is reported.
@@ -528,9 +556,15 @@ try {
   const pairedLegs = {};
   const overLeg = (leg, mb, budgetMb) => {
     const line = budgetLine({ leg, mb, budgetMb });
-    if (process.env.SCALE_PAIRED_FALLBACK && !REPORT_ONLY) { pairedLegs[leg] = { mb, budgetMb }; console.error(`${line} Judged next on this runner against the PR's base (scripts/scale-paired.mjs).`); }
+    if (SAME_SERVER) console.log(`${line} ${sameServerNote(SAME_SERVER)}`);
+    else if (process.env.SCALE_PAIRED_FALLBACK && !REPORT_ONLY) { pairedLegs[leg] = { mb, budgetMb }; console.error(`${line} Judged next on this runner against the PR's base (scripts/scale-paired.mjs).`); }
     else over(line);
   };
+  if (SAME_SERVER) {
+    if (worker?.busy && budget.busyGrowthMb && busyVerdict(worker.busy.samplesMb, budget.busyGrowthMb).over) console.log(`Worker RSS grew ${worker.busy.growthMb} MB across the ${worker.busy.seconds} s busy window, over ${budget.busyGrowthMb} MB. ${sameServerNote(SAME_SERVER)}`);
+    budget.busyGrowthMb = 0;
+    if (worker?.cycles?.over) { console.log(`Burst return over its budget (last gap's floor ${worker.cycles.floorMb} MB, return ${worker.cycles.returnMb ?? "-"} MB). ${sameServerNote(SAME_SERVER)}`); worker.cycles.over = false; }
+  }
   if (budget.idleRssMb && worker) { const v = idleVerdict(worker.idleSamplesMb, budget.idleRssMb); console.log(budgetLine({ leg: "idle", mb: v.medianMb, budgetMb: budget.idleRssMb })); if (v.over) overLeg("idle", worker.idleMedianRssMb, budget.idleRssMb); }
   // The busy window's growth (2026-11-13: live stepped 315 → 405 MB under agent turns while an idle check passed).
   if (worker?.busy && budget.busyGrowthMb && busyVerdict(worker.busy.samplesMb, budget.busyGrowthMb).over) { over(`Worker RSS grew ${worker.busy.growthMb} MB across the ${worker.busy.seconds} s busy window (${worker.busy.firstMb} → ${worker.busy.lastMb}), over ${budget.busyGrowthMb} MB`); }
@@ -539,9 +573,9 @@ try {
   if (worker?.pagedReplies?.replies.some(r => r.error)) { console.error(`A paged read failed: ${worker.pagedReplies.replies.filter(r => r.error).map(r => `${r.method} ${r.label}: ${r.error}`).join("; ")}`); process.exitCode = 1; }
   // Read stamps never count: enforced even with --budgets-report-only (scripts/scale-budget.mjs FEED_IDLE_BUDGET_KB).
   if (worker?.feed?.judged && worker.feed.over) { console.error(`The ${worker.feed.mode === "poll" ? "list poll (follow.list)" : "workspaces feed"} sent ${worker.feed.kbPerMin} KB a minute while nothing changed (${worker.feed.pushes} pushes, largest ${worker.feed.maxPushKb} KB), over ${worker.feed.budgetKb} KB: something that moves on every read is in the list form (read-stamps-never-count)`); process.exitCode = 1; }
-  if (worker?.feed && !worker.feed.fullPushes) { console.error(`The ${worker.feed.mode === "poll" ? "list poll" : "workspaces feed"} never answered in the idle window`); process.exitCode = 1; }
+  if (worker?.feed && !worker.feed.answered) { console.error(`The ${worker.feed.mode === "poll" ? "list poll" : "workspaces feed"} never answered (not before the idle window, nor in it)`); process.exitCode = 1; }
   // Derived and enforced even with --budgets-report-only (scripts/scale-budget.mjs BURST_RETURN_GROWTH_MB).
-  if (worker?.cycles?.over) { const c = worker.cycles; const gaps = `(last gap's floor ${c.floorMb} MB, gap medians: ${c.gapMediansMb.join(", ")} MB)`; console.error(c.returnFrom === "trough" ? `No HeapSettler settle in the last gap and its RSS bottomed at ${c.troughMb} MB, ${c.returnMb} MB over the worker's ${c.baselineMb} MB settle before the bursts, over ${c.growthBudgetMb} MB: memory a burst grows didn't come back ${gaps}` : c.returnMb !== null ? `The worker's settles after the last burst bottomed at ${c.settleMb} MB, ${c.returnMb} MB over its ${c.baselineMb} MB settle before the bursts, over ${c.growthBudgetMb} MB: memory a burst grows didn't come back ${gaps}` : `Worker RSS settled at ${c.floorMb} MB (lower quartile) in the gap after the last burst, over ${c.budgetMb} MB (no settle reported before the bursts, so no baseline): memory a burst grows didn't come back (gap medians: ${c.gapMediansMb.join(", ")} MB)`); process.exitCode = 1; }
+  if (worker?.cycles?.over) { const c = worker.cycles; const gaps = `(last gap's floor ${c.floorMb} MB, gap medians: ${c.gapMediansMb.join(", ")} MB)`; console.error(c.returnFrom === "trough" ? `No HeapSettler settle in the last gap although its RSS never came within ${c.growthBudgetMb} MB of the worker's ${c.baselineMb} MB baseline before the bursts (its trough ${c.troughMb} MB, ${c.returnMb} over): the first quiet minute after a burst settles what it left (settle-after-a-burst), so the settler missed it or the gap never went quiet ${gaps}` : c.returnMb !== null ? `The worker's settles after the last burst bottomed at ${c.settleMb} MB, ${c.returnMb} MB over its ${c.baselineMb} MB baseline before the bursts (its last settle, or the settler's floor), over ${c.growthBudgetMb} MB: memory a burst grows didn't come back ${gaps}` : `No baseline before the bursts: heartbeat.json reported neither a settle nor the settler's floor (floorMb) before the first burst, so the burst's return went unmeasured (burst-return-has-a-baseline) ${gaps}`); process.exitCode = 1; }
   if (budget.rssMb && worker) { const c = worker.coldPeaks; console.log(`${budgetLine({ leg: "peak", mb: c.medianMb, budgetMb: budget.rssMb })} (cold starts ${c.peaksMb.join(", ")}; lifetime ${worker.lifetimePeakRssMb})`); if (c.over) overLeg("peak", c.medianMb, budget.rssMb); }
   if (Object.keys(pairedLegs).length) writeFileSync(process.env.SCALE_PAIRED_FALLBACK, JSON.stringify({ legs: pairedLegs, idleMb: worker.idleMedianRssMb, inPhase: worker.idleInPhase, peakMb: worker.coldPeaks.medianMb }));
   if (budget.requestsPerMin && worker && worker.daemonRequestsPerMin.total > budget.requestsPerMin) { over(`Worker sent ${worker.daemonRequestsPerMin.total} daemon requests/min while idle, over ${budget.requestsPerMin}: ${JSON.stringify(worker.daemonRequestsPerMin.byType)}`); }
