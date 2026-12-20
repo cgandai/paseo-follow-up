@@ -1,1 +1,0 @@
-- Follow-up's worker settles its memory once after start-up, so its idle memory sits at a steadier level.

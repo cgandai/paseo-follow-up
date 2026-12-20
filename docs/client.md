@@ -40,7 +40,9 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 - Use native React Native controls and host theme tokens (`client/theme.ts`).
 - Write font sizes as plain numbers, tuned at Paseo's default size, and draw text through `Text` and `Field`
   (`client/text.tsx`, `client/field.tsx`): they follow Paseo's Settings → Appearance → Interface size on 0.21+
-  (`client/type-scale.tsx`, invariant 479). Text drawn outside React Native (a DOM node) takes `useScaledSize`.
+  (`client/type-scale.tsx`, invariant 479). An agent's words follow Content size and code follows Code size instead:
+  wrap such text in `TextRole` (`RichText` with `markdown` already does; code blocks use `role="code"`). Text drawn
+  outside React Native (a DOM node) takes `useScaledSize`.
 - Use the type scale in `client/kit.tsx`.
 - A kit `Button` never cuts a word (`a-button-never-cuts-a-word`): in a narrow column it drops its key hint, then
   draws its `shortTitle`, then its icon alone (name on hover and in its accessible label). Give a long label a
@@ -102,7 +104,12 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
   mounted, `runAction` uses the host toast. A sent answer stays in `client/pending-answers.ts` (localStorage on web
   and desktop, memory on phones) until the client's copy has it, and every surface reads it as answered at once
   through one overlay (`shared/optimistic-answers.ts`, invariant 138 `answering-is-optimistic`); a failed one is open
-  again with "Not sent · Retry", the pick, the words and the images.
+  again with "Not sent · Retry", the pick, the words and the images. A send that throws is never "not sent" on its own
+  say (`a-failed-send-reconciles-with-the-server`): every answer path sends through `sendAnswerChecked`, which reads
+  the server's copy (`useAnswerRead`, `client/workspace-data.ts`) and calls this answer recorded a success, answered
+  otherwise or withdrawn the moot refusal, and only no answer a failure. The failure toast carries `settled`
+  (`ActionSpec`), so it never shows over, and leaves once, an answer the server's copy settles, the lite list's
+  `settledQuestions` included. On a phone a toast with buttons puts its words on their own line.
   `tests/quick-actions.test.ts` fails when a dialog closes in a mutation's `onSuccess`. Left blocking, with the
   reason in the test: Merge and merge-when-ready, which re-check the stack and can ask again.
 - **The composer pill is always a popover**, Undo included (Paseo 0.16 draws a chevron on popover pills;
@@ -131,6 +138,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/shared-read.ts` | `sharedRead`: a read the client's modules make together at mount (the Display document on Paseo 0.15, the usage meters) goes out once; a caller joins the read in flight or, for `freshMs`, reuses its answer (one-read-per-key-at-mount, invariant 142). On Paseo 0.16 the feeds' first events are the documents, so Home's order and the search shortcut read none, and each feed is subscribed once: Home's order follows the Display store's feed (`followDisplayDoc`, `client/display-store.ts`). |
 | `client/home-list.tsx`, `shared/list-entries.ts` | The one virtualised list, used by Home and the sidebar view; `listEntries` builds what it draws, in order. A desktop row's badges and PR chip sit in `ChipRail`, which yields (shrinks, drops the last chip in `railChips`' red-amber-green-grey order, truncates) before the time column moves (invariant `row-chips-never-cover-the-time`, `tests/row-chips.test.ts`). A red chip (Conflict, failed checks) never folds: the rail holds its width (`railHolds`, capped by the room the row leaves, `holdsCss`) and the line gives way first (invariant `a-red-chip-never-folds`, `tests/red-chip-never-folds.test.ts`). A phone row draws the same chips as text in its meta line, badges and the PR in the rail's order, from `metaChips` (`shared/home.ts`); the sidebar view's one-line rows keep the PR alone (invariant `a-phone-row-says-what-the-desktop-row-says`, `tests/phone-row-says-the-rail.test.ts`). A row draws again only when what it shows moved: `Row` compares its search hit by value (`sameHit`), the result pick is one stable callback, and `ChipRail` and the time are memoised on the row's `sig`, so a key in the search redraws only rows whose highlight moved (invariant `typing-never-redraws-unchanged-rows`, `tests/search-rows.test.ts`). |
 | `client/home-chrome.tsx` | Omnibox (the field takes each key at once; results follow the typed query through `useDeferredValue`, and Enter reads the typed query's own results with `enterItem`), Display menu (`DisplayMenu`) and its filter line, status strip, provider and memory meters. |
+| `client/off-screen-hold.tsx` | The sidebar view while it is off screen: Paseo keeps it mounted under a closed phone drawer or a collapsed sidebar, so `HoldWhileHidden` holds its list in React's `Activity` (hidden) while the host says `visible: false` or, on web, an IntersectionObserver can't see it; the list catches up in one render when it shows. A host that says neither, or a React without `Activity`, draws as before (invariant 949, `tests/off-screen-hold.test.ts`). |
 | `client/list-keys.ts`, `shared/list-keys.ts` | The keyboard walk through a list's rows, for Home and the sidebar view. See [Keyboard walk](#keyboard-walk). |
 | `client/current-row.tsx`, `shared/current-row.ts` | Where am I (AGENTS.md invariant 355): the current row's foreground bar and once-only pulse (`CurrentMark`), the edge marker with its name while it is scrolled off (`CurrentWaypoint`), and the reveal on a switch that never moves a list being scrolled (`useCurrentRow`, `mayReveal`). `listEntries`' `current` keeps the row drawn through folds, pages and Display's filters. |
 | `client/row-menu.tsx`, `client/menu-item.tsx`, `client/row-actions.ts`, `shared/row-menu.ts`, `client/panel-menu.tsx`, `client/rename.tsx` | The row menu: right-click, long-press or the menu key (Shift+F10) on a Home row or search result. See [Row menu](#row-menu). |
