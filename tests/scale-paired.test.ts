@@ -174,6 +174,17 @@ test("scale planted (historical, the 231 MB budget of 12-16): the fixture's plan
   assert.ok(plain.filter(r => r.idleMb > PLANTED_ERA_IDLE_BUDGET_MB || r.peakMb > b.REALISTIC_PEAK_BUDGET_MB).length / plain.length <= 0.05, "plain runs rarely read over");
 });
 
+/**
+ * 2026-12-19 (Tom Q336, the peak re-measured on today's code: 250): a budget is never raised past a real step. Every
+ * planted +10 MB run in the fixture (judged 251-256) is still over the peak budget, so each goes to the same-runner
+ * round (which the planted-round tests above and round-peak-is-the-cold-start-mean judge) and none passes on the budget.
+ */
+test("scale planted: every planted +10 MB run is still over the re-derived peak budget", () => {
+  const planted = runs.filter(r => r.kind === "retain");
+  assert.equal(planted.length, 12);
+  for (const r of planted) assert.ok(b.peakVerdict([r.peakMb], b.REALISTIC_PEAK_BUDGET_MB).over, `+10 MB judged ${r.peakMb} over ${b.REALISTIC_PEAK_BUDGET_MB}`);
+});
+
 test("scale-probe.yml caps both trees, so a base older than --young-cap is read under the same cap", async () => {
   const wf = await readFile(".github/workflows/scale-probe.yml", "utf8");
   assert.match(wf, new RegExp(`NODE_OPTIONS: --max-semi-space-size=${b.CI_YOUNG_CAP_MB}\\n`));
