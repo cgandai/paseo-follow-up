@@ -15,6 +15,7 @@ async function harness(t: import("node:test").TestContext, opts: { sources?: Bri
   const store = testStore(SourceSetupStore, dir);
   const runs: { command: string; args: string[] }[] = [];
   const reads: { server: string; tool: string; args: Record<string, unknown> }[] = [];
+  const checks: { list?: string; renew?: boolean }[] = [];
   const spawned: { command: string; args: string[]; written: string[]; killed: boolean }[] = [];
   const sources = opts.sources ?? [
     src({ id: "mcp:acme-issues", label: "Linear", kind: "recipe", recipe: "linear", health: "off" }),
@@ -34,7 +35,7 @@ async function harness(t: import("node:test").TestContext, opts: { sources?: Bri
       discover: async () => { throw new Error("not used"); },
       callTool: async (server: string, tool: string, args: Record<string, unknown>) => { reads.push({ server, tool, args }); return JSON.stringify({ issues: [{}, {}, {}] }); },
     } as never,
-    sources: { view: async () => view, check: async () => { if (opts.afterCheck) view = { ...view, sources: opts.afterCheck }; }, set: async () => view, settled: async () => undefined },
+    sources: { view: async () => view, check: async (o: { list?: string; renew?: boolean } = {}) => { checks.push(o); if (opts.afterCheck) view = { ...view, sources: opts.afterCheck }; }, set: async () => view, settled: async () => undefined },
     reader: () => ({
       servers: async () => opts.servers ?? [
         { name: "acme-issues", host: "claude", state: "connected", connector: false }, { name: "acme-cal", host: "claude", state: "connected", connector: false },
@@ -57,7 +58,7 @@ async function harness(t: import("node:test").TestContext, opts: { sources?: Bri
     },
     now: () => Date.parse("2026-03-04T09:00:00Z"),
   });
-  return { setup, runs, reads, spawned, store, listings: () => listings };
+  return { setup, runs, reads, checks, spawned, store, listings: () => listings };
 }
 
 test("scan reads the CLIs' lists only: no listing turn, no read", async t => {
@@ -160,6 +161,8 @@ test("setup after a sign-in elsewhere (2026-12-20: /mcp signed in, source_test s
   const r = await h.setup.test("acme-issues");
   assert.equal(r.line, "Read 3 issues");
   assert.equal(h.reads.length, 1);
+  // A check already running may hold the old health: the new one runs after it, and lists nothing.
+  assert.deepEqual(h.checks, [{ list: "none", renew: true }]);
 });
 
 test("a failed listing turn says why, never \"no tools\" (2026-12-20: a signed-out CLI read as no tools)", async t => {

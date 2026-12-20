@@ -106,7 +106,7 @@ export type SourceSetupDeps = {
   store: SourceSetupStore;
   tools: SourceDirectory;
   /** The brief's sources (server/brief-sources.ts): the rows, a check, a preview. */
-  sources: { view(opts?: { check?: boolean }): Promise<SourcesView>; check(opts?: { list?: "none" | "wanted" | "all" }): Promise<void>; set(change: SourcesChange): Promise<SourcesView>; settled(): Promise<void> };
+  sources: { view(opts?: { check?: boolean }): Promise<SourcesView>; check(opts?: { list?: "none" | "wanted" | "all"; renew?: boolean }): Promise<void>; set(change: SourcesChange): Promise<SourcesView>; settled(): Promise<void> };
   /** The agent reader (null on an mcpproxy host): connectors, and one server's listing turn. */
   reader: () => AgentReader | null;
   run: CliRun;
@@ -162,8 +162,9 @@ export class SourceSetup {
     if (row.via === "codex") return done({ ok: false, error: "Reads need Claude Code or mcpproxy." });
     if (row.via === "pi") return done({ ok: false, error: piOnly() });
     if (row.health === "sign-in") {
-      // The health may predate a sign-in made outside Follow-up (/mcp in Claude Code): ask the CLI again first.
-      await this.d.sources.check({ list: "none" });
+      // The health may predate a sign-in made outside Follow-up (/mcp in Claude Code): ask the CLI again first,
+      // after any check already running (its health may be from before the sign-in).
+      await this.d.sources.check({ list: "none", renew: true });
       view = await this.d.sources.view();
       row = view.sources.find(s => s.server === server) ?? row;
       if (row.health === "sign-in") return done({ ok: false, signIn: true });
