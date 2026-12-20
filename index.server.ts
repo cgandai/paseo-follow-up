@@ -72,7 +72,7 @@ import { bundleCounts, exportBundle, importLinks, importWorkspace, markMoved, pa
 import { type State, type Workspace } from "./shared/model";
 import { bandNote, hotNote, hotWhere, lanesOf } from "./shared/coordination";
 import { createdItems } from "./server/created-items";
-import { registerPr } from "./server/register-pr";
+import { missingPrError, registerPr } from "./server/register-pr";
 import { TurnLoad } from "./server/turn-load";
 import { handoffsWaiting } from "./shared/coordination";
 import { loadLine } from "./shared/agent-text.mjs";
@@ -257,7 +257,7 @@ import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
 import { imageSupport, trustHarnessImageProviders } from "./server/image-support";
 import { TRIAGE_DEFAULTS, triageSettingsOf } from "./shared/issue-triage";
-import { forgeOf, gitlabParts, prOfUrl, repoOfKey, prKeyOf, refOf, samePrKey } from "./shared/forge";
+import { findPr, forgeOf, gitlabParts, prOfUrl, repoOfKey, prKeyOf, refOf, samePrKey } from "./shared/forge";
 
 /** Agent calls that only the main agent makes: one of these from a successor means the handover is in use. */
 const MAIN_WORK = new Set(["follow.sync", "follow.register-pr", "follow.obligation", "follow.done", "follow.acknowledge", "follow.exclude-stack", "follow.ask-question", "follow.record-answer", "follow.withdraw-question", "follow.needs-you"]);
@@ -1594,6 +1594,13 @@ export default function contribute(server: PluginServerContext) {
     const link = await linkedCaller(agentId, paseo);
     const workspaceId = link ? link.workspaceId : await callerWorkspaceId(agentId, paseo);
     let registered = prKeyOf(repo, number);
+    // register-checks-the-pr-exists (invariant 1059): a PR not tracked yet is checked with its host once (cost 1) before it is stored, so a
+    // mistyped slug is refused with the host's answer instead of showing as a dead, Closed PR. Uncertain: stored as before.
+    const tracked = (await store.snapshot()).workspaces.some(w => w.id === workspaceId && !!findPr(w.prs, registered));
+    if (!tracked) {
+      const refused = missingPrError(await github.prExists(repo, number), repo, number);
+      if (refused) throw new Error(refused);
+    }
     const result = await store.mutate(state => {
       const w = link ? linkedWorkspace(state, agentId, link) : agentWorkspace(state, agentId, "write", workspaceId, "pr");
       const { altered, key } = registerPr(w, agentId, { repo, number, stack, parentNumber, disposition, state: recorded, agentMerges });
@@ -1602,12 +1609,12 @@ export default function contribute(server: PluginServerContext) {
     });
     void engine.nudge(result.id); return { ...result, registered };
   });
-  handle(rpc.excludeStackRpc, async ({ agentId, stack, reason, obligationIds }, { paseo }) => {
+  handle(rpc.excludeStackRpc, async ({ agentId, stack, reason, obligationIds, prs }, { paseo }) => {
     await requireReady();
     const workspaceId = await callerWorkspaceId(agentId, paseo);
     const result = await store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId);
-      excludeStack(w, stack, reason, obligationIds, new Date().toISOString());
+      excludeStack(w, stack, reason, obligationIds, new Date().toISOString(), prs);
       return w;
     });
     void engine.nudge(result.id); return result;
@@ -1837,10 +1844,10 @@ export default function contribute(server: PluginServerContext) {
     const told = secret ? await secretRequests.decline(secret).catch(() => null) : plugin ? await alerts.tellRemoved(plugin.source, plugin.key, workspaceId!).catch(() => null) : null;
     return told ? { ...out, note: told } : out;
   });
-  handle(rpc.answerQuestionRpc, async ({ workspaceId, questionId, choice, words, action, images }, context) => {
+  handle(rpc.answerQuestionRpc, async ({ workspaceId, questionId, choice, words, action, images, asked }, context) => {
     await requireReady();
     // Images go only with a send (Copy and Put in chat send nothing).
-    return withImages(action === "send" || action === "resend" ? images : undefined, refs => engine.answer(workspaceId, questionId, choice, words, action, actorOf(context), refs));
+    return withImages(action === "send" || action === "resend" ? images : undefined, refs => engine.answer(workspaceId, questionId, choice, words, action, actorOf(context), refs, asked));
   });
   handle(rpc.declareDoneRpc, async ({ agentId, summary }, { paseo }) => { await requireReady(); return engine.declareDone(agentId, summary, await callerWorkspaceId(agentId, paseo, false)); });
   handle(rpc.acknowledgeRpc, async ({ agentId, batchId, outcome, result, humanOnly, waitingOn }, { paseo }) => {
@@ -2437,6 +2444,8 @@ export default function contribute(server: PluginServerContext) {
     rerunChecks: t => actions.rerunChecks(t),
     // The page's merge queue per repository (invariant 829): the developer's setting, else what the read found, a
     // Graphite label only where the repository ships through Graphite.
+    // Copy link copies Graphite's page where the repository ships through Graphite (Shipping PRs' workflow).
+    shipsViaGraphite: async repo => await prWorkflow.workflow(repo).catch(() => "github") === "graphite",
     queueFor: async (repo, found) => {
       const setting = prWorkflow.queueSetting(repo);
       if (setting) return resolveQueue({ setting, githubQueue: found.kind === "github", graphite: false });

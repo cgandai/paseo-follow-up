@@ -1,6 +1,7 @@
+import { clipText } from "./clip-text";
 import { realPrError } from "./pr-error";
 import { baseMergedLine, landingBranch, mergeBlockers } from "./pr-actions";
-import { carriesBriefWords, joinedAsks } from "./one-ask";
+import { alertCard, carriesBriefWords, joinedAsks } from "./one-ask";
 import { boundHistory } from "./history";
 import { leadsWithQuestionNumber } from "./question-title";
 import { questionFields } from "./section-search";
@@ -25,7 +26,7 @@ import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW, rowDetail } from "./hom
 import { filteredModel, filterKeeps } from "./filters";
 import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, CHIP_SLOP_DOWN, TOUCH_TARGET, chipLineTop } from "./row-chips";
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
-import { sideWidth } from "./split";
+import { sideWidth, SPLIT_FIELDS, splitFraction, toFraction } from "./split";
 import { withLiveStatus } from "./agent-load";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
@@ -195,8 +196,23 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "every-divider-is-saved",
+    why: "2026-12-20, the developer: \"remember the placement of the divider in the middle between the PR list and the PR itself, so when I drag it it stays there\". The Pull requests page dropped every drag (its split had no saved share), so a reload drew the default again. Every divider's share is a Display field in SPLIT_FIELDS; a dragged share reads back as itself, and before the host's read the device's last share draws.",
+    check() {
+      for (const [field, [lo, hi]] of Object.entries(SPLIT_FIELDS)) {
+        if (!(lo > 0 && lo < hi && hi < 1)) return `${field}: its range ${lo}..${hi} is not a share`;
+        for (const total of [1100, 1440, 1880]) {
+          const dragged = toFraction(Math.round(total * (lo + hi) / 2), total, [lo, hi]);
+          if (splitFraction({ pushed: dragged, ready: true, host: undefined, seed: undefined }) !== dragged) return `${field}: a drag at ${total} px doesn't read back`;
+          if (splitFraction({ pushed: null, ready: false, host: undefined, seed: dragged }) !== dragged) return `${field}: a reload at ${total} px draws the default before the saved share`;
+        }
+      }
+      return null;
+    },
+  },
+  {
     id: "the-index-is-on-the-right-and-resizable",
-    why: "2026-12-05, the developer, on the new view in a tab: its column of Needs you, Agents, PRs, Spec and linked and Tasks sat on the left, so it read as Paseo's sidebar and then a second sidebar, and its width was fixed. The index is the right side of a ResizableSplit, its share kept per device inside INDEX_SPLIT's bounds.",
+    why: "2026-12-05, the developer, on the new view in a tab: its column of Needs you, Agents, PRs, Spec and linked and Tasks sat on the left, so it read as Paseo's sidebar and then a second sidebar, and its width was fixed. The index is the right side of a ResizableSplit, its share saved per developer (Display view_index_fraction) inside INDEX_SPLIT's bounds.",
     check() {
       for (const total of [900, 1100, 1440, 2200]) {
         const side = sideWidth(indexDefaultFraction(total), total, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain);
@@ -442,15 +458,38 @@ export const INVARIANTS: Invariant[] = [
     id: "another-plugin-s-ask-is-one-needs-you-row",
     why: "2026-12-05, the attention-inbox proposal: five plugins flagged what needs a person five ways (a pill on every composer, a chat card, a list row, a red dot, a toast). Each live item another plugin sends about a tracked workspace is exactly one Needs-you item there, an expired one none, and its button only ever calls the plugin that sent it.",
     check(w, now) {
-      const items = liveNeedItems(w, now).filter(i => i.kind === "alert");
+      const live = liveNeedItems(w, now);
+      const items = live.filter(i => i.kind === "alert");
+      // one-request-one-item: an item a blocked task's card carries is shown as that card.
+      const onCards = live.flatMap(i => i.kind === "question" && i.alerts ? i.alerts.map(alertNeedKey) : []);
       for (const a of w.alerts ?? []) {
         const key = alertNeedKey(a);
-        const shown = items.filter(i => i.key === key).length;
+        const shown = items.filter(i => i.key === key).length + onCards.filter(k => k === key).length;
         const dismissed = isDismissedNeed(w, key, `${key}|${a.title}|${a.severity}`);
         if (a.action && a.action.plugin !== a.source) return `${key}: its button calls ${a.action.plugin}, not the plugin that sent it`;
         if (!w.enable_tracking || w.archived) continue;
         if (!alertLive(a, now) && shown) return `${key}: expired at ${a.expiresAt} but still in Needs you`;
         if (alertLive(a, now) && !dismissed && shown !== 1) return `${key}: live, shown ${shown} times in Needs you`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "one-request-one-item",
+    why: "2026-12-20, the developer: \"the agent requested me the same stuff multiple times\". Connecting an outside service took three steps, and at the sign-in step the connecting plugin's own row sat in Needs you beside the blocked task's Done card for the same sign-in: one request, two items and two counts. Another plugin's item about an agent's blocked ask is that card, and a blocked task has at most one open card.",
+    check(w, now) {
+      const live = liveNeedItems(w, now);
+      for (const i of live) {
+        if (i.kind !== "alert" || !i.agentId) continue;
+        const a = (w.alerts ?? []).find(x => alertNeedKey(x) === i.key);
+        const card = a ? alertCard(a, w.questions ?? [], w.obligations) : null;
+        if (card && live.some(x => x.kind === "question" && x.questionId === card.id)) return `${i.key}: shown beside ${card.id}, the card of the same ask`;
+      }
+      const open = new Map<string, string>();
+      for (const q of w.questions ?? []) {
+        if (q.via !== "task" || !q.taskId || !isOpen(q)) continue;
+        if (open.has(q.taskId)) return `task ${q.taskId}: two open cards (${open.get(q.taskId)}, ${q.id})`;
+        open.set(q.taskId, q.id);
       }
       return null;
     },
@@ -1104,6 +1143,23 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "a-display-cut-ends-at-a-word",
+    why: "2026-12-20, the developer: \"you had your \"needs you\" item title cut off btw\". A blocked task's Needs-you card carried the task's title cut at 120 characters, mid-word and with no \"…\" (\"… find the real cause, name i\"). A question keeps its task's title whole (up to QUESTION_TITLE_MAX) and the screen clamps it; a cap Follow-up needs cuts at a word with \"…\" (shared/clip-text.ts clipText).",
+    check(w) {
+      for (const q of w.questions ?? []) {
+        if (!q.taskId || q.answer || q.closed) continue;
+        const o = w.obligations.find(o => o.id === q.taskId);
+        const whole = o ? o.title.trim() : "";
+        if (!whole || q.title === whole || q.title.length >= whole.length) continue;
+        const kept = q.title.endsWith("\u2026") ? q.title.slice(0, -1) : null;
+        const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+        if (kept === null && lower(whole).startsWith(lower(q.title))) return `${q.id}'s title is its task's title cut without "…": "${q.title.slice(-30)}"`;
+        if (kept !== null && lower(whole).startsWith(lower(kept)) && /\S/.test(whole.charAt(kept.length)) && /\S$/.test(kept)) return `${q.id}'s title is cut inside a word: "…${kept.slice(-30)}…"`;
+      }
+      return null;
+    },
+  },
+  {
     id: "a-question-always-asks-the-developer-something",
     why: "2026-11-12 Q48: a task the agent marked blocked on a PR became an open question whose text was the task's evidence, with no options, in the developer's Needs you; they answered \"what's the question to me?\". A task asks only when blocked on the developer, with its own ask (shared/model.ts blockedOnDeveloper, server/questions.ts syncTaskQuestions).",
     check(w, now) {
@@ -1113,7 +1169,7 @@ export const INVARIANTS: Invariant[] = [
         if (q.taskId && q.taskRevision !== null) {
           const o = w.obligations.find(o => o.id === q.taskId);
           if (!o || !blockedOnDeveloper(o)) return `${q.id} is open for a task that isn't blocked on the developer`;
-          if (q.question !== o.ask!.trim()) return `${q.id} asks "${q.question.slice(0, 60)}" instead of its task's question`;
+          if (q.question !== o.ask!.trim()) return `${q.id} asks "${clipText(q.question, 60)}" instead of its task's question`;
         }
       }
       return null;

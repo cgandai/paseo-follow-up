@@ -39,7 +39,8 @@ test("slack-off-means-zero: the switch starts off, per machine, and takes both t
   assert.equal(featureOn("slack", {}), false, "unset is off");
   assert.equal(featureOn("slack", null), false, "unknown is off for a feature that starts off");
   assert.equal(featureOn("slack", { enable_slack: true }), true);
-  assert.equal(displayPreferences.schema.parse({}).enable_slack, false);
+  assert.equal("enable_slack" in displayPreferences.schema.parse({}), false, "unset is never written (invariant 1107)");
+  assert.equal(featureOn("slack", displayPreferences.schema.parse({})), false, "unset reads off");
   assert.equal(SETTING_SCOPE.display.enable_slack, "machine", "the tokens are per host, so the switch is never copied");
   for (const tool of ["slack_status", "slack_act"]) {
     assert.ok(featuresOff(null).includes(tool), `${tool} is not offered while off`);
