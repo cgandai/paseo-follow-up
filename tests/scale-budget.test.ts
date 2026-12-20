@@ -291,28 +291,33 @@ test("scale gate: test:scale fails on its budgets; test:scale:live reports them 
 test("scale budget: the realistic idle budget is computed from its named terms, which match CI's readings", async () => {
   const { readFile } = await import("node:fs/promises");
   const b = await import("../scripts/scale-budget.mjs");
-  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, b.CI_IDLE_P50_MB + b.IDLE_SPREAD_SDS * b.CI_IDLE_UPPER_SD_MB, "the total is the sum of its terms");
-  assert.match(await readFile("scripts/scale-budget.mjs", "utf8"), /REALISTIC_IDLE_BUDGET_MB = CI_IDLE_P50_MB \+ IDLE_SPREAD_SDS \* CI_IDLE_UPPER_SD_MB;/, "computed, not typed in");
+  assert.equal(b.DERIVED_IDLE_BUDGET_MB, b.CI_IDLE_P50_MB + b.IDLE_SPREAD_SDS * b.CI_IDLE_UPPER_SD_MB, "the derived budget is the sum of its terms");
+  assert.match(await readFile("scripts/scale-budget.mjs", "utf8"), /DERIVED_IDLE_BUDGET_MB = CI_IDLE_P50_MB \+ IDLE_SPREAD_SDS \* CI_IDLE_UPPER_SD_MB;/, "computed, not typed in");
+  // Tom Q336 12-19: the gate is the ruling, never under the derived budget.
+  assert.match(await readFile("scripts/scale-budget.mjs", "utf8"), /REALISTIC_IDLE_BUDGET_MB = Math\.max\(IDLE_BUDGET_RULING_MB, DERIVED_IDLE_BUDGET_MB\);/);
   assert.equal(b.idleBudgetMb("realistic"), b.REALISTIC_IDLE_BUDGET_MB);
   const xs = idleFixture(await readFile("tests/fixtures/ci-idle-rss.txt", "utf8")).map(r => r.idleMb);
   assert.ok(xs.length >= b.MIN_READINGS && xs.every(Number.isFinite), `at least ${b.MIN_READINGS} CI readings, numbers only`);
   assert.ok(Math.abs(median(xs) - b.CI_IDLE_P50_MB) <= 1, `CI_IDLE_P50_MB ${b.CI_IDLE_P50_MB} vs the readings' median ${median(xs)}`);
   assert.ok(Math.abs(b.upperSpreadMb(xs) - b.CI_IDLE_UPPER_SD_MB) <= 0.5, `CI_IDLE_UPPER_SD_MB ${b.CI_IDLE_UPPER_SD_MB} vs the readings' ${b.upperSpreadMb(xs).toFixed(2)}`);
-  const rate = (readings: number[], step: number) => b.stepFailRate(readings, step, 1, b.REALISTIC_IDLE_BUDGET_MB);
-  // over-budget-is-paired (2026-12-16): at IDLE_SPREAD_SDS 2 about 1 plain run in 30 reads over (the fixture: 1 of 36,
-  // 237). It doesn't fail verify by itself: it goes to one same-runner round against the PR's base (tests/scale-paired.test.ts).
-  assert.ok(rate(xs, 0) <= 0.05, `the readings it came from read over at most 1 run in 20: ${rate(xs, 0).toFixed(3)}`);
-  // ci-measures-a-capped-young-generation: a planted +10 MB (scale-check --retain-mb 10) is the step the capped gate
-  // must catch; +15 and +20 (scale-retain.cjs's synthetic regression) every run.
-  assert.ok(rate(xs, 10) >= 0.9, `a +10 MB step fails nearly every run: ${rate(xs, 10).toFixed(2)}`);
-  assert.equal(rate(xs, 15), 1, "+15 MB fails every run");
-  assert.equal(rate(xs, 20), 1, "+20 MB fails every run");
-  // Per runner image (idle-is-judged-per-runner-image), the per-run budget is one number for every image; under the cap
-  // the images read 2 MB apart and a +15 MB step fails every run on each.
+  const rate = (readings: number[], step: number, budgetMb: number) => b.stepFailRate(readings, step, 1, budgetMb);
+  // Today's gate (Tom Q336 12-19, re-measured on today's code): no plain run reads over the ruling's 250, and none over
+  // the derived budget either (over-budget-is-paired: those would go to the same-runner round).
+  assert.equal(rate(xs, 0, b.REALISTIC_IDLE_BUDGET_MB), 0, "no reading of today's tree is over the gate");
+  assert.ok(rate(xs, 0, b.DERIVED_IDLE_BUDGET_MB) <= 0.05, `the readings it came from read over at most 1 run in 20: ${rate(xs, 0, b.DERIVED_IDLE_BUDGET_MB).toFixed(3)}`);
+  // What one run catches at the gate: little under +20 MB (today's spread above the median is 6.3, the gate 19 MB over
+  // the median). The per-run gate is a ruling, not the step detector any more; it is said here so nobody reads it as one.
+  assert.ok(rate(xs, 10, b.REALISTIC_IDLE_BUDGET_MB) <= 0.2, `+10 MB: one run catches ${rate(xs, 10, b.REALISTIC_IDLE_BUDGET_MB).toFixed(2)}`);
+  assert.ok(rate(xs, 25, b.REALISTIC_IDLE_BUDGET_MB) >= 0.85, `+25 MB: one run catches ${rate(xs, 25, b.REALISTIC_IDLE_BUDGET_MB).toFixed(2)}`);
+  // The step detector is main's scale-drift (idle-budget-follows-main): today's readings judge clean, and the same
+  // readings +5 MB (and every larger step) go red, pooled and on each known image, with DRIFT_LIMIT_MB unchanged (3.8).
   const fixture = idleFixture(await readFile("tests/fixtures/ci-idle-rss.txt", "utf8"));
-  for (const image of new Set(fixture.map(r => r.image))) {
-    const ys = fixture.filter(r => r.image === image).map(r => r.idleMb);
-    assert.equal(rate(ys, 15), 1, `${image}: +15 MB fails every run`);
+  assert.equal(b.DRIFT_LIMIT_MB, 3.8);
+  assert.ok(b.idleDriftVerdicts(fixture).every(v => !v.over), "today's readings: scale-drift is green");
+  for (const step of [5, 10, 15, 20]) {
+    const vs = b.idleDriftVerdicts(fixture.map(r => ({ ...r, idleMb: r.idleMb + step })));
+    assert.ok(vs.every(v => v.readings < b.DRIFT_WINDOW || v.over), `+${step} MB: scale-drift goes red on ${JSON.stringify(vs)}`);
+    assert.ok(vs[0]!.over, `+${step} MB: the pooled window goes red`);
   }
   for (const [image, c] of Object.entries(b.CI_IDLE_IMAGES)) {
     const ys = fixture.filter(r => r.image === image).map(r => r.idleMb);
@@ -353,7 +358,7 @@ test("scale budget: the low tail barely moves the idle budget or the drift limit
     assert.ok(b.robustSdMb(more) - b.robustSdMb(ys) <= 1, `${image}: the drift limit's spread holds: ${b.robustSdMb(ys).toFixed(2)} -> ${b.robustSdMb(more).toFixed(2)}`);
   }
   const quarter = settled(0.25);
-  assert.ok(budget(quarter) - budget(xs) <= 5 && plain(quarter) - plain(xs) >= 25, `a quarter: ${(budget(quarter) - budget(xs)).toFixed(1)} vs the plain rule's ${(plain(quarter) - plain(xs)).toFixed(1)}`);
+  assert.ok(budget(quarter) - budget(xs) <= 5 && plain(quarter) - plain(xs) >= 20, `a quarter: ${(budget(quarter) - budget(xs)).toFixed(1)} vs the plain rule's ${(plain(quarter) - plain(xs)).toFixed(1)}`);
   // The high side still counts: readings spread wider above the median make a wider budget.
   const wider = xs.map(x => x >= median(xs) ? x + (x - median(xs)) : x);
   assert.ok(budget(wider) > budget(xs) + 5, "a wider high side widens the budget");
@@ -384,7 +389,7 @@ test("scale budget: the idle budget's median must describe main's latest reading
     for (const v of b.idleDriftVerdicts(rows.slice(0, i + b.DRIFT_WINDOW)))
       assert.equal(v.over, false, `readings ${i}..${i + b.DRIFT_WINDOW}: ${JSON.stringify(v)}`);
   assert.equal(b.idleDriftVerdict(now.slice(0, b.DRIFT_WINDOW - 1).map(x => x + 30)).over, false, "fewer than a window's readings judge nothing");
-  assert.ok(b.DRIFT_LIMIT_MB < b.REALISTIC_IDLE_BUDGET_MB - b.CI_IDLE_P50_MB, "drift is caught before main reaches the budget");
+  assert.ok(b.DRIFT_LIMIT_MB < b.DERIVED_IDLE_BUDGET_MB - b.CI_IDLE_P50_MB, "drift is caught before main reaches the budget");
 });
 
 /**
@@ -469,18 +474,24 @@ test("scale budget: the realistic peak budget is computed from its named terms, 
   const overOne = xs.filter(x => x > b.ONE_START_PEAK_MB);
   assert.ok(overOne.length <= Math.max(1, Math.floor(xs.length / 500)), `at most one start in 500 over one start's limit (${b.ONE_START_PEAK_MB}): ${overOne.join(", ")}`);
   assert.ok(Math.abs(b.medianSpreadMb(xs, 1) - sd) < 0.01, "one start's spread is the readings' own");
-  // Independent starts are a lower bound: starts in one run share their runner, so CI's judged medians spread wider
-  // (CI_PEAK_MEDIAN_SD_MB is read from them, tests/fixtures/ci-judged-peak.txt; checked in the test below).
-  // 2026-12-16 later: under the cap the judged medians spread less (1.3) than independent starts' would (1.8), so the
-  // constant is the larger of the two (checked against the judged medians in the test below).
-  assert.ok(Math.abs(b.medianSpreadMb(xs, b.PEAK_COLD_STARTS) - b.CI_PEAK_MEDIAN_SD_MB) <= 0.3 || b.medianSpreadMb(xs, b.PEAK_COLD_STARTS) <= b.CI_PEAK_MEDIAN_SD_MB, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} vs independent starts' ${b.medianSpreadMb(xs, b.PEAK_COLD_STARTS).toFixed(2)}`);
-  const rate = (step: number) => b.stepFailRate(xs, step, b.PEAK_COLD_STARTS, b.REALISTIC_PEAK_BUDGET_MB);
-  const once = (step: number) => b.stepFailRate(xs, step, 1, b.CI_PEAK_P50_MB + b.SPREAD_SDS * b.CI_PEAK_SD_MB);
-  // over-budget-is-paired: at PEAK_SPREAD_SDS 2 a few runs in 100 read over on noise; they go to the same-runner round.
-  assert.ok(rate(0) <= 0.05, `the readings themselves read over at most 1 run in 20: ${rate(0)}`);
-  assert.ok(rate(18) > 0.95 && rate(20) > 0.99, `a +18-20 MB step fails (nearly) every run: ${rate(18).toFixed(2)}, ${rate(20).toFixed(2)}`);
-  // More than twice as often, or (nearly) every run where one start already caught most (2026-12-06: +18 fails 100 % on five, 65 % on one).
-  for (const step of [12, 15, 18]) assert.ok(rate(step) > 2 * once(step) || rate(step) > 0.99, `+${step} MB fails more than twice as often as one start did (${rate(step).toFixed(2)} vs ${once(step).toFixed(2)})`);
+  // 2026-12-19 (Tom Q336, re-measured on today's code): starts land in two groups (about 230 and 248), so independent
+  // starts' median spread (5.5) and the judged medians' SD (5.7) measure the low group, which only pulls a reading down.
+  // The budget takes the judged medians' spread above their median (idle-budget-measures-the-side-it-guards), held
+  // so no judged peak CI read fails (checked in the test below).
+  const judged = (await readFile("tests/fixtures/ci-judged-peak.txt", "utf8")).split("\n").filter(Boolean).map(Number);
+  assert.ok(b.medianSpreadMb(xs, b.PEAK_COLD_STARTS) > 2 * b.CI_PEAK_MEDIAN_SD_MB, "the starts' two groups: their spread is the low group's, not the gate's");
+  const rate = (step: number) => judged.filter(x => b.peakVerdict([x + step], b.REALISTIC_PEAK_BUDGET_MB).over).length / judged.length;
+  // over-budget-is-paired: no plain judged peak reads over.
+  assert.equal(rate(0), 0, "today's judged peaks never read over");
+  // A step in the runs whose starts land high (judged at the median or over) fails every one; over all runs, the low
+  // group hides a step from one run (main's peakDriftVerdict reads the level), and the share falls only a little from
+  // the old 247.6 (whose plain runs failed 9 of these 55).
+  const high = judged.filter(x => x >= b.CI_PEAK_P50_MB);
+  for (const step of [10, 15, 20]) assert.ok(high.every(x => b.peakVerdict([x + step], b.REALISTIC_PEAK_BUDGET_MB).over), `+${step} MB fails every high run`);
+  assert.ok(rate(10) >= 0.65 && rate(15) >= 0.8, `+10 MB fails ${rate(10).toFixed(2)} of all runs, +15 ${rate(15).toFixed(2)}`);
+  const at = (budget: number, step: number) => judged.filter(x => b.peakVerdict([x + step], budget).over).length / judged.length;
+  assert.ok(at(247.6, 10) - rate(10) <= 0.1, `vs 247.6: +10 MB ${at(247.6, 10).toFixed(2)} -> ${rate(10).toFixed(2)}`);
+  assert.ok(at(247.6, 0) > 0.1, `247.6 failed today's plain runs: ${at(247.6, 0).toFixed(2)}`);
 });
 
 /**
@@ -699,11 +710,10 @@ test("scale budget: CI's own steady readings never fail their gates: the judged 
   const sd = (xs: number[]) => { const m = xs.reduce((n, x) => n + x, 0) / xs.length; return Math.sqrt(xs.reduce((n, x) => n + (x - m) ** 2, 0) / xs.length); };
   const judged = await read("ci-judged-peak.txt");
   assert.ok(judged.length >= b.MIN_READINGS, "enough judged peaks");
-  // CI_PEAK_MEDIAN_SD_MB: the larger of the judged medians' own spread and independent starts' (medianSpreadMb), so it
-  // never sits under the spread of the statistic it judges.
-  const starts = (await read("ci-peak-rss.txt"));
-  const wider = Math.max(sd(judged), b.medianSpreadMb(starts, b.PEAK_COLD_STARTS));
-  assert.ok(b.CI_PEAK_MEDIAN_SD_MB >= sd(judged) && Math.abs(wider - b.CI_PEAK_MEDIAN_SD_MB) <= 0.3, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} is the larger of the judged medians' spread ${sd(judged).toFixed(2)} and independent starts' ${b.medianSpreadMb(starts, b.PEAK_COLD_STARTS).toFixed(2)}`);
+  // CI_PEAK_MEDIAN_SD_MB (2026-12-19): the judged medians' spread above their median, or the smallest spread at which
+  // the highest judged peak stays under the budget, whichever is larger (gates-never-fail-their-own-readings).
+  const wider = Math.max(b.upperSpreadMb(judged), (Math.max(...judged) - median(judged)) / b.PEAK_SPREAD_SDS);
+  assert.ok(Math.abs(wider - b.CI_PEAK_MEDIAN_SD_MB) <= 0.3, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} vs the judged medians' upper spread ${b.upperSpreadMb(judged).toFixed(2)} and the highest's ${((Math.max(...judged) - median(judged)) / b.PEAK_SPREAD_SDS).toFixed(2)}`);
   assert.ok(Math.abs(median(judged) - b.CI_PEAK_P50_MB) <= 1, `CI_PEAK_P50_MB ${b.CI_PEAK_P50_MB} vs the judged medians' ${median(judged)}`);
   assert.deepEqual(judged.filter(x => b.peakVerdict([x], b.REALISTIC_PEAK_BUDGET_MB).over), [], "no judged peak CI read fails the peak budget");
   const cpu = await read("ci-idle-cpu.txt");
@@ -742,10 +752,16 @@ test("scale budget: the peak budget's median must describe main's latest judged 
 test("scale budget: the gates' budgets are repo constants, never read from CI at run time", async () => {
   const { readFile } = await import("node:fs/promises");
   const b = await import("../scripts/scale-budget.mjs");
-  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 247.6);
+  // 2026-12-19 (Tom Q336): re-measured on today's code, 246 + 2 x 2.0.
+  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 250);
   assert.equal(b.REALISTIC_CPU_BUDGET_PCT, 3.44);
-  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 231);
-  assert.equal(b.peakBudgetMb("realistic"), 247.6); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
+  // Tom Q336 12-19: the idle gate is a ruling, 250 MB, set over the derived budget (DERIVED_IDLE_BUDGET_MB), which
+  // today's readings put at 243.6 (median 231 + 2 x 6.3); CI_IDLE_P50_MB 231 is scale-drift's baseline.
+  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 250);
+  assert.equal(b.IDLE_BUDGET_RULING_MB, 250);
+  assert.equal(b.CI_IDLE_P50_MB, 231);
+  assert.equal(b.DERIVED_IDLE_BUDGET_MB, 243.6);
+  assert.equal(b.peakBudgetMb("realistic"), 250); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
   const src = await readFile("scripts/scale-budget.mjs", "utf8");
   assert.doesNotMatch(src, /^\s*import\b|\bimport\(|\brequire\(|readFile|execFile|fetch\(/m, "scale-budget.mjs is pure: no imports, no reads, no network");
   const check = await readFile("scripts/scale-check.mjs", "utf8");

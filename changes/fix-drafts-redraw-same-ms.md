@@ -1,1 +1,0 @@
-- On a card with several decisions, Add note always opens its note field.
