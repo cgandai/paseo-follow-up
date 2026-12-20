@@ -2,28 +2,26 @@
 
 **Every agent, one inbox.**
 
-Your agents work in parallel. Your attention doesn't. Agent tools are organised around chats: you visit each one to
-find out whether it needs you. Follow-up is a Paseo plugin organised around your attention instead. The work comes to
-you, in one place, ranked.
+Your agents work in parallel. Your attention doesn't. Agent tools are organised around chats you visit one by one;
+Follow-up is organised around your attention instead. The work comes to you, in one place, ranked.
 
 ## What it does
 
 - **Every workspace in one place.** All your workspaces, across every project and every Paseo host, on one screen,
-  each with its state, a one-line summary, and the issues, threads and docs it's about.
+  each with its state, a summary, and the issues, threads and docs it's about.
 - **One inbox of what needs you, ranked by AI.** Questions, failed checks, reviews and merges from every workspace in
-  one list. Agents ask for decisions as cards with lettered options and a recommendation, so you answer in seconds, right from the
-  row. Your other Paseo plugins can put what they need from you there too.
+  one list. Agents ask for decisions as cards with lettered options and a recommendation, answered in seconds from the row. Your other Paseo plugins can put what they need from you there too.
 - **Automatic follow-ups, through merge, deploy and after.** Failed checks, conflicts and review comments go back to
   the agent that made the PR. After the merge, its tasks come due when the PR deploys or on a set day.
 - **Every pull request you're on,** GitHub and GitLab, on one page sorted by what each needs from you. Approve, merge
-  and review from there.
+  and review from there, or preview any PR link on hover. Merges use your merge queue.
 - **Dispatch starts new work** from a Linear issue, a link or a sentence: Follow-up makes the workspace, starts the
   agent and tracks it.
-- **An Assistant that knows all of it.** Ask one agent with every workspace's context anything from Home's search box.
-  It answers, or passes your words to the agent doing the work. Each day it has a message for you: what moved and your
-  main tasks.
-- **Catch up** after a meeting or a morning away, one card at a time, on the desktop or your phone.
-- **PR statistics** show who opens, merges and reviews PRs, and how long PRs wait for a first review.
+- **An Assistant that knows all of it.** Ask one agent with every workspace's context anything from Home.
+  It answers, or passes your words to the right agent. Each day it has a message for you: what moved and your
+  main tasks. Message it from your phone through your own Telegram bot.
+- **Catch up** after a meeting or a morning away, one card at a time, on desktop or phone.
+- **PR statistics** show who opens, merges and reviews PRs, and how long reviews take.
 - **Any provider:** agents on Claude Code, Codex, OpenCode, Pi, Copilot, Cursor and more get every Follow-up feature.
 
 It never merges, requests reviewers, archives, answers a question for you or wakes a resting agent on its own.
