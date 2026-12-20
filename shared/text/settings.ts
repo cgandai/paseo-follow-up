@@ -72,7 +72,7 @@ export default texts(() => ({
           enable_compass: ["Compass", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_prs: ["Pull requests", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_prs_sidebar_row: ["Pull requests in the sidebar", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
-          enable_one_sidebar_row: ["One sidebar row", "Name of the Chats & display setting that puts Follow-up's sidebar entries on one row, as listed on the settings-sync card's list of what differs."],
+          sidebar_rows: ["One sidebar row", "Name of the Chats & display setting that puts Follow-up's sidebar entries on one row, as listed on the settings-sync card's list of what differs."],
           enable_issues: ["Issue triage", "Name of the Pull requests setting that turns the Issues tab on, as listed on the settings-sync card's list of what differs."],
           issue_triage: ["Issue triage's settings", "Name of the Pull requests settings for the Issues tab (repositories, which issues, buttons, look-alikes), as listed on the settings-sync card's list of what differs."],
           view_choices: ["Choices on Follow-up's pages", "Name of the Chats & display setting that keeps the view choices made on Follow-up's pages (the Pull requests page's tab, PR statistics' period and sort), as listed on the settings-sync card's list of what differs."],

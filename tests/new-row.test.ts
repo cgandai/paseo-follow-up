@@ -32,12 +32,14 @@ async function open() {
   return { rows, shown, push, close };
 }
 
-test("the New row shows by default, and an unreadable or missing switch keeps it (unknown is not off)", { timeout: 60_000 }, async () => {
+test("with four rows the New row shows by default, and a missing switch keeps it (unknown is not off)", { timeout: 60_000 }, async () => {
   const c = await open();
   try {
-    assert.equal(c.shown(), 1, "registered at start");
+    assert.equal(c.shown(), 0, "unread is the default, one row: Dispatch is a button on Follow-up's row (one-sidebar-row)");
+    await c.push({ sidebar_rows: "four" });
+    assert.equal(c.shown(), 1, "four rows: registered");
     assert.equal(c.rows.find(r => r.id === "new")?.title, ownedTitle(NEW_NAME), "Paseo's Settings → Sidebar lists it under the name, owned (invariant 332)");
-    await c.push({});
+    await c.push({ sidebar_rows: "four", home_sort: "recent" });
     assert.equal(c.shown(), 1, "a document without the field keeps the row");
   } finally { c.close(); }
 });
@@ -45,13 +47,14 @@ test("the New row shows by default, and an unreadable or missing switch keeps it
 test("off removes the row and on brings it back, live, with nothing else unregistered", { timeout: 60_000 }, async () => {
   const c = await open();
   try {
-    await c.push({ enable_new_sidebar_row: false });
+    await c.push({ sidebar_rows: "four", enable_new_sidebar_row: false });
     assert.equal(c.shown(), 0, "off: no New row");
     assert.equal(c.rows.filter(r => r.id === "follow-up-overview" && r.on).length, 1, "Follow-up's own row stays");
-    await c.push({ enable_new_sidebar_row: true });
+    await c.push({ sidebar_rows: "four", enable_new_sidebar_row: true });
     assert.equal(c.shown(), 1, "on again: one row, never two");
-    await c.push({ enable_new_sidebar_row: true });
-    assert.equal(c.rows.filter(r => r.id === "new").length, 2, "an unchanged value registers nothing new");
+    const registered = c.rows.filter(r => r.id === "new").length;
+    await c.push({ sidebar_rows: "four", enable_new_sidebar_row: true });
+    assert.equal(c.rows.filter(r => r.id === "new").length, registered, "an unchanged value registers nothing new");
   } finally { c.close(); }
 });
 
