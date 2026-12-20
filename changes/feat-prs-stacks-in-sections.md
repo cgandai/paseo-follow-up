@@ -1,2 +1,2 @@
-- Pull requests: the Group by stack switch and its cards are gone. Inside each section, a stack's pull requests sit together, connected, where its most urgent one sorts.
+- Pull requests: Group by stack now keeps your sections. Inside each one, a stack's pull requests sit together, connected, where its most urgent one sorts; the stack cards are gone.
 - Every section shows what it is sorted by, and a stack split over two sections says where its other pull requests are.

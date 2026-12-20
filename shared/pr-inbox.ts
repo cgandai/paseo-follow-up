@@ -643,12 +643,12 @@ export function linkedRow(p: InboxPr, logins: readonly string[], now: number): R
 }
 
 /**
- * Rows in a sort (invariant 1101): every sort keeps a stack whole and in order (head first, base last), the block placed
- * by its best PR under that sort (Updated: its newest; Waiting longest: its oldest; Title: its first title; Changes: its
- * largest). Ties fall to the best PR's key, never the input's order.
+ * Rows in a sort. Updated and Waiting longest keep a stack whole and in order (head first, base last), placed by its newest
+ * (or oldest) PR; Title and Changes go flat unless `blocks` (Group by stack on, invariant 1101), when every sort keeps a
+ * stack whole and places it by its best PR under that sort. Ties fall to the best PR's key, never the input's order.
  * Merged rows sort by when they merged, newest first.
  */
-export function sortRows(rows: Row[], sort: SortKey, stacks: Map<string, Stack>, section: AnySection): Row[] {
+export function sortRows(rows: Row[], sort: SortKey, stacks: Map<string, Stack>, section: AnySection, blocks = sort === "updated" || sort === "waiting"): Row[] {
   const when = (r: Row) => section === "merging" && r.pr.mergedAt ? r.pr.mergedAt : r.pr.updatedAt;
   const size = (r: Row) => r.pr.additions + r.pr.deletions;
   // Before: a sorts ahead of b under the section's sort.
@@ -656,6 +656,7 @@ export function sortRows(rows: Row[], sort: SortKey, stacks: Map<string, Stack>,
     : sort === "changes" ? size(b) - size(a)
     : sort === "waiting" ? when(a) - when(b) : when(b) - when(a);
   const tie = (a: Row, b: Row) => by(a, b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  if (!blocks) return [...rows].sort(tie);
   const groups = new Map<string, Row[]>();
   for (const r of rows) { const id = stacks.get(r.key)?.id ?? r.key; groups.set(id, [...groups.get(id) ?? [], r]); }
   const ordered = [...groups.values()].map(g => {

@@ -1,7 +1,7 @@
 /**
- * Stacks on the Pull requests page (docs/prs.md, Stacks in sections, shared/pr-stacks.ts): the rail and place every stacked row
- * draws, and the quiet line that opens a stack's block inside its section (its name, where its other PRs sit, Copy
- * stack).
+ * Stacks on the Pull requests page (docs/prs.md#group-by-stack, shared/pr-stacks.ts): the header's Group by stack
+ * switch, the rail and place every stacked row draws, and, grouped, the quiet line that opens a stack's block inside its
+ * section (its name, where its other PRs sit, Copy stack).
  */
 import { useEffect, useRef } from "react";
 import { Platform, View } from "react-native";
@@ -58,8 +58,25 @@ export function StackPlace({ theme, row, stack, elsewhere = [], size = 12, fontS
   </View>;
 }
 
+/** The header's Group by stack switch: kept per developer (`prs_group`); on a phone an icon of the same size as its neighbours. */
+export function GroupToggle({ theme, compact, on, onChange }: { theme: Theme; compact: boolean; on: boolean; onChange: (on: boolean) => void }) {
+  const c = theme.colors; const tr = useText();
+  const label = tr("prs.stack.group");
+  // Hover says what it is on every width (the phone's word is short); the switch's name is the whole label.
+  const node = useTitle(label);
+  const ink = on ? c.accent : c.foregroundMuted;
+  return <View ref={node} collapsable={false}>
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={label} onPress={() => onChange(!on)}
+      style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: compact ? 44 : 28, minWidth: compact ? 44 : undefined, paddingHorizontal: compact ? 10 : 10, borderRadius: 6, borderWidth: 1,
+        borderColor: on ? withAlpha(c.accent, 0.45) : c.border, backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.08 : 0.16) : hovered(state) ? c.surface1 : "transparent" })}>
+      <Icon name="Layers" size={compact ? 16 : 13} color={ink} />
+      <Text numberOfLines={1} style={{ color: on ? c.accent : c.foreground, fontSize: compact ? 13 : 12, lineHeight: 16, fontWeight: on ? "600" : "500" }}>{compact ? tr("prs.stack.groupShort") : label}</Text>
+    </Pressable>
+  </View>;
+}
+
 /**
- * Invariant 1101: the quiet line over a stack's block in its section. The rail starts here and runs
+ * Grouped by stack (invariant 1101): the quiet line over a stack's block in its section. The rail starts here and runs
  * down through the block's rows; the line names the stack, says where its other PRs sit ("+1 in Returned to you", the
  * hover names them) and offers Copy stack. `left`: where the row's title starts, so the name lines up with it.
  */
