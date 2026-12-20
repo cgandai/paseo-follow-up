@@ -3,6 +3,7 @@
    exists. It goes through the owner's account chain like every read; for GitLab, glab reads the merge request. It
    refuses only on the host's own not-found answer: no signed-in account sees the repository, or the repository has no
    such number. The refusal (`missingPrError`) names the slug and where to check it. Anything uncertain (GitHub off, a
-   critical budget, a rate limit, a failed read, glab missing) stores the PR as before, and a PR already tracked is never
+   critical budget, a rate limit, a failed read, glab missing, or a repository paseo-forgejo knows or could serve:
+   GitHub not seeing it proves nothing, invariant 1004) stores the PR as before, and a PR already tracked is never
    read again here. 2026-12-18, issue #1026: an agent registered a PR under a mistyped org. Follow-up stored it, and it
    showed as a dead link, Closed, until its files were edited by hand. Guarded by `tests/register-pr-slug.test.ts`.

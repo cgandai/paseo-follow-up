@@ -598,6 +598,8 @@ export class Github {
         return "found";
       } catch (error) { return (error as { status?: number })?.status === 404 ? "no-pr" : "unknown"; }
     }
+    // A Forgejo repository is `owner/name` too and GitHub never sees it (invariant 1004): only its plugin can say.
+    if (this.onForgejo(repo)) return "unknown";
     if (await this.off()) return "unknown";
     const [owner, name] = repo.split("/");
     if (budgetTier(this.budgetOf(owner), this.now()) === "critical") return "unknown";
@@ -607,7 +609,8 @@ export class Github {
       if (errors.some(e => e.type === "RATE_LIMITED" || e.type === "RATE_LIMIT")) return "unknown";
       const notFound = (at: number) => errors.some(e => e.type === "NOT_FOUND" && Array.isArray(e.path) && e.path.length === at);
       const repository = payload?.data?.repository;
-      if (repository === null && notFound(1)) return "no-repo";
+      // GitHub not seeing a repository proves nothing while paseo-forgejo could serve it (invariant 1004).
+      if (repository === null && notFound(1)) return this.forgejo && await this.forgejo.available() ? "unknown" : "no-repo";
       if (repository && repository.pullRequest === null) return "no-pr";
       return repository?.pullRequest ? "found" : "unknown";
     } catch { return "unknown"; }
