@@ -1,7 +1,7 @@
 import { clipText } from "./clip-text";
 import { realPrError } from "./pr-error";
 import { baseMergedLine, landingBranch, mergeBlockers } from "./pr-actions";
-import { carriesBriefWords, joinedAsks } from "./one-ask";
+import { alertCard, carriesBriefWords, joinedAsks } from "./one-ask";
 import { boundHistory } from "./history";
 import { leadsWithQuestionNumber } from "./question-title";
 import { questionFields } from "./section-search";
@@ -443,15 +443,38 @@ export const INVARIANTS: Invariant[] = [
     id: "another-plugin-s-ask-is-one-needs-you-row",
     why: "2026-12-05, the attention-inbox proposal: five plugins flagged what needs a person five ways (a pill on every composer, a chat card, a list row, a red dot, a toast). Each live item another plugin sends about a tracked workspace is exactly one Needs-you item there, an expired one none, and its button only ever calls the plugin that sent it.",
     check(w, now) {
-      const items = liveNeedItems(w, now).filter(i => i.kind === "alert");
+      const live = liveNeedItems(w, now);
+      const items = live.filter(i => i.kind === "alert");
+      // one-request-one-item: an item a blocked task's card carries is shown as that card.
+      const onCards = live.flatMap(i => i.kind === "question" && i.alerts ? i.alerts.map(alertNeedKey) : []);
       for (const a of w.alerts ?? []) {
         const key = alertNeedKey(a);
-        const shown = items.filter(i => i.key === key).length;
+        const shown = items.filter(i => i.key === key).length + onCards.filter(k => k === key).length;
         const dismissed = isDismissedNeed(w, key, `${key}|${a.title}|${a.severity}`);
         if (a.action && a.action.plugin !== a.source) return `${key}: its button calls ${a.action.plugin}, not the plugin that sent it`;
         if (!w.enable_tracking || w.archived) continue;
         if (!alertLive(a, now) && shown) return `${key}: expired at ${a.expiresAt} but still in Needs you`;
         if (alertLive(a, now) && !dismissed && shown !== 1) return `${key}: live, shown ${shown} times in Needs you`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "one-request-one-item",
+    why: "2026-12-20, the developer: \"the agent requested me the same stuff multiple times\". Connecting an outside service took three steps, and at the sign-in step the connecting plugin's own row sat in Needs you beside the blocked task's Done card for the same sign-in: one request, two items and two counts. Another plugin's item about an agent's blocked ask is that card, and a blocked task has at most one open card.",
+    check(w, now) {
+      const live = liveNeedItems(w, now);
+      for (const i of live) {
+        if (i.kind !== "alert" || !i.agentId) continue;
+        const a = (w.alerts ?? []).find(x => alertNeedKey(x) === i.key);
+        const card = a ? alertCard(a, w.questions ?? [], w.obligations) : null;
+        if (card && live.some(x => x.kind === "question" && x.questionId === card.id)) return `${i.key}: shown beside ${card.id}, the card of the same ask`;
+      }
+      const open = new Map<string, string>();
+      for (const q of w.questions ?? []) {
+        if (q.via !== "task" || !q.taskId || !isOpen(q)) continue;
+        if (open.has(q.taskId)) return `task ${q.taskId}: two open cards (${open.get(q.taskId)}, ${q.id})`;
+        open.set(q.taskId, q.id);
       }
       return null;
     },

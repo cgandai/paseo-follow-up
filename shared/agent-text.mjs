@@ -39,6 +39,11 @@ export const nudgeReasonFor = (tasks = true) => tasks ? nudgeReason : nudgeReaso
  * the agent from restating the question in needs_you's own words.
  */
 export const askedPointLine = (id) => `If you stop to wait on it, end the turn with needs_you questions=["${id}"], not a restatement.`;
+/**
+ * update_obligation's reply when a blocked task made (or reworded) its own card (one-request-one-item): the card is the
+ * ask, so the agent points at it once instead of restating it. Asking again on the same task rewords the same card.
+ */
+export const taskCardLine = (id, action) => `Needs you shows this as ${id}${action ? " (Done)" : ""}: that card is the ask. End the turn with needs_you kind=${action ? "action" : "decision"} questions=["${id}"], not a restatement. A new ask on this task while ${id} is open rewords ${id}; another plugin's row for the same thing joins it.`;
 /** The first line of the turn-end message a provider without the hook gets instead (server/turn-end.ts). */
 export const turnEndPrefix = "Follow-up turn-end check:";
 export const dueHeader = "Follow-up: these tasks are due. For each, do it and close it with update_obligation (status=done with evidence), or keep it with recheck=\"YYYY-MM-DD\" and why in evidence.";
