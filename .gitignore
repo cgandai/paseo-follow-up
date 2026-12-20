@@ -12,6 +12,8 @@ video/node_modules/
 .hermes-check/
 # Written at pack time by scripts/build-client.mjs (invariant 299); it would shadow index.client.tsx.
 /index.client.ts
+# Written at pack time by scripts/shrinkwrap.mjs (runtime-deps-ship-a-pinned-tree); here it would replace package-lock.json for npm install.
+/npm-shrinkwrap.json
 # Built by scripts/build.mjs from their sources (npm install's prepare, npm test, npm run typecheck); never committed,
 # so two PRs that touch a source can't conflict in its generated copy too (AGENTS.md, Hard rules).
 /server/*-source.ts

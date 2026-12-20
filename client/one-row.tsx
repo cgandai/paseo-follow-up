@@ -12,7 +12,7 @@ import { useNewOpen } from "./new";
 import { PRS_SCREEN, usePrsEntryShown, usePrsShown, usePrsSummary } from "./prs-entry";
 import { MODE } from "../shared/catch-up";
 import { NEW_NAME } from "../shared/new-name";
-import { ONE_ROW_NAME_MS, ROW_ICONS, oneRowButtons, oneRowLit, sidebarBadges, type OneRowButton, type RowIcon, type SidebarBadge } from "../shared/sidebar-rows";
+import { ONE_ROW_NAME_MS, ROW_ICONS, cornerCountLayout, oneRowButtons, oneRowLit, sidebarBadges, type OneRowButton, type RowIcon, type SidebarBadge } from "../shared/sidebar-rows";
 import { hoverTitle } from "./hover-title";
 
 /**
@@ -31,16 +31,17 @@ export type OneRowLinks = {
   openPrs?: (openScreen: PluginSidebarItemProps["openScreen"]) => void;
 };
 
-/** A count on a button's corner: the rows' pill, smaller, so the row's width never changes with it. */
-function CornerCount({ theme, badge, label }: { theme: Theme; badge: SidebarBadge; label: string }) {
+/**
+ * A count raised at its icon's top-right corner, attached to its icon and never on it (`a-count-never-covers-its-icon`,
+ * `cornerCountLayout`): the button widens by the count instead, so the row's width changes with it.
+ */
+function CornerCount({ theme, badge, l }: { theme: Theme; badge: SidebarBadge; l: ReturnType<typeof cornerCountLayout> }) {
   const c = theme.colors;
   const warn = badge.tone === "warning";
-  // The button's label already says the count, so the badge is hidden from screen readers (said once). It stays
-  // inside the 28 px button's row: the host clips the sidebar row, so a badge above it loses its top.
-  void label;
-  return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: "absolute", top: -4, right: -9, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, alignItems: "center", justifyContent: "center",
-    backgroundColor: warn ? c.statusWarning : c.surface2, borderWidth: 1.5, borderColor: c.surface0 }}>
-    <Text style={{ color: warn ? c.surface0 : c.foreground, fontSize: 10, lineHeight: 12, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{badge.count > 99 ? "99+" : String(badge.count)}</Text>
+  // The button's label already says the count, so the badge is hidden from screen readers (said once).
+  return <View testID="follow-up-corner-count" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ marginLeft: l.gap, marginTop: l.top - l.inset, minWidth: l.height, height: l.height, paddingHorizontal: l.height > 12 ? 4 : 3, borderRadius: l.height / 2, alignItems: "center", justifyContent: "center",
+    backgroundColor: warn ? c.statusWarning : c.surface2 }}>
+    <Text style={{ color: warn ? c.surface0 : c.foreground, fontSize: l.height > 12 ? 10 : 9, lineHeight: l.height - 2, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{badge.count > 99 ? "99+" : String(badge.count)}</Text>
   </View>;
 }
 
@@ -48,21 +49,22 @@ function RowButton({ theme, compact, icon, name, lit, badge, badgeLabel, onPress
   theme: Theme; compact: boolean; icon: RowIcon; name: string; lit: boolean; badge: SidebarBadge | null; badgeLabel: string; onPress: () => void; onName: (name: string, timed?: boolean) => void; testID: string;
 }) {
   const c = theme.colors;
-  const size = compact ? 44 : 28;
+  const l = cornerCountLayout(compact ? "phone" : "desktop");
+  const size = l.button;
+  // With a count the icon keeps its place and the count follows it (the button's 1 px border is inside its box).
+  const counted = badge ? { width: undefined, minWidth: size, flexDirection: "row" as const, alignItems: "flex-start" as const, justifyContent: "flex-start" as const, paddingLeft: l.inset - 1, paddingTop: l.inset - 1, paddingRight: Math.max(l.padRight - 1, 0) } : null;
   const label = badge ? `${name}, ${badgeLabel}` : name;
   // Desktop: the row's name turns into the button's at once on hover or focus (the browser's title waits a second).
   // DOM enter and leave on the wrapper, not the Pressable's own hover (invariant 287).
   return <View {...(hoverWithinProps(inside => onName(inside ? name : "")) as object)}>
     <Pressable {...hoverTitle(name)} testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: lit }} onPress={onPress}
       onLongPress={() => onName(name, true)} delayLongPress={400} hitSlop={compact ? 0 : 2}
-      style={state => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center",
+      style={state => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center", ...counted,
         // Lit is a step past hover and outlined, so the open screen reads apart from a pointer passing over.
         borderWidth: 1, borderColor: lit ? c.border : "transparent",
         backgroundColor: lit ? c.surface2 : (state as { hovered?: boolean; pressed?: boolean }).pressed || (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
-      <View>
-        <Glyph icon={icon} size={compact ? 18 : 15} color={lit ? c.foreground : c.foregroundMuted} />
-        {badge && <CornerCount theme={theme} badge={badge} label={badgeLabel} />}
-      </View>
+      <Glyph icon={icon} size={l.glyph} color={lit ? c.foreground : c.foregroundMuted} />
+      {badge && <CornerCount theme={theme} badge={badge} l={l} />}
     </Pressable>
   </View>;
 }

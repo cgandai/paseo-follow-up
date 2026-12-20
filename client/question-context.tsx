@@ -66,9 +66,9 @@ export function QuestionContext({ workspace: w, question: q, theme, dense = fals
       {link.url ? <Pressable accessibilityRole="link" accessibilityLabel={tr("needsYou.questionContext.open", { detail: link.label || link.url })} onPress={() => open(link.url!)} hitSlop={4}
         style={state => ({ flexShrink: 1, flexDirection: "row", alignItems: "baseline", gap: 8, opacity: state.pressed ? 0.7 : 1 })}>
         {/* The host is a sibling, not nested: on web an underline carries into nested text whatever its own style says. */}
-        <Text numberOfLines={1} style={[t.meta, { flexShrink: 1, color: c.foreground, textDecorationLine: "underline" }]}>{link.label || link.url}</Text>
+        <RichText plain numberOfLines={1} markdown={c} style={[t.meta, { flexShrink: 1, color: c.foreground, textDecorationLine: "underline" }]}>{link.label || link.url}</RichText>
         {!!link.label && <Text numberOfLines={1} style={[t.meta, { color: c.foregroundMuted }]}>{hostOf(link.url)}</Text>}
-      </Pressable> : <Text selectable numberOfLines={1} style={[t.meta, { flexShrink: 1, color: c.foreground }]}>{link.label ? `${link.label}  ` : ""}<Text style={{ color: c.foregroundMuted, fontFamily: "monospace", fontSize: 11 }}>{link.path}</Text></Text>}
+      </Pressable> : <Text selectable numberOfLines={1} style={[t.meta, { flexShrink: 1, color: c.foreground }]}><RichText plain markdown={c} style={[t.meta, { color: c.foreground }]}>{link.label ? `${link.label}  ` : ""}</RichText><Text style={{ color: c.foregroundMuted, fontFamily: "monospace", fontSize: 11 }}>{link.path}</Text></Text>}
     </View>)}
     {!dense && pr && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Icon name={prGlyph(pr.snapshot)} size={13} color={pr.snapshot?.state === "MERGED" ? mergedColor(c) : c.foregroundMuted} />

@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import type { ListObligation as Obligation, ListWorkspace as Workspace } from "./list";
 import { checksState, mergeQueued, prReference } from "./pr-status";
 import { finishedPr } from "./finished";
@@ -204,7 +205,7 @@ export function taskAgentIds(o: Obligation, w: Pick<Workspace, "obligations">, a
 export const MOVING_MOVERS_MAX = 3;
 export const MOVING_TEXT_MAX = 120;
 export const MOVING_PAGE = 20;
-const clip = (t: string) => t.length <= MOVING_TEXT_MAX ? t : `${t.slice(0, MOVING_TEXT_MAX - 1)}…`;
+const clip = (t: string) => clipText(t, MOVING_TEXT_MAX);
 
 /**
  * One page of `moving` (CodeRabbit on #978: it rode workspace_status as fixed extra data the budget couldn't shrink).

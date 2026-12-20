@@ -2,6 +2,8 @@
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
+/** What a fresh developer's sidebar shows: one row since 2.9.1 (Display `sidebar_rows` unset). */
+const FRESH_ONE = true;
 
 export default {
   names: ["one-sidebar-row"],
@@ -13,7 +15,7 @@ export default {
 /**
  * one-sidebar-row: the sidebar's top with Follow-up's four rows (`osr-four-*`) and with One row on (`osr-one-*`), at
  * a phone's drawer, 1440 and 2560, and the Settings card that switches it, light and dark; then One row with Catch up
- * open (its button lit). Paseo's History, Search and Schedules rows are off first, as in sidebar-mark. Fails when the
+ * open (its button lit), and first a fresh developer's sidebar (`osr-fresh-*`, one row by default). Paseo's History, Search and Schedules rows are off first, as in sidebar-mark. Fails when the
  * one row draws fewer buttons than rows that are on, a phone button is under 44 px, or the page scrolls sideways.
  */
 async function oneRowShots({ shoot: shootAny, call, seeded, out }) {
@@ -75,8 +77,13 @@ async function oneRowShots({ shoot: shootAny, call, seeded, out }) {
   };
   const catchUp = async page => { await openHome(page); await page.waitForTimeout(1500); await page.getByTestId("follow-up-one-row-catchUp").filter({ visible: true }).first().click(); await page.waitForTimeout(2500); };
   const SIZES = [["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }]];
+  // A fresh developer (`osr-fresh-*`): no Display value set by the scene, so the sidebar shows the default.
+  for (const theme of ["light", "dark"]) {
+    await shoot("fresh-phone", PHONE, theme, async page => { await paseoRows(page); await openHome(page); await page.waitForTimeout(1000); await drawer(page, PHONE); await page.waitForTimeout(800); await plugins(page); await sidebarTop(page); await report(page, `fresh-phone-${theme}`, FRESH_ONE, true); });
+    await shoot("fresh-1440", SIZES[0][1], theme, async page => { await page.setViewportSize(SIZES[0][1]); await paseoRows(page); await openHome(page); await page.waitForTimeout(1500); await sidebarTop(page); await report(page, `fresh-1440-${theme}`, FRESH_ONE); });
+  }
   for (const [tag, one] of [["four", false], ["one", true]]) {
-    await set({ showSidebar: true, enable_catch_up_sidebar_row: true, enable_new_sidebar_row: true, enable_prs_sidebar_row: true, enable_one_sidebar_row: one });
+    await set({ showSidebar: true, enable_catch_up_sidebar_row: true, enable_new_sidebar_row: true, enable_prs_sidebar_row: true, sidebar_rows: one ? "one" : "four" });
     for (const theme of ["light", "dark"]) {
       await shoot(`${tag}-phone`, PHONE, theme, async page => { await paseoRows(page); await openHome(page); await page.waitForTimeout(1000); await drawer(page, PHONE); await page.waitForTimeout(800); await plugins(page); await sidebarTop(page); await report(page, `${tag}-phone-${theme}`, one, true); });
       for (const [w, vp] of SIZES) await shoot(`${tag}-${w}`, vp, theme, async page => { await page.setViewportSize(vp); await paseoRows(page); await openHome(page); await page.waitForTimeout(1500); await sidebarTop(page); await report(page, `${tag}-${w}-${theme}`, one); });
@@ -84,7 +91,7 @@ async function oneRowShots({ shoot: shootAny, call, seeded, out }) {
     }
   }
   for (const theme of ["light", "dark"]) await shoot("one-catchup-1440", SIZES[0][1], theme, async page => { await page.setViewportSize(SIZES[0][1]); await paseoRows(page); await catchUp(page); await sidebarTop(page); await report(page, `one-catchup-1440-${theme}`, true); });
-  await set({ enable_one_sidebar_row: false });
+  await set({ sidebar_rows: "one" });
   writeFileSync(join(out, "osr-boxes.json"), JSON.stringify(boxes, null, 1));
   log(`one-sidebar-row: boxes ${JSON.stringify(boxes)}`);
 }

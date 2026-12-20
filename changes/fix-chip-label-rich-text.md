@@ -1,0 +1,2 @@
+- An answer option written with code, like `30_000` ms, now reads as code on Home's answer chips and in the card that shows a cut option whole, instead of showing its backticks.
+- A brief's links, a question's links and a removed linked item show their code and bold the same way.

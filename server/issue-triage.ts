@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { join } from "node:path";
 import { z } from "zod";
 import { JsonFileStore } from "./json-file-store";
@@ -67,9 +68,9 @@ export function parseIssue(n: Node): TriageIssue | null {
   if (!n || typeof n.number !== "number" || typeof n.title !== "string") return null;
   const t = (s: unknown) => { const v = Date.parse(String(s)); return Number.isFinite(v) ? v : 0; };
   return {
-    number: n.number, title: n.title.slice(0, 300), url: String(n.url ?? ""), author: n.author?.login ?? null,
+    number: n.number, title: clipText(n.title, 300), url: String(n.url ?? ""), author: n.author?.login ?? null,
     createdAt: t(n.createdAt), updatedAt: t(n.updatedAt),
-    labels: (n.labels?.nodes ?? []).filter((l: Node) => typeof l?.name === "string").map((l: Node) => ({ name: String(l.name).slice(0, 60), color: /^[0-9a-f]{6}$/i.test(l.color ?? "") ? l.color : "888888" })),
+    labels: (n.labels?.nodes ?? []).filter((l: Node) => typeof l?.name === "string").map((l: Node) => ({ name: clipText(String(l.name), 60), color: /^[0-9a-f]{6}$/i.test(l.color ?? "") ? l.color : "888888" })),
     comments: n.comments?.totalCount ?? 0, reactions: n.reactions?.totalCount ?? 0, body: String(n.body ?? "").slice(0, 20_000),
   };
 }
