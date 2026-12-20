@@ -119,6 +119,32 @@ export function sidebarBadges(i: { needs: number; review: number; reviewOverDay:
   return { home: i.catchUp ? null : needs, catchUp: i.catchUp ? needs : null, prs: i.review > 0 ? { count: i.review, tone: i.reviewOverDay ? "warning" : "muted" } : null };
 }
 
+/** The sizes a button with a count is drawn at: the one row on a desktop and a phone, and Settings' picture of it. */
+export type CornerCountSize = "desktop" | "phone" | "preview";
+const CORNER_COUNT_SIZES: Record<CornerCountSize, { button: number; glyph: number; height: number; padRight: number }> = {
+  desktop: { button: 28, glyph: 15, height: 14, padRight: 3 },
+  phone: { button: 44, glyph: 18, height: 16, padRight: 6 },
+  preview: { button: 19, glyph: 13, height: 12, padRight: 0 },
+};
+/**
+ * Where a button's count sits (`a-count-never-covers-its-icon`): beside its icon, never on it, raised to the icon's
+ * top-right corner but inside the button (the host clips the sidebar row, so a count above it loses its top). The
+ * button widens by the count, so the count never reaches the next button either. `inset` is the icon's offset from
+ * the button's edge (the icon centred while there is no count), `top` the count's.
+ */
+export function cornerCountLayout(size: CornerCountSize) {
+  const s = CORNER_COUNT_SIZES[size];
+  const inset = (s.button - s.glyph) / 2;
+  return { ...s, inset, gap: 1, top: Math.max(1, inset - s.height / 2) };
+}
+type Box = { x: number; y: number; w: number; h: number };
+/** The icon's, the count's and the button's boxes for a count `countWidth` wide, in the button's own pixels. */
+export function cornerCountBoxes(l: ReturnType<typeof cornerCountLayout>, countWidth: number): { glyph: Box; count: Box; button: Box } {
+  const glyph = { x: l.inset, y: l.inset, w: l.glyph, h: l.glyph };
+  const count = { x: l.inset + l.glyph + l.gap, y: l.top, w: countWidth, h: l.height };
+  return { glyph, count, button: { x: 0, y: 0, w: Math.max(l.button, count.x + count.w + l.padRight), h: l.button } };
+}
+
 /**
  * What the one row lights: the button of what's on screen, else the row itself for Home, one thing at a time. Dispatch
  * opens over Home, so it wins; Catch up is Home's screen with `view: "catchup"`, which lights the row when there is no
