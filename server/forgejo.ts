@@ -108,7 +108,7 @@ export function forgejoSnapshot(pull: ForgejoPull, askedAt: string): { snapshot:
       mergedAt: pull.mergedAt ?? pull.merged_at ?? null,
       closedAt: state === "OPEN" ? null : pull.closedAt ?? pull.closed_at ?? pull.mergedAt ?? pull.merged_at ?? null,
       mergeCommit: pull.mergeCommit ?? pull.merge_commit_sha ?? null,
-      ...(pull.labels ? { labels: pull.labels.map(l => typeof l === "string" ? l : l.name).slice(0, FORGEJO_LABELS_MAX) } : {}),
+      ...(pull.labels ? { labels: pull.labels.map(l => typeof l === "string" ? l : l.name).slice(0, FORGEJO_LABELS_MAX) } : {}), // blind-cut-ok: a list of labels capped by count, no text cut
       prWorkflow: "github",
     },
     error: checksError ? `Forgejo checks unavailable: ${checksError.slice(0, 200)}` : null,

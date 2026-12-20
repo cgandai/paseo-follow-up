@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { GROUP_TITLE, type HomeModel, type Workstream } from "./home";
 
 /**
@@ -25,7 +26,7 @@ export const WORKSPACE_STATE_PRESENCE = "paseo.follow-up.state";
 
 const TONE: Record<Workstream["tone"], WorkspaceStateTone> = { warning: "attention", danger: "danger", accent: "accent", merged: "success", muted: "muted", running: "accent", success: "success" };
 
-const clip = (label: string) => label.length > LABEL_MAX ? `${label.slice(0, LABEL_MAX - 1)}…` : label;
+const clip = (label: string) => clipText(label, LABEL_MAX);
 const state = (label: string, tone: WorkspaceStateTone): WorkspaceState => ({ v: WORKSPACE_STATE_VERSION, label: clip(label), tone });
 
 /**

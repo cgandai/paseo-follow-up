@@ -31,7 +31,7 @@ export class ImageStore {
     const refs: ImageRef[] = [];
     try {
       for (const { u, bytes } of decoded) {
-        const ref: ImageRef = { id: randomUUID(), mimeType: u.mimeType, bytes: bytes.length, name: u.name.slice(0, 200) || "image" };
+        const ref: ImageRef = { id: randomUUID(), mimeType: u.mimeType, bytes: bytes.length, name: u.name.slice(0, 200) || "image" }; // blind-cut-ok: a file name, never read as a sentence
         await writeFile(this.path(ref), bytes, { mode: 0o600, flag: "wx" });
         refs.push(ref);
       }

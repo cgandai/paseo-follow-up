@@ -7,6 +7,7 @@
  * Input is the search result of every GitHub account, already flattened into `InboxPr`s (server/pr-inbox.ts).
  * Nothing here reads GitHub.
  */
+import { clipText } from "./clip-text";
 import { english } from "./i18n";
 import { RERUN_DONE, RERUN_RUNNING, RERUN_SHORT, rerunBlock } from "./rerun-checks";
 import { z } from "zod";
@@ -622,7 +623,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
   sections.push(make("all", SECTION_NAMES.all, SECTION_NAV.all, all));
   for (const c of prefs.custom) {
     const keys = new Set(customKeys[c.id] ?? []);
-    const s = make(`custom:${c.id}`, c.name, c.name.length > 18 ? `${c.name.slice(0, 17)}…` : c.name, all.filter(r => keys.has(r.key)), c);
+    const s = make(`custom:${c.id}`, c.name, clipText(c.name, 18), all.filter(r => keys.has(r.key)), c);
     const error = customErrors[c.id];
     sections.push(error ? { ...s, filterError: error } : c.id in customKeys ? s : { ...s, reading: true });
   }
@@ -1232,7 +1233,7 @@ export function conversationCount(threads: readonly ReviewThread[], total: numbe
 /** Comments an agent reads per open thread, and the longest comment it reads whole (every-tool-reply-is-bounded). */
 export const AGENT_THREAD_COMMENTS = 10;
 export const AGENT_COMMENT_CHARS = 1500;
-const clip = (s: string, n: number) => s.length > n ? `${s.slice(0, n)}…` : s;
+const clip = (s: string, n: number) => clipText(s, n);
 /** pr_detail's threads: each open one with its newest comments (thread ids for pr_reply / pr_resolve), each resolved one a line. */
 /** The verdict as the pane says it: "approved", "requested changes", "commented", "dismissed". */
 export const REVIEW_STATE_WORDS: Record<SubmittedReview["state"], string> = { approved: "approved", changes_requested: "requested changes", commented: "commented", dismissed: "review dismissed" };

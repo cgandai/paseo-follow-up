@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { mkdir, appendFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Obligation, State, Workspace } from "../shared/model";
@@ -48,7 +49,7 @@ export function reportDestinationView(state: Pick<State, "workspaces" | "reportW
 }
 
 const KIND: Record<LocalReport["kind"], string> = { bug: "bug report", feature: "feature request", feedback: "feedback" };
-const taskTitle = (r: LocalReport) => `Private ${KIND[r.kind]}: ${r.title}`.slice(0, 200);
+const taskTitle = (r: LocalReport) => clipText(`Private ${KIND[r.kind]}: ${r.title}`, 200);
 const note = (file: string, n: number, at: string) =>
   `${REPORT_PRIVATE_LINE} The full report is ${file}.${n > 1 ? ` Reported ${n} times, last ${at}.` : ""}`.slice(0, 2000);
 

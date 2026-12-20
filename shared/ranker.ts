@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { z } from "zod";
 import { PRIORITY_SOURCES, priorityNote, prioritySourceSchema, type Priority } from "./priorities";
 import type { WorkstreamRow } from "./overseer";
@@ -60,7 +61,7 @@ export function rankChatSince(now: number, clock: Clock, chatHours: number): num
   }
   return Math.max(floor, setting);
 }
-const clip = (s: string | null | undefined, n: number) => { const t = (s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const clip = (s: string | null | undefined, n: number) => clipText((s ?? "").replace(/\s+/g, " ").trim(), n);
 
 /** The ranker's view of a workstream. Follow-up's own priority is left out, so a ranking never feeds itself. */
 export function rankWorkstream(w: WorkstreamRow): RankWorkstream {

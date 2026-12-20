@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { realPrError } from "./pr-error";
 import { baseMergedLine, landingBranch, mergeBlockers } from "./pr-actions";
 import { carriesBriefWords, joinedAsks } from "./one-ask";
@@ -1104,6 +1105,23 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "a-display-cut-ends-at-a-word",
+    why: "2026-12-20, the developer: \"you had your \"needs you\" item title cut off btw\". A blocked task's Needs-you card carried the task's title cut at 120 characters, mid-word and with no \"…\" (\"… find the real cause, name i\"). A question keeps its task's title whole (up to QUESTION_TITLE_MAX) and the screen clamps it; a cap Follow-up needs cuts at a word with \"…\" (shared/clip-text.ts clipText).",
+    check(w) {
+      for (const q of w.questions ?? []) {
+        if (!q.taskId || q.answer || q.closed) continue;
+        const o = w.obligations.find(o => o.id === q.taskId);
+        const whole = o ? o.title.trim() : "";
+        if (!whole || q.title === whole || q.title.length >= whole.length) continue;
+        const kept = q.title.endsWith("\u2026") ? q.title.slice(0, -1) : null;
+        const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+        if (kept === null && lower(whole).startsWith(lower(q.title))) return `${q.id}'s title is its task's title cut without "…": "${q.title.slice(-30)}"`;
+        if (kept !== null && lower(whole).startsWith(lower(kept)) && /\S/.test(whole.charAt(kept.length)) && /\S$/.test(kept)) return `${q.id}'s title is cut inside a word: "…${kept.slice(-30)}…"`;
+      }
+      return null;
+    },
+  },
+  {
     id: "a-question-always-asks-the-developer-something",
     why: "2026-11-12 Q48: a task the agent marked blocked on a PR became an open question whose text was the task's evidence, with no options, in the developer's Needs you; they answered \"what's the question to me?\". A task asks only when blocked on the developer, with its own ask (shared/model.ts blockedOnDeveloper, server/questions.ts syncTaskQuestions).",
     check(w, now) {
@@ -1113,7 +1131,7 @@ export const INVARIANTS: Invariant[] = [
         if (q.taskId && q.taskRevision !== null) {
           const o = w.obligations.find(o => o.id === q.taskId);
           if (!o || !blockedOnDeveloper(o)) return `${q.id} is open for a task that isn't blocked on the developer`;
-          if (q.question !== o.ask!.trim()) return `${q.id} asks "${q.question.slice(0, 60)}" instead of its task's question`;
+          if (q.question !== o.ask!.trim()) return `${q.id} asks "${clipText(q.question, 60)}" instead of its task's question`;
         }
       }
       return null;
