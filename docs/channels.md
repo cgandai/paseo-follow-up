@@ -408,8 +408,9 @@ waits while it transcribes). The clip goes to text through the same dictation en
   first status read while the line is on, and the answer is kept. It runs with an argument array (never a shell) on a
   0600 temp copy that is removed after, and a run past 120 s is killed. Ogg/Opus goes as a Telegram note does.
 - **What the developer sees.** A clip that can't be transcribed gets one line in its thread: AAC with no ffmpeg ("AAC
-  clips need ffmpeg on the host"), no `files:read` scope, or a damaged or empty file. `slack_status` and Settings
-  show `aacVoice` (ready, or needs ffmpeg) once connected, so a missing ffmpeg shows before the first clip fails.
+  clips need ffmpeg on the host"), no `files:read` scope, or a damaged or empty file. `slack_status` reports `aacVoice`
+  (ready, or needs ffmpeg) once connected, and Settings shows a warning only when ffmpeg is missing, so it shows before
+  the first clip fails.
   `FOLLOW_UP_FFMPEG_BIN` points at another ffmpeg.
 
 ### Tests

@@ -79,7 +79,7 @@ export function SlackSettings({ theme, compact }: { theme: Theme; compact: boole
           <Text style={[t.label, { color: tone }]}>{status.error ? tr("slack.readFailed", { why: errorText(status.error) }) : slackStatusLine(s, tr)}</Text>
           {s?.connected && <Text style={t.meta}>{s.user ? tr("slack.status.answers", { user: s.user }) : tr("slack.status.noUser")}</Text>}
           {!!s?.dropped && <Text style={t.meta}>{tr("slack.status.dropped", { count: s.dropped })}</Text>}
-          {s?.connected && s.aacVoice && <Text style={[t.meta, s.aacVoice === "needs-ffmpeg" ? { color: c.statusWarning } : null]} testID="slack-aac-voice">{tr(s.aacVoice === "ready" ? "slack.status.aacReady" : "slack.status.aacNeedsFfmpeg")}</Text>}
+          {s?.connected && s.aacVoice === "needs-ffmpeg" && <Text style={[t.meta, { color: c.statusWarning }]} testID="slack-aac-voice">{tr("slack.status.aacNeedsFfmpeg")}</Text>}
         </View>
       </SettingsCard>
       {!s?.connected || s.transport.state === "unauthorized" ? <SettingsCard testID="slack-steps">
