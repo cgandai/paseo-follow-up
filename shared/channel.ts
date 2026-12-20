@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
-import { channelReplyInstruction } from "./agent-text.mjs";
+import { channelReplyInstructions } from "./agent-text.mjs";
 
 /**
  * Channels: outside chat lines into the Assistant (docs/channels.md). A channel brings the developer's text in from
@@ -138,7 +138,7 @@ export function channelInput({ channel, name, items }: { channel: ChannelId; nam
   const voices = items.filter(i => i.kind === "voice").length;
   const count = items.length === 1 ? (voices ? "a voice note" : "a message") : `${items.length} messages${voices ? `, ${voices === 1 ? "1 voice note" : `${voices} voice notes`}` : ""}`;
   const head = `${CHANNEL_NAMES[channel]}, from ${name || "the developer"} (${count}):`;
-  return [head, ...items.map(i => i.kind === "voice" ? `[voice ${clock(i.seconds ?? 0)}] ${i.text}` : i.text), channelReplyInstruction].join("\n\n");
+  return [head, ...items.map(i => i.kind === "voice" ? `[voice ${clock(i.seconds ?? 0)}] ${i.text}` : i.text), channelReplyInstructions[channel]].join("\n\n");
 }
 
 /**

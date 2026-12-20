@@ -91,7 +91,7 @@ export const FEATURES = [
     id: "slack", label: "Slack line", category: "agents", store: "display", field: "enable_slack", default: false,
     does: "Talk to your Assistant in a Slack DM: your own Slack app over Socket Mode, answering one member of one workspace.",
     off: "Off: no Slack section, no Slack tools for agents, and nothing connects to Slack or reads the line's files. The kept tokens and settings stay.",
-    tools: ["slack_status", "slack_act"],
+    tools: ["slack_status", "slack_act", "slack_send"],
     gates: [
       { id: "slack:run", kind: "background", where: "index.server.ts", guards: ["(await slackChannel())"], what: "the Socket Mode connection, the line's files and every Slack call" },
     ],

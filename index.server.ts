@@ -2111,13 +2111,101 @@ export default function contribute(server: PluginServerContext) {
   let slackMade: Promise<import("./server/slack").SlackChannel> | null = null;
   const slackChannel = (): Promise<import("./server/slack").SlackChannel> => slackMade ??= import("./server/slack").then(({ SlackChannel }) => slackKept = new SlackChannel({
     directory: join(directory, "slack"), secretsDirectory: join(paseoHome, "secrets"), log: telegramLog,
+    onMessage: async m => (await slackInbound()).message(m), onPress: async p => (await slackInbound()).press(p),
   }));
+  /** The line, already built (behind its switch): what the line's own parts use, never a way to build it. */
+  const slackBuilt = () => { if (!slackKept) throw new Error("The Slack line isn't on."); return slackKept; };
+  // The developer's DMs (docs/channels.md#slack-conversation): collected, delivered once through the message queue,
+  // answered in the thread. Built on the line's first message or press, or at start when inbound.json is there.
+  const slackInboundFile = join(directory, "slack", "inbound.json");
+  let slackInboundKept: import("./server/slack-inbound").SlackInbound | null = null;
+  let slackInboundMade: Promise<import("./server/slack-inbound").SlackInbound> | null = null;
+  const slackInbound = (): Promise<import("./server/slack-inbound").SlackInbound> => slackInboundMade ??= import("./server/slack-inbound").then(async ({ SlackInbound }) => {
+    const line = slackBuilt(); // the line exists: inbound is built only from it, or behind its switch
+    const inbound = slackInboundKept = new SlackInbound({
+      directory: join(directory, "slack"), log: telegramLog,
+      app: () => line.appKey(),
+      withApi: fn => line.withApi(fn),
+      filter: text => line.outgoing(text),
+      deliver: async (target, text, key) => {
+        let agentId: string;
+        if (target.kind === "agent") agentId = target.agentId;
+        else {
+          if (!overseer) throw new Error("The Assistant isn't ready yet.");
+          if (!api) throw new Error("Follow-up isn't connected to Paseo yet.");
+          agentId = (await overseer.begin(api as unknown as OverseerPaseo)).agentId!;
+        }
+        await queue.enqueueOnce(key, messageItem(agentId, text, key, "developer"));
+      },
+      decide: {
+        press: async (dm, value) => slackDecisionsMade ? (await slackDecisions()).press(dm, value) : null,
+        claims: async (dm, threadTs, text) => !!slackDecisionsMade && (await slackDecisions()).claims(dm, threadTs, text),
+        typed: async (dm, threadTs, text) => (await slackDecisions()).typed(dm, threadTs, text),
+      },
+    });
+    if (stopped) inbound.stop(); else void inbound.start();
+    return inbound;
+  });
+  // Decisions asked while handling a question from Slack go there with a button per option (decisions.json in slack/).
+  const slackDecisionsFile = join(directory, "slack", "decisions.json");
+  let slackDecisionsMade: Promise<import("./server/telegram-decisions").ChannelDecisions<string>> | null = null;
+  const slackDecisions = (): Promise<import("./server/telegram-decisions").ChannelDecisions<string>> => slackDecisionsMade ??= Promise.all([import("./server/telegram-decisions"), import("./server/slack-text")]).then(([{ ChannelDecisions }, { slackText }]) => new ChannelDecisions<string>({
+    directory: join(directory, "slack"), log: telegramLog, channel: "slack", text: slackText,
+    bot: async () => slackKept ? slackKept.appKey() : null,
+    send: async (route, text, key, agentId, buttons) => {
+      const r = await (await slackInbound()).reply(text, key, { kind: "agent", agentId, label: await agentLabel(agentId) }, route.replyTo ?? null, buttons.flat());
+      return r.sent ? r.ts : null;
+    },
+    edit: async (dm, ts, text) => (await slackInbound()).edit(dm, ts, text),
+    answer: async (workspaceId, questionId, choice, words) => { await engine.answer(workspaceId, questionId, choice, words, "send", DEVELOPER); },
+    name: workspaceName,
+  }));
+  const slackQuestionsBefore = store.onChanged;
+  store.onChanged = async state => { await slackQuestionsBefore(state); if (slackDecisionsMade) void slackDecisionsMade.then(d => d.questionsChanged(state.workspaces)).catch(error => telegramLog(`slack: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
+  // a-request-ends-where-it-started, for Slack: a question asked there gets its answer back in its thread.
+  let slackRelayKept: import("./server/relay-return").RelayReturn<string> | null = null;
+  let slackRelayMade: Promise<import("./server/relay-return").RelayReturn<string>> | null = null;
+  const slackRoute = async () => {
+    const app = slackKept ? await slackKept.appKey() : null;
+    const last = app ? await (await slackInbound()).lastMessage() : null;
+    return app && last ? { chatId: last.dm, bot: app, replyTo: last.root } : null;
+  };
+  const telegramRelayChanged = relayChanged;
+  relayChanged = async () => {
+    const [telegramDone] = await Promise.allSettled([telegramRelayChanged?.(), (async () => {
+      const requests = await contextRequests.list();
+      if (stopped || !requests.some(r => r.origin?.channel === "slack") || !await gate("slack:run")) return;
+      const relay = await (slackRelayMade ??= Promise.all([import("./server/relay-return"), import("./server/slack-text")]).then(([{ RelayReturn }, { slackText }]) => slackRelayKept = new RelayReturn<string>({
+        directory: join(directory, "slack"), log: telegramLog, channel: "slack", text: slackText,
+        route: slackRoute,
+        send: async (_route, text, key, agentId) => {
+          const r = await (await slackInbound()).reply(text, key, agentId ? { kind: "agent", agentId, label: await agentLabel(agentId) } : { kind: "assistant" });
+          return r.sent || !!r.filtered;
+        },
+        name: workspaceName,
+      })));
+      await relay.changed(requests);
+    })().catch(error => telegramLog(`slack: an answer couldn't go back: ${String((error as Error)?.message ?? error).slice(0, 200)}`))]);
+    if (telegramDone.status === "rejected") throw telegramDone.reason;
+  };
+  const telegramRelayDecided = relayDecided;
+  relayDecided = async (agentId, workspaceId, questions) => {
+    await telegramRelayDecided?.(agentId, workspaceId, questions);
+    if (stopped || !workspaceId || !questions.length || !slackRelayMade || !await gate("slack:run")) return;
+    const route = await (await slackRelayMade).routeFor(agentId, await contextRequests.list());
+    if (!route) return;
+    const decisions = await slackDecisions();
+    for (const q of questions) await decisions.forward(route, agentId, workspaceId, q);
+  };
   /** Start or stop the line to match its switch: at start (once this worker is the one) and on every switch change. */
   let slackSyncing: Promise<void> = Promise.resolve();
   const slackSync = () => slackSyncing = slackSyncing.then(async () => {
     if (stopped || loadError) return;
-    if (await gate("slack:run")) (await slackChannel()).start();
-    else if (slackKept) await slackKept.stop();
+    if (await gate("slack:run")) {
+      (await slackChannel()).start();
+      if (existsSync(slackInboundFile)) void slackInbound();
+      if (existsSync(slackDecisionsFile)) void slackDecisions();
+    } else if (slackKept) { slackInboundKept?.stop(); slackInboundKept = null; slackInboundMade = null; await slackKept.stop(); }
   }).catch(error => telegramLog(`slack: ${String((error as Error)?.message ?? error).slice(0, 200)}`));
   void ready.then(() => slackSync(), () => undefined);
   /** The line, only while its switch is on: a call while off gets the switch's words and reads nothing. */
@@ -2136,6 +2224,16 @@ export default function contribute(server: PluginServerContext) {
     }
     if (action === "user") { if (!user) throw new Error("User needs user: the member id the line answers (in Slack: your profile, the menu, Copy member ID)."); return line.setUser(user); }
     return line.disconnect();
+  });
+  // slack_send (docs/channels.md#slack-conversation): in the thread of the developer's newest DM, once per key. A reply
+  // in that thread goes back to the agent that sent it; the Assistant's to the Assistant.
+  handle(rpc.slackSendRpc, async ({ text, key }, context) => {
+    const line = await slackOn();
+    if (!(await line.status()).connected) throw new Error("Slack isn't connected. slack_act { action: \"connect\" } sets it up.");
+    const actor = actorOf(context);
+    const assistantId = overseer ? (await overseer.state()).agentId : null;
+    const target: ChannelTarget = actor.kind === "agent" && actor.agentId !== assistantId ? { kind: "agent", agentId: actor.agentId, label: actor.title || "Agent" } : { kind: "assistant" };
+    return (await slackInbound()).reply(text, `${actorBy(actor)}:${key}`, target);
   });
   handle(rpc.sendToPaseoRpc, async ({ fresh }) => sendToPaseo.view(!!fresh));
   handle(rpc.setUpSendToPaseoRpc, async ({ action }) => action === "install" ? sendToPaseo.install() : sendToPaseo.enable());
@@ -4473,7 +4571,7 @@ export default function contribute(server: PluginServerContext) {
     if (secretTimer) clearInterval(secretTimer);
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
-    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); inboundKept?.stop(); relayKept?.stop(); void telegram.stop(); void slackKept?.stop(); voicePoolKept?.close(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
+    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); inboundKept?.stop(); relayKept?.stop(); void telegram.stop(); void slackKept?.stop(); slackInboundKept?.stop(); slackRelayKept?.stop(); voicePoolKept?.close(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.

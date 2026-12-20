@@ -74,9 +74,12 @@ test("slack-off-means-zero: the line is built only behind its switch, and every 
   const uses = [...src.matchAll(/slackChannel\(\)/g)].map(m => src.slice(src.lastIndexOf("\n", m.index) + 1, src.indexOf("\n", m.index)).trim());
   // The sync behind its gate and slackOn behind its gate: nothing else builds the line.
   assert.equal(uses.length, 2, uses.join("\n"));
-  assert.match(src, /if \(await gate\("slack:run"\)\) \(await slackChannel\(\)\)\.start\(\);\n\s+else if \(slackKept\) await slackKept\.stop\(\);/);
+  assert.match(src, /if \(await gate\("slack:run"\)\) \{\n\s+\(await slackChannel\(\)\)\.start\(\);/);
+  assert.match(src, /\} else if \(slackKept\) \{ slackInboundKept\?\.stop\(\);[^\n]*await slackKept\.stop\(\); \}/);
+  // The conversation's parts (inbound, decisions, the relay) only reuse the built line, never build it.
+  assert.match(src, /const slackBuilt = \(\) => \{ if \(!slackKept\) throw/);
   assert.match(src, /const slackOn = async \(\) => \{\n\s+if \(!await gate\("slack:run"\)\) throw new Error\(featureOffMessage\("slack"\)\);/);
-  for (const rpc of ["slackStatusRpc", "slackActRpc"]) assert.match(src, new RegExp(`handle\\(rpc\\.${rpc}, async [^\\n]*\\n?[^\\n]*slackOn\\(\\)`), `${rpc} asks the switch`);
+  for (const rpc of ["slackStatusRpc", "slackActRpc", "slackSendRpc"]) assert.match(src, new RegExp(`handle\\(rpc\\.${rpc}, async [^\\n]*\\n?[^\\n]*slackOn\\(\\)`), `${rpc} asks the switch`);
   // A switch change starts or stops it, from Settings, set_feature or another device's Display write.
   assert.match(src, /if \(id === "slack"\) void slackSync\(\);/);
   assert.match(src, /displaySettings\.subscribe\(\(\) => \{ void displayFeed\.changed\(\); void slackSync\(\); \}\)/);

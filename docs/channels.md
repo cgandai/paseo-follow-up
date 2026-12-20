@@ -331,6 +331,31 @@ shortcut app takes this link.
 `files:read` scope. A follow-up for 2.10.0 adds both and sends clips through the same transcription path as
 Telegram's voice notes.
 
+### Slack conversation
+
+The developer's DMs go through `server/slack-inbound.ts` (`SlackInbound`), built on the line's first message or press,
+or at start when `slack/inbound.json` is there; with the switch off it never loads.
+
+- **A stream of thoughts is one input,** as on Telegram: a lone message goes after 3 s; one within 30 s of the one
+  before makes a stream that goes as one message once it's quiet. Each batch is frozen before its first try and goes
+  through the message queue once under `slack:<app>:<dm>:<first ts>-<last ts>`; everything is saved to
+  `slack/inbound.json` before the socket acks the envelope.
+- **Threads.** Every answer goes in the thread of the developer's message it answers. A reply in a thread where an
+  agent answered goes to that agent; a top-level message goes to the Assistant. The text it gets says to answer with
+  `slack_send` (`channelReplyInstructions` in `shared/agent-text.mjs`).
+- **slack_send** (`follow.slack-send`, `SlackInbound.reply`): Slack mrkdwn, at most once per `key` (per sender), in the
+  thread of the developer's newest DM, through the line's outgoing filter (the tokens are always cut out). The
+  Assistant lists it directly; other agents reach it through `run_action`. Off with the switch.
+- **Answers come back** (`a-request-ends-where-it-started`): a question the Assistant relays with a Slack origin gets
+  its answer, or why there is none, in the thread it was asked in (`server/relay-return.ts` with `channel: "slack"`,
+  its state in `slack/`).
+- **Decisions** asked while handling such a question go there as a message with one Block Kit button per option
+  (value `qa:<token>:<letter>`, the same `ChannelDecisions` as Telegram's, its state in `slack/decisions.json`). A
+  press or a typed letter in the thread answers it as the card does, and the message is rewritten without its
+  buttons. Slack shows no toast for a press, so a refusal ("Already answered.") goes in the thread. What the bot says
+  lives in `server/slack-text.ts` (worker-only).
+- **Text only for now.** A message with only a file or a clip gets one line saying so and goes nowhere.
+
 ### Tests
 
 `tests/support/fake-slack.ts` is a local fake of Slack on 127.0.0.1: `auth.test`, `apps.connections.open`,

@@ -272,6 +272,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "slack_status", rpc: "follow.slack-status", kind: "read", input: none },
   { name: "slack_act", rpc: "follow.slack-act", kind: "planned", before: { rpc: "follow.slack-status" },
     input: z.strictObject({ action: z.enum(["connect", "user", "disconnect"]).optional(), app_token_file: z.string().trim().min(1).max(4096).optional(), bot_token_file: z.string().trim().min(1).max(4096).optional(), user: z.string().trim().min(1).max(40).optional(), ...confirm }) },
+  { name: "slack_send", rpc: "follow.slack-send", kind: "write", input: z.strictObject({ text: z.string().trim().min(1).max(3000), key: z.string().trim().min(1).max(120) }) },
   // Works well with: setup's last step and Settings -> General (shared/works-well.ts)
   { name: "recommended_plugins", rpc: "follow.works-well", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
   { name: "install_recommended", rpc: "follow.install-recommended", kind: "planned", before: { rpc: "follow.works-well", input: () => ({}) },

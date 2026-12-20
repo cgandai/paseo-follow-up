@@ -26,11 +26,23 @@ export type RelayRequest = {
   origin?: { channel: string } | null;
 };
 
-/** Where an answer goes: a chat, through the bot it came in on, quoting the developer's message (`replyTo`). Kept here only; never printed. */
-export type RelayRoute = { chatId: number; bot: string; replyTo?: number | null };
+/**
+ * Where an answer goes: a chat, through the bot it came in on, quoting the developer's message (`replyTo`). Telegram's
+ * ids are numbers; Slack's DM and message ts are strings (its answer goes in that message's thread). Kept here only;
+ * never printed.
+ */
+export type RelayRoute<C extends number | string = number> = { chatId: C; bot: string; replyTo?: C | null };
 
-type Bound = { id: string; chatId: number; bot: string; replyTo?: number | null; at: number; answered: number | null; status: number | null };
-type State = { version: 1; bound: Bound[] };
+type Bound<C> = { id: string; chatId: C; bot: string; replyTo?: C | null; at: number; answered: number | null; status: number | null };
+type State<C> = { version: 1; bound: Bound<C>[] };
+
+/** What the line says about a relayed request: Telegram's by default (server/telegram-text.ts), Slack's (server/slack-text.ts). */
+export type RelayText = {
+  relayAnswer: (name: string, answer: string) => string;
+  relayInChat: (name: string) => string;
+  relayFailed: (name: string, why: string) => string;
+  relayStatus: (name: string) => string;
+};
 
 export const RELAY_FILE = "relays.json";
 /** How long a request may go without an answer before the developer hears that it's still on its way. */
@@ -41,13 +53,16 @@ export const RELAY_RETRY_MS = 60_000;
 const RELAY_KEPT = 300;
 const RELAY_KEEP_MS = 7 * 24 * 3_600_000;
 
-export type RelayReturnOptions = {
-  /** Telegram's folder (relays.json lives there). */
+export type RelayReturnOptions<C extends number | string = number> = {
+  /** The line's folder (relays.json lives there). */
   directory: string;
+  /** The channel whose requests this answers (Telegram by default), and what it says. */
+  channel?: "telegram" | "slack";
+  text?: RelayText;
   /** The chat that wrote last and the connected bot; null when Telegram isn't connected or nobody wrote yet. */
-  route: () => Promise<RelayRoute | null>;
+  route: () => Promise<RelayRoute<C> | null>;
   /** Send through the line's one outgoing path (filtered, once per key); a reply to it threads to `agentId`. False: not sent now. */
-  send: (route: RelayRoute, text: string, key: string, agentId: string | null) => Promise<boolean>;
+  send: (route: RelayRoute<C>, text: string, key: string, agentId: string | null) => Promise<boolean>;
   /** The workspace's name, for "<name> answered". */
   name: (workspaceId: string | null) => Promise<string>;
   now?: () => number;
@@ -55,8 +70,8 @@ export type RelayReturnOptions = {
   statusAfterMs?: number;
 };
 
-export class RelayReturn {
-  private state: State | null = null;
+export class RelayReturn<C extends number | string = number> {
+  private state: State<C> | null = null;
   private running: Promise<void> | null = null;
   private again = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -64,8 +79,13 @@ export class RelayReturn {
   private readonly now: () => number;
   private readonly statusAfterMs: number;
 
-  constructor(private readonly o: RelayReturnOptions) {
+  private readonly mine: (r: RelayRequest) => boolean;
+  private readonly text: RelayText;
+  constructor(private readonly o: RelayReturnOptions<NoInfer<C>>) {
     this.now = o.now ?? Date.now;
+    const channel = o.channel ?? "telegram";
+    this.mine = r => r.origin?.channel === channel;
+    this.text = o.text ?? botText;
     this.statusAfterMs = o.statusAfterMs ?? RELAY_STATUS_AFTER_MS;
   }
 
@@ -76,7 +96,7 @@ export class RelayReturn {
    * write, no timer (Telegram off is zero work). Runs one at a time; a change during a run runs once more after it.
    */
   changed(requests: readonly RelayRequest[]): Promise<void> {
-    if (this.stopped || !requests.some(fromTelegram)) return this.running ?? Promise.resolve();
+    if (this.stopped || !requests.some(this.mine)) return this.running ?? Promise.resolve();
     this.latest = requests;
     if (this.running) { this.again = true; return this.running; }
     this.running = (async () => {
@@ -92,7 +112,7 @@ export class RelayReturn {
     let dirty = false;
     let retry = false;
     const now = this.now();
-    for (const r of requests.filter(fromTelegram)) {
+    for (const r of requests.filter(this.mine)) {
       let b = s.bound.find(x => x.id === r.id);
       if (!b) {
         // Bound only while it is still asking: one settled before it was seen (a restart in between) is never guessed.
@@ -104,12 +124,12 @@ export class RelayReturn {
       }
       if (r.state === "asking") {
         if (b.status !== null || !r.deliveredAt || now - Date.parse(r.deliveredAt) < this.statusAfterMs) continue;
-        const sent = await this.post(b, botText.relayStatus(await this.o.name(r.workspaceId)), `relay-status:${r.id}`, r.askedOf);
+        const sent = await this.post(b, this.text.relayStatus(await this.o.name(r.workspaceId)), `relay-status:${r.id}`, r.askedOf);
         if (sent) { b.status = now; dirty = true; } else retry = true;
         continue;
       }
       if (b.answered !== null) continue;
-      const text = settledText(r, await this.o.name(r.workspaceId));
+      const text = settledText(r, await this.o.name(r.workspaceId), this.text);
       const sent = text === null ? true : await this.post(b, text, `relay:${r.id}`, r.askedOf);
       if (sent) { b.answered = now; dirty = true; } else retry = true;
     }
@@ -124,8 +144,8 @@ export class RelayReturn {
    * Where a decision the agent opens while it handles a question from Telegram goes (ask_question or a needs_you
    * decision): the chat that asked, on the bot it came in on (server/telegram-decisions.ts sends it). Null: none.
    */
-  async routeFor(agentId: string, requests: readonly RelayRequest[]): Promise<RelayRoute | null> {
-    const r = requests.findLast(x => fromTelegram(x) && x.askedOf === agentId && x.state === "asking" && !!x.deliveredAt);
+  async routeFor(agentId: string, requests: readonly RelayRequest[]): Promise<RelayRoute<C> | null> {
+    const r = requests.findLast(x => this.mine(x) && x.askedOf === agentId && x.state === "asking" && !!x.deliveredAt);
     if (!r || this.stopped) return null;
     const b = (await this.read()).bound.find(x => x.id === r.id);
     const now = b ? await this.o.route().catch(() => null) : null;
@@ -133,11 +153,11 @@ export class RelayReturn {
   }
 
   /** Sends on the bot that got the question only; another bot connected since means the answer stays in Paseo. */
-  private async post(b: Bound, text: string, key: string, agentId: string | null): Promise<boolean> {
+  private async post(b: Bound<C>, text: string, key: string, agentId: string | null): Promise<boolean> {
     const now = await this.o.route().catch(() => null);
     if (!now || now.bot !== b.bot) return false;
     try { return await this.o.send({ chatId: b.chatId, bot: b.bot, replyTo: b.replyTo ?? null }, text, key, agentId); }
-    catch (error) { this.o.log?.(`telegram: an answer couldn't go back yet: ${String((error as Error)?.message ?? error).slice(0, 200)}`); return false; }
+    catch (error) { this.o.log?.(`${this.o.channel ?? "telegram"}: an answer couldn't go back yet: ${String((error as Error)?.message ?? error).slice(0, 200)}`); return false; }
   }
 
   /** The next thing due: a slow request's status, or a retry. Only while something with a Telegram origin waits. */
@@ -147,7 +167,7 @@ export class RelayReturn {
     const s = this.state!;
     const now = this.now();
     let due = retry ? now + RELAY_RETRY_MS : Infinity;
-    for (const r of requests.filter(fromTelegram)) {
+    for (const r of requests.filter(this.mine)) {
       const b = s.bound.find(x => x.id === r.id);
       if (b && r.state === "asking" && b.status === null && r.deliveredAt) due = Math.min(due, Date.parse(r.deliveredAt) + this.statusAfterMs);
     }
@@ -156,25 +176,23 @@ export class RelayReturn {
     (this.timer as { unref?: () => void }).unref?.();
   }
 
-  private async read(): Promise<State> {
+  private async read(): Promise<State<C>> {
     if (this.state) return this.state;
     try {
-      const s = JSON.parse(await readFile(join(this.o.directory, RELAY_FILE), "utf8")) as State;
+      const s = JSON.parse(await readFile(join(this.o.directory, RELAY_FILE), "utf8")) as State<C>;
       this.state = s?.version === 1 && Array.isArray(s.bound) ? s : { version: 1, bound: [] };
     } catch { this.state = { version: 1, bound: [] }; }
     return this.state;
   }
-  private async save(s: State): Promise<void> {
+  private async save(s: State<C>): Promise<void> {
     await writeFileAtomic(join(this.o.directory, RELAY_FILE), JSON.stringify(s), { mkdir: true });
   }
 }
 
-const fromTelegram = (r: RelayRequest) => r.origin?.channel === "telegram";
-
 /** What goes back once a request settled; null when nothing should (the developer withdrew it). */
-export function settledText(r: RelayRequest, name: string): string | null {
-  if (r.state === "answered" || (r.state === "chat" && r.answer)) return botText.relayAnswer(name, r.answer ?? "");
-  if (r.state === "chat") return botText.relayInChat(name);
-  if (r.state === "failed") return botText.relayFailed(name, r.error ?? "");
+export function settledText(r: RelayRequest, name: string, text: RelayText = botText): string | null {
+  if (r.state === "answered" || (r.state === "chat" && r.answer)) return text.relayAnswer(name, r.answer ?? "");
+  if (r.state === "chat") return text.relayInChat(name);
+  if (r.state === "failed") return text.relayFailed(name, r.error ?? "");
   return null;
 }
