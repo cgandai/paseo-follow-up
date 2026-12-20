@@ -35,7 +35,7 @@ test("one harness: scale-paired and the release probe read through it", () => {
 test("one harness: probePair still reads both trees from the probe's log", async () => {
   const { probePair } = await import("../scripts/scale-budget.mjs");
   const diag = (idle: number) => `scale-diag ${JSON.stringify({ idleMedianMb: idle, judgedPeakMb: 40, idleInPhase: true })}`;
-  const log = ["PROBE-TREE base", "PROBE-HARNESS the head's scale-check (base's plugin from base/)", diag(21), "PROBE-TREE head", "PROBE-HARNESS the head's scale-check", diag(23)].join("\n");
+  const log = ["PROBE-TREE base", "PROBE-HARNESS the head's scale-check (the base plugin from base/)", diag(21), "PROBE-TREE head", "PROBE-HARNESS the head's scale-check", diag(23)].join("\n");
   const pair = probePair(log);
   assert.ok(pair, "both trees read");
   assert.equal(pair!.base.idleMb, 21); assert.equal(pair!.head.idleMb, 23);
