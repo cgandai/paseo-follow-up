@@ -150,10 +150,12 @@ export function applySet(held: readonly Alert[], input: AttentionSetInput, now: 
  * What a Home-level row says. Its title is what the plugin wrote; the line is its detail, the workspace it names when
  * Follow-up doesn't track it, and a failed button's reason. The plugin's id stays in the screen-reader label only.
  */
+/** Why the item's button failed, as every surface says it (its row, the card that carries it). */
+export const alertFailed = (a: Pick<Alert, "failed">): string | null => a.failed ? `Didn't work: ${a.failed.text}` : null;
 export function alertRowWords(a: Alert, workspaceTitle?: string | null): { title: string; line: string | null; failed: string | null; label: string } {
   const where = a.workspaceId ? (workspaceTitle ? `In ${workspaceTitle}` : null) : null;
   const line = [a.detail, where].filter(Boolean).join(" · ") || null;
-  const failed = a.failed ? `Didn't work: ${a.failed.text}` : null;
+  const failed = alertFailed(a);
   const label = [a.severity === "critical" ? `Urgent: ${a.title}` : a.title, line, failed, a.source === "follow-up" ? null : `From the ${a.source} plugin`].filter(Boolean).join(". ");
   return { title: a.title, line, failed, label };
 }

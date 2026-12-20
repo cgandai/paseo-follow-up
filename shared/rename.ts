@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
 
@@ -114,7 +115,7 @@ export const NAME_EXAMPLES = [
   "Add ABC-1234 export",
 ];
 
-const clip = (s: string, n: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const clip = (s: string, n: number) => clipText(s.replace(/\s+/g, " ").trim(), n);
 
 /** The prompt, bounded (~3 k chars at most). `rejected`: the last reply and why, for the one retry. */
 export function renamePrompt(i: RenameInputs, rejected?: { name: string; reason: string } | null, limits: NameLimits = DEFAULT_NAME_LIMITS): string {

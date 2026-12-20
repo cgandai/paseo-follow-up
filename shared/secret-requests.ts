@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
 
@@ -71,7 +72,7 @@ export function secretRequestIdOf(id: string): string | null {
   return m ? m[1]! : null;
 }
 
-const clip = (s: string, n: number) => s.length > n ? `${s.slice(0, n - 1)}…` : s;
+const clip = (s: string, n: number) => clipText(s, n);
 
 /** Where a request's value goes: this host by name and the store's folder as the row shows it (`~/.paseo/secrets`). */
 export type SecretWhere = { host: string; root: string };

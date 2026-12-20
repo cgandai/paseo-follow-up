@@ -30,6 +30,7 @@ import { PRIMARY_FORM } from "./dock";
 import { OptionList, OptionRow as SharedOptionRow } from "./option-list";
 import { optionWords } from "./option-label";
 import { QuestionContextBlock } from "./question-context";
+import { CardAlert } from "./card-alert";
 import { QuestionBody } from "./questions";
 import { OTHER, OTHER_LABEL, OWN_ANSWER_HINT, briefAnswerStatus, isDoneOnly, isOpen, isOther, TASK_DONE, type Question } from "../shared/questions";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
@@ -216,7 +217,7 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
   return <>
     {b.decisions.map((d, i) => { const done = !readonly && doneIds.includes(d.id); return <View key={d.id} accessibilityRole={mode === "select" ? "radiogroup" : undefined} accessibilityLabel={mode === "select" ? d.question : undefined} style={{ gap: 8 }}>
       {(numbered || d.question.trim() !== b.ask.trim()) && <RichText style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: numbered ? "600" : "400" }}>{`${numbered ? `${i + 1}. ` : ""}${d.question}`}</RichText>}
-      {(() => { const q = workspace ? decisionQuestion(b, d.id, workspace.questions) : null; return q && workspace ? <QuestionContextBlock workspace={workspace} question={q} theme={{ colors: c }} compact={compact} open={!readonly && isOpen(q)} openAgent={openAgent} /> : null; })()}
+      {(() => { const q = workspace ? decisionQuestion(b, d.id, workspace.questions) : null; return q && workspace ? <><QuestionContextBlock workspace={workspace} question={q} theme={{ colors: c }} compact={compact} open={!readonly && isOpen(q)} openAgent={openAgent} />{!readonly && isOpen(q) && <CardAlert workspace={workspace} questionId={q.id} theme={{ colors: c } as Theme} compact={compact} />}</> : null; })()}
       {d.options.length > 0 && <View style={{ gap: 8 }}>
         <OptionList c={c}>
         {!done && d.options.map(o => <OptionRow key={o.letter} option={o} recommended={d.recommend === o.letter} mode={mode} answerLabel={answerLabel} selected={readonly ? d.chosen === o.letter : picks[d.id] === o.letter} answered={readonly && !!d.chosen}
@@ -283,7 +284,7 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
       {b.links.map((l, i) => <PrHover key={`l${i}`} url={l.url} browser={() => l.url && openLinkQuietly(l.url, { workspaceId: b.workspaceId })}><Pressable accessibilityRole={l.url ? "link" : "text"} disabled={!l.url} onPress={e => l.url && pressLink(l.url, () => openLinkQuietly(l.url!, { workspaceId: b.workspaceId }), e)} hitSlop={compact ? 10 : 4}
         style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, minHeight: 24, borderRadius: 6, backgroundColor: c.surface2 }}>
         <Icon name={l.url ? "ExternalLink" : l.pr ? "GitPullRequest" : "File"} size={12} color={c.foregroundMuted} />
-        <Text selectable={!l.url} numberOfLines={1} style={{ color: c.foreground, fontSize: 12, lineHeight: 16, fontWeight: "500", maxWidth: 260 }}>{l.label}</Text>
+        <RichText plain selectable={!l.url} numberOfLines={1} markdown={c} style={{ color: c.foreground, fontSize: 12, lineHeight: 16, fontWeight: "500", maxWidth: 260 }}>{l.label}</RichText>
       </Pressable></PrHover>)}
     </View>}
   </>;
@@ -594,10 +595,10 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
     // answering-is-optimistic: the action card it answers reads as answered everywhere from the click; Undo (nothing
     // sent) or a failure brings it back.
     const words = doneQ && notesOpen[doneQ.id] && notes[doneQ.id]?.trim() ? notes[doneQ.id].trim() : undefined;
-    const card = doneQ && workspace ? { wid: workspace.id, qid: doneQ.id } : null;
+    const card = doneQ && workspace ? { wid: workspace.id, qid: doneQ.id, asked: doneQ.question } : null;
     if (card) { setPendingAnswer(card.wid, card.qid, { choice: TASK_DONE.letter, words }); markSentHere(card.wid, card.qid); }
     const undone = () => { setMarked(null); if (card) clearPendingAnswer(card.wid, card.qid); };
-    const id = runUndoable("Telling the agent it's done", { label: "Done", toast, run: async (): Promise<unknown> => card ? answerQuestion({ workspaceId: card.wid, questionId: card.qid, choice: TASK_DONE.letter, ...(words ? { words } : {}), ...withImages(), action: "send" })
+    const id = runUndoable("Telling the agent it's done", { label: "Done", toast, run: async (): Promise<unknown> => card ? answerQuestion({ workspaceId: card.wid, questionId: card.qid, choice: TASK_DONE.letter, ...(words ? { words } : {}), ...withImages(), action: "send", asked: card.asked })
       : act({ agentId, briefId: b.id, move: "done", answerId: doneId }), success: "Marked done. The agent has it.",
       failure: "Done not sent", open: () => deps.openAgent(agentId), onSuccess: () => { setSent(true); if (card) confirmPendingAnswer(card.wid, card.qid); }, onError: e => { undone(); setError(errorText(e)); }, reconcile: e => { undone(); reconcile(e); } }, undone, `done:${b.id}`, () => deps.endDone?.(agentId));
     // The pill's Undo is this toast's Undo: it closes the toast (so nothing is sent) and reopens the card.

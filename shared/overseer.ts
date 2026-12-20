@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { prState } from "./finished";
 import { checksState } from "./pr-status";
 import { searchRows } from "./search";
@@ -172,7 +173,7 @@ function rowOf(s: Workstream, w: Workspace | undefined, p: PaseoWorkspaceLite | 
   };
 }
 
-const clip = (text: string, max: number) => { const one = text.replace(/\s+/g, " ").trim(); return one.length > max ? `${one.slice(0, max - 1)}…` : one; };
+const clip = (text: string, max: number) => clipText(text.replace(/\s+/g, " ").trim(), max);
 const CHECK: Record<WorkstreamPr["checks"], string> = { passed: "✓", failed: "✗", pending: "…", not_started: "○", cancelled: "⊘", unknown: "?" };
 
 /** One compact digest line for a workstream (~ 25-40 tokens). */

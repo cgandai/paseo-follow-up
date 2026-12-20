@@ -6,7 +6,7 @@
 | --- | --- |
 | `npm run verify` | `typecheck`, `check:notes` (release-note fragments), `npm test` (every `tests/*.test.ts` through tsx), `button-visibility.test.mjs`, `test:scale`, `test:native`, `test:trust`. PR CI (`.github/workflows/ci.yml`) runs it with the Paseo pinned in `scripts/agent-pins.json`. |
 | `npm run test:install` | `scripts/check-install.mjs` (packs the plugin and installs it into an isolated daemon with fixture providers: activation, recovery, ownership, hooks, tasks, Session Guard coordination, project defaults), then `scripts/check-agent-tools.mjs` (a real claude agent on the pinned CLIs, its model calls answered by a local fake Anthropic API, must list every tool Follow-up attached as `mcp__paseo__<name>`; no credentials, about a minute), then `scripts/check-wait.mjs` ([wait.md](wait.md)), then `scripts/check-archived-lookup.mjs`. PR CI doesn't run it. The publish workflow runs it with the CLIs pinned in `scripts/agent-pins.json` and no model credentials. |
-| `npm pack --dry-run` | Checks the package contents: runtime entries, generated sources, `server/wait-runner.sh`, screenshots, and no state, logs or credentials. Its `prepack` writes `index.client.ts` (`scripts/build-client.mjs`: the client bundled with Paseo's externals and block scoping lowered for the phone's Hermes, names minified and each external read once, invariant 299; translator notes cut from every text leaf, invariant 1027) and `postpack` removes it; `tests/hermes-sees-what-v8-sees.test.ts` checks that entry, `tests/client-bundle-size.test.ts` its compiled size (`CLIENT_BUDGET`), `tests/catch-up-phone.test.ts` walks Catch up's deck on the native stand-in. |
+| `npm pack --dry-run` | Checks the package contents: runtime entries, generated sources, `server/wait-runner.sh`, screenshots, and no state, logs or credentials. Its `prepack` writes `index.client.ts` (`scripts/build-client.mjs`: the client bundled with Paseo's externals and block scoping lowered for the phone's Hermes, names minified and each external read once, invariant 299; translator notes cut from every text leaf, invariant 1027; text keys shortened to short ids, invariant 1092) and `postpack` removes it; `tests/hermes-sees-what-v8-sees.test.ts` checks that entry, `tests/client-bundle-size.test.ts` its compiled size (`CLIENT_BUDGET`), `tests/catch-up-phone.test.ts` walks Catch up's deck on the native stand-in. |
 
 Write the failing test first. Bugs get a root cause, a failing test, a fix for the whole class, and an invariant,
 not a patch for one instance.
@@ -435,6 +435,10 @@ PLAYWRIGHT_CORE=<playwright-core dir> CHROMIUM=<chromium binary> ~/paseo-harness
   `HARNESS_PASEO=newest`). Review shots (not in the default set): `put-in-chat` (Paseo 0.16 or later: the question's actions
   row on the dialog, phone and pill, then the chat's card right after Put in chat and after the message is sent). `--only a,b` shoots a subset. Home is reached with
   `scripts/ui-home.mjs`, which fails the shot instead of shooting the wrong page.
+- **Numbered lines.** Agent text and a card's numbered questions render "3. Words" as a Markdown list item, so the
+  number is drawn apart from the words and `getByText("3. Words")` never matches. Match such a line with
+  `numberedLine(3, "Words")` (`scripts/numbered-line.mjs`, invariant 976); `tests/numbered-line.test.ts` fails on a scene text
+  matcher that spells the number and the words as one string.
 - **Theme.** Dark for desktop shots, light for the phone shot; `--scheme dark|light` overrides both.
 - **Wide screens** (invariant 301). Every desktop shot (one as wide as the 1440×900 desktop) is shot again at each
   `--wide` size, default `2000x1050` (`--wide 2000x1050,2560x1440` for more, `--wide none` to skip), saved as

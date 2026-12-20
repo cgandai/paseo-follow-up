@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { parseOutsideId } from "../shared/outside-run";
 import { actorBy, type Actor } from "../shared/actor";
 import { allNeeds, dismissPrint, isDismissedNeed, needsYou, type NeedItem } from "../shared/attention";
@@ -20,7 +21,7 @@ import { dismissQuestion, undoDismiss } from "./questions";
 export function dismissName(item: Pick<NeedItem, "kind" | "title"> & { questionId?: string }): string {
   if (item.kind === "question" && item.questionId) return item.questionId;
   const title = item.title.trim();
-  return `"${title.length > 70 ? `${title.slice(0, 69)}…` : title}"`;
+  return `"${clipText(title, 70)}"`;
 }
 
 /** Workspace items an agent may not dismiss for the developer: the main agent's own workspace (its asks and its work). */
@@ -49,7 +50,7 @@ export function dismissItem(w: Workspace, key: string, actor: Actor, now: number
   // Keep only dismissals that still hold: a changed item's old print would never match again.
   const live = new Map(allNeeds(w, now).map(i => [i.key, dismissPrint(i, w)]));
   w.dismissed = [...(w.dismissed ?? []).filter(d => d.key !== key && live.get(d.key) === d.print),
-    { key, print, title: item.title.slice(0, 400), at: new Date(now).toISOString(), by: actorBy(actor) }].slice(-100);
+    { key, print, title: clipText(item.title, 400), at: new Date(now).toISOString(), by: actorBy(actor) }].slice(-100);
   // An outside run's ask or stuck item is hidden here only: its owner still shows it open (the toast says so).
   const owner = item.kind === "stuck" ? item.plugin : item.kind === "question" ? parseOutsideId(item.questionId)?.plugin : undefined;
   return { name: dismissName(item), ...(owner ? { owner } : {}) };

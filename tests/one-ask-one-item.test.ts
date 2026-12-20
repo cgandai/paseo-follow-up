@@ -36,7 +36,8 @@ test("one-ask-one-item: a task that asks the developer to do something gets a Do
   const q = card(w);
   assert.equal(q.need, "action");
   assert.deepEqual(q.options, [{ ...TASK_DONE }], "one Done option, so the card never says 'No options were given. Write the decision'");
-  assert.equal(coverNote(w, o.id), null, "zero words to the agent: the card is Follow-up's, and its brief folds in on the server");
+  // one-request-one-item (2026-12-20): one line naming the card, so the agent points at it instead of restating it.
+  assert.equal(coverNote(w, o.id), `Needs you shows this as ${q.id} (Done): that card is the ask. End the turn with needs_you kind=action questions=["${q.id}"], not a restatement. A new ask on this task while ${q.id} is open rewords ${q.id}; another plugin's row for the same thing joins it.`);
   developerAnswer(w, q.id, "A", "alice picked the wide layout", "send", clock);
   assert.match(answerMessage(q, "A", "alice picked the wide layout"), /: A — Done[\s\S]*The developer added: alice picked the wide layout[\s\S]*The developer did it: continue the blocked task/);
   holds(w);
@@ -144,11 +145,12 @@ test("one-done-button: the panel and the chat card draw one Done, and a brief's 
   assert.match(panel, /const doneOnly = open && isDoneOnly\(q\) && !other;/);
   assert.match(panel, /!!q\.options\.length && !doneOnly && <OptionList c=\{c\} radio/, "no option to pick on an action card");
   assert.match(panel, /open && !doneOnly && <WhyDisabled[^\n]*<Button shortcut[^\n]*title="Send to agent"/, "no Send beside Done");
-  assert.match(panel, /doneOnly && <Button shortcut=\{rowWidth >= DONE_HINT_MIN_WIDTH\}[^\n]*title="Done"/, "Done keeps its Ctrl ⏎ hint only where the row fits it beside Add note and Reply instead");
+  assert.match(panel, /doneOnly && <Button shortcut=\{rowWidth >= DONE_HINT_MIN_WIDTH \+ \(carriedRow \? carriedWidth \+ 8 : 0\)\}[^\n]*title="Done"/, "Done keeps its Ctrl ⏎ hint only where the row fits it beside Add note and Reply instead, and beside a carried plugin button (one-request-one-item)");
+  assert.match(panel, /carriedRow && <View onLayout=\{e => setCarriedWidth\(e\.nativeEvent\.layout\.width\)\}><CardAlert [^\n]*part="buttons" \/><\/View>/, "the carried button's width is measured on the row it shares with Done");
   assert.match(chat, /!done && d\.options\.map\(o => <OptionRow/, "the chat card draws no 'A Done' row beside its Done button");
   assert.match(chat, /doneMove \? \(\) => press\(doneMove\) : null/, "Ctrl+Enter sends Done on the chat card too");
   assert.match(chat, /shortcut=\{m === doneMove\}/, "the chat card's Done carries the Ctrl ⏎ hint");
-  assert.match(chat, /const card = doneQ && workspace \? \{ wid: workspace\.id, qid: doneQ\.id \} : null;[\s\S]*card \? answerQuestion\(\{ workspaceId: card\.wid, questionId: card\.qid, choice: TASK_DONE\.letter/, "Done answers the card, never a second message");
+  assert.match(chat, /const card = doneQ && workspace \? \{ wid: workspace\.id, qid: doneQ\.id, asked: doneQ\.question \} : null;[\s\S]*card \? answerQuestion\(\{ workspaceId: card\.wid, questionId: card\.qid, choice: TASK_DONE\.letter/, "Done answers the card, never a second message");
 });
 
 test("one-ask-one-item: a card from before the fix closes on the next sync when the agent asked the same task itself", () => {

@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { z } from "zod";
 import { WEEKDAYS, zoned, type Clock, type Weekday } from "./linear-queue";
 import { issueKey, keysIn } from "./issue-workspace";
@@ -292,7 +293,7 @@ export function applyCompassChange(s: CompassSettings, c: CompassChange, ctx: Ap
     if (who.kind === "people" && new Set(who.people.map(p => p.id)).size !== who.people.length) return { ok: false, error: "A person is listed twice." };
     const label = c.source.label ?? was?.label ?? defaultLabel(who, places);
     const source: CompassSource = {
-      id: was?.id ?? ctx.newId(), label: label.slice(0, COMPASS.labelChars), who, places, roles,
+      id: was?.id ?? ctx.newId(), label: clipText(label, COMPASS.labelChars), who, places, roles,
       instructions: c.source.instructions !== undefined ? cleanText(c.source.instructions, COMPASS.sourceInstructions) : was?.instructions ?? "",
       enable_needs_you: c.source.enable_needs_you ?? was?.enable_needs_you ?? roles.some(r => ROLE_INFO[r].needsYou),
       enabled: c.source.enabled ?? was?.enabled ?? true,

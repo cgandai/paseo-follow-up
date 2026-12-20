@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { DEFAULT_SECRET_LIFETIME, SECRET_LIFETIMES } from "./secret-requests";
 import { agentActor, onBehalfLine } from "./actor";
 import { REF_SOURCE } from "./forge";
@@ -90,10 +91,18 @@ export const answerSchema = lazySchema(() => z.object({
  */
 export const questionTitle = (title: string) => { const t = title.trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
 
+/**
+ * a-display-cut-ends-at-a-word: a stored question title holds a task's title whole (task titles run longer than an ask's
+ * 120), and the screen clamps it. A title Follow-up makes from a question's own words stops at `QUESTION_ASK_TITLE_MAX`,
+ * cut at a word with "…" (`clipText`); the whole question is on the card under it.
+ */
+export const QUESTION_TITLE_MAX = 300;
+export const QUESTION_ASK_TITLE_MAX = 120;
+
 export const questionSchema = lazySchema(() => z.object({
   /** Follow-up's own are "Q<n>"; "Progress Q1" is an outside run's ask drawn as a question (shared/outside-run.ts), never stored here. */
   id: z.string().regex(/^(?:Progress )?Q\d+$/),
-  title: text.max(120).overwrite(questionTitle),
+  title: text.max(QUESTION_TITLE_MAX).overwrite(questionTitle),
   question: text.max(2000),
   options: z.array(questionOptionSchema).max(26).default([]),
   recommend: z.string().trim().max(200).nullable().default(null),
@@ -249,7 +258,7 @@ export function answerDraft(q: { id: string; options: readonly { letter?: string
 /** "Note, sent with A · The English text": the option by name too, since it may have scrolled out of view. */
 function noteHeading(q: { options: readonly { letter?: string; label?: string }[] }, choice: string): string {
   const label = optionWords(q.options.find(o => o.letter === choice)?.label);
-  return `Note, sent with ${choice}${label ? ` · ${label.length > 48 ? `${label.slice(0, 47)}…` : label}` : ""}`;
+  return `Note, sent with ${choice}${label ? ` · ${clipText(label, 48)}` : ""}`;
 }
 const quoted = (words: string | undefined | null) => `"${(words ?? "").trim()}"`;
 

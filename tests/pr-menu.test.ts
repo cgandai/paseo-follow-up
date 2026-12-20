@@ -130,7 +130,7 @@ test("prs-copy-link: the PR page's Copy link sits beside Open on (both heads) an
   assert.match(actions, /function copyPrLink\([^)]*\)[^{]*\{[^}]*const spec = copyLinkSpec\(url, t\);/, "the page's copy is the menu's spec");
   for (const f of ["client/prs.tsx", "client/prs-stacks.tsx", "client/row-actions.ts"]) assert.doesNotMatch(await readFile(f, "utf8"), /stackLines|copyText\(stack/, `${f} copies a stack only through copyStack`);
   assert.match(src, /label=\{tr\("prs\.stack\.copy"\)\} onPress=\{\(\) => void copyStack\(prs, tr\)\}/, "the pane's stack rail");
-  assert.match(await readFile("client/prs-stacks.tsx", "utf8"), /label=\{tr\("prs\.stack\.copy"\)\} onPress=\{\(\) => void copyStack\(card\.prs, tr\)\}/, "the stack card");
+  assert.match(await readFile("client/prs-stacks.tsx", "utf8"), /const copy = \(\) => void copyStack\(stack, tr\);/, "a stack's quiet line in a section (Group by stack)");
   assert.match(actions, /text\/html/);
 });
 
