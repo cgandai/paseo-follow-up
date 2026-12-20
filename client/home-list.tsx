@@ -3,7 +3,8 @@ import { useText } from "./i18n";
 import { WorkspaceLabel } from "./workspace-labels";
 import { useLineHover } from "./line-hover";
 import { NEW_NAME } from "../shared/new-name";
-import { Platform, View, type FlatList as NativeFlatList } from "react-native";
+import { Dimensions, Platform, View, type FlatList as NativeFlatList } from "react-native";
+import { fitLatch, foldsMore, settleFit } from "../shared/steady-fit";
 import { Pressable, Text } from "./text";
 import { scaleSize, useTypeScale } from "./type-scale";
 import { OVERSEER_TITLE } from "../shared/overseer";
@@ -462,13 +463,21 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0 }: { s:
   // On the web, refit reads where the chips are now (boxesWithin): a chip's onLayout fires only on a size change, so its
   // x goes stale when the rail widens and it would stay in "+N" beside free room.
   const wrapEl = useRef<unknown>(null);
+  const railEl = useRef<unknown>(null);
   const chipEls = useRef<unknown[]>([]);
+  // a-fit-never-flips: folding a chip widens the rail by the count's room ("+N", `least`), so the next measure can ask
+  // for the chip back, which narrows the rail again. The latch keeps the folded side of such a pair until the row's
+  // own width (the rail's parent, which no fit changes) or the row's words change.
+  const latch = useRef(fitLatch());
   const refit = useCallback(() => {
     const rect = (el: unknown) => (el as { getBoundingClientRect?: () => { left: number; top: number; width: number } } | null)?.getBoundingClientRect?.() ?? null;
     const wrap = Platform.OS === "web" ? rect(wrapEl.current) : null;
     const live = wrap ? boxesWithin(wrap, chips.map((_, i) => rect(chipEls.current[i]))) : null;
-    setHiddenKey([...hiddenChips(chips.map((_, i) => live?.[i] ?? boxes.current[i] ?? null), wrap ? wrap.width : width.current)].join(","));
-  }, [chips.length]);
+    const asked = [...hiddenChips(chips.map((_, i) => live?.[i] ?? boxes.current[i] ?? null), wrap ? wrap.width : width.current)].join(",");
+    const row = Platform.OS === "web" ? rect((railEl.current as { parentElement?: unknown } | null)?.parentElement) : null;
+    const at = `${s.sig}|${!!s.pr}|${Math.round(row ? row.width : Dimensions.get("window").width)}`;
+    setHiddenKey(drawn => settleFit(latch.current, at, drawn, asked, foldsMore));
+  }, [chips.length, s.sig, !!s.pr]);
   const box = useCallback((i: number, b: { x: number; y: number; width: number }) => { boxes.current[i] = { x: b.x, y: b.y, width: b.width }; refit(); }, [refit]);
   if (chips.length === 0) return null;
   const hidden = new Set(hiddenKey ? hiddenKey.split(",").map(Number) : []);
@@ -479,7 +488,7 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0 }: { s:
   const held = holds && Platform.OS === "web" ? holdsCss(holds, reserve) : holds;
   const least = (holds && Platform.OS === "web" ? (more ? `max(${more}px, ${held} + ${6 + more}px)` : held) : holds + (more ? (holds ? 6 : 0) + more : 0)) as unknown as number;
   // the-rail-starts-at-its-first-chip: its basis is its first chip, whole; spare room goes to the line first.
-  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps(s), minWidth: least, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
+  return <View ref={railEl as never} testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps(s), minWidth: least, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
     <View ref={wrapEl as never} onLayout={e => { width.current = e.nativeEvent.layout.width; refit(); }} style={{ flexShrink: 1, minWidth: (held && Platform.OS === "web" ? `min(${holds}px, 100%)` : held) as unknown as number, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
       {chips.map((ch, i) => <View key={ch.kind === "badge" ? ch.badge.text : "pr"} ref={(el: unknown) => { chipEls.current[i] = el; }} testID={hidden.has(i) ? "follow-up-row-chip-hidden" : undefined} onLayout={e => box(i, e.nativeEvent.layout)}
         style={{ opacity: hidden.has(i) ? 0 : 1 }} aria-hidden={hidden.has(i) || undefined}>

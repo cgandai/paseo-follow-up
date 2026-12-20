@@ -52,6 +52,28 @@ async function rowChipShots({ shoot, out }) {
       check(`list ${list} px: a squeezed line shows words or nothing, and "N running" is whole or gone`, words.length === 0, { bad: words });
       if (list === 320) await shoot.now("rowchips-list320-dark", page, "dark");
     }
+    // a-fit-never-flips: at every list width, each row's rail settles. A fit whose result changed the width it measured
+    // (the "+N" count's room) flipped a red PR chip in and out several times a second (2026-12-20). Sweep the list a
+    // pixel at a time and watch each rail's state (hidden chips, "+N") for 24 frames after the first two: one change
+    // at most, then still.
+    const flips = [];
+    for (let list = 460; list >= 300; list -= 1) {
+      await page.locator('[data-testid="follow-up-home-split-side"]').evaluate((el, w) => el.style.setProperty("width", `${w}px`, "important"), Math.round((await page.locator('[data-testid="follow-up-home-split"]').boundingBox()).width - list));
+      const seen = await page.evaluate(frames => new Promise(done => {
+        const snap = () => Object.fromEntries([...document.querySelectorAll('[id^="follow-up-row-"]')].flatMap(row => {
+          const rail = row.querySelector('[data-testid="follow-up-row-chips"]');
+          return rail ? [[row.id, `${rail.querySelectorAll('[data-testid="follow-up-row-chip-hidden"]').length}/${rail.querySelector('[data-testid="follow-up-row-chips-more"]')?.textContent ?? ""}`]] : [];
+        }));
+        const out = []; let n = 0;
+        const tick = () => { if (n++ >= 2) out.push(snap()); if (out.length < frames) requestAnimationFrame(tick); else done(out); };
+        requestAnimationFrame(tick);
+      }), 24);
+      for (const id of Object.keys(seen[0] ?? {})) {
+        const states = seen.map(s => s[id]); const changes = states.filter((x, i) => i && x !== states[i - 1]).length;
+        if (changes > 1) flips.push({ list, row: id.slice(0, 40), changes, states: [...new Set(states)] });
+      }
+    }
+    check("every rail settles: a row's chips change at most once at a width, then hold", flips.length === 0, { flips: flips.slice(0, 12), count: flips.length });
   });
   // The renders: a 1024 window as it opens, and a wide window with the list at its minimum (480).
   await shoot("rowchips-1024-dark", NARROW, "dark", async page => { await openHome(page); await page.setViewportSize(NARROW); await page.waitForTimeout(600); });
