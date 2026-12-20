@@ -12,7 +12,7 @@ and [docs/testing.md](../../testing.md#screenshots)); this file is rewritten by 
 | [catch-up-phone-dark.png](catch-up-phone-dark.png) | Catch up: everything that needs you, one card at a time, on the question card. | phone dark, 780×1688 px | 56 KB | 0da211aeb (2.4.0-beta.5) |
 | [decision-card-desktop-light.png](decision-card-desktop-light.png) | A decision card: the agent's question with lettered options, the recommendation and what the agent does meanwhile, in Home's detail pane. | desktop light, 2880×1800 px | 199 KB | 0da211aeb (2.4.0-beta.5) |
 | [decision-card-phone-dark.png](decision-card-phone-dark.png) | A decision card: the agent's question with lettered options, the recommendation and what the agent does meanwhile, in Home's detail pane. | phone dark, 780×1688 px | 47 KB | 0da211aeb (2.4.0-beta.5) |
-| [home-desktop-light.png](home-desktop-light.png) | Home: every workspace grouped by what it needs from you, with agent work and PR status lines; the morning brief on the right (desktop), and the list (phone). | desktop light, 1800×1125 px | 188 KB | bdb85f52c (2.6.0-beta.2) |
+| [home-desktop-light.png](home-desktop-light.png) | Home: every workspace grouped by what it needs from you, with agent work and PR status lines; the morning brief on the right (desktop), and the list (phone). | desktop light, 2880×1800 px | 200 KB | 820e6fb078 (2.10.0-beta.0) |
 | [home-phone-dark.png](home-phone-dark.png) | Home: every workspace grouped by what it needs from you, with agent work and PR status lines; the morning brief on the right (desktop), and the list (phone). | phone dark, 780×1688 px | 145 KB | bdb85f52c (2.6.0-beta.2) |
 | [issues-desktop-light.png](issues-desktop-light.png) | (no description: add one to scripts/gallery-index.mjs) | desktop light, 1800×1125 px | 234 KB | this tree (on a5c92d7f6, 2.9.0-beta.8) |
 | [issues-phone-dark.png](issues-phone-dark.png) | (no description: add one to scripts/gallery-index.mjs) | phone dark, 780×1688 px | 171 KB | this tree (on a5c92d7f6, 2.9.0-beta.8) |
@@ -32,6 +32,6 @@ and [docs/testing.md](../../testing.md#screenshots)); this file is rewritten by 
 | [settings-phone-dark.png](settings-phone-dark.png) | Settings, General tab. | phone dark, 780×1688 px | 42 KB | 0da211aeb (2.4.0-beta.5) |
 | [setup-desktop-light.png](setup-desktop-light.png) | The first step of setup on a fresh install. | desktop light, 1800×1125 px | 156 KB | dc92c7cc8 (2.5.0) |
 | [setup-phone-dark.png](setup-phone-dark.png) | The first step of setup on a fresh install. | phone dark, 780×1688 px | 141 KB | dc92c7cc8 (2.5.0) |
-| [sidebar-desktop-light.png](sidebar-desktop-light.png) | Follow-up's list as Paseo's sidebar view (Paseo 0.16+), with a workspace's chat beside it. | desktop light, 1920×2120 px | 125 KB | 0da211aeb (2.4.0-beta.5) |
+| [sidebar-desktop-light.png](sidebar-desktop-light.png) | Follow-up's list as Paseo's sidebar view (Paseo 0.16+), with a workspace's chat beside it. | desktop light, 1920×2120 px | 167 KB | 820e6fb078 (2.10.0-beta.0) |
 | [whats-new-desktop-light.png](whats-new-desktop-light.png) | What's new after an update. | desktop light, 2880×1800 px | 166 KB | 0da211aeb (2.4.0-beta.5) |
 | [whats-new-phone-dark.png](whats-new-phone-dark.png) | What's new after an update. | phone dark, 780×1688 px | 55 KB | 0da211aeb (2.4.0-beta.5) |
