@@ -71,7 +71,8 @@ export function OptionRow({ c, letter, own = false, label, consequence, conseque
         : <View style={{ width: 14, height: m.labelLine, alignItems: "center", justifyContent: "center" }}>{mark}</View>)}
       <View style={{ flex: 1, minWidth: 0, justifyContent: "center" }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
-          <RichText linkColor={c.foreground} style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: compact ? 14 : 13, lineHeight: m.labelLine, fontWeight: muted ? "400" : "600" }}>{label}</RichText>
+          {/* Something else is Follow-up's own label (Interface size); a lettered option is the agent's words (Content). */}
+          <RichText textRole={own ? "ui" : undefined} linkColor={c.foreground} style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: compact ? 14 : 13, lineHeight: m.labelLine, fontWeight: muted ? "400" : "600" }}>{label}</RichText>
           {recommended && <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600" }}>{tr("app.optionList.recommended")}</Text>}
           {!!tag && tagBusy && <Spinner size={11} color={c.foregroundMuted} />}
           {!!tag && <Text accessibilityLiveRegion="polite" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600" }}>{tag}</Text>}

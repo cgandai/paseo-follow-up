@@ -207,11 +207,12 @@ test("only Follow-up's own lines opt out of Content size", async () => {
     "client/merge-button.tsx": 1, // a held merge's line
     "client/needs-you.tsx": 1, // a merge row's scope line
     "client/question-context.tsx": 1, // "About #12 · title"
+    "client/option-list.tsx": 1, // the Something else row's label (only when the row is `own`; a lettered option stays Content)
   };
   const found: Record<string, number> = {};
   for (const f of await readdir(join(ROOT, "client"))) {
     if (!f.endsWith(".tsx")) continue;
-    const n = ((await readFile(join(ROOT, "client", f), "utf8")).match(/<RichText\b[^>]*\btextRole="ui"/g) ?? []).length;
+    const n = ((await readFile(join(ROOT, "client", f), "utf8")).match(/<RichText\b[^>]*\btextRole=(?:"ui"|\{[^}]*"ui")/g) ?? []).length;
     if (n) found[`client/${f}`] = n;
   }
   assert.deepEqual(found, OWN_LINES);
