@@ -717,7 +717,7 @@ chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) un
   removes every member, and its Undo brings them all back.
 - **Agents.** The group's one action is `add_reviewers` with the PRs as a list (`list_prs needs_reviewers` finds them).
 
-## One request, one item (invariant one-request-one-item)
+## One request, one item (invariant 1096)
 
 One request reaches the developer as one item, whichever source carries it (`shared/one-ask.ts` `alertCard`,
 `shared/attention.ts` `alertsOnCards`, `client/card-alert.tsx`):
