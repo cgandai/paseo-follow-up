@@ -93,6 +93,8 @@ export default texts(() => ({
           notices_seen: ["Notices you closed", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           home_detail_fraction: ["Home's right pane width", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           catch_up_rail_fraction: ["Catch up's queue width", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
+          prs_pane_fraction: ["Pull requests pane width", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
+          view_index_fraction: ["Workspace view list width", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_ranker: ["AI priority", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_overseer: ["Assistant", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_trust_bypass: ["Approve prompts in Bypass", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],

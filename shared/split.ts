@@ -1,6 +1,34 @@
 /** Pure geometry for ResizableSplit (client/split.tsx), kept here so tests run without React Native. */
 
 /**
+ * every-divider-is-saved: every draggable divider in Follow-up, as the Display field its share is saved in and that
+ * field's range (the share's clamp). A divider is drawn only through DisplaySplit (client/display-split.tsx) with one
+ * of these fields, so a drag is saved per developer on the host and restored on load (tests/dividers-persist.test.ts).
+ * Each field is optional with no schema default: unset draws the divider's own default.
+ */
+export const SPLIT_FIELDS = {
+  /** Home's right pane (the brief or the selected item). */
+  home_detail_fraction: [0.2, 0.8],
+  /** Catch up's queue rail on desktop. */
+  catch_up_rail_fraction: [0.16, 0.5],
+  /** The Pull requests page's pane (the open PR) beside its list. */
+  prs_pane_fraction: [0.3, 0.75],
+  /** The workspace view's index column (the new view's tab and Home's pane). */
+  view_index_fraction: [0.15, 0.5],
+} as const satisfies Record<string, readonly [number, number]>;
+export type SplitField = keyof typeof SPLIT_FIELDS;
+
+/**
+ * The share a divider draws: a push (the Display feed: another device, an agent's set_display, this device's own save)
+ * wins, then the host's read once ready, then this device's last share (`seed`), so a reload draws the saved share from
+ * its first frame instead of the default and then a jump. Undefined: the divider's default.
+ */
+export function splitFraction({ pushed, ready, host, seed }: { pushed: number | undefined | null; ready: boolean; host: number | undefined; seed: number | undefined }): number | undefined {
+  const server = pushed !== null ? pushed : ready ? host : undefined;
+  return server ?? seed;
+}
+
+/**
  * The side pane's narrowest and widest width in px for a split `total` wide: at least `minSide`, leaving the main side
  * at least `minMain`. A split too narrow for both minimums shares the shortfall in proportion to them, so neither side
  * collapses to make room for the other (and the divider has nowhere to go).
