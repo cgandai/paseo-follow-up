@@ -1,10 +1,11 @@
 import { useEffect, useReducer, useRef } from "react";
 import { Platform } from "react-native";
 import type { Theme } from "./kit";
-import { floating, isLight } from "./theme";
+import { floating, isLight, withAlpha } from "./theme";
 import { scaleSize, useTypeScale } from "./type-scale";
 import { PEEK_CLOSED, peekStep, peekWait } from "../shared/peek";
 import { isCut, LINE_CARD, lineCardPlace } from "../shared/line-hover";
+import { cardRuns, monoFamily } from "./rich-text";
 
 /**
  * A cut ask line shows itself whole (`a-cut-ask-line-shows-itself-whole`, shared/line-hover.ts). One card for every
@@ -139,6 +140,19 @@ const THUMB = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" vi
  * rest on a row would steal the caret), and `position: fixed` inside the sidebar is caught by Paseo's transformed
  * container, which offsets and clips it. Words go in as text, never markup; colours are the host's theme tokens.
  */
+/** Agent text into `parent` as one span per run (rich-text.tsx cardRuns): code in the code font on a tint, bold,
+ * italic and struck words styled, never a raw mark (invariant 187). textContent only: no outside markup is parsed. */
+function appendRuns(doc: Dom, parent: El, text: string, c: Theme["colors"]): void {
+  for (const r of cardRuns(text)) {
+    const span = doc.createElement("span"); span.textContent = r.text;
+    if (r.code) Object.assign(span.style, { fontFamily: monoFamily, fontSize: "0.92em", background: withAlpha(c.foregroundMuted, 0.16), borderRadius: "3px", padding: "0 3px" });
+    if (r.bold) span.style.fontWeight = "600";
+    if (r.italic) span.style.fontStyle = "italic";
+    if (r.strike) span.style.textDecoration = "line-through";
+    parent.appendChild(span);
+  }
+}
+
 function buildCard(doc: Dom, o: { word?: string | null; line: string; note?: string | null; recommended: boolean; color: string; colors: Theme["colors"]; font: string; ratio?: number }): El {
   const px = (n: number) => `${scaleSize(n, o.ratio ?? 1)}px`;
   const c = o.colors;
@@ -150,7 +164,7 @@ function buildCard(doc: Dom, o: { word?: string | null; line: string; note?: str
     color: c.foreground, fontFamily: o.font, fontSize: px(13), lineHeight: px(19), userSelect: "text", cursor: "auto", overflowWrap: "anywhere", whiteSpace: "pre-wrap", textAlign: "left" });
   const main = doc.createElement("div");
   if (o.word) { const w = doc.createElement("span"); w.textContent = o.word; Object.assign(w.style, { color: o.color, fontWeight: "600" }); main.appendChild(w); const dot = doc.createElement("span"); dot.textContent = " · "; main.appendChild(dot); }
-  const words = doc.createElement("span"); words.textContent = o.line; main.appendChild(words);
+  const words = doc.createElement("span"); appendRuns(doc, words, o.line, c); main.appendChild(words);
   el.appendChild(main);
   if (o.recommended) {
     const r = doc.createElement("div");
@@ -159,6 +173,6 @@ function buildCard(doc: Dom, o: { word?: string | null; line: string; note?: str
     const t = doc.createElement("span"); t.textContent = "Recommended";
     r.appendChild(icon); r.appendChild(t); el.appendChild(r);
   }
-  if (o.note) { const n = doc.createElement("div"); n.textContent = o.note; Object.assign(n.style, { marginTop: "4px", color: c.foregroundMuted, fontSize: px(12), lineHeight: px(17) }); el.appendChild(n); }
+  if (o.note) { const n = doc.createElement("div"); appendRuns(doc, n, o.note, c); Object.assign(n.style, { marginTop: "4px", color: c.foregroundMuted, fontSize: px(12), lineHeight: px(17) }); el.appendChild(n); }
   return el;
 }

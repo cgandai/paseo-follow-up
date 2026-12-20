@@ -173,7 +173,8 @@ test("one-decision-one-card: an ask that mentions an unrelated open question in 
   assert.equal(w.obligations[0].coveredBy, undefined, "a passing mention links nothing");
   assert.equal(taskCards(w).length, 1, "the decision gets its own card, so it isn't dropped");
   assert.ok(isOpen(q4), "the unrelated question is untouched");
-  assert.equal(coverNote(w, o.id), null);
+  // one-request-one-item: the reply names the task's own card (Q5), never the unrelated Q4.
+  assert.match(coverNote(w, o.id)!, /^Needs you shows this as Q5:/);
   oneCard(w);
   // Leading with the id ("Q4 - …", "(Q4) …") or a question asked for this task still links.
   for (const ask of ["Q4 - how long between retries?", "(Q4) retry window?"]) {

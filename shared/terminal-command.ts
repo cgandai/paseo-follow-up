@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 /**
  * A command the developer has to run themselves (`ask-to-run-shows-the-command`): an agent's Action ask (needs_you
  * kind=action, or a task blocked with need=action) carries it as its own field, `command`. Every surface that shows the
@@ -89,7 +90,7 @@ export function terminalName(command: string): string {
   const lead: string[] = [];
   for (const w of words) { if (w.startsWith("-") || lead.length >= 3) break; lead.push(w); }
   const name = (lead.length ? lead : words.slice(0, 1)).join(" ") || command.trim();
-  return name.length > 32 ? `${name.slice(0, 31)}\u2026` : name;
+  return clipText(name, 32);
 }
 
 /** Which terminal a command was typed into, by workspace and command: a second Open in terminal focuses it again. */
