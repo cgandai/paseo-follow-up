@@ -40,17 +40,18 @@ async function shots({ shoot }) {
     await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
     await view(page, "panel").waitFor({ timeout: 60_000 }); await ready(page);
   };
-  // The question card open: its title and the whole question under it.
-  const openQuestion = async page => {
-    await page.getByText(/^Should the nightly ledger export keep retrying/).filter({ visible: true }).first().click();
+  // The task's Done card open in the panel's Needs you: its title (the task's) and the ask under it.
+  const openTask = async page => {
+    await view(page, "panel").getByRole("button", { name: /^Show Make the nightly export of the acme ledger/ }).filter({ visible: true }).first().click();
+    await page.getByText(ASK).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1200);
   };
   for (const theme of ["light", "dark"]) {
     await shoot(name(`panel-${theme}`), { width: 1440, height: 1000 }, theme, async page => {
       await openPanel(page); await page.mouse.move(1200, 980); await page.waitForTimeout(1500); await sideways(page, "panel");
     });
-    await shoot(name(`panel-question-${theme}`), { width: 1440, height: 1000 }, theme, async page => {
-      await openPanel(page); await openQuestion(page); await page.mouse.move(1200, 980); await page.waitForTimeout(800); await sideways(page, "panel");
+    await shoot(name(`panel-task-${theme}`), { width: 1440, height: 1000 }, theme, async page => {
+      await openPanel(page); await openTask(page); await page.mouse.move(1200, 980); await page.waitForTimeout(800); await sideways(page, "panel");
     });
     await shoot(name(`tab-1440-${theme}`), { width: 1440, height: 1000 }, theme, async page => {
       await openChat(page, spec.title, spec.prompt);
