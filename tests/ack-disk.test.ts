@@ -27,6 +27,14 @@ async function dir(t: { after(fn: () => unknown): void }) {
   const d = await tempDir(t, "follow-ack-disk-");
   return d;
 }
+/** A write window no test outlives: the save stays pending until flush() or the worker's stop. */
+const HELD = { delayMs: 3_600_000 };
+const macrotask = () => new Promise<void>(r => setImmediate(r));
+/** Gives a store's timer and write the time a loaded runner gives them: until it is clean, or 200 ms. */
+async function letItLand(store: { persist: { readonly dirty: boolean } }) {
+  const end = Date.now() + 200;
+  while (store.persist.dirty && Date.now() < end) await new Promise(r => setTimeout(r, 5));
+}
 async function timed<T>(work: () => Promise<T>): Promise<{ value: T; ms: number }> {
   const start = performance.now(); const value = await work(); return { value, ms: performance.now() - start };
 }
@@ -75,11 +83,15 @@ test("an-ack-never-waits-on-the-disk: validation still rejects before the reply,
 
 test("an-ack-never-waits-on-the-disk: the worker's stop writes a pending settings save before the lock goes", async t => {
   const d = await dir(t);
-  const agents = testStore(AgentSettingsStore, d);
-  const reviewers = testStore(ReviewerConfigStore, d);
+  // HELD: only stopWorker writes them. With the default 0 ms window the first save lands on the next macrotask, so
+  // "still pending" raced the second save's await on a loaded runner (CI 2026-12-20); the yield makes that race certain.
+  const agents = testStore(AgentSettingsStore, d, HELD);
+  const reviewers = testStore(ReviewerConfigStore, d, HELD);
   t.after(() => setReviewerConfig(emptyReviewerConfig()));
   await agents.setWait(false);
+  await letItLand(agents);
   await reviewers.save(null, [{ login: "lead", name: null }]);
+  await letItLand(reviewers);
   assert.ok(agents.persist.dirty && reviewers.persist.dirty, "both saves are still pending");
   let unlockedWith: string[] | null = null;
   await stopWorker({
@@ -90,6 +102,20 @@ test("an-ack-never-waits-on-the-disk: the worker's stop writes a pending setting
   assert.deepEqual(unlockedWith, ["true", "true"], "both files were written before the lock was released");
   assert.equal(JSON.parse(await readFile(join(d, "agents.json"), "utf8")).enable_wait, false);
   assert.deepEqual(JSON.parse(await readFile(join(d, "reviewers.json"), "utf8")).defaults, [{ login: "lead", name: null }]);
+});
+
+test("a store's default 0 ms window writes on the next macrotask: a 'still pending' assertion needs a held window", async t => {
+  const d = await dir(t);
+  const quick = testStore(AgentSettingsStore, d);
+  const held = testStore(AgentSettingsStore, join(d, "held"), HELD);
+  await mkdir(join(d, "held"));
+  await quick.setWait(false); await held.setWait(false);
+  await until(() => !quick.persist.dirty);
+  assert.equal(existsSync(join(d, "agents.json")), true, "the default window wrote it without a flush");
+  await macrotask(); await macrotask();
+  assert.equal(held.persist.dirty, true, "a held window waits for flush() or the worker's stop");
+  await held.flush();
+  assert.equal(existsSync(join(d, "held", "agents.json")), true);
 });
 
 test("an-ack-never-waits-on-the-disk: a failing write logs, retries with backoff, surfaces after a few attempts, then lands once the disk recovers", async t => {

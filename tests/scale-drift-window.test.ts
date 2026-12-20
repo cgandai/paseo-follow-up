@@ -182,6 +182,24 @@ test("scale-probe.yml: started by hand or by a release only, read-only, pinned, 
 const stepDown = RUNNERS.map((lvl, i) => jobLog(i + 1, [P50 + lvl, 240 + lvl], [P50 + lvl - 9 + [1, -1, 0, 0][i], 240 + lvl]));
 
 /**
+ * probe-base-is-the-idle-budget's-release (2026-12-20, interim): SCALE_PROBE_BASE is v2.9.0, the release holding the
+ * 12-19 idle re-derivation, until a release holds #1022's one-path peak too. Against it, main's idle sits at the base's
+ * level (no false refusal, as beta.8's +6 would give), and main's peak reads about 12 MB lower: `lower`, which a
+ * release allows with the down alert. A peak step smaller than that gap stays hidden until the next cut moves the base.
+ */
+test("probe base v2.9.0: idle at the base's level clears; the one-path peak reads lower, allowed with a down alert", () => {
+  assert.equal(b.SCALE_PROBE_BASE, "v2.9.0", "move it to the first release cut at or after #1022's merge (5fe48553)");
+  const onePath = RUNNERS.map((lvl, i) => jobLog(i + 1, [P50 + lvl, 240 + lvl], [P50 + lvl - 12 + [1, -1, 0, 0][i], 240 + lvl + [1, -1, 0, 1][i]]));
+  const v = b.probeVerdict(onePath.map(b.probePair));
+  assert.equal(v.state, "lower", JSON.stringify(v));
+  const j = b.driftJudgement(v);
+  assert.equal(j.allow, true, j.line); assert.equal(j.alert, "down", j.line);
+  // The same idle +6 that beta.8 read (the re-derived level, not a regression) would have refused.
+  const beta8 = RUNNERS.map((lvl, i) => jobLog(i + 1, [P50 + lvl, 240 + lvl], [P50 + lvl + [1, -1, 0, 0][i], 240 + lvl + 6 + [1, -1, 0, 0][i]]));
+  assert.equal(b.driftJudgement(b.probeVerdict(beta8.map(b.probePair))).allow, false, "against the old base the re-derived idle level refuses");
+});
+
+/**
  * drift-is-judged-by-its-probe (2026-12-17): main's scale-drift went red on runner level alone (probe 49954926740
  * cleared it: peak +1.5, idle -2.5 over 4 pairs). A step is now only suspect: scale-drift warns, a probe is started,
  * and the workflow_run judge and a release read one verdict (driftJudgement), so they never disagree.
