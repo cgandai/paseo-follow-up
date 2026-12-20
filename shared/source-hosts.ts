@@ -206,7 +206,8 @@ export function parseReaderStream(stdout: string): ReaderStream {
       }
     } else if (e.type === "result") {
       out.reply = typeof e.result === "string" ? e.result : null;
-      if (e.is_error === true) out.error = typeof e.subtype === "string" ? e.subtype : "error";
+      // An API refusal (a signed-out CLI) ends as subtype "success" with is_error: its words say why.
+      if (e.is_error === true) out.error = e.subtype === "success" && typeof e.result === "string" && e.result.trim() ? e.result.trim().split("\n")[0].slice(0, 200) : typeof e.subtype === "string" ? e.subtype : "error";
       out.costUsd = typeof e.total_cost_usd === "number" ? e.total_cost_usd : null;
       const u = e.usage as { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number } | undefined;
       if (u) { out.inputTokens = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0); out.cachedInputTokens = u.cache_read_input_tokens ?? 0; out.outputTokens = u.output_tokens ?? null; }

@@ -4,6 +4,7 @@ import {
   CALLBACK_PATH, CONNECTORS_URL, checkCallback, connectCommand, connectInputSchema, countRead, explainLines, inviteShown, loginLink, scanCard, setupCard, signInButtons,
   SETUP_TOOLS, setupToolName, testLine, type ScanView,
 } from "../shared/source-setup";
+import { loginArgv } from "../server/source-setup";
 import { foldTurn } from "../shared/turn";
 import type { BriefSource } from "../shared/brief-sources";
 
@@ -161,4 +162,18 @@ test("setup's Turn on is set_compass's dry run of switches only: a Ready card; a
   assert.equal(setupCard("set_compass", dry({ inputs: { on: { gh: true } }, plan: { mode: "off" } })), null);
   assert.equal(setupCard("set_compass", { status: "completed", output: JSON.stringify({ done: true }) }), null);
   assert.equal(setupToolName("mcp__paseo__follow_set_compass"), "set_compass");
+});
+
+test("loginLink reads a terminal's output: the OSC 8 hyperlink and colours around the link are not part of it", () => {
+  const url = "https://auth.example.com/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A41873%2Fcallback&state=s1";
+  const l = loginLink(`Visit this URL to authorize:\r\n  \x1b]8;;${url}\x1b\\\x1b[4m${url}\x1b[24m\x1b]8;;\x1b\\\r\n`);
+  assert.deepEqual(l, { url, port: 41873, path: "/callback" });
+});
+
+test("the CLI login runs under a pseudo-terminal (claude mcp login exits without one), an argument array end to end", () => {
+  const a = loginArgv("claude", ["mcp", "login", "--no-browser", "acme-auth"], "darwin");
+  assert.equal(a.command, "python3");
+  assert.equal(a.pty, true);
+  assert.deepEqual(a.args.slice(2), ["claude", "mcp", "login", "--no-browser", "acme-auth"]);
+  assert.deepEqual(loginArgv("claude", ["mcp"], "win32"), { command: "claude", args: ["mcp"], pty: false });
 });

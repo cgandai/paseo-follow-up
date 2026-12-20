@@ -1,0 +1,3 @@
+- Signing in to a source from Follow-up now waits for you to paste the address back instead of expiring first.
+- Testing a source you signed in to from Claude Code works without signing in again, and a failed read says why.
+- A source that only Codex lists no longer blocks connecting a Claude source with the same name.

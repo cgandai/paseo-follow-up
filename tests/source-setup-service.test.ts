@@ -10,7 +10,7 @@ import { CONNECTORS_URL, INVITE_KEY } from "../shared/source-setup";
 const src = (o: Partial<BriefSource> & Pick<BriefSource, "id">): BriefSource => ({ kind: "skipped", recipe: null, label: o.id.slice(4), server: o.id.slice(4), via: "claude", adds: "", cost: null, on: false, canToggle: true,
   health: "off", detail: null, command: null, readAt: null, readTools: 0, ...o });
 
-async function harness(t: import("node:test").TestContext, opts: { sources?: BriefSource[]; servers?: { name: string; host: "claude" | "codex"; state: string; connector: boolean }[]; login?: string; exitCode?: number } = {}) {
+async function harness(t: import("node:test").TestContext, opts: { sources?: BriefSource[]; afterCheck?: BriefSource[]; ends?: boolean; servers?: { name: string; host: "claude" | "codex"; state: string; connector: boolean }[]; login?: string; exitCode?: number } = {}) {
   const dir = await tempDir(t, "source-setup-");
   const store = testStore(SourceSetupStore, dir);
   const runs: { command: string; args: string[] }[] = [];
@@ -23,7 +23,7 @@ async function harness(t: import("node:test").TestContext, opts: { sources?: Bri
     src({ id: "mcp:acme-auth", health: "sign-in" }),
     src({ id: "gh", kind: "builtin", server: null, via: null, on: true, health: "ok", label: "GitHub" }),
   ];
-  const view: SourcesView = { sources, host: "agent", checkedAt: null, error: null, line: { tone: "muted", text: "" }, checking: false, retrying: [], previewing: [] };
+  let view: SourcesView = { sources, host: "agent", checkedAt: null, error: null, line: { tone: "muted", text: "" }, checking: false, retrying: [], previewing: [] };
   let listings = 0;
   const setup = new SourceSetup({
     store,
@@ -34,7 +34,7 @@ async function harness(t: import("node:test").TestContext, opts: { sources?: Bri
       discover: async () => { throw new Error("not used"); },
       callTool: async (server: string, tool: string, args: Record<string, unknown>) => { reads.push({ server, tool, args }); return JSON.stringify({ issues: [{}, {}, {}] }); },
     } as never,
-    sources: { view: async () => view, check: async () => undefined, set: async () => view, settled: async () => undefined },
+    sources: { view: async () => view, check: async () => { if (opts.afterCheck) view = { ...view, sources: opts.afterCheck }; }, set: async () => view, settled: async () => undefined },
     reader: () => ({
       servers: async () => opts.servers ?? [
         { name: "acme-issues", host: "claude", state: "connected", connector: false }, { name: "acme-cal", host: "claude", state: "connected", connector: false },
@@ -49,7 +49,7 @@ async function harness(t: import("node:test").TestContext, opts: { sources?: Bri
       let exit!: (code: number | null) => void;
       const exited = new Promise<number | null>(r => { exit = r; });
       const p: LoginProcess = {
-        onOutput: cb => { setTimeout(() => cb(opts.login ?? "Visit https://auth.example.com/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A41873%2Fcallback&state=s1\n"), 5); },
+        onOutput: cb => { setTimeout(() => { cb(opts.login ?? "Visit https://auth.example.com/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A41873%2Fcallback&state=s1\n"); if (opts.ends) exit(1); }, 5); },
         write: text => { rec.written.push(text); setTimeout(() => exit(opts.exitCode ?? 0), 5); },
         exited, kill: () => { rec.killed = true; exit(null); },
       };
@@ -123,7 +123,7 @@ test("sign-in callback (invariant 341): refused for another host or port; the ri
   const ok = "http://localhost:41873/callback?code=x&state=s1";
   const done = await h.setup.signIn("acme-auth", ok);
   assert.equal(done.done, true);
-  assert.deepEqual(h.spawned[0].written, [`${ok}\n`]);
+  assert.deepEqual(h.spawned[0].written, [`${ok}\r`]);
   // Reused: a new login for the same server, the same port, the same address: refused before anything is written.
   await h.setup.signIn("acme-auth");
   await assert.rejects(h.setup.signIn("acme-auth", ok), /already used/);
@@ -152,4 +152,32 @@ test("the invite's age is from when it first showed, never a fixed date (2026-12
   const first = await h.setup.invite(ctx);
   assert.equal(first?.since, "2026-03-04T09:00:00.000Z");
   assert.equal((await h.setup.invite(ctx))?.since, first?.since, "the same row keeps its time");
+});
+
+test("setup after a sign-in elsewhere (2026-12-20: /mcp signed in, source_test still said Sign in first): health is asked again before Sign in first", async t => {
+  const linear = (health: BriefSource["health"]) => src({ id: "mcp:acme-issues", label: "Linear", kind: "recipe", recipe: "linear", health });
+  const h = await harness(t, { sources: [linear("sign-in")], afterCheck: [linear("off")] });
+  const r = await h.setup.test("acme-issues");
+  assert.equal(r.line, "Read 3 issues");
+  assert.equal(h.reads.length, 1);
+});
+
+test("a failed listing turn says why, never \"no tools\" (2026-12-20: a signed-out CLI read as no tools)", async t => {
+  const h = await harness(t, { sources: [src({ id: "mcp:acme-cal", adds: "Couldn't list its tools: Claude returned no reply (Not logged in · Please run /login)." })] });
+  const r = await h.setup.test("acme-cal");
+  assert.equal(r.ok, false);
+  assert.match(r.line, /Not logged in/);
+});
+
+test("connect: a name only Codex lists doesn't collide (2026-12-20: linear refused because Codex had it)", async t => {
+  const h = await harness(t, { sources: [src({ id: "mcp:acme-tracker", via: "codex" }), src({ id: "mcp:acme-cal" })] });
+  const plan = await h.setup.plan({ name: "acme-tracker", url: "https://tracker.example.com/mcp" });
+  assert.equal(plan.name, "acme-tracker");
+  await assert.rejects(h.setup.plan({ name: "acme-cal", url: "https://cal.example.com/mcp" }), /already connected/);
+});
+
+test("sign-in: a login that ended at once (no terminal) is reported, never handed over as a paste link", async t => {
+  const h = await harness(t, { ends: true });
+  await assert.rejects(h.setup.signIn("acme-auth"), /ended before it could take the address/);
+  await assert.rejects(h.setup.signIn("acme-auth", "http://localhost:41873/callback?code=x&state=s1"), /isn't running/);
 });

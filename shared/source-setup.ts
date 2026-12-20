@@ -173,9 +173,16 @@ export function connectCommand(input: ConnectInput): ConnectPlan {
 
 // ---------- step 6: sign in (invariant 341) ----------
 
+/** Terminal output without its escape sequences (OSC hyperlinks, colours, cursor moves). */
+export const plainTerminalText = (text: string) => text.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "").replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, "");
+
+/** A login that refused to run without a terminal (Claude Code's `mcp login` needs one to take the pasted address). */
+export const NO_TERMINAL = /isn't an interactive terminal|not an interactive terminal|Raw mode is not supported/i;
+
 /** The authorization link a CLI login printed, and the local port and path its redirect comes back to (null: no paste). */
 export function loginLink(output: string): { url: string; port: number | null; path: string } | null {
-  const m = /https:\/\/[^\s"'<>]+/.exec(output);
+  // Under a terminal the CLI wraps the link in an OSC 8 hyperlink and colours: read the plain text.
+  const m = /https:\/\/[^\s"'<>\x07\x1b]+/.exec(plainTerminalText(output));
   if (!m) return null;
   let port: number | null = null; let path = CALLBACK_PATH;
   try {

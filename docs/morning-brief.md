@@ -288,6 +288,10 @@ localhost), a name outside `[A-Za-z0-9._-]` and a command starting with `-`; the
 started in the last 10 minutes, only as `http://localhost` or `http://127.0.0.1` on that login's port and redirect path,
 with a `code`, no user info, and never the same address twice (only its hash is kept). It goes to that login's own input
 (`--no-browser` waits for it), never fetched by Follow-up; a stop ends every login Follow-up started.
+The login runs under a pseudo-terminal (Python's `pty`, `loginArgv`): Claude Code's `mcp login` exits at once
+without one, so a login that ended before the paste is reported, never handed over as a link. A test asks the CLI for
+health again before saying Sign in first (a sign-in made in `/mcp` counts), a failed listing turn's reason is the
+test's line, and only a name Claude Code or mcpproxy lists makes a connect plan collide (a Codex-only name doesn't).
 
 **The invite** (`inviteShown`): one Needs-you row, "Connect Slack, Linear or your calendar to your day" · Set up · the
 two-click Remove, on a host with tracked workspaces where no source is on or ever was, whose sources don't start on by
