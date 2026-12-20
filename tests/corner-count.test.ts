@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { cornerCountBoxes, cornerCountLayout } from "../shared/sidebar-rows";
 
 /**
- * A count on a one-row button never covers the button's icon (`a-count-never-covers-its-icon`). 2026-12-20, the
+ * A count on a one-row button never covers the button's icon (invariant 1097, `a-count-never-covers-its-icon`). 2026-12-20, the
  * developer: "The pull requests page icon is blocked from view when there are PRs to review, make sure the icons are
  * always seen". The count sat on the icon's corner and, at two digits, over the whole 15 px icon. Now it sits beside
  * the icon, raised to its top-right corner, and the button widens by the count. The harness scene
