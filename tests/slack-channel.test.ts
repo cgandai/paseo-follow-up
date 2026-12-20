@@ -132,3 +132,13 @@ test("slack manifest: generic, Socket Mode, the minimum scopes and no names", ()
   assert.equal(slackDmLink(null, FAKE_APP), null);
   assert.equal(slackDmLink(FAKE_TEAM.id, "not-an-app"), null);
 });
+
+test("slack api: Slack's answer is a typed result: the body when ok, else the refusal's code, never a raw field read", async () => {
+  const { slackReply } = await import("../server/slack-api");
+  assert.deepEqual(slackReply<{ ok: true; url: string }>({ ok: true, url: "wss://example.invalid/x" }), { body: { ok: true, url: "wss://example.invalid/x" } });
+  assert.deepEqual(slackReply({ ok: false, error: "ratelimited" }), { refused: "ratelimited" });
+  assert.deepEqual(slackReply({ ok: false }), { refused: null }, "no code: the HTTP status text names it");
+  assert.deepEqual(slackReply({ ok: false, error: 42 }), { refused: null }, "a code that isn't text is no code");
+  assert.deepEqual(slackReply(null), { refused: null }, "an answer that wasn't JSON");
+  assert.deepEqual(slackReply("<html>"), { refused: null });
+});
