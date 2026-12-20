@@ -159,7 +159,7 @@ export function liveRankSources(jobs: AiJobs, opts: { /** The source directory (
       const after = new Date(since).toISOString().slice(0, 10);
       const base = { limit: RANK_READS.chatPerSearch, response_format: "concise", sort: "timestamp", include_context: false, natural_language_query: "" };
       // The search in whichever shape the chat tool takes (a filters string, or Slack's own query with channel types).
-      const search = async (q: ChatQuery) => parseSlackSearch(await tools.call("chat", "messages", props => ({ ...base, ...chatSearchArgs(props, q) }), { reason, timeoutMs: 60_000, allowed }), opts.slackSelf ?? null);
+      const search = async (q: ChatQuery) => parseSlackSearch(await tools.call("chat", "messages", props => ({ ...base, ...chatSearchArgs(props, q) }), { reason, timeoutMs: 60_000, allowed, trigger: "background" }), opts.slackSelf ?? null);
       const dms = await search({ dm: true, after });
       // The developer's own chat id, from the chat tool's description.
       const user = opts.slackUser !== undefined ? opts.slackUser : await tools.selfId(allowed).catch(() => null);
@@ -172,12 +172,12 @@ export function liveRankSources(jobs: AiJobs, opts: { /** The source directory (
       const tool = await tools.tool("calendar", "events", allowed);
       if (!tool) throw new NoSourceError("calendar", "events");
       const args = rangeArgs(await tools.props(tool), day.start, day.end, day.timeZone);
-      return parseEvents(await tools.call("calendar", "events", args, { reason, timeoutMs: 30_000, allowed }));
+      return parseEvents(await tools.call("calendar", "events", args, { reason, timeoutMs: 30_000, allowed, trigger: "background" }));
     },
     async mail(since, now) {
       const allowed = await gate("mail", "Mail");
       const days = Math.max(1, Math.ceil((now - since) / 86_400_000));
-      return parseMail(await tools.call("mail", "messages", { query: `is:unread to:me newer_than:${days}d`, q: `is:unread to:me newer_than:${days}d`, limit: RANK_READS.mail, maxResults: RANK_READS.mail }, { reason, timeoutMs: 30_000, allowed }))
+      return parseMail(await tools.call("mail", "messages", { query: `is:unread to:me newer_than:${days}d`, q: `is:unread to:me newer_than:${days}d`, limit: RANK_READS.mail, maxResults: RANK_READS.mail }, { reason, timeoutMs: 30_000, allowed, trigger: "background" }))
         .map(m => ({ where: "mail", who: m.from, text: m.subject, at: m.at }));
     },
     async github(o = {}) {
