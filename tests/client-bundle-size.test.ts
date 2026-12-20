@@ -3,8 +3,9 @@
 // phone actually evaluates: the shipped entry compiled the way Paseo compiles a plugin's client (compiler-build.js:
 // a cjs bundle, then a whitespace and syntax minify with identifiers kept).
 //
-// A PR is judged on its own growth against its base, built on the same runner; main's absolute cap is judged on a
-// push and at publish (scripts/client-size.mjs, invariant 1031, `a-pr-pays-only-for-its-own-bytes`).
+// A PR is judged on its own growth against its base, built on the same runner, and its merged tree against main's cap;
+// main's cap is also judged on a push and at publish (scripts/client-size.mjs, invariant 1031,
+// `a-pr-pays-only-for-its-own-bytes`).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -13,14 +14,15 @@ import { join } from "node:path";
 import { build } from "esbuild";
 // @ts-expect-error: a plain .mjs build script, no types
 import { buildClientEntry, CLIENT_EXTERNALS, stripTranslatorNotes } from "../scripts/build-client.mjs";
-import { paseoCompile, sizeOf, growthBase, baseSizeAt, assertNotMissingGenerated, addedReasons, judgeClientSize, parseReason, GROWTH_ALLOWANCE, CAP_HEADROOM } from "../scripts/client-size.mjs";
+import { paseoCompile, sizeOf, growthBase, baseSizeAt, assertNotMissingGenerated, addedReasons, judgeClientSize, parseReason, parseCap, capAt, GROWTH_ALLOWANCE, CAP_HEADROOM } from "../scripts/client-size.mjs";
+import { readFileSync } from "node:fs";
 import * as babel from "@babel/core";
 import { englishText, textNotes } from "../shared/i18n";
 import { tempDir } from "./support/store-temp-dir";
 
 /**
- * Main's cap on the compiled client, raw and gzip bytes: judged on a push to main or release/** and at publish, never
- * on a PR (a PR answers for its growth, GROWTH_ALLOWANCE). When main reaches it, one PR raises it to main +
+ * Main's cap on the compiled client, raw and gzip bytes: judged on a push to main or release/**, at publish, before
+ * release-fu.sh tags, and on a PR's merged tree (a PR also answers for its growth, GROWTH_ALLOWANCE). When main reaches it, one PR raises it to main +
  * CAP_HEADROOM with the reason in its PR. History: 2026-12-16 2,276,214 / 700,141 (unminified 3,071,864 / 789,374).
  * 2026-12-17 (PR #900) raised for the lite list form, +8,651 / +2,894. 2026-12-18 (PR #1031) main 2,464,690 / 751,211,
  * set to main + CAP_HEADROOM. 2026-12-18 (translator notes stripped, PR #1027): measured there 2,461,256 / 750,132 before
@@ -32,29 +34,28 @@ export const CLIENT_BUDGET = { raw: 2_427_579, gzip: 755_356 };
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
 
-test("the compiled client fits its budget: a PR its own growth, main its cap", { timeout: 240_000 }, async () => {
+test("the compiled client fits its budget: a PR its own growth and main's cap, main its cap", { timeout: 240_000 }, async () => {
   const head = sizeOf(await paseoCompile(shipped, root, CLIENT_EXTERNALS));
   const found = growthBase({ root });
   if (found?.error) assert.fail(`client size: ${found.error}`);
   const at = found?.base ? await baseSizeAt(root, found.base) : null;
   const base = at?.size ?? null;
-  const verdict = judgeClientSize({ head, base, baseBroken: at?.broken ?? null, cap: CLIENT_BUDGET, reasons: base ? addedReasons(root, found!.base!) : [] });
+  const verdict = judgeClientSize({ head, base, baseBroken: at?.broken ?? null, cap: CLIENT_BUDGET, baseCap: base ? capAt(root, found!.base!) : null, reasons: base ? addedReasons(root, found!.base!) : [] });
   console.log([found ? `Base: ${found.from}, ${found.base}.` : "No base (not a PR): main's cap.", ...verdict.lines].join("\n"));
   assert.ok(verdict.ok, verdict.lines.join("\n"));
 });
 
-test("two PRs that each fit their own growth never collide, though together they pass where the old cap sat", () => {
-  // Invented sizes: main at 1,000,000 / 300,000; each PR adds 3,000 / 1,000, inside the allowance.
+test("two PRs that each fit their own growth and main's cap pass in either order", () => {
+  // Invented sizes: main at 1,000,000 / 300,000, its cap main + CAP_HEADROOM; each PR adds 3,000 / 1,000, inside the
+  // allowance. Each is judged against its own base on the merge ref, so the order they merge in never matters.
   const main = { raw: 1_000_000, gzip: 300_000 }, grow = (s: typeof main) => ({ raw: s.raw + 3_000, gzip: s.gzip + 1_000 });
-  const oldCap = { raw: 1_004_000, gzip: 301_500 }; // the old absolute cap: room for one of them, not both
-  const first = grow(main), mainAfterFirst = first, second = grow(mainAfterFirst);
-  // Before: the second PR, re-run on its merge ref once the first merged, failed the shared cap.
-  assert.equal(judgeClientSize({ head: second, cap: oldCap }).ok, false);
-  // Now each is judged against its own base on the merge ref: both pass, in either order.
-  assert.equal(judgeClientSize({ head: first, base: main, cap: oldCap }).ok, true);
-  assert.equal(judgeClientSize({ head: second, base: mainAfterFirst, cap: oldCap }).ok, true);
-  // ... and main's own run is where its cap speaks.
-  assert.match(judgeClientSize({ head: second, cap: oldCap }).lines[0]!, /Raise CLIENT_BUDGET in one PR/);
+  const cap = { raw: main.raw + CAP_HEADROOM.raw, gzip: main.gzip + CAP_HEADROOM.gzip };
+  const first = grow(main), second = grow(first);
+  assert.equal(judgeClientSize({ head: first, base: main, cap, baseCap: cap }).ok, true);
+  assert.equal(judgeClientSize({ head: second, base: first, cap, baseCap: cap }).ok, true);
+  // ... and main's own run judges the same cap.
+  assert.equal(judgeClientSize({ head: second, cap }).ok, true);
+  assert.match(judgeClientSize({ head: second, cap: main }).lines[0]!, /Raise CLIENT_BUDGET in one PR/);
 });
 
 test("growth past the allowance fails unless the PR adds its own reason file", () => {
@@ -71,11 +72,47 @@ test("growth past the allowance fails unless the PR adds its own reason file", (
   assert.equal(judgeClientSize({ head, base, cap, reasons: [{ name: "x.md", ...parseReason("x.md", "raw: 1") }] }).ok, false);
 });
 
-test("a PR's verdict reads only its base and itself: main past its cap is a note, not the PR's failure", () => {
-  const base = { raw: 1_010_000, gzip: 303_000 }, head = { raw: 1_010_500, gzip: 303_100 }, cap = { raw: 1_000_000, gzip: 300_000 };
-  const v = judgeClientSize({ head, base, cap });
-  assert.equal(v.ok, true);
-  assert.match(v.lines.join("\n"), /past main's cap/);
+test("a PR whose merged tree is over main's cap fails, though its growth fits (2026-12-20)", () => {
+  // Invented sizes, the shape of wave 1's train: growth inside the allowance, main + the PR just past the gzip cap.
+  // Before: a PR saw the cap as a note, passed, and main went over it; the next publish failed and burned its tag.
+  const cap = { raw: 2_000_000, gzip: 600_000 };
+  const base = { raw: 1_990_000, gzip: 599_500 }, head = { raw: 1_992_000, gzip: 600_400 };
+  const v = judgeClientSize({ head, base, cap, baseCap: cap });
+  assert.equal(v.ok, false, "a merged tree over main's cap fails the PR");
+  assert.match(v.lines.join("\n"), /over main's cap \(2000000 \/ 600000\): over \(gzip\)/);
+  assert.match(v.lines.join("\n"), /Trim the change, or raise CLIENT_BUDGET .* in one PR to main \+ CAP_HEADROOM/);
+  // Main already over its cap: trimming alone can't pass, and the message says what can.
+  const late = judgeClientSize({ head: { raw: 1_990_100, gzip: 600_600 }, base: { raw: 1_990_000, gzip: 600_500 }, cap, baseCap: cap });
+  assert.equal(late.ok, false);
+  assert.match(late.lines.join("\n"), /Main itself .* is already over its cap, so trimming this PR alone won't pass: a PR that brings main back under it lands first, or one PR raises CLIENT_BUDGET/);
+  // Under the cap, growth alone decides, as before.
+  assert.equal(judgeClientSize({ head: { raw: 1_991_000, gzip: 599_900 }, base, cap, baseCap: cap }).ok, true);
+});
+
+test("a PR that raises CLIENT_BUDGET is judged against its own cap, at most main + CAP_HEADROOM", () => {
+  const oldCap = { raw: 2_000_000, gzip: 600_000 };
+  const base = { raw: 2_000_000, gzip: 600_500 }, head = { raw: 2_000_100, gzip: 600_520 };
+  // The base carries main's cap; the merged tree carries the PR's new one.
+  const raised = { raw: base.raw + CAP_HEADROOM.raw, gzip: base.gzip + CAP_HEADROOM.gzip };
+  const ok = judgeClientSize({ head, base, cap: raised, baseCap: oldCap });
+  assert.equal(ok.ok, true, ok.lines.join("\n"));
+  assert.match(ok.lines.join("\n"), /raises CLIENT_BUDGET from 2000000 \/ 600000/);
+  // Past main + CAP_HEADROOM: refused.
+  const tooHigh = judgeClientSize({ head, base, cap: { raw: raised.raw + 1_000, gzip: raised.gzip + 1_000 }, baseCap: oldCap });
+  assert.equal(tooHigh.ok, false);
+  assert.match(tooHigh.lines.join("\n"), /more than main \+ CAP_HEADROOM/);
+  // Raised, but still under the merged tree: fails against its own new cap.
+  const short = judgeClientSize({ head, base, cap: { raw: 2_000_050, gzip: 600_510 }, baseCap: oldCap });
+  assert.equal(short.ok, false);
+  assert.match(short.lines.join("\n"), /over this PR's new cap/);
+});
+
+test("main's cap is read from the base commit: the cap file parses, and a PR sees whether it changed CLIENT_BUDGET", () => {
+  assert.deepEqual(parseCap(readFileSync(fileURLToPath(import.meta.url), "utf8")), CLIENT_BUDGET);
+  assert.deepEqual(parseCap("export const CLIENT_BUDGET = { raw: 1_234, gzip: 56 };"), { raw: 1234, gzip: 56 });
+  assert.equal(parseCap("no cap here"), null);
+  assert.ok(capAt(root, "HEAD"), "this commit's cap reads back");
+  assert.equal(capAt(root, "0".repeat(40)), null, "a commit without the file has no cap to compare");
 });
 
 test("main's cap keeps the headroom it was set with: no PR leaves it under main + CAP_HEADROOM's floor", () => {
@@ -175,4 +212,13 @@ test("a base tree builds: its generated files are written there first, so growth
 test("a base 'broken' only by a missing generated file fails loudly instead of falling back to the cap", () => {
   assert.throws(() => assertNotMissingGenerated('Could not resolve "../shared/list-fingerprint"'), /missing the generated shared\/list-fingerprint\.ts/);
   assert.doesNotThrow(() => assertNotMissingGenerated("Expected \";\" but found \"}\""), "a real client build error stays invariant 1068's cap judgment");
+});
+
+test("npm run check:client-cap judges this tree's client against its own CLIENT_BUDGET, as main's run does", { timeout: 240_000 }, async () => {
+  // The release script runs it on the commit it will tag, before it tags (invariant 1031): its exit is main's verdict.
+  const { spawnSync } = await import("node:child_process");
+  const run = spawnSync(process.execPath, [join(root, "scripts", "check-client-cap.mjs")], { cwd: root, encoding: "utf8" });
+  const verdict = judgeClientSize({ head: sizeOf(await paseoCompile(shipped, root, CLIENT_EXTERNALS)), cap: CLIENT_BUDGET });
+  assert.equal(run.stdout.trim(), verdict.lines.join("\n"), run.stderr);
+  assert.equal(run.status, verdict.ok ? 0 : 1);
 });
