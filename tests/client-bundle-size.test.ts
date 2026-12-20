@@ -107,6 +107,30 @@ test("a PR that raises CLIENT_BUDGET is judged against its own cap, at most main
   assert.match(short.lines.join("\n"), /over this PR's new cap/);
 });
 
+test("a PR that raises only one dimension of CLIENT_BUDGET is held to the headroom on that one alone", () => {
+  // Invented sizes. Main's raw is a byte more than CAP_HEADROOM under the unchanged raw cap; the PR raises gzip only.
+  // Before: the unchanged raw cap was judged as a raise too and failed "over (raw)".
+  const oldCap = { raw: 2_000_000, gzip: 600_000 };
+  const base = { raw: oldCap.raw - CAP_HEADROOM.raw - 1, gzip: 600_500 }, head = { raw: base.raw, gzip: 600_520 };
+  const v = judgeClientSize({ head, base, cap: { raw: oldCap.raw, gzip: base.gzip + CAP_HEADROOM.gzip }, baseCap: oldCap });
+  assert.equal(v.ok, true, v.lines.join("\n"));
+  // The raised dimension still answers to the headroom.
+  const high = judgeClientSize({ head, base, cap: { raw: oldCap.raw, gzip: base.gzip + CAP_HEADROOM.gzip + 1_000 }, baseCap: oldCap });
+  assert.equal(high.ok, false);
+  assert.match(high.lines.join("\n"), /more than main \+ CAP_HEADROOM .*: over \(gzip\)/);
+});
+
+test("check:client-cap exits 2, not 1, when the cap file can't be read", async t => {
+  const { spawnSync } = await import("node:child_process");
+  const { cp } = await import("node:fs/promises");
+  const dir = await tempDir(t, "follow-up-cap-cli-");
+  await mkdir(join(dir, "scripts"), { recursive: true });
+  for (const f of ["check-client-cap.mjs", "client-size.mjs", "generated-files.mjs"]) await cp(join(root, "scripts", f), join(dir, "scripts", f));
+  const run = spawnSync(process.execPath, [join(dir, "scripts", "check-client-cap.mjs")], { cwd: dir, encoding: "utf8" });
+  assert.equal(run.status, 2, run.stderr);
+  assert.match(run.stderr, /client cap: can't read tests\/client-bundle-size\.test\.ts/);
+});
+
 test("main's cap is read from the base commit: the cap file parses, and a PR sees whether it changed CLIENT_BUDGET", () => {
   assert.deepEqual(parseCap(readFileSync(fileURLToPath(import.meta.url), "utf8")), CLIENT_BUDGET);
   assert.deepEqual(parseCap("export const CLIENT_BUDGET = { raw: 1_234, gzip: 56 };"), { raw: 1234, gzip: 56 });

@@ -183,7 +183,8 @@ export function judgeClientSize({ head, base = null, baseBroken = null, cap, bas
   // may sit at most CAP_HEADROOM over main (the base, or the merged tree when it is larger).
   const raised = baseCap && (baseCap.raw !== cap.raw || baseCap.gzip !== cap.gzip);
   const overCap = ["raw", "gzip"].filter(k => head[k] > cap[k]);
-  const tooHigh = raised ? ["raw", "gzip"].filter(k => cap[k] > Math.max(base[k], head[k]) + CAP_HEADROOM[k]) : [];
+  // Only a dimension the PR raises answers to the headroom: an unchanged raw cap is never judged as a raise.
+  const tooHigh = raised ? ["raw", "gzip"].filter(k => cap[k] > baseCap[k] && cap[k] > Math.max(base[k], head[k]) + CAP_HEADROOM[k]) : [];
   const raise = `raise CLIENT_BUDGET (${CAP_FILE}) in one PR to main + CAP_HEADROOM (${CAP_HEADROOM.raw} / ${CAP_HEADROOM.gzip}), with the reason in that PR`;
   if (overCap.length) {
     const mainOver = ["raw", "gzip"].some(k => base[k] > (baseCap ?? cap)[k]);
