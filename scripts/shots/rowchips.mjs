@@ -74,6 +74,24 @@ async function rowChipShots({ shoot, out }) {
       }
     }
     check("every rail settles: a row's chips change at most once at a width, then hold", flips.length === 0, { flips: flips.slice(0, 12), count: flips.length });
+    // The edge width as frames (2026-12-20 before/after): the list at 305 px, where main flipped a red PR chip and "+1",
+    // six frames apart, with each row's label, box and rail state (hidden chips / "+N") for the red boxes.
+    await narrowTo(page, 305);
+    const edge = [];
+    for (let f = 0; f < 6; f++) {
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const list = await page.locator('[data-testid="follow-up-home-split"]').boundingBox();
+      const rows = await page.evaluate(() => [...document.querySelectorAll('[id^="follow-up-row-"]')].flatMap(row => {
+        const rail = row.querySelector('[data-testid="follow-up-row-chips"]'); const b = row.getBoundingClientRect();
+        return rail ? [{ label: (row.getAttribute("aria-label") ?? "").slice(0, 60), x: b.left, y: b.top, width: b.width, height: b.height,
+          state: `${rail.querySelectorAll('[data-testid="follow-up-row-chip-hidden"]').length}/${rail.querySelector('[data-testid="follow-up-row-chips-more"]')?.textContent ?? ""}` }] : [];
+      }));
+      const clip = { x: list.x, y: list.y, width: 305, height: Math.min(list.height, 700) };
+      const file = `rowchips-edge-f${f}.png`;
+      await page.screenshot({ path: join(out, file), clip });
+      edge.push({ file, clip, rows: rows.map(r => ({ ...r, x: r.x - clip.x, y: r.y - clip.y })) });
+    }
+    await fs.writeFile(join(out, "rowchips-edge.json"), JSON.stringify(edge, null, 2));
   });
   // The renders: a 1024 window as it opens, and a wide window with the list at its minimum (480).
   await shoot("rowchips-1024-dark", NARROW, "dark", async page => { await openHome(page); await page.setViewportSize(NARROW); await page.waitForTimeout(600); });
