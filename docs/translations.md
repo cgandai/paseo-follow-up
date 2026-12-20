@@ -36,6 +36,16 @@ way. `scripts/screenshots.mjs --only i18n` renders the row by handing the page a
   ship in the client: the packed client cuts each leaf to `[English]` (`stripTranslatorNotes` in
   `scripts/build-client.mjs`, invariant 1027), so nothing in the client may read `textNotes()`. The worker's bundle
   still carries them, since Paseo compiles `index.server.ts` from source.
+- Keys ship short (`text-keys-ship-short`, invariant 1092). The packed client gives every leaf key a short id
+  (`textKeyIds`), flattens each area's table to `{ <id>: [English] }` and rewrites every literal key in client code
+  to its id (`shortenTextKeys`, both in `scripts/build-client.mjs`); a plural form is its base's id plus `_one` /
+  `_other`, so `t("x.count", { count })` still finds it. A key written as a template (`issues.decision.${d}`) becomes
+  a lookup over the keys it can spell; a key built with `+`, or a template that starts with an area's name and spells
+  no key, fails the build. So in client code: write each key as one literal or one template, and read text through
+  `t()` by key, never through `englishText()`'s nesting (`englishText().settings.x`), which the packed client
+  flattens. Source, the worker and `npm run i18n:export` keep full keys. A shipped translation (`LOCALES`) must go
+  through the same rewrite when one is added; today only English ships, and a render run's extra locale
+  (`__FOLLOW_UP_RENDER_LOCALES__`) works only in a directory install, where nothing is shortened.
 - `LOCALES` holds every shipped language in the SDK's `defineTranslations` resource shape (nested strings, `{{name}}`
   placeholders, `_one`/`_other` plurals); `tests/i18n.test.ts` loads them through the SDK to keep them compatible.
 - `translator(locale)` looks a key up in `pt-BR`, then `pt`, then English, key by key, and never shows a raw key.
