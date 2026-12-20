@@ -327,7 +327,8 @@ test("inbound (#994): a /send kept for an unreadable note doesn't rush the next 
   await inbound.message({ ...said("", updateId), message: { message_id: updateId, date: 1_700_000_000, chat: { id: DANA, type: "private" }, from, voice: { file_id: "bad", file_unique_id: "u-bad", duration: 3 } } as never });
   await inbound.message(said("/send"));
   release();
-  await until(async () => (await inbound.pending()).every(p => p.transcribing === 0), "the note settled");
+  // Settled and cleared: the unreadable note leaves the chat on the flush after it settles (under load, a beat later).
+  await until(async () => (await inbound.pending()).every(p => p.transcribing === 0 && p.items === 0), "the note settled");
   await inbound.message(said("and one more thing"));
   assert.equal((await inbound.pending())[0].items, 1, "waits for its quiet time, not sent at once");
   assert.equal(delivered.length, 0);
