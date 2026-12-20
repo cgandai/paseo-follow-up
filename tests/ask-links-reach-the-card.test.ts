@@ -6,6 +6,7 @@ import { validateNeedsYou } from "../shared/brief";
 import { QUESTIONS_LINKS_ERROR } from "../shared/one-ask";
 import { questionText } from "../shared/questions";
 import { clock, workspace } from "./fixtures";
+import { tempDir } from "./support/store-temp-dir";
 
 /**
  * 2026-12-18, the developer could not see the picture an ask was about: a needs_you decision carried
@@ -63,30 +64,27 @@ test("a needs_you folded into cards it didn't make says its links aren't shown",
   assert.match(src, /foldedLinks \? \{ note: FOLDED_LINKS_NOTE \}/);
 });
 
-test("a linked picture inside the workspace shows as a picture card; outside, the reply says why; a text file stays a path", async () => {
-  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os");
+test("a linked picture inside the workspace shows as a picture card; outside, the reply says why; a text file stays a path", async t => {
+  const { mkdir, writeFile } = await import("node:fs/promises");
   const { join } = await import("node:path");
   const { picturesAsCards, pictureCardId } = await import("../server/ask-pictures");
-  const home = await mkdtemp(join(tmpdir(), "ask-pictures-"));
-  try {
-    const root = join(home, "acme-app"); await mkdir(join(root, "renders"), { recursive: true });
-    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
-    await writeFile(join(root, "renders/layouts.png"), png);
-    await writeFile(join(root, "notes.md"), "# Layouts\n");
-    await writeFile(join(home, "outside.png"), png);
-    const shown: unknown[] = [];
-    const cards = { show: async (_w: string, _a: unknown, input: unknown) => { shown.push(input); return {} as never; } };
-    const out = await picturesAsCards([
-      { label: "Both layouts", path: "renders/layouts.png" }, { label: "Notes", path: "notes.md" },
-      { label: "Elsewhere", path: join(home, "outside.png") }, { label: "Spec", url: "https://example.com/spec" },
-    ], { cards, workspaceId: "ws-1", author: { agentId: "main-agent", title: null, root } });
-    assert.deepEqual(out.links, [{ card: pictureCardId("renders/layouts.png"), label: "Both layouts" }, { label: "Notes", path: "notes.md" }, { label: "Elsewhere", path: join(home, "outside.png") }, { label: "Spec", url: "https://example.com/spec" }]);
-    assert.deepEqual(shown, [{ id: pictureCardId("renders/layouts.png"), title: "Both layouts", blocks: [{ type: "media", items: [{ src: "renders/layouts.png" }] }] }]);
-    assert.equal(out.shown, true);
-    assert.equal(out.notes.length, 1);
-    assert.match(out.notes[0], /outside the workspace, so the card shows its path, not the picture/);
-  } finally { await rm(home, { recursive: true, force: true }); }
+  const home = await tempDir(t, "ask-pictures-");
+  const root = join(home, "acme-app"); await mkdir(join(root, "renders"), { recursive: true });
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  await writeFile(join(root, "renders/layouts.png"), png);
+  await writeFile(join(root, "notes.md"), "# Layouts\n");
+  await writeFile(join(home, "outside.png"), png);
+  const shown: unknown[] = [];
+  const cards = { show: async (_w: string, _a: unknown, input: unknown) => { shown.push(input); return {} as never; } };
+  const out = await picturesAsCards([
+    { label: "Both layouts", path: "renders/layouts.png" }, { label: "Notes", path: "notes.md" },
+    { label: "Elsewhere", path: join(home, "outside.png") }, { label: "Spec", url: "https://example.com/spec" },
+  ], { cards, workspaceId: "ws-1", author: { agentId: "main-agent", title: null, root } });
+  assert.deepEqual(out.links, [{ card: pictureCardId("renders/layouts.png"), label: "Both layouts" }, { label: "Notes", path: "notes.md" }, { label: "Elsewhere", path: join(home, "outside.png") }, { label: "Spec", url: "https://example.com/spec" }]);
+  assert.deepEqual(shown, [{ id: pictureCardId("renders/layouts.png"), title: "Both layouts", blocks: [{ type: "media", items: [{ src: "renders/layouts.png" }] }] }]);
+  assert.equal(out.shown, true);
+  assert.equal(out.notes.length, 1);
+  assert.match(out.notes[0], /outside the workspace, so the card shows its path, not the picture/);
 });
 
 test("a picture card linked from a question draws at the column's width, on a phone too", async () => {
