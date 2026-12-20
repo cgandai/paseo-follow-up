@@ -69,8 +69,10 @@
      agent it sent to running, and no timeline read or directory re-read for `SEND_DRAIN_QUIET_MS` (a dirty re-read's
      whole wait, `DIRTY_REFRESH_MS` plus a tick), because nothing marks when that re-read is due. 2026-11-16: a late
      send's turn and reads landed in its idle window, 5.3 requests a minute against 2.
-     It runs with `--budgets-report-only` (budgets print as `[report]` lines; dormant wakes and unsettled sends still
-     fail) until its derived budgets land: 2026-11-13 the busy window sat at 322–352 MB idle on beta.4, main and the
+     It judges its own derived memory budgets (live-scale-enforces-its-memory, invariant 1098: `LIVE_IDLE_BUDGET_MB`,
+     `LIVE_PEAK_BUDGET_MB`, from main's own live readings) and reports busy growth, CPU, requests and drain
+     (`--report-only-budgets`; dormant wakes, unsettled sends, pages, the feed and burst-return still fail). Before
+     2026-12-20 it reported every budget: 2026-11-13 the busy window sat at 322–352 MB idle on beta.4, main and the
      memory fix alike, ~100 MB JS heap and ~220 MB native. Never loosen a `test:scale` budget to pass it.
    - **Budgets judge the typical cost** (`scale-budgets-judge-the-typical-cost`): an idle budget reads the idle window's
      median, because RSS there is a GC sawtooth (main swung 17 MB between runs; CI once peaked at 279 MB over a ~215 MB
