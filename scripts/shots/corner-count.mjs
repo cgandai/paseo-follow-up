@@ -40,7 +40,7 @@ async function cornerCountShots({ shoot: shootAny, call, seeded, out }) {
       if (!lead) break; await page.mouse.click(lead.x, lead.y); await page.waitForTimeout(1200);
     }
     const p = page.getByText("Plugins", { exact: true }).filter({ visible: true });
-    if (await p.count() && !await page.getByTestId("follow-up-one-row").filter({ visible: true }).count()) { await p.first().click({ timeout: 5000, force: true }).catch(() => {}); await page.waitForTimeout(1200); }
+    if (await p.count() && !await page.getByTestId("follow-up-one-row").filter({ visible: true }).count()) { await p.first().click({ timeout: 5000, force: true }).catch(() => {}); await page.getByTestId("follow-up-one-row").filter({ visible: true }).first().waitFor({ timeout: 5000 }).catch(() => {}); }
   };
   // Waits for a count on Pull requests (the fake GitHub's review list arrives after the first paint).
   const counted = async page => {
