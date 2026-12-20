@@ -19,7 +19,7 @@ const ME = ["kai-dev"];
 const rowOf = (p: InboxPr) => buildInbox({ prs: [p], logins: ME, now: NOW }).rows.get(`${p.repo}#${p.number}`)!;
 
 test("prs-undo-takes-it-back: every action the page can take back has its inverse; Merge has none, Approve only on GitLab", () => {
-  assert.deepEqual(UNDO_OF, { auto_merge: "auto_merge_off", auto_merge_off: "auto_merge", ready: "draft", draft: "ready", add_reviewers: "remove_reviewers", approve: "unapprove" });
+  assert.deepEqual(UNDO_OF, { auto_merge: "auto_merge_off", auto_merge_off: "auto_merge", ready: "draft", draft: "ready", add_reviewers: "remove_reviewers", approve: "unapprove", retarget: "unretarget" });
   assert.equal(UNDO_OF.merge, undefined);
   // GitHub can't take an approval back: its Approve offers no Undo (invariant 409, tests/pr-review-gitlab.test.ts).
   assert.equal(undoToast("approve", [{ key: "example/app#4101", state: "submitted", result: "ok" }]), null);

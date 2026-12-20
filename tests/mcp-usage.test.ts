@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, execFile } from "node:child_process";
+import { hookEnv } from "./support/hook-env";
 import { promisify } from "node:util";
 import { mkdtemp, mkdir, writeFile, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -8,6 +9,7 @@ import { tmpdir } from "node:os";
 import { workspace } from "./fixtures";
 import { until } from "./support/until";
 import { rm } from "./support/store-temp-dir";
+import { tools, actionTools, lookupTools, overseerTools } from "../server/mcp.mjs";
 
 async function fixture(t: any) {
   const root = await mkdtemp(join(tmpdir(), "follow-mcp-usage-")); t.after(()=>rm(root,{recursive:true,force:true}));
@@ -17,7 +19,7 @@ async function fixture(t: any) {
   await writeFile(join(directory,"hooks-enabled.json"),JSON.stringify({expiresAt:Date.now()+60_000})); await writeFile(join(root,"config.json"),JSON.stringify({daemon:{listen:"127.0.0.1:1"}}));
   const client=join(root,"client.mjs"),calls=join(root,"calls.jsonl");
   await writeFile(client,`import{appendFileSync}from'node:fs';const w=${JSON.stringify(w)};export class DaemonClient{async connect(){}async close(){}async invokePluginRpc(plugin,method,input){appendFileSync(${JSON.stringify(calls)},JSON.stringify({method,input})+'\\n');if(method==='follow.obligation')return{...w,updatedObligationId:'current'};if(method==='follow.done')return{workspace:w,blockers:['Still open']};return w;}}`);
-  const env={...process.env,PASEO_HOME:root,PASEO_AGENT_ID:w.mainAgentId,FOLLOW_UP_CLIENT_ENTRY:client,FOLLOW_UP_RECOVERY:""};
+  const env=hookEnv({PASEO_HOME:root,PASEO_AGENT_ID:w.mainAgentId,FOLLOW_UP_CLIENT_ENTRY:client,FOLLOW_UP_RECOVERY:""});
   const rpc=async(requests:any[],override:Record<string,string>={})=>{
     const child=spawn(process.execPath,[resolve("server/mcp.mjs")],{env:{...env,...override},stdio:["pipe","pipe","pipe"]});let output="",error="";
     child.stdout.on("data",c=>output+=c);child.stderr.on("data",c=>error+=c);
@@ -55,7 +57,9 @@ test("CLI retains full replies for existing scripts and offers compact calls plu
   const recorded = (await readFile(f.calls,"utf8")).split(/\\n|\n/).filter(Boolean).map(line => JSON.parse(line));
   assert.equal(recorded[0].input.detail,"full","uncompacted CLI requests full budgeting at the handler");
   assert.equal(recorded[1].input.detail,undefined,"compact CLI keeps summary budgeting");
-  assert.equal((await run(["list"])).tools.length, 173); // request_secrets (secret requests, invariant 930) + telegram_status + telegram_act + telegram_send (the Telegram channel) + agent_tree (the agents pill's tree) + recommended_plugins + install_recommended (Works well with) + settings_hosts + use_host_settings (the same settings on every host, invariant 481) + use_sidebar_view (setup's one-click sidebar, invariant 801) + assistant_host (one Assistant across hosts, invariant 478) + rerun_checks (Rerun failed checks, invariant 476) + activity + retry_job (the Activity page; activity replaces github_usage, whose RPC stays) + set_report_destination (Settings → General → Developer) + pr_review (the pane's review on the description) + pr_send_to_agent (the PR row menu's Send to an agent) + usage_stats (Follow-up's usage page) + pr_patch (the pane's files) + pr_reply + pr_resolve (the pane's review threads) + pr_inbox + pr_detail + pr_batch + set_pr_sections (the Pull requests page) + waive_task (a task's Not needed) + sources_scan + source_test + source_connect + source_sign_in (setup by conversation) + daily_message + regenerate_day (the Overseer's daily message; daily_brief and sweep_queue stay as their old names for a minor) + read (sign_off's new name; sign_off stays as its alias for a release) + features + set_feature (the big features' switches) + alert_action (another plugin's Needs-you button) + send_to_paseo_status + set_up_send_to_paseo (Send to Paseo setup) + daily_brief + add_repair (Add to repairs) + workspace_cards + card_action (cards) + note_question (the developer's chat question) + set_outside_runs (Show Progress runs) + pin_workspace + mark_important (Important) + find_action + run_action (the action lookup) + workspace_now + compass + compass_find + set_compass + read_compass + compass_note + why_suggested (Compass) + brief_sources + set_brief_sources (the brief's sources) + pr_stats + pr_stats_settings + set_pr_stats (PR statistics) + brief_settings + set_brief_settings + brief_plan + set_brief_plan + brief_chat_search (Settings → Morning brief) + linear_queue + sweep_queue (the Morning brief) + the 8 New tools (dispatch, dispatch_sources, dispatch_records, dispatch_undo, dispatch_actions, set_dispatch_actions, dispatch_settings, set_dispatch_settings) + wait_for_checks + dismiss_item + dismiss_question + context_reply + catch_up_deck + context_requests + ask_context + question_action (Catch up, Your questions) + queue_list + queue_action + ai_rename + report_issue + report_send + retry_move + 33 (link_item, unlink_item, snooze_workspace among them) + the Overseer's 5 routing tools + rerank + 42 parity tools (server/agent-parity.ts, release_notes, set_wait_for_jobs, the four Updates tools, link_items and set_linked_items among them) + make_main_agent
+  // list is every tool the bridge has: the role tools, the actions, the lookup and the Overseer's, each once.
+  const every=new Set([...tools,...actionTools,...lookupTools,...overseerTools].map(t=>t[0]));
+  assert.equal((await run(["list"])).tools.length, every.size);
   assert.ok((await exec(process.execPath,[resolve("server/mcp.mjs"),"--help"],{env:f.env})).stdout.includes("--compact"));
 });
 test("native discovery is silent outside tracked scope and recovery never gains main-only tools",async t=>{

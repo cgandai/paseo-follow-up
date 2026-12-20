@@ -135,7 +135,7 @@ function ChatControls({ chat, agentId, name, theme, compact, openAgent, reply = 
         {chat.turn.running && !chat.stale && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: runningColor(c) }} />}
         {!!chat.caption && <Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: 12 }}>{chat.caption}</Text>}
       </FoldButton>
-      {openAgent && agentId && <IconButton icon="Maximize2" label={`Open ${name}'s chat`} theme={theme} compact={compact} tooltip onPress={() => openAgent(agentId)} />}
+      {openAgent && agentId && <IconButton icon="Maximize2" label={`Open ${name}'s chat`} theme={theme} compact={compact} onPress={() => openAgent(agentId)} />}
     </View>
     <HintBubble hint={chat.help} text={hint} theme={theme} align="end" />
   </>;

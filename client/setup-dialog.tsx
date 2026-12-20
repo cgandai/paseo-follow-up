@@ -8,6 +8,8 @@ import { FOLLOW_UP_DOT, FOLLOW_UP_ICON } from "./follow-up-icon";
 import { bottomInset, text, type Theme } from "./kit";
 import { useReducedMotion } from "./motion";
 import { isLight, raised, tint, withAlpha } from "./theme";
+import { hoverTitle } from "./hover-title";
+import { useText } from "./i18n";
 
 /**
  * Setup's popup: one dialog (desktop) or sheet (phone) from the welcome page through the steps to done. Home never
@@ -45,6 +47,7 @@ export type SetupPage = { kind: "cover" } | { kind: "step"; index: number; count
 export function SetupShell({ theme, compact, open, page, onClose, footer, scrollRef, children }: {
   theme: Theme; compact: boolean; open: boolean; page: SetupPage; onClose: () => void; footer: ReactNode; scrollRef?: RefObject<NativeScrollView | null>; children: ReactNode;
 }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const win = useWindowDimensions();
   const reduced = useReducedMotion();
@@ -69,7 +72,7 @@ export function SetupShell({ theme, compact, open, page, onClose, footer, scroll
   </Modal>;
 
   const headerButton = (state: { hovered?: boolean }) => ({ padding: 8, borderRadius: 8, backgroundColor: state.hovered ? c.surface1 : "transparent" });
-  const closeButton = <Pressable ref={close} accessibilityRole="button" accessibilityLabel="Close" accessibilityHint="Setup stays where you left it. Finish setup on Follow-up's Home opens it again."
+  const closeButton = <Pressable {...hoverTitle(tr("common.close"), close)} accessibilityRole="button" accessibilityLabel={tr("common.close")} accessibilityHint="Setup stays where you left it. Finish setup on Follow-up's Home opens it again."
     onPress={onClose} style={state => headerButton(state as { hovered?: boolean })}>
     {state => <Icon name="X" size={16} color={state.pressed ? c.foreground : c.foregroundMuted} />}
   </Pressable>;
@@ -173,7 +176,8 @@ export function DoneBody({ theme, compact, facts, following = true, children }: 
 }
 
 /** A quiet text link for the footer's left side ("What's new in 2.5.0", "Skip setup"). */
-export function FooterLink({ theme, compact, title, hint, onPress, icon }: { theme: Theme; compact: boolean; title: string; hint?: string; onPress: () => void; icon?: string }) {
+/** A footer link: a few words, so its hint (required) says what it does, on hover and long-press too (invariant 1009). */
+export function FooterLink({ theme, compact, title, hint, onPress, icon }: { theme: Theme; compact: boolean; title: string; hint: string; onPress: () => void; icon?: string }) {
   const c = theme.colors;
   return <Pressable accessibilityRole="button" accessibilityHint={hint} onPress={onPress} hitSlop={compact ? 0 : 6}
     style={state => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 32, paddingHorizontal: 8, borderRadius: 6, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>

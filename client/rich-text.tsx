@@ -2,6 +2,7 @@ import { Fragment, createContext, useContext, useState, type ReactNode } from "r
 import { useOpenLink } from "./open-link";
 import { Platform, StyleSheet, View, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
+import { TextRole } from "./type-scale";
 import { copyText, Icon } from "@getpaseo/plugin/client/ui";
 import { linkify, type NumberedPr } from "../shared/links";
 import { prLinkOf } from "../shared/pr-link";
@@ -11,6 +12,8 @@ import { withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
 import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, ownImage, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
 import { ImageChip, InlinePicture, isBadge, PrImagesContext, prPicture, TextImage } from "./text-image";
+import { hoverTitle } from "./hover-title";
+import { useText } from "./i18n";
 
 /** A search hit's words: the hit colour, semibold, on a light warning tint (Home's rows, the sidebar filter, section search). */
 export const hitStyle = (c: Colors): TextStyle => ({ color: c.foreground, fontWeight: "600", backgroundColor: withAlpha(c.statusWarning, 0.22), borderRadius: 2 });
@@ -69,7 +72,8 @@ function LinkRun({ url, label, linkColor, open, children }: { url: string; label
  * context, a reply, a Needs-you row) is one press from the clipboard, on every surface RichText draws.
  */
 function CopyCode({ text, c }: { text: string; c?: Colors }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel="Copy code" hitSlop={8}
+  const tr = useText();
+  return <Pressable {...hoverTitle(tr("cards.iconLabel.copyCode"))} accessibilityRole="button" accessibilityLabel={tr("cards.iconLabel.copyCode")} hitSlop={8}
     onPress={() => { void copyText(text).then(() => notice("Copied"), () => undefined); }}
     style={state => ({ position: "absolute", top: 4, right: 4, padding: 2, borderRadius: 4, backgroundColor: (state as { hovered?: boolean }).hovered && c ? c.surface2 : "transparent" })}>
     <Icon name="Copy" size={13} color={c?.foregroundMuted ?? NEUTRAL} />
@@ -119,7 +123,12 @@ export function FileRun({ file, colors: c, codeSize, style, children }: { file: 
  * `markdown` passes the theme's colours for code tints, quote and rule lines; without it they use a neutral tint that
  * reads on light and dark.
  */
-export function RichText({ children, style, linkColor, numberOfLines, selectable, plain = false, accessibilityRole, tooltip, marks, markdown, trail }: {
+export function RichText(props: RichTextProps) {
+  // An agent's words follow Paseo's Content size, as Paseo's own chat does; a plain one-line title stays UI text.
+  return props.markdown && !props.plain ? <TextRole role="content"><RichTextBody {...props} /></TextRole> : <RichTextBody {...props} />;
+}
+
+type RichTextProps = {
   children: string | null | undefined; style?: StyleProp<TextStyle>; linkColor?: string; numberOfLines?: number; selectable?: boolean; plain?: boolean; accessibilityRole?: "header" | "text"; tooltip?: string;
   /** A search hit's matched words (offsets into `children`), highlighted in place; links stay links. */
   marks?: { ranges: readonly Range[]; colors: Colors };
@@ -127,7 +136,9 @@ export function RichText({ children, style, linkColor, numberOfLines, selectable
   markdown?: Colors;
   /** Drawn inline after the text, inside the same line box (a question's muted number, QuestionTitle), so a clamp cuts it first. */
   trail?: ReactNode;
-}) {
+};
+
+function RichTextBody({ children, style, linkColor, numberOfLines, selectable, plain = false, accessibilityRole, tooltip, marks, markdown, trail }: RichTextProps) {
   const prs = useContext(PrLinks);
   const open = useOpenLink();
   // An image (`![alt](src)`) is a thumbnail where the text has room for one, else an inline chip: never its raw link.
@@ -432,7 +443,7 @@ function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = fal
         const all = b.text.split("\n");
         const shown = bounded ? all.slice(0, Math.max(1, left)) : all;
         out.push(<View key={i} style={{ minWidth: 0, borderRadius: 6, paddingLeft: 8, paddingRight: 28, paddingVertical: 6, backgroundColor: tintOf(c, 0.1), borderWidth: 1, borderColor: lineOf(c) }}>
-          <Text selectable style={[c ? { color: c.foreground } : p.style, { fontFamily: monoFamily, fontSize: 12, lineHeight: 17 }, preWrap]}>{shown.join("\n") + (shown.length < all.length ? "\n…" : "")}</Text>
+          <TextRole role="code"><Text selectable style={[c ? { color: c.foreground } : p.style, { fontFamily: monoFamily, fontSize: 12, lineHeight: 17 }, preWrap]}>{shown.join("\n") + (shown.length < all.length ? "\n…" : "")}</Text></TextRole>
           <CopyCode text={b.text} c={c} />
         </View>);
         if (shown.length < all.length) return { nodes: out, used: budget, cut: false }; // the block already says "…"

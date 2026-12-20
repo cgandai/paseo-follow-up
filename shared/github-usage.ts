@@ -8,7 +8,7 @@ import { lazySchema } from "./lazy-schema";
  */
 
 /** What a request was for. Tagged where the read starts (server/github-usage.ts `withGithub`); untagged reads are "other". */
-export const GITHUB_PATHS = ["pr-check", "pr-read", "branch-rules", "deploy-check", "pr-page", "pr-details", "pr-stats", "compass", "linked", "reviewers", "pr-actions", "issue-reports", "other"] as const;
+export const GITHUB_PATHS = ["pr-check", "pr-read", "branch-rules", "deploy-check", "pr-page", "pr-details", "pr-stats", "compass", "linked", "reviewers", "pr-actions", "issue-reports", "issue-triage", "other"] as const;
 export type GithubPath = typeof GITHUB_PATHS[number];
 export const PATH_LABEL: Record<GithubPath, string> = {
   "pr-check": "PR status, quick checks",
@@ -23,6 +23,7 @@ export const PATH_LABEL: Record<GithubPath, string> = {
   reviewers: "Reviewer lists",
   "pr-actions": "Merges, reviews and other actions",
   "issue-reports": "Issue reports",
+  "issue-triage": "Issue triage",
   other: "Other",
 };
 /** GitHub's rate-limit buckets Follow-up shows (`x-ratelimit-resource`); code search counts with search. */

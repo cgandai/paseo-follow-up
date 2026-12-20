@@ -39,7 +39,16 @@ export const CI_YOUNG_CAP_MB = 8;
 export const underCap = r => r.youngCapMb === CI_YOUNG_CAP_MB;
 /**
  * test:scale's idle budget (realistic seed), derived from CI's own distribution: test:scale runs on CI's runner, so its
- * budget comes from what that runner reads, not from harness terms. 2026-12-16 later (planted-steps-are-caught): 36
+ * budget comes from what that runner reads, not from harness terms. 2026-12-19 (Tom Q336 12-19: re-measure on today's
+ * code): 45 readings of main and PRs, every attempt, probe/* excluded, 2026-12-19 00:00 to 17:36 UTC (scale-readings
+ * --branch all --write, tests/fixtures/ci-idle-rss.txt): median 231, spread above it 6.3, derived budget 243.6 at
+ * IDLE_SPREAD_SDS 2; 40 on v24.24.0 7.0.0-1024-azure (median 230, robust SD 3.7), 5 on 7.0.0-1021-aws.
+ *   Why re-derived: main's scale-drift went red at +6 (c020ef4c: the last 15 read 232 against 226). The tree, not the
+ *   runner: beta.10 and main read the same locally (median 234 and 238 in idle-600 pairs), and every train since read
+ *   over 231. Today's code is the baseline now; DRIFT_LIMIT_MB stays 3.8, so a step of +5 MB over it still turns
+ *   scale-drift red (tests/scale-budget.test.ts). The per-run gate is Tom's 250 (IDLE_BUDGET_RULING_MB): a single
+ *   run no longer catches +10 MB (9 % at 250); main's drift and the paired round do.
+ *   2026-12-16 later (planted-steps-are-caught): 36
  * plain capped runs of #919's head 761939803 (main merged to v2.9.0-beta.8; scale-probe runs 49784023576, 49791560944,
  * 49799880158, tests/fixtures/ci-capped-runs.txt): median 226, spread above it 2.5, budget 231 at IDLE_SPREAD_SDS 2.
  *   Why re-derived: #919's planted run on that head (49773917931) caught +10 MB on 2 of 4 runners. The tree read lower
@@ -107,12 +116,13 @@ export const underCap = r => r.youngCapMb === CI_YOUNG_CAP_MB;
  *   tail can't loosen it.
  *   IDLE_SPREAD_SDS: how many of those the budget absorbs (2 × 2.5 = 5 MB since the cap; 3 before, and SPREAD_SDS (4)
  *   until idleDriftVerdict kept its median honest: its margin no longer has to absorb drift).
- * What it catches (stepFailRate over the capped fixture): +10 MB fails nearly every run, +15 and +20 every run; 1
- * plain reading in 36 is over and goes to the paired round. Uncapped (12-15), +20 MB failed 97 % and +10 under half.
+ * What it catches (stepFailRate over today's fixture): at the gate (250) one run catches +10 MB 9 % of the time, +20 51 %,
+ * +25 89 %; no plain reading is over it. Main's scale-drift catches +5 MB and up (the fixture shifted, DRIFT_LIMIT_MB
+ * 3.8). Before (12-16, the capped beta.8-era fixture at 231): +10 MB failed nearly every run, +15 and +20 every run.
  * tests/scale-budget.test.ts checks these constants against the fixture.
  */
-export const CI_IDLE_P50_MB = 226;
-export const CI_IDLE_UPPER_SD_MB = 2.5;
+export const CI_IDLE_P50_MB = 231;
+export const CI_IDLE_UPPER_SD_MB = 6.3;
 export const SPREAD_SDS = 4;
 export const IDLE_SPREAD_SDS = 2;
 /** The fewest CI readings a budget is derived from: a standard deviation from a couple of dozen understates the tail. */
@@ -127,7 +137,19 @@ export function robustSdMb(xs) {
   const m = median(xs);
   return 1.4826 * median(xs.map(x => Math.abs(x - m)));
 }
-export const REALISTIC_IDLE_BUDGET_MB = CI_IDLE_P50_MB + IDLE_SPREAD_SDS * CI_IDLE_UPPER_SD_MB;
+/** The budget the CI readings above derive: their median plus IDLE_SPREAD_SDS spreads above it (243.6). */
+export const DERIVED_IDLE_BUDGET_MB = CI_IDLE_P50_MB + IDLE_SPREAD_SDS * CI_IDLE_UPPER_SD_MB;
+/**
+ * Tom Q336 12-19: 250 MB ("even increase to 250MB limit"; "241MB sounds perfectly fine lol, just have common sense").
+ * The derived 231 came from the beta.8-era tree's 36 runs (median 226); re-derived on today's readings it is 243.6. Today's tree reads 231-238 at the median when idle: 21 CI
+ * test:scale reads from 2026-12-19 10:00Z (scale-readings --branch all) had median 231, SD 5.6, and 217-243; today's
+ * trains read 234-243 (#1080 243, #1082 234, #1083 236, #1084 236), #1082's same-runner legs 231-242; local idle-600
+ * runs, beta.10 and main alike, read 230-244 (median beta.10 234, main 238). Same formula on that (236 + 2 x 2.5) is
+ * 241; Tom set 250. Every reading of today's tree fits under it. A step is still caught by the paired round once a reading
+ * is over it (PAIRED_IDLE_LIMIT_MB, unchanged) and by scale-drift against CI_IDLE_P50_MB.
+ */
+export const IDLE_BUDGET_RULING_MB = 250;
+export const REALISTIC_IDLE_BUDGET_MB = Math.max(IDLE_BUDGET_RULING_MB, DERIVED_IDLE_BUDGET_MB);
 /**
  * idle-budget-follows-main: main's latest DRIFT_WINDOW test:scale readings, their median against the budget's. Over the
  * limit either way, the budget no longer describes main: a step up (find what grew, or re-derive when it is an intended
@@ -169,9 +191,11 @@ export const DRIFT_LIMIT_MB = Math.round((CI_IDLE_IMAGE_GAP_MB + CI_IDLE_MIX_WIN
  * 2026-12-16 later: 7.0.0-1020-azure has 33 of the 36 capped readings of 761939803: median 226, robust SD 1.5 (1.4826 ×
  * a MAD of 1 MB: integer readings make it coarse). Its own limit would be 1.5 MB, which measures the rounding, so it is
  * judged at the pooled limit (imageLimitMb's floor, DRIFT_LIMIT_MB 3.8).
+ * 2026-12-19 (Tom Q336, re-measured on today's code): the pool moved to v24.24.0; 40 of the 45 readings ran on
+ * 7.0.0-1024-azure (median 230, robust SD 3.7, its limit 3.8 at the floor); 7.0.0-1021-aws has 5 (pooled only).
  */
 export const CI_IDLE_IMAGES = Object.freeze({
-  "v24.22.3 7.0.0-1020-azure": Object.freeze({ p50Mb: 226, robustSdMb: 1.5 }),
+  "v24.24.0 7.0.0-1024-azure": Object.freeze({ p50Mb: 230, robustSdMb: 3.7 }),
 });
 export function idleDriftVerdict(readingsMb, { p50Mb = CI_IDLE_P50_MB, window = DRIFT_WINDOW, limitMb = DRIFT_LIMIT_MB } = {}) {
   const last = readingsMb.slice(-window);
@@ -278,6 +302,21 @@ export const IDLE_EXTRA_WINDOWS = 2;
 /** A drop this large within SETTLE_DROP_SAMPLES samples (500 ms apart) is a settle: the smallest seen was 37 MB. */
 export const SETTLE_DROP_MB = 20;
 export const SETTLE_DROP_SAMPLES = 6;
+/**
+ * The idle window reads a settled worker (`idle-reads-after-a-settle`, 2026-12-18): #1027's eight test:scale readings
+ * had no HeapSettler settle anywhere, the worker short of its 48 MB growth trigger, so each idle median sat wherever V8's
+ * own collections left RSS in that band and the base alone read 213-230 MB on one runner. The worker now settles on its
+ * first quiet minute 8 MB over its floor (start-up counts as busy, server/memory.ts), and scale-check holds the window
+ * until heartbeat.json reports a settle, at most IDLE_SETTLE_WAIT_MS: "settled" once one is reported, "clear" when none
+ * is owed (RSS under the floor plus IDLE_SETTLE_OWED_MB), "owed" otherwise. A reading still owed one is out of phase.
+ */
+export const IDLE_SETTLE_OWED_MB = 8;
+export const IDLE_SETTLE_WAIT_MS = 180_000;
+export function idleSettleState(memory) {
+  if (!memory) return "owed";
+  if ((memory.settles ?? []).length) return "settled";
+  return Number.isFinite(memory.floorMb) && Number.isFinite(memory.rssMb) && memory.rssMb < memory.floorMb + IDLE_SETTLE_OWED_MB ? "clear" : "owed";
+}
 /** In phase: no settle (`s`, seconds from the window's start) from SETTLE_CLEAR_MS before it to its end; null unknown. */
 export function idleInPhase(settles, windowS) {
   if (!Array.isArray(settles)) return null;
@@ -316,7 +355,22 @@ export function idleBudgetMb(value) {
 }
 
 /**
- * test:scale's worker peak budget (realistic seed), derived from CI's own distribution the same way. 2026-12-16 later
+ * test:scale's worker peak budget (realistic seed), derived from CI's own distribution the same way. 2026-12-19 (Tom
+ * Q336 12-19: re-measure a stale budget on today's code, "just have common sense"): 55 capped runs of main and PRs,
+ * every attempt, probe/* excluded, 2026-12-19 00:54 to 12-20 00:13 UTC (tests/fixtures/ci-judged-peak.txt,
+ * ci-peak-rss.txt): judged median 246 (SD 5.7, range 230-250), starts median 246 (SD 8.1, highest 258).
+ *   Why re-derived: v2.9.0-beta.12's publish (f44a0b6c, main) failed only on peak, 249 against 247.6, and 9 of these
+ *   55 runs read over 247.6. The level moved +2 (244 to 246, under PEAK_DRIFT_LIMIT_MB); the spread moved more: starts
+ *   now land in two groups in most runs (about 230 and 248; one run's five read 224-249), so a judged median falls to
+ *   230-239 when three starts land low (18 of 55) and sits at 244-250 otherwise. The low group only pulls a reading
+ *   down, like a settle in the idle window, so the budget takes the spread on the side it guards
+ *   (idle-budget-measures-the-side-it-guards): the judged medians' spread above their median, 1.5, held at 2.0 so no
+ *   judged peak CI read fails its own gate (gates-never-fail-their-own-readings: the highest two read 250). The
+ *   plain SD (5.7) would have made it 257.4, where a +10 MB step fails 1 run in 5. Budget 250: a +10 MB step fails
+ *   every run whose starts land high (judged 244-250 → 254-260) and 67 % of all runs (the fixture shifted; 75 % at
+ *   247.6, whose plain runs failed 16 %); the low group hides a step from one run at any budget, and main's
+ *   peakDriftVerdict reads the level. The 12-16 planted fixture's +10 MB runs (judged 251-256) are all still over it.
+ *   2026-12-16 later
  * (planted-steps-are-caught): the same 36 capped runs of 761939803 as the idle fixture: judged median 244 (SD 1.3, range
  * 241-247), starts median 244 (SD 5.2, highest 250). CI_PEAK_MEDIAN_SD_MB is 1.8, the median of five independent starts'
  * spread (medianSpreadMb), not the judged medians' own 1.3: here starts in one run don't share a level (the same-runner
@@ -356,8 +410,8 @@ export function idleBudgetMb(value) {
  * #283's pre-fix head (f76a3d2d), the last large regression, read 412-413; 2026-11-28's #386 (+13 MB) is the small one.
  * tests/scale-budget.test.ts checks these constants against the fixture (drift over 1 MB fails).
  */
-export const CI_PEAK_P50_MB = 244;
-export const CI_PEAK_SD_MB = 5.2;
+export const CI_PEAK_P50_MB = 246;
+export const CI_PEAK_SD_MB = 8.1;
 /**
  * CI_PEAK_MEDIAN_SD_MB: the spread of the judged peak, the median of PEAK_COLD_STARTS starts, read from CI's judged
  * medians (2026-12-09: 3.0; below). The budget is SPREAD_SDS of it over the median (341), so noise never fails. What one
@@ -377,11 +431,11 @@ export const CI_PEAK_SD_MB = 5.2;
  * unnoticed until runs failed at 339: peakDriftVerdict now watches main's level, as idleDriftVerdict does.
  * Earlier (2026-12-06): 210 starts, median 328, SD 4.1, judged spread 2.1 (medianSpreadMb), budget 336.4.
  */
-export const CI_PEAK_MEDIAN_SD_MB = 1.8;
+export const CI_PEAK_MEDIAN_SD_MB = 2;
 /** How many judged-median SDs the peak budget absorbs since the cap (2; SPREAD_SDS, 4, before): see the 2026-12-16 note above. */
 export const PEAK_SPREAD_SDS = 2;
 export const REALISTIC_PEAK_BUDGET_MB = CI_PEAK_P50_MB + PEAK_SPREAD_SDS * CI_PEAK_MEDIAN_SD_MB;
-/** One start's limit, for a probe that can read only one (scale-check --title-index): 4 sd of one start, 264.8. */
+/** One start's limit, for a probe that can read only one (scale-check --title-index): 4 sd of one start, 278.4. */
 export const ONE_START_PEAK_MB = CI_PEAK_P50_MB + SPREAD_SDS * CI_PEAK_SD_MB;
 /**
  * The peak is judged on several cold starts (peak-is-judged-on-several-cold-starts): test:scale starts the worker
@@ -505,22 +559,45 @@ export function probeVerdict(pairs, { minPairs = PROBE_MIN_PAIRS, peakLimitMb = 
   const peakStepMb = peaks.length ? median(peaks) : null; const idleStepMb = idles.length >= minPairs ? median(idles) : null;
   if (peaks.length < minPairs) return { state: "inconclusive", pairs: got.length, peakStepMb, idleStepMb, peakLimitMb, idleLimitMb };
   const over = peakStepMb > peakLimitMb || (idleStepMb !== null && idleStepMb > idleLimitMb);
-  return { state: over ? "confirmed" : "cleared", pairs: got.length, peakStepMb, idleStepMb, peakLimitMb, idleLimitMb };
+  // A step down is no regression, but the budget then sits loose over main and would hide the next step up.
+  const under = peakStepMb < -peakLimitMb || (idleStepMb !== null && idleStepMb < -idleLimitMb);
+  return { state: over ? "confirmed" : under ? "lower" : "cleared", pairs: got.length, peakStepMb, idleStepMb, peakLimitMb, idleLimitMb };
 }
 /**
- * What a release does with main's scale-drift and, when it is red, the probe. `drift`: the newest finished scale-drift's
- * conclusion on main ("success", "failure", or null for none). `probe`: probeVerdict's result, or { state: "unavailable",
- * why } when it could not start or finish within PROBE_WAIT_MIN. Red and unconfirmed refuses: a probe that can't run
- * never lets a release through on its own (the fallback is the stated override, SKIP_DRIFT_OK).
+ * drift-is-judged-by-its-probe: the one verdict on a finished probe of main against SCALE_PROBE_BASE, read by both the
+ * workflow_run judge (scale-drift-judge.yml, scale-probe.mjs --judge) and a release (releaseDriftDecision), so the two
+ * never disagree. `allow`: a release may go ahead, and the judge's run is green exactly then. `alert`: the drift alert
+ * issue opens or updates ("up": main stepped up, fix it; "down": main stepped down, re-derive the budget).
+ *   cleared: cross-runner level, not a step: allow, no alert.
+ *   lower: a confirmed step down: allow (an improvement never blocks a release), alert "down".
+ *   confirmed: a confirmed step up: refuse, alert "up".
+ *   inconclusive, unavailable (cancelled, never started, timed out): refuse, no alert; it is unconfirmed, never cleared.
  */
-export function releaseDriftDecision({ drift, probe }) {
-  if (drift !== "failure") return { allow: true, line: `scale-drift on main: ${drift ?? "no finished run"}` };
-  if (!probe) return { allow: false, probe: true, line: "scale-drift is red on main: suspect until a same-runner paired probe confirms it" };
+export function driftJudgement(probe) {
   const steps = `peak ${fmt(probe.peakStepMb)} (limit ${probe.peakLimitMb}), idle ${fmt(probe.idleStepMb)} (limit ${probe.idleLimitMb}) over ${probe.pairs} pairs`;
-  if (probe.state === "cleared") return { allow: true, line: `scale-drift red on main is cross-runner level, not a step: the paired probe read main against ${SCALE_PROBE_BASE} at ${steps}` };
-  if (probe.state === "confirmed") return { allow: false, line: `refused: the paired probe confirms main stepped up from ${SCALE_PROBE_BASE}: ${steps}. Find what grew and fix it.` };
+  if (probe.state === "cleared") return { state: "cleared", allow: true, alert: null, line: `cross-runner level, not a step: the paired probe read main against ${SCALE_PROBE_BASE} at ${steps}` };
+  if (probe.state === "lower") return { state: "lower", allow: true, alert: "down", line: `the paired probe confirms main stepped down from ${SCALE_PROBE_BASE}: ${steps}. Re-derive the budget from readings after the step.` };
+  if (probe.state === "confirmed") return { state: "confirmed", allow: false, alert: "up", line: `the paired probe confirms main stepped up from ${SCALE_PROBE_BASE}: ${steps}. Find what grew and fix it.` };
   const why = probe.state === "inconclusive" ? `the probe read too few pairs (${probe.pairs} of ${PROBE_MIN_PAIRS} needed)` : probe.why ?? "the probe could not run";
-  return { allow: false, line: `refused: scale-drift is red on main and ${why}, so it is unconfirmed. Rerun, or release anyway with SKIP_DRIFT_OK="<why>".` };
+  return { state: "unconfirmed", allow: false, alert: null, line: `unconfirmed: ${why}` };
+}
+/**
+ * What a release does with main's scale-drift and, when it saw a step, the probe. `drift`: the newest finished
+ * scale-drift's conclusion on main ("success", "failure", or null for none). `step`: that commit's scale-drift saw a
+ * step and its scale-drift-probe job ran (scale-drift itself stays green then, drift-is-judged-by-its-probe). `probe`:
+ * probeVerdict's result, or { state: "unavailable", why } when it could not start or finish within PROBE_WAIT_MIN. A
+ * step, or a red scale-drift, is decided by driftJudgement, the judge's own verdict: a probe that can't decide never
+ * lets a release through on its own (the fallback is the stated override, SKIP_DRIFT_OK).
+ */
+export function releaseDriftDecision({ drift, step = false, probe }) {
+  if (drift !== "failure" && !step) return { allow: true, line: `scale-drift on main: ${drift ?? "no finished run"}` };
+  const what = step ? "scale-drift saw a step on main" : "scale-drift is red on main";
+  if (!probe) return { allow: false, probe: true, line: `${what}: suspect until a same-runner paired probe confirms it` };
+  const j = driftJudgement(probe);
+  if (j.state === "cleared") return { allow: true, line: `${what}, and it is ${j.line}` };
+  if (j.state === "lower") return { allow: true, line: `${what}: ${j.line}` };
+  if (j.state === "confirmed") return { allow: false, line: `refused: ${j.line}` };
+  return { allow: false, line: `refused: ${what} and it is ${j.line}. Rerun, or release anyway with SKIP_DRIFT_OK="<why>".` };
 }
 const fmt = x => (x === null || x === undefined ? "-" : `${x >= 0 ? "+" : ""}${x} MB`);
 /**
@@ -729,6 +806,32 @@ export function budgetLine({ leg, mb, budgetMb }) {
   const what = leg === "peak" ? "Worker peak memory (median of cold starts)" : "Worker idle memory (median of the idle window)";
   return `${what}: ${mb} MB, budget ${budgetMb} MB: ${mb > budgetMb ? `over by ${Math.round((mb - budgetMb) * 10) / 10} MB` : "within"}.`;
 }
+/**
+ * a-base-that-does-not-build-is-judged-by-the-cap (invariant 1068): when the PR's base doesn't build, the round has no
+ * base to pair with, so it reads the head alone and judges each leg by the median of those reads against the same
+ * absolute budget (idle drops reads out of phase; the peak takes each read's cold-start mean). No reading never passes,
+ * and neither does a head read that exited nonzero or by a signal (`exit` null): with no base to pair it with, its failure is the round's.
+ */
+export function headOnlyVerdict(reads, { leg, budgetMb }) {
+  const value = r => (leg === "peak" ? r.roundPeakMb ?? r.peakMb : r.idleMb);
+  const heads = reads.filter(r => r.tree === "head");
+  // exit null: the read ended by a signal, a failure too; a reading with no exit at all (a test's) isn't one.
+  const failedReads = heads.filter(r => r.exit === null || (typeof r.exit === "number" && r.exit !== 0)).length;
+  const xs = heads.filter(r => !(leg === "idle" && r.inPhase === false) && typeof value(r) === "number").map(value);
+  const medianMb = xs.length ? Math.round(median(xs) * 10) / 10 : null;
+  return { leg, reads: xs.length, readingsMb: xs, medianMb, budgetMb, failedReads, over: failedReads > 0 || medianMb === null || medianMb > budgetMb };
+}
+/** The one line a round prints when it pairs against the nearest buildable ancestor of a base that doesn't build. */
+export function ancestorLine(base, error, { commit, back }) {
+  return `The base ${base.slice(0, 8)} does not build (${error}); paired against its nearest buildable ancestor ${commit.slice(0, 8)}, ${back} commit${back === 1 ? "" : "s"} back.`;
+}
+/** The one line a round over a base that doesn't build prints: why, and what the head was judged on. */
+export function baseBrokenLine(error, verdicts, walked = 0) {
+  const legs = verdicts.map(v => v.medianMb === null
+    ? `${v.leg}: no reading, budget ${v.budgetMb} MB: over`
+    : `${v.leg} ${v.medianMb} MB (${v.reads} reads), budget ${v.budgetMb} MB${v.failedReads ? `, but ${v.failedReads} head read${v.failedReads === 1 ? "" : "s"} failed` : ""}: ${v.over ? "over" : "within"}`);
+  return `The base does not build (${error})${walked ? `, nor do its ${walked} nearest ancestors` : ""}; judged this commit by the median of its own reads against the absolute budget: ${legs.join("; ")}.`;
+}
 export function pairedLine(v) {
   const what = v.leg === "peak" ? "peak" : "idle";
   if (v.state === "incomplete") return v.more
@@ -806,10 +909,15 @@ export function busyVerdict(samplesMb, budgetMb) {
  * 219-271 MB on the same server code and failed a client-only PR at 270 against the old absolute 260; the floor over
  * the baseline read 26-58 MB (mean 37.7, sd 5.9). Harness 2026-11-16: 2.1.0-beta.2 without the settler held its gaps
  * at 320-369 MB over a ~190 MB settled floor, +130 or more. 2026-12-15 the after side became the settler's own floor
- * too (below). Without a baseline (no settle reported before the bursts) the floor is judged against
- * BURST_RETURN_BUDGET_MB, the old level, now read at the floor (CI's floors: 214-257).
+ * too (below).
+ *
+ * The baseline is always the run's own (`burst-return-has-a-baseline`): with no settle before the bursts it is the
+ * settler's floor the heartbeat reports (`floorMb`: the lowest RSS since start-up's compaction, which is where the
+ * settler measures growth from), and a run with neither fails as unmeasured, never against a fixed level. Until
+ * 2026-12-18 such a run was judged against an absolute 260 MB at the gap's lower quartile: the settler settles only 48 MB
+ * over its floor, so whether a settle landed before the bursts was chance, and #978 failed at 263 while its base, run
+ * back to back on the same host, read gap medians of 265 and 276 (the PR's own 238 and 255).
  */
-export const BURST_RETURN_BUDGET_MB = 260;
 /**
  * The settler's floor after the bursts is judged against its floor before them (`burst-return-is-settle-to-settle`):
  * the lowest `after` of the settles from the last gap on (`burstSettleMb`) over the baseline settle's `after`, the same
@@ -822,7 +930,10 @@ export const BURST_RETURN_BUDGET_MB = 260;
  * --leak-mb-per-min and memory kept after the bursts still fail.
  *
  * A last gap with no settle is judged at its trough (`burst-return-reads-a-return-without-a-settle`): the gap's lowest
- * sample over the baseline, against the same budget. The settler runs only once RSS is 48 MB over its last settle
+ * sample over the baseline, against the same budget. Since 2026-12-18 the settler settles the first quiet minute after a
+ * burst whenever RSS is 8 MB over its floor (`settle-after-a-burst`, server/memory.ts), so a gap without a settle is one
+ * the burst left within 8 MB of the floor; one whose trough is over the budget means the settler missed that settle, and
+ * fails as such, never as a reading of the burst's return (#978, run 50214581935: a 255 MB trough no collection touched). The settler runs only once RSS is 48 MB over its last settle
  * (server/memory.ts, HeapSettler.observe), and V8 sometimes gives a burst back on its own at the gap's start, before the
  * settler's quiet minute opens: 2026-12-16/17 three runs (main 49931034112 among them) dropped 473 -> 230 MB ~20 s into
  * the last gap and never again reached the trigger, so no settle was due and "no settle" failed a daemon whose memory
@@ -834,38 +945,49 @@ export const CI_BURST_SETTLE_SD_MB = 4.43;
 export const BURST_SETTLE_SDS = 4;
 export const BURST_RETURN_GROWTH_MB = Math.ceil(CI_BURST_SETTLE_P50_MB + BURST_SETTLE_SDS * CI_BURST_SETTLE_SD_MB);
 const quantile = (xs, p) => { const a = [...xs].sort((x, y) => x - y); return a.length ? a[Math.floor(p * (a.length - 1))] : 0; };
-/** The pre-burst baseline: the last settle before the first burst (`s` < 0, seconds from the first burst). */
-export function burstBaselineMb(settles) {
-  const before = (settles ?? []).filter(x => x.s < 0 && Number.isFinite(x.after)).sort((a, b) => a.s - b.s);
-  return before.length ? before[before.length - 1].after : null;
+/**
+ * The pre-burst baseline: the last settle's `after` before the first burst, or without one the settler's floor in the
+ * last heartbeat beat before it (`floor`, heartbeat.json's `floorMb`); null with neither. Before is `pre` (scale-check
+ * compares exact times; `s` is rounded to the second, so one under half a second before reads 0), else `s` < 0.
+ */
+export function burstBaselineMb(settles, beats = []) {
+  const isPre = x => x.pre === true || x.s < 0;
+  const last = xs => xs.length ? xs.sort((a, b) => a.s - b.s)[xs.length - 1] : null;
+  const settle = last((settles ?? []).filter(x => isPre(x) && Number.isFinite(x.after)));
+  if (settle) return settle.after;
+  return last((beats ?? []).filter(x => isPre(x) && Number.isFinite(x.floor)))?.floor ?? null;
 }
-/** The settler's floor after the bursts: the lowest `after` of the settles from the last gap's start on (`s`, seconds from the first burst), or null with none. */
-export function burstSettleMb(settles, lastGapS) {
-  const after = (settles ?? []).filter(x => x.s >= lastGapS && Number.isFinite(x.after)).map(x => x.after);
+/**
+ * The settler's floor after the bursts: the lowest `after` of the settles from the last gap's start on, or null with
+ * none. On exact offsets (`ms`, `lastGapMs`) when both are there: a forced settle (the 10-minute fallback needs no quiet
+ * minute) can land in a burst's last half second, which the rounded `s` would put in the gap.
+ */
+export function burstSettleMb(settles, lastGapS, lastGapMs) {
+  const inGap = x => Number.isFinite(x.ms) && Number.isFinite(lastGapMs) ? x.ms >= lastGapMs : x.s >= lastGapS;
+  const after = (settles ?? []).filter(x => inGap(x) && Number.isFinite(x.after)).map(x => x.after);
   return after.length ? Math.min(...after) : null;
 }
 /**
- * The burst-return verdict: each gap's median and the last gap's floor (its lower quartile) are reported. With a
- * baseline it judges `settleMb` (the settler's floor after the last burst, burstSettleMb) over it against
- * `growthBudgetMb`; a last gap with no settle (`noSettle`) is judged at its lowest sample (`troughMb`) instead
- * (`returnFrom` says which); without a baseline, the floor against the absolute `budgetMb`. `opts` may be a number
- * (the old absolute budget, kept for --burst-return-budget).
+ * The burst-return verdict: each gap's median and the last gap's floor (its lower quartile) are reported. It judges
+ * `settleMb` (the settler's floor after the last burst, burstSettleMb) over the baseline against `growthBudgetMb`; a
+ * last gap with no settle (`noSettle`) is judged at its lowest sample (`troughMb`) instead (`returnFrom` says which).
+ * Without a baseline it is over and `noBaseline` (burst-return-has-a-baseline): unmeasured is not a pass.
  */
 export function burstReturnVerdict(gapsMb, opts = {}) {
-  const { baselineMb = null, settleMb = null, growthBudgetMb = BURST_RETURN_GROWTH_MB, budgetMb = BURST_RETURN_BUDGET_MB } = typeof opts === "number" ? { budgetMb: opts } : opts;
+  const { baselineMb = null, settleMb = null, growthBudgetMb = BURST_RETURN_GROWTH_MB } = opts;
   const medians = gapsMb.map(g => Math.round(median(g)));
   const last = gapsMb.length ? gapsMb[gapsMb.length - 1] : [];
   const lastMb = medians.length ? medians[medians.length - 1] : 0;
   const floorMb = Math.round(quantile(last, 0.25));
   const troughMb = last.length ? Math.round(Math.min(...last)) : null;
-  const relative = baselineMb !== null;
-  const noSettle = relative && last.length > 0 && settleMb === null;
-  const returnFrom = !relative ? null : settleMb !== null ? "settle" : noSettle ? "trough" : null;
+  const judged = last.length > 0 && !!growthBudgetMb;
+  const noBaseline = judged && baselineMb === null;
+  const noSettle = judged && !noBaseline && settleMb === null;
+  const returnFrom = !judged || noBaseline ? null : noSettle ? "trough" : "settle";
   const afterMb = returnFrom === "settle" ? settleMb : returnFrom === "trough" ? troughMb : null;
   const returnMb = afterMb !== null ? Math.round(afterMb - baselineMb) : null;
-  const judged = last.length > 0 && (relative ? !!growthBudgetMb : !!budgetMb);
-  const over = judged && (relative ? returnMb > growthBudgetMb : floorMb > budgetMb);
-  return { gapMediansMb: medians, lastMb, floorMb, troughMb, baselineMb, settleMb, returnMb, returnFrom, noSettle, growthBudgetMb, budgetMb, over };
+  const over = judged && (noBaseline || returnMb > growthBudgetMb);
+  return { gapMediansMb: medians, lastMb, floorMb, troughMb, baselineMb, settleMb, returnMb, returnFrom, noSettle, noBaseline, growthBudgetMb, over };
 }
 
 /** The idle verdict: the window's median against the budget. The peak is reported, never judged. */
@@ -990,6 +1112,21 @@ export const FEED_IDLE_BUDGET_KB = 120;
  */
 export function listPollEvent(out) {
   return { bytes: JSON.stringify([out?.workspaces ?? [], out?.removed ?? []]).length, readsBytes: JSON.stringify(out?.reads ?? {}).length, full: out?.full !== false };
+}
+/**
+ * the-idle-client-opens-before-the-drain (invariant 1085): scale-check opens its idle client before the drain, so the
+ * first (full) list and anything the drain pushes are answered before the idle window; the feed is judged on the
+ * answers from the window's start (`at` >= `from`) only.
+ */
+export function idleWindowEvents(events, from) {
+  return events.filter(e => e.at >= from);
+}
+/**
+ * The idle feed's verdict (feedIdleVerdict) on the window's answers, plus `answered`: the client got a full answer at
+ * all, before the window or in it (the first one now comes before it, the-idle-client-opens-before-the-drain).
+ */
+export function idleFeedVerdict(events, from, windowMs, budgetKb) {
+  return { ...feedIdleVerdict(idleWindowEvents(events, from), windowMs, budgetKb), answered: events.some(e => e.full) };
 }
 /** `events`: every answer in the window, the first (full) one included; full answers count as answered, not as churn. */
 export function feedIdleVerdict(events, windowMs, budgetKb = FEED_IDLE_BUDGET_KB) {

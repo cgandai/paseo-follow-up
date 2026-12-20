@@ -202,6 +202,8 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     return () => { const parts = read(); if (held && held.parts.length === parts.length && held.parts.every((p, n) => p === parts[n])) return held.value; held = { parts, value: build() }; return held.value; }; };
   const contexts = () => copies.map(c => extrasOf(c).context?.() ?? null);
   const context = byIdentity(contexts, () => contexts().flatMap(x => x ?? []));
+  const noteLists = () => copies.map(c => extrasOf(c).notes?.() ?? null);
+  const notes = byIdentity(noteLists, () => noteLists().flatMap(x => x ?? []));
   const activities = () => copies.map(c => extrasOf(c).agentActivity?.() ?? null);
   const agentActivity = byIdentity(activities, () => { const all = activities(); return all.every(a => !a) ? null : Object.assign({}, ...all.map(a => a ?? {})) as Readonly<Record<string, string>>; });
   const ownerOfQuestion = (id: string) => copies.find(c => (extrasOf(c).context?.() ?? []).some(r => r.id === id)) ?? lead;
@@ -212,7 +214,9 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     .filter(k => typeof (ax as Record<string, unknown>)[k] === "function").map(k => [k, ((ax as Record<string, unknown>)[k] as (...a: unknown[]) => unknown).bind(ax)]));
   const extras = Object.assign(Object.create(null), ex, fromAssistant, {
     subscribe(listener: () => void) { const offs = copies.map(c => c.sources.extras.subscribe(listener)); return () => offs.forEach(off => off()); },
-    context, agentActivity,
+    context, notes, agentActivity,
+    // A note goes to the copy whose host runs the card's agent (row-actions-go-to-the-rows-host).
+    sendNote: (input: Parameters<HomeSources["extras"]["sendNote"]>[0]) => (ownerOfAgent(input.agentId) ?? (input.workspaceId ? ownerOf(input.workspaceId) : null) ?? lead).sources.extras.sendNote(input),
     questionAction: (input: Parameters<HomeSources["extras"]["questionAction"]>[0]) => ownerOfQuestion(input.id).sources.extras.questionAction(input),
     askContext: (input: Parameters<HomeSources["extras"]["askContext"]>[0]) => ((input.workspaceId ? ownerOf(input.workspaceId) : null) ?? lead).sources.extras.askContext(input),
     refreshContext: () => Promise.all(copies.map(c => extrasOf(c).refreshContext?.())).then(() => undefined),
@@ -275,6 +279,12 @@ export function ownerRpcFor(input: unknown, contract?: unknown): PluginClientCon
 export function ownerPaseoFor(workspaceId: string): PluginClientContext["paseo"] | null {
   const owner = router?.ownerOf(workspaceId);
   return owner && owner !== router!.lead ? owner.paseo : null;
+}
+
+/** The id of the host that owns a workspace: another host's from the fleet, else the mounted host's (null: not known yet). */
+export function hostIdFor(workspaceId: string, mounted: string | null): string | null {
+  const owner = router?.ownerOf(workspaceId);
+  return owner && owner !== router!.lead && owner.hostId ? owner.hostId : mounted;
 }
 
 /** Paseo's API on the host that owns an agent (its live handle: permissions, a reply), or null for the mounted host's. */
