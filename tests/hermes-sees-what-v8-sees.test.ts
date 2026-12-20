@@ -50,9 +50,10 @@ test("the shipped client entry imports only what Paseo's runtime injects", () =>
 test("the package builds the entry at pack time, ships it, and never keeps it in the tree", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   // The generated files the entry imports (the list fingerprint, the settings index) are built first, so the bundle
-  // never takes a stale one (invariant 1073), then the entry itself.
-  assert.equal(pkg.scripts.prepack, "node scripts/build.mjs && node scripts/build-client.mjs");
-  assert.equal(pkg.scripts.postpack, "node scripts/build-client.mjs --clean");
+  // never takes a stale one (invariant 1073), then the entry itself, then the runtime lockfile
+  // (runtime-deps-ship-a-pinned-tree), which postpack removes after the entry.
+  assert.equal(pkg.scripts.prepack, "node scripts/build.mjs && node scripts/build-client.mjs && node scripts/shrinkwrap.mjs");
+  assert.equal(pkg.scripts.postpack, "node scripts/build-client.mjs --clean && node scripts/shrinkwrap.mjs --clean");
   const cwd = new URL("..", import.meta.url);
   // The entry and every file scripts/build.mjs writes into a shipped folder: shipped, ignored, never tracked.
   const shipped = [SHIPPED_ENTRY, ...BUILT_FILES.filter(f => pkg.files.some((entry: string) => entry.endsWith("/") && f.startsWith(entry)))];
