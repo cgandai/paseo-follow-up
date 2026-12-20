@@ -1,8 +1,6 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { queueEngine } from "./support/queue";
 import { Engine, type Gateway, type Runtime } from "../server/engine";
@@ -101,9 +99,8 @@ test("words agents read never say stop, halt or pause", () => {
 // ---------- triggers go to the owner ----------
 
 async function fixture(t: { after: (f: () => Promise<void>) => void }, w: Workspace, agent: (id: string) => ScheduledAgent, toOwner = true, taskAgents?: Workspace["taskAgents"]) {
-  const root = await mkdtemp(join(tmpdir(), "follow-parked-"));
+  const root = await tempDir(t, "follow-parked-");
   const store = testStore(Store, root); await store.mutate(s => { s.workspaces.push(w); });
-  t.after(() => rm(root, { recursive: true, force: true }));
   let now = clock;
   const runtime: Runtime = { busy: false, reason: null, archived: false, ...(taskAgents ? { taskAgents } : {}) } as Runtime;
   const gateway: Gateway = { prepareRecovery: async () => ({ agentId: "recovery-agent", contextPath: "/fixture/recovery.json" }), observe: async () => runtime, send: async () => undefined, label: async () => undefined };

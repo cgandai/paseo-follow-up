@@ -175,12 +175,11 @@ test("settings: defaults, a change merged, a default value leaves the file; work
 });
 
 test("the worker: dry run logs every wake (whom, task, words) and sends nothing; live queues one wake message", async t => {
-  const { mkdtemp, readFile, rm } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os");
+  const { readFile } = await import("node:fs/promises");
   const { join } = await import("node:path");
+  const { tempDir } = await import("./support/store-temp-dir");
   const { TaskWakes, WAKE_LOG } = await import("../server/task-wakes");
-  const dir = await mkdtemp(join(tmpdir(), "follow-wakes-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-wakes-");
   let now = t0; let settings: WakeSettings = WAKE_DEFAULTS; let on = true;
   let ws = [shape()];
   let agent: { status: string; archived: boolean } | null = { status: "idle", archived: false };
