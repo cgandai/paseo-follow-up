@@ -7,7 +7,14 @@ export default texts(() => ({
     status: {
       off: ["Not connected", "The Slack line's status when no tokens are kept."],
       connected: ["Connected to {{team}}", "The Slack line's status once connected; {{team}} is the Slack workspace's name."],
-      backoff: ["Reconnecting to {{team}}: {{why}}", "The Slack line's status while the connection retries; {{why}} is Slack's or the network's words."],
+      backoff: ["Reconnecting to {{team}}: {{why}}", "The Slack line's status while the connection retries; {{why}} is one of the reasons below, or Slack's own words for a reason Follow-up doesn't know."],
+      retry: {
+        ratelimited: ["Slack is limiting requests; retrying in {{seconds}} s", "Why the Slack line is reconnecting: Slack asked it to slow down. {{seconds}} is the wait."],
+        unavailable: ["Slack is having trouble; retrying in {{seconds}} s", "Why the Slack line is reconnecting: Slack answered with a server error. {{seconds}} is the wait."],
+        network: ["can't reach Slack; retrying in {{seconds}} s", "Why the Slack line is reconnecting: no answer from Slack (network or timeout). {{seconds}} is the wait."],
+        closed: ["the connection closed; retrying in {{seconds}} s", "Why the Slack line is reconnecting: the Socket Mode connection dropped. {{seconds}} is the wait."],
+        noHello: ["Slack didn't open the connection; retrying in {{seconds}} s", "Why the Slack line is reconnecting: the socket opened but Slack never said hello. {{seconds}} is the wait."],
+      },
       unauthorized: ["Slack refused the tokens. Connect again with new ones.", "The Slack line's status when Slack says the tokens are revoked or wrong."],
       answers: ["Answers {{user}} only", "Under the status: the one Slack member id the line answers."],
       noUser: ["Set your member id below: until then nobody's messages are read.", "Under the status when no member id is set."],

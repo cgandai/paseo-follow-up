@@ -293,6 +293,10 @@ member stay while off.
   with jitter, Slack's Retry-After when longer), `unauthorized` when Slack refuses the token (nothing runs until it
   changes), `off` with no token. Slack's `disconnect` (it refreshes connections every few hours) reconnects at once
   and isn't a failure. A socket that doesn't say hello within 15 s counts as failed.
+- **Why it reconnects.** A backoff carries `reason`, a short code: Slack's error code, `server_error` for a 5xx,
+  `network` for no answer, `closed` or `no_hello` for the socket. `slackBackoffReason` (`shared/slack.ts`) names the
+  ones Settings says in plain words ("Slack is limiting requests; retrying in 30 s"); any other code shows Slack's own
+  words.
 - **Nothing lost, nothing twice.** Each envelope goes to a journal, `slack/inbox.json`, before it is acked. A retry of
   the same event (Slack sends a new envelope with the same `event_id` when an ack is late) is recognised and handled
   once; a press by its `trigger_id`. A handler that throws leaves its envelope pending for another try with backoff;

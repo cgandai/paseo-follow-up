@@ -109,7 +109,7 @@ export const slackStatusSchema = lazySchema(() => z.object({
   user: z.string().nullable(),
   dmLink: z.string().nullable(),
   dropped: z.number(),
-  transport: z.object({ state: z.enum(["off", "connected", "backoff", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable() }),
+  transport: z.object({ state: z.enum(["off", "connected", "backoff", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable(), reason: z.string().nullable().optional() }),
 }));
 export type SlackStatus = {
   connected: boolean;
@@ -118,7 +118,8 @@ export type SlackStatus = {
   user: string | null;
   dmLink: string | null;
   dropped: number;
-  transport: TransportStatus & { state: "off" | "connected" | "backoff" | "unauthorized" };
+  /** `reason`: why the last attempt failed, as a short code (`slackBackoffReason` in shared/slack.ts reads it). */
+  transport: TransportStatus & { state: "off" | "connected" | "backoff" | "unauthorized"; reason?: string | null };
 };
 
 /** Where a channel's messages go: the Assistant, or one agent (a workspace's main agent, picked with `/to`). */

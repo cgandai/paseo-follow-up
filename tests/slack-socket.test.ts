@@ -127,3 +127,26 @@ test("slack socket: a socket that never says hello counts as a failure", async t
   fake.holdHello(false);
   await until(() => s.status().state === "connected", "connected once hello comes");
 });
+
+test("slack socket: a backoff carries its reason as a short code, so Settings can say it in plain words", async t => {
+  const { slackBackoffReason } = await import("../shared/slack");
+  const cases: [{ error?: string; status?: number; retryAfter?: number }, string, string | null][] = [
+    [{ status: 429, error: "ratelimited", retryAfter: 30 }, "ratelimited", "ratelimited"],
+    [{ status: 500, error: "internal_error", retryAfter: 30 }, "server_error", "unavailable"],
+    [{ status: 400, error: "acme_unheard_of", retryAfter: 30 }, "acme_unheard_of", null],
+  ];
+  for (const [how, reason, known] of cases) {
+    const fake = await fakeSlack(); t.after(() => fake.close());
+    const dir = await tempDir(t, "slack-sock-");
+    fake.fail("apps.connections.open", how);
+    const { s } = socket(fake, dir);
+    s.start(); t.after(() => s.stop());
+    await until(() => s.status().state === "backoff" && s.status().failures === 1, `backoff on ${how.error}`);
+    assert.equal(s.status().reason, reason);
+    assert.equal(slackBackoffReason(s.status().reason), known, "a known code maps to a sentence; an unknown one shows Slack's words");
+    assert.ok((s.status().retryInMs ?? 0) >= 30_000, "Slack's Retry-After is the wait the sentence names");
+    if (!known) assert.match(s.status().lastError ?? "", /acme_unheard_of/, "the raw words stay for the fallback");
+    await s.stop();
+  }
+  for (const code of ["network", "closed", "no_hello", "service_unavailable", "fatal_error", "request_timeout"]) assert.ok(slackBackoffReason(code), code);
+});

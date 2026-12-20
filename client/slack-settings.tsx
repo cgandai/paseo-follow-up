@@ -11,7 +11,7 @@ import { useText } from "./i18n";
 import { notice, pushToast } from "./toast-store";
 import { overseerAskRpc, slackActRpc, slackStatusRpc } from "../shared/contracts";
 import type { SlackStatus } from "../shared/channel";
-import { slackManifest } from "../shared/slack";
+import { slackBackoffReason, slackManifest } from "../shared/slack";
 import { slackConnectAsk } from "../shared/agent-text.mjs";
 
 const KEY = ["follow-up", "slack-status"] as const;
@@ -25,7 +25,11 @@ export function slackStatusLine(s: SlackStatus | null | undefined, tr: ReturnTyp
   if (!s || !s.connected) return tr("slack.status.off");
   const team = s.team?.name ?? "Slack";
   if (s.transport.state === "unauthorized") return tr("slack.status.unauthorized");
-  if (s.transport.state === "backoff") return tr("slack.status.backoff", { team, why: s.transport.lastError ?? "" });
+  if (s.transport.state === "backoff") {
+    const known = slackBackoffReason(s.transport.reason);
+    const why = known ? tr(`slack.status.retry.${known}`, { seconds: Math.max(1, Math.round((s.transport.retryInMs ?? 0) / 1000)) }) : s.transport.lastError ?? "";
+    return tr("slack.status.backoff", { team, why });
+  }
   return tr("slack.status.connected", { team });
 }
 
