@@ -1,8 +1,8 @@
-import { Fragment, createContext, useContext, useState, type ReactNode } from "react";
+import { Fragment, createContext, useContext, useState, type ReactNode, type Ref } from "react";
 import { useOpenLink } from "./open-link";
 import { Platform, StyleSheet, View, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
-import { TextRole, type TextRoleName } from "./type-scale";
+import { TextRole, scaleSize, useTypeScale, type TextRoleName } from "./type-scale";
 import { copyText, Icon } from "@getpaseo/plugin/client/ui";
 import { linkify, type NumberedPr } from "../shared/links";
 import { prLinkOf } from "../shared/pr-link";
@@ -10,7 +10,7 @@ import { prLinkText } from "./pr-link-seam";
 import { highlightRuns, type Range } from "../shared/search";
 import { withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
-import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, ownImage, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
+import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, ownImage, parseInline, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
 import { ImageChip, InlinePicture, isBadge, PrImagesContext, prPicture, TextImage } from "./text-image";
 import { hoverTitle } from "./hover-title";
 import { useText } from "./i18n";
@@ -144,9 +144,14 @@ type RichTextProps = {
    * line Follow-up composes itself (a status line, a timeline event, "about #12"), `code` for monospace text.
    */
   textRole?: TextRoleName;
+  /**
+   * The one <Text> a one-line RichText draws (`plain`, marks, a short clamp): a caller that measures its words (a chip
+   * line's cut, client/line-hover.tsx) holds it directly, so the label costs no wrapper view (tests/home-cost.test.ts).
+   */
+  textRef?: Ref<unknown>;
 };
 
-function RichTextBody({ children, style, linkColor, numberOfLines, selectable, plain = false, accessibilityRole, tooltip, marks, markdown, trail }: RichTextProps) {
+function RichTextBody({ children, style, linkColor, numberOfLines, selectable, plain = false, accessibilityRole, tooltip, marks, markdown, trail, textRef }: RichTextProps) {
   const prs = useContext(PrLinks);
   const open = useOpenLink();
   // An image (`![alt](src)`) is a thumbnail where the text has room for one, else an inline chip: never its raw link.
@@ -154,7 +159,7 @@ function RichTextBody({ children, style, linkColor, numberOfLines, selectable, p
   if (looksLikeMarkdown(children ?? "")) {
     const p: MdProps = { style, linkColor, selectable, colors: markdown, prs, open, thumbs, plain };
     if (plain || trail || marks?.ranges.length || (!markdown && numberOfLines !== undefined && numberOfLines <= INLINE_LINES)) {
-      return <InlineMarkdown source={children ?? ""} numberOfLines={numberOfLines} accessibilityRole={accessibilityRole} tooltip={tooltip} marks={marks} trail={trail} {...p} />;
+      return <InlineMarkdown source={children ?? ""} numberOfLines={numberOfLines} accessibilityRole={accessibilityRole} tooltip={tooltip} marks={marks} trail={trail} textRef={textRef} {...p} />;
     }
     return <MarkdownText source={children ?? ""} numberOfLines={numberOfLines} {...p} />;
   }
@@ -166,7 +171,7 @@ function RichTextBody({ children, style, linkColor, numberOfLines, selectable, p
         ? (part.trim() ? <RichTextBody key={i} style={words} linkColor={linkColor} selectable={selectable} accessibilityRole={accessibilityRole}>{part.trim()}</RichTextBody> : null)
         : <TextImage key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={open} style={words} />)}</View>;
     }
-    return <Text style={[style, wrap]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
+    return <Text ref={textRef as never} style={[style, wrap]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
       {parts.map((part, i) => typeof part === "string"
         ? (plain ? part : linkify(part, prs).map((r, j) => r.url ? <LinkRun key={`${i}.${j}`} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text))
         : <ImageChip key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={plain ? undefined : open} style={textOf(style)} />)}{trail ? trail : null}
@@ -182,9 +187,19 @@ function RichTextBody({ children, style, linkColor, numberOfLines, selectable, p
   const body = linked ? runs.map((r, i) => r.url
       ? <LinkRun key={i} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{mark ? marked(r.text, offsets[i], mark.ranges, mark.colors) : r.text}</LinkRun>
       : mark ? <Text key={i}>{marked(r.text, offsets[i], mark.ranges, mark.colors)}</Text> : r.text) : mark ? marked(children ?? "", 0, mark.ranges, mark.colors) : children ?? "";
-  return <Text style={[style, linked ? wrap : null]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
+  return <Text ref={textRef as never} style={[style, linked ? wrap : null]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
     {trail ? <>{body}{trail}</> : body}
   </Text>;
+}
+
+/**
+ * Agent text as styled runs for a surface drawn outside React (the cut line's hover card, client/line-hover.tsx), read
+ * through the one inline parser (invariant 187): code, bold, italic and struck words, never a raw backtick or asterisk.
+ * Links, files and images read as their words: the card is a reading aid that takes no click.
+ */
+export type CardRun = { text: string; code?: true; bold?: true; italic?: true; strike?: true };
+export function cardRuns(text: string): CardRun[] {
+  return parseInline(text).map(s => ({ text: s.text, ...(s.code || s.file ? { code: true as const } : {}), ...(s.bold ? { bold: true as const } : {}), ...(s.italic ? { italic: true as const } : {}), ...(s.strike ? { strike: true as const } : {}) })).filter(r => r.text);
 }
 
 /** Text clamped to this many lines or fewer stays one <Text> (InlineMarkdown), so a row's title or detail line clamps exactly. */
@@ -339,7 +354,7 @@ function trimEnds(spans: MdSpan[]): MdSpan[] {
  * item after its marker, a code block as inline code. A search hit's `marks` (offsets into the source) highlight the
  * span words they cover.
  */
-function InlineMarkdown({ source, numberOfLines, accessibilityRole, tooltip, marks, trail, ...p }: { trail?: ReactNode; source: string; numberOfLines?: number; accessibilityRole?: "header" | "text"; tooltip?: string; marks?: { ranges: readonly Range[]; colors: Colors } } & MdProps) {
+function InlineMarkdown({ source, numberOfLines, accessibilityRole, tooltip, marks, trail, textRef, ...p }: { trail?: ReactNode; textRef?: Ref<unknown>; source: string; numberOfLines?: number; accessibilityRole?: "header" | "text"; tooltip?: string; marks?: { ranges: readonly Range[]; colors: Colors } } & MdProps) {
   const spans = flatSpans(parseMarkdown(source), numberOfLines === 1 || !!p.plain ? " " : "\n");
   // Each span's words sit in the source in order (escapes aside), so a span's offset is where its words next appear.
   let at = 0;
@@ -355,7 +370,7 @@ function InlineMarkdown({ source, numberOfLines, accessibilityRole, tooltip, mar
     return o;
   });
   const mark = marks?.ranges.length ? (text: string, i: number) => offsets[i]! >= 0 ? marked(text, offsets[i]!, marks.ranges, marks.colors) : text : undefined;
-  return <Text style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
+  return <Text ref={textRef as never} style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
     {trail ? <><Spans spans={spans} mark={mark} {...p} />{trail}</> : <Spans spans={spans} mark={mark} {...p} />}
   </Text>;
 }
@@ -487,6 +502,8 @@ const boxSize = (style: StyleProp<TextStyle>) => { const f = textOf(style).fontS
 
 /** A task list item's box, read-only: a checkbox to assistive tech (checked or not, disabled), never pressable. */
 function TaskBox({ done, colors: c, size }: { done: boolean; colors: Colors | undefined; size: number }) {
+  // A box beside the words, drawn as a View: it takes the role's ratio itself, as the words do (invariant 479).
+  size = scaleSize(size, useTypeScale());
   const on = c?.accent ?? NEUTRAL;
   // Line-height-ish top margin so the box sits on the first line of the item's words, not above them.
   return <View accessibilityRole="checkbox" accessibilityLabel={done ? "Done" : "Not done"} accessibilityState={{ checked: done, disabled: true }} aria-checked={done} aria-disabled
@@ -544,7 +561,10 @@ function MdTable({ block: b, total, ...p }: { block: Extract<MdBlock, { kind: "t
   const more = total > b.rows.length ? <Text style={[base, muted]}>{`${total - b.rows.length} more row${total - b.rows.length === 1 ? "" : "s"}…`}</Text> : null;
   const onLayout = (e: { nativeEvent: { layout: { width: number } } }) => { const w = Math.round(e.nativeEvent.layout.width); if (w !== width) setWidth(w); };
   const frame: ViewStyle = { minWidth: 0, alignSelf: "stretch", borderWidth: 1, borderColor: line, borderRadius: 6, overflow: "hidden" };
-  const widths = width > 0 ? columnWidths(width - 2, b.head, b.rows, typeof words.fontSize === "number" ? words.fontSize : 14) : null;
+  // The columns are measured at the size the words draw (the role's ratio, invariant 479), never the written size: at a
+  // raised Content size a head word measured small broke inside itself (invariant 430).
+  const drawnSize = scaleSize(typeof words.fontSize === "number" ? words.fontSize : 14, useTypeScale());
+  const widths = width > 0 ? columnWidths(width - 2, b.head, b.rows, drawnSize) : null;
   if (!tableFits(width, cols) || (width > 0 && !widths)) {
     return <View accessibilityLabel={label} onLayout={onLayout} style={{ minWidth: 0, alignSelf: "stretch", gap: 6 }}>
       {b.rows.map((r, i) => <View key={i} accessibilityLabel={`Row ${i + 1}`} style={[frame, { paddingHorizontal: 10, paddingVertical: 6, gap: 3 }]}>
@@ -577,7 +597,8 @@ function Fold({ block: b, ...p }: { block: Extract<MdBlock, { kind: "details" }>
   const [open, setOpen] = useState(b.open);
   const c = p.colors;
   const words = textOf(p.style);
-  const size = typeof words.fontSize === "number" ? Math.max(12, Math.round(words.fontSize)) : 14;
+  // The chevron is an icon, not text: it takes the role's ratio itself (invariant 479).
+  const size = scaleSize(typeof words.fontSize === "number" ? Math.max(12, Math.round(words.fontSize)) : 14, useTypeScale());
   const summary = b.summary.map(s => s.text).join("");
   return <View style={{ minWidth: 0, alignSelf: "stretch", gap: 6 }}>
     <Pressable accessibilityRole="button" accessibilityLabel={summary} accessibilityHint={open ? "Hides what it holds" : "Shows what it holds"} accessibilityState={{ expanded: open }}

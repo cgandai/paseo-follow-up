@@ -12,10 +12,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "esbuild";
 // @ts-expect-error: a plain .mjs build script, no types
-import { buildClientEntry, CLIENT_EXTERNALS, stripTranslatorNotes } from "../scripts/build-client.mjs";
+import { buildClientEntry, CLIENT_EXTERNALS, stripTranslatorNotes, textKeyIds, shortenTextKeys } from "../scripts/build-client.mjs";
 import { paseoCompile, sizeOf, growthBase, baseSizeAt, assertNotMissingGenerated, addedReasons, judgeClientSize, parseReason, GROWTH_ALLOWANCE, CAP_HEADROOM } from "../scripts/client-size.mjs";
 import * as babel from "@babel/core";
-import { englishText, textNotes } from "../shared/i18n";
+import { english, englishText, flatKeys, textNotes } from "../shared/i18n";
+import { readFileSync, readdirSync } from "node:fs";
 import { tempDir } from "./support/store-temp-dir";
 
 /**
@@ -143,6 +144,62 @@ test("a text leaf that isn't two plain strings fails the client build instead of
   await assert.rejects(bundle(), /plain `key: value` entries/);
   await writeFile(area, `export const acme = { title: ["Acme", "Shown on the made-up Acme screen as its title."] };\n`);
   await assert.rejects(bundle(), /exports default texts/);
+});
+
+/** Every leaf key, and each plural key's base (`x.count` for `x.count_one`), as source spells them. */
+const PLURAL = /_(zero|one|two|few|many|other)$/;
+const leafKeys = flatKeys(englishText());
+const pluralBases = [...new Set(leafKeys.filter(k => PLURAL.test(k)).map(k => k.replace(PLURAL, "")))];
+
+test("no full text key reaches the compiled client: call sites and tables carry short ids (invariant 1092)", () => {
+  assert.ok(leafKeys.length === Object.keys(textNotes()).length && pluralBases.length > 10, "the source still has its full keys");
+  const left = [...leafKeys, ...pluralBases].filter(key => [`"${key}"`, `'${key}'`, `\`${key}\``].some(q => compiled.includes(q)));
+  assert.deepEqual(left, [], "full keys in the compiled client: scripts/build-client.mjs (shortenTextKeys) missed them");
+});
+
+test("every key, plural forms too, reads the same English through the packed client's short ids (invariant 1092)", { timeout: 120_000 }, async () => {
+  // One generated module that reads every key the way client code does (a literal at the call site), built by the
+  // same pipeline as the shipped entry, so the table rewrite and the call-site rewrite must agree on every id.
+  const calls = [...leafKeys.map(k => `english(${JSON.stringify(k)})`),
+    ...pluralBases.flatMap(k => [1, 2].map(n => `english(${JSON.stringify(k)}, { count: ${n} })`))];
+  const contents = `import { english, englishText } from "./shared/i18n";\nexport const read = () => [${calls.join(",\n")}];\nexport const table = () => englishText();\n`;
+  const text: string = await buildClientEntry({ stdin: { contents, resolveDir: root, loader: "ts" } });
+  assert.doesNotMatch(text, /"(home|settings|needsYou)\.[\w.]+"/, "the generated module's literals were shortened");
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(text).toString("base64")}`) as { read: () => string[]; table: () => Record<string, unknown> };
+  const want = [...leafKeys.map(k => english(k as never)), ...pluralBases.flatMap(k => [1, 2].map(n => english(k as never, { count: n })))];
+  assert.deepEqual(mod.read(), want);
+  assert.ok(Object.keys(mod.table()).every(id => /^[A-Za-z][A-Za-z0-9]*(_[a-z]+)?$/.test(id)), "the packed table is flat, keyed by short ids");
+});
+
+test("a key built at run time resolves from the keys it can be, and one the build can't see fails it (invariant 1092)", async t => {
+  const dir = await tempDir(t, "follow-up-keys-");
+  await mkdir(join(dir, "shared", "text"), { recursive: true });
+  await writeFile(join(dir, "shared", "text", "acme.ts"), `import { texts } from "./define";\nexport default texts(() => ({ acme: {
+    title: ["Acme", "note"], tone: { calm: ["Calm", "note"], loud: ["Loud", "note"] },
+    grid: { north: { left: ["North left", "note"] }, south: { right: ["South right", "note"] } },
+    widgets_one: ["{{count}} widget", "note"], widgets_other: ["{{count}} widgets", "note"] } }));\n`);
+  const ids: Map<string, string> = await textKeyIds(babel, join(dir, "shared", "text"));
+  assert.deepEqual([...ids.keys()].sort(), ["acme.grid.north.left", "acme.grid.south.right", "acme.title", "acme.tone.calm", "acme.tone.loud", "acme.widgets", "acme.widgets_one", "acme.widgets_other"]);
+  assert.equal(ids.get("acme.widgets_one"), `${ids.get("acme.widgets")}_one`, "a plural form is its base's id plus the suffix");
+  const shorten = async (code: string) => (await babel.transformAsync(code, { babelrc: false, configFile: false, sourceType: "module", parserOpts: { allowReturnOutsideFunction: true }, plugins: [shortenTextKeys(ids)] }))!.code!;
+  const run = async (code: string) => new Function(await shorten(code))() as unknown;
+  assert.equal(await run(`return "acme.title";`), ids.get("acme.title"));
+  assert.deepEqual(await run(`const of = d => \`acme.tone.\${d}\`; return [of("calm"), of("loud"), of("quiet"), of("constructor")];`),
+    [ids.get("acme.tone.calm"), ids.get("acme.tone.loud"), "", ""], "a template resolves to the id of the key it spells, or to no key");
+  assert.deepEqual(await run(`const of = (a, b) => \`acme.grid.\${a}.\${b}\`; return [of("north", "left"), of("south", "right"), of("north", "right")];`),
+    [ids.get("acme.grid.north.left"), ids.get("acme.grid.south.right"), ""]);
+  assert.equal(await run(`const n = "widgets"; return \`acme.\${n}\`;`), ids.get("acme.widgets"), "a plural base resolves");
+  await assert.rejects(shorten(`const d = "calm"; export const k = "acme.tone." + d;`), /built from parts/);
+  await assert.rejects(shorten(`const d = "calm"; export const k = \`acme.tones.\${d}\`;`), /no text key/);
+  assert.match(await shorten(`export const file = "acme.json", other = \`follow-up.\${1}\`;`), /"acme\.json"/, "strings that aren't keys stay");
+});
+
+test("client code reads text by key, never through englishText()'s nesting, which the packed client flattens (invariant 1092)", () => {
+  const files = (dir: string): string[] => readdirSync(join(root, dir), { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []);
+  const nested = [...files("client"), ...files("shared"), "index.client.tsx"].filter(f => f !== join("shared", "i18n.ts"))
+    .filter(f => /englishText\(\)\s*(\?\.|\.|\[)/.test(readFileSync(join(root, f), "utf8").replace(/\/\/.*$/gm, "")));
+  assert.deepEqual(nested, []);
 });
 
 test("a base that doesn't build: the head is judged by the absolute cap alone, and a head failure still fails", () => {

@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { until } from "./support/until";
 import { INDEX_SPLIT, indexDefaultFraction, navBack, navGo, sectionSummary, showAllWords, unsettledRows } from "../shared/view-r";
-import { INDEX_FRACTION_KEY, isViewKey, readIndexFraction, writeIndexFraction, type KeyValue } from "../shared/settings-nav";
+import { INDEX_FRACTION_KEY, isViewKey, readSplitSeed, splitSeedKey, writeSplitSeed, type KeyValue } from "../shared/settings-nav";
 import { DISPLAY_KEYS } from "../shared/display";
 import { paneBounds, sideWidth } from "../shared/split";
 import { agentTree, childrenOf, descendants, subagentCounts, type AgentInfo } from "../server/inbox";
@@ -26,7 +26,7 @@ const memory = (): KeyValue => { const m = new Map<string, string>(); return { g
 
 test("269: the tab's index is the right side of a ResizableSplit, the reader the main side", async () => {
   const src = await readFile(join(root, "client/view-r.tsx"), "utf8");
-  assert.match(src, /<ResizableSplit\b/, "the index's divider is the one resizable split (invariant 32)");
+  assert.match(src, /<DisplaySplit\b[^>]*field="view_index_fraction"/s, "the index's divider is a saved split (invariants 32, every-divider-is-saved)");
   assert.match(src, /<IndexSplit theme=\{theme\} width=\{width\} main=\{readerBody\} side=/, "the reader is the main side and the index the side pane, which ResizableSplit draws on the right");
   assert.match(src, /mainTestID="follow-up-reader" sideTestID="follow-up-index"/);
   assert.doesNotMatch(src, /INDEX_W\(/, "no fixed index width is left");
@@ -41,14 +41,15 @@ test("269: sensible bounds: the default is the old fixed column (300 px in a 112
   assert.equal(sideWidth(indexDefaultFraction(900), 900, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), 272);
 });
 
-test("269: the width is remembered per device (view state), never a host setting; garbage reads the default", () => {
-  assert.ok(isViewKey(INDEX_FRACTION_KEY), "it lives in the device document with the folds");
-  assert.ok(!DISPLAY_KEYS.some(k => /index/.test(k)), "not a Display field: another device keeps its own");
+test("269: the width is the developer's (Display view_index_fraction); this device's last share seeds the first frame", () => {
+  assert.ok(DISPLAY_KEYS.includes("view_index_fraction"), "a Display field: every device and agent reads the same");
+  assert.equal(splitSeedKey("view_index_fraction"), INDEX_FRACTION_KEY, "the per-device share from before carries over as the seed");
+  assert.ok(isViewKey(INDEX_FRACTION_KEY));
   const store = memory();
-  assert.equal(readIndexFraction(INDEX_SPLIT.range, store), undefined, "unset: the default");
-  writeIndexFraction(0.3, store);
-  assert.equal(readIndexFraction(INDEX_SPLIT.range, store), 0.3);
-  for (const bad of ["x", "0.9", "-1", ""]) { store.set(INDEX_FRACTION_KEY, bad); assert.equal(readIndexFraction(INDEX_SPLIT.range, store), undefined, bad); }
+  assert.equal(readSplitSeed("view_index_fraction", store), undefined, "unset: the default");
+  writeSplitSeed("view_index_fraction", 0.3, store);
+  assert.equal(readSplitSeed("view_index_fraction", store), 0.3);
+  for (const bad of ["x", "0.9", "-1", ""]) { store.set(INDEX_FRACTION_KEY, bad); assert.equal(readSplitSeed("view_index_fraction", store), undefined, bad); }
 });
 
 // ─── 270 ────────────────────────────────────────────────────────────────────────────────────────────────────────────

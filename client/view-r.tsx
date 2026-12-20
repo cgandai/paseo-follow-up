@@ -54,10 +54,8 @@ import type { RowChip, RowChips } from "../shared/row-chips";
 import { CHIP_SLOP_DOWN } from "../shared/row-chips";
 import { linkedQuestion } from "../shared/task-status";
 import { prTally, capRows, unsettledRows, showAllWords, dockTiles, dockRows, dockOneLine, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needWords, needsCount, needsEntries, needSubs, needsHeading, isUpdateRow, quietNeedsRow, readerAsks, readerPlace, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
-import { ResizableSplit } from "./split";
+import { DisplaySplit } from "./display-split";
 import { BAND_CHIPS, boardLayout, COLUMN_MIN, LEAD_MIN, PAIR_MIN, TILE_ROWS, type BoardTile } from "../shared/overview-board";
-import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
-import { useViewVersion } from "./view-store";
 import { takeViewAt, useViewAt } from "./view-at";
 import { tabLink, useColumnShowing, useReportColumnShowing, useTabPick, useTabShows } from "./tab-showing";
 import { NO_SUBAGENTS, subagentsOf, type AgentTreeNode, type InboxRow, type SubagentCounts } from "../shared/inbox";
@@ -394,12 +392,10 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   </View>;
 }
 
-/** The index column's divider: dragged, ← → on it, Enter or a double-click resets; its share is this device's. */
+/** The index column's divider: dragged, ← → on it, Enter or a double-click resets; its share is the developer's (Display). */
 function IndexSplit({ theme, width, main, side }: { theme: Theme; width: number; main: ReactNode; side: ReactNode }) {
-  useViewVersion();
-  return <ResizableSplit theme={theme} main={main} side={side} testID="follow-up-index-split" mainTestID="follow-up-reader" sideTestID="follow-up-index" label="Resize the list"
-    fraction={readIndexFraction(INDEX_SPLIT.range)} defaultFraction={indexDefaultFraction(width)} range={INDEX_SPLIT.range}
-    minSide={INDEX_SPLIT.minSide} minMain={INDEX_SPLIT.minMain} onCommit={f => writeIndexFraction(f)} />;
+  return <DisplaySplit theme={theme} main={main} side={side} field="view_index_fraction" testID="follow-up-index-split" mainTestID="follow-up-reader" sideTestID="follow-up-index" label="Resize the list"
+    defaultFraction={indexDefaultFraction(width)} minSide={INDEX_SPLIT.minSide} minMain={INDEX_SPLIT.minMain} />;
 }
 
 /**

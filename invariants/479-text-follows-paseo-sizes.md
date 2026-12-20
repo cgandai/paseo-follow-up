@@ -23,9 +23,15 @@
    heading's "You answered" is Interface and the option after it Content, an activity row's detail is Content only when
    it quotes the agent (`detailBy`, a batch's result or a task's evidence) and its "took 3m" stays Interface, Follow-up's
    own choices (setup's Updates step) pass `textRole="ui"` to the option row, and an estimate of how much agent text fits
-   (the brief's Show more) reads the Content ratio (`useRoleScale`). A host that sends no `content` or
+   (the brief's Show more) reads the Content ratio (`useRoleScale`). On the Pull requests page, a PR's description, its reviews, thread comments, the developer's pending comments and
+   the quoted lines they hang on are people's writing: they draw with `text().reading` (`client/kit.tsx`: 15, 16 on a
+   phone, Paseo's default Content size, line height 22 and 24) inside RichText, so they read at Paseo's chat size at the
+   default and follow Content size; the description's loading lines take that line height at the Content ratio
+   (`client/pr-detail.tsx`, `client/prs-skeleton.tsx`), and Follow-up's labels (Description, Checks, Reviewers) stay
+   on Interface. A host that sends no `content` or
    `code` gives that role the Interface ratio, and at Paseo's defaults every ratio is 1. 2026-12-20 (the Paseo 0.21
    follow-up plan, PR B2): a question's note and option lines stayed small beside a code block that grew. 2026-12-16 (the Paseo 0.21
    follow-up plan, PR B): a reader who raised Content size saw Follow-up's agent text stay small. 2026-12-15 (the Paseo 0.21 review, item 4): about 600 hardcoded sizes ignored the setting.
-   Guarded by `tests/type-scale.test.ts` (both host paths through the real wrapper, Text and Field) and
+   2026-12-20, the developer: "The PR desc text font is too small, make it regular size or even configurable".
+   Guarded by `tests/pr-words-content-size.test.ts` (the PR page), `tests/type-scale.test.ts` (both host paths through the real wrapper, Text and Field) and
    `scripts/screenshots.mjs --ui-size <px>` / `--content-size <px>` / `--code-size <px>` (renders at chosen sizes).

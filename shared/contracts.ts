@@ -169,7 +169,7 @@ export const activateRpc = defineRpc({ name: "follow.activate", input: lazySchem
 export const sendRpc = defineRpc({ name: "follow.send", input: lazySchema(() => z.object({ workspaceId: idSchema, batchId: idSchema })), output: workspaceSchema });
 export const recoverRpc = defineRpc({ name: "follow.recover", input: lazySchema(() => z.object({ workspaceId: idSchema })), output: workspaceSchema });
 
-export const excludeStackRpc = defineRpc({ name: "follow.exclude-stack", input: lazySchema(() => z.strictObject({ agentId: idSchema, stack: textSchema, reason: textSchema, obligationIds: z.array(idSchema).default([]) })), output: workspaceSchema });
+export const excludeStackRpc = defineRpc({ name: "follow.exclude-stack", input: lazySchema(() => z.strictObject({ agentId: idSchema, stack: textSchema, reason: textSchema, obligationIds: z.array(idSchema).default([]), prs: z.array(idSchema).max(20).optional() })), output: workspaceSchema });
 
 export const browserExchangeRpc = defineRpc({ name: "follow.browser-exchange", input: browserExchangeSchema, output: lazySchema(() => z.object({ jobs: z.array(browserCommandSchema), accepted: z.array(idSchema), repositories: z.array(browserPrSchema.shape.repo).max(100).optional() })) });
 export const browserStatusRpc = defineRpc({ name: "follow.browser-status", input: lazySchema(() => z.object({})), output: browserStatusSchema });
@@ -310,7 +310,9 @@ export const dismissRpc = defineRpc({ name: "follow.dismiss", input: lazySchema(
 /** `questionId`: Follow-up's "Q1", or an outside run's ask, "Progress Q1" (server/outside-answers.ts). */
 export const answerQuestionRpc = defineRpc({ name: "follow.answer-question", input: lazySchema(() => z.object({ workspaceId: idSchema, questionId: z.string().regex(QUESTION_REF), choice: z.string().trim().min(1).max(200), words: z.string().trim().max(2000).optional(), action: z.enum(["send", "resend"]),
   /** Pasted images (shared/images.ts): they ride the answer's message, on Send only. */
-  images: imageUploadsSchema.optional() })), output: lazySchema(() => z.object({ workspace: workspaceSchema, question: questionSchema })) });
+  images: imageUploadsSchema.optional(),
+  /** The ask as the developer's surface showed it: a task card reworded since is refused, not answered (one-request-one-item). An agent's answer_question leaves it out. */
+  asked: z.string().max(20000).optional() })), output: lazySchema(() => z.object({ workspace: workspaceSchema, question: questionSchema })) });
 // Cards an agent shows the developer (shared/cards.ts, docs/cards.md). show is the agent's; the rest the view's, with agent parity.
 const cardOut = lazySchema(() => cardSchema.extend({ freshness: z.object({ kind: z.enum(["live", "updated", "stale", "old"]), label: z.string() }), summary: z.string(), contents: z.string(), question: z.string().nullable() }));
 export const showRpc = defineRpc({ name: "follow.show", input: lazySchema(() => z.object({ agentId: idSchema }).passthrough()), output: lazySchema(() => z.object({ workspaceId: idSchema.nullable(), id: z.string(), shown: z.boolean(), removed: z.boolean().optional(), blocks: z.number(), bytes: z.number(), notes: z.array(z.string()),

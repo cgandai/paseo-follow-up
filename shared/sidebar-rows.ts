@@ -71,18 +71,24 @@ export function followUpRowActive(current: { screenId?: string; params?: unknown
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// One row instead of four (`one-sidebar-row`): Display `enable_one_sidebar_row`.
+// One row instead of four (`one-sidebar-row`): Display `sidebar_rows`, one row unless the developer chose four.
 
 type RowValues = {
-  enable_one_sidebar_row?: boolean; enable_follow_up_sidebar_row?: boolean; showSidebar?: boolean;
+  sidebar_rows?: string; enable_follow_up_sidebar_row?: boolean; showSidebar?: boolean;
   enable_catch_up_sidebar_row?: boolean; enable_new_sidebar_row?: boolean; enable_prs_sidebar_row?: boolean;
 } | null | undefined;
 /** What decides the rows: the Display document (null until read) and whether Dispatch and Pull requests are offered. */
 export type RowsInput = { values: RowValues | Record<string, unknown>; dispatch: boolean; prs: boolean };
 export type SidebarRowId = (typeof SIDEBAR_CARD_ROWS)[number]["id"];
 
-/** Unread or unset is four rows: only an explicit true makes one. */
-export const oneRowOn = (values: RowsInput["values"]): boolean => (values as RowValues)?.enable_one_sidebar_row === true;
+/** The One row switch: one row unless the developer chose four (2.9.1): unread and unset are the default, one row. */
+export const oneRowChosen = (values: RowsInput["values"]): boolean => (values as RowValues)?.sidebar_rows !== "four";
+/**
+ * What the sidebar shows: one row when chosen and Follow-up's own row is on. The one row is Follow-up's row; with it
+ * off there is nothing to hold the buttons, so the rows the developer kept on stay as rows (the default never hides
+ * them). The choice is kept and applies once Follow-up's row is back.
+ */
+export const oneRowOn = (values: RowsInput["values"]): boolean => oneRowChosen(values) && followUpRowOn(values as RowValues);
 
 const rowSwitches = ({ values, dispatch, prs }: RowsInput) => {
   const v = values as RowValues;
@@ -117,6 +123,35 @@ export type SidebarBadge = { count: number; tone: "warning" | "muted" };
 export function sidebarBadges(i: { needs: number; review: number; reviewOverDay: boolean; inSidebarView: boolean; catchUp: boolean }): { home: SidebarBadge | null; catchUp: SidebarBadge | null; prs: SidebarBadge | null } {
   const needs = i.needs > 0 && !i.inSidebarView ? { count: i.needs, tone: "warning" as const } : null;
   return { home: i.catchUp ? null : needs, catchUp: i.catchUp ? needs : null, prs: i.review > 0 ? { count: i.review, tone: i.reviewOverDay ? "warning" : "muted" } : null };
+}
+
+/** The sizes a button with a count is drawn at: the one row on a desktop and a phone, and Settings' picture of it. */
+export type CornerCountSize = "desktop" | "phone" | "preview";
+const CORNER_COUNT_SIZES: Record<CornerCountSize, { button: number; glyph: number; height: number; padRight: number }> = {
+  desktop: { button: 28, glyph: 15, height: 12, padRight: 3 },
+  phone: { button: 44, glyph: 18, height: 16, padRight: 6 },
+  preview: { button: 25, glyph: 13, height: 12, padRight: 0 },
+};
+/**
+ * Where a button's count sits (`a-count-never-covers-its-icon`): a raised superscript on its own icon, never on it.
+ * Its left edge meets the icon's right edge and its middle sits on the icon's top line, so half of it rises above the
+ * icon and its lower-left corner is at the icon's top-right corner: it reads as that icon's count, not the next one's.
+ * 2026-12-20, the developer: "the number badge should be a bit above the icon itself, so it's understandable that its
+ * from that page, but not too much". Each size leaves room for the raise inside the button (the host clips the sidebar
+ * row, so a count above it loses its top); the button widens by the count, so it never reaches the next button.
+ * `inset` is the icon's offset from the button's edge (the icon centred), `top` the count's.
+ */
+export function cornerCountLayout(size: CornerCountSize) {
+  const s = CORNER_COUNT_SIZES[size];
+  const inset = (s.button - s.glyph) / 2;
+  return { ...s, inset, gap: 0, top: inset - s.height / 2 };
+}
+type Box = { x: number; y: number; w: number; h: number };
+/** The icon's, the count's and the button's boxes for a count `countWidth` wide, in the button's own pixels. */
+export function cornerCountBoxes(l: ReturnType<typeof cornerCountLayout>, countWidth: number): { glyph: Box; count: Box; button: Box } {
+  const glyph = { x: l.inset, y: l.inset, w: l.glyph, h: l.glyph };
+  const count = { x: l.inset + l.glyph + l.gap, y: l.top, w: countWidth, h: l.height };
+  return { glyph, count, button: { x: 0, y: 0, w: Math.max(l.button, count.x + count.w + l.padRight), h: l.button } };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { isBotActor } from "../shared/bot";
 import { randomUUID } from "node:crypto";
 import { checkVerdict, latestChecks } from "../shared/latest-checks";
@@ -327,6 +328,8 @@ export type PrInboxDeps = {
   /** Rerun failed checks (invariant 476): `PrActions.rerunChecks`, the one path every surface reaches. */
   /** The merge queue a repository uses (invariant 829): the developer's setting, else `found` where it applies. */
   queueFor?: (repo: string, found: RepoQueue) => RepoQueue | Promise<RepoQueue>;
+  /** Whether a GitHub repository ships through Graphite (Shipping PRs): its rows carry `graphite`, so Copy link copies Graphite's page. */
+  shipsViaGraphite?: (repo: string) => boolean | Promise<boolean>;
   rerunChecks?: (t: RerunTarget) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   /**
    * What agents do with a repository's review comments (Settings → Pull requests → Shipping PRs, invariant 245): an
@@ -555,9 +558,9 @@ export class PrInbox {
     if (!w) return;
     p.workspace = w;
     const title = await this.d.workspaceTitle?.(w).catch(() => null);
-    if (title) p.workspaceTitle = title.slice(0, 200);
+    if (title) p.workspaceTitle = clipText(title, 200);
     const stack = await this.d.stackNameOf?.(w, prKeyOf(p.repo, p.number)).catch(() => null);
-    if (stack?.trim()) p.stackName = stack.trim().slice(0, 120);
+    if (stack?.trim()) p.stackName = clipText(stack.trim(), 120);
   }
   /**
    * GitHub's part of a read: one search per gh account. An account that fails leaves the others' rows; every account
@@ -694,6 +697,22 @@ export class PrInbox {
    * a Graphite label counting only where the repository ships through Graphite (`queueFor`).
    */
   private async withQueues(prs: InboxPr[]): Promise<InboxPr[]> {
+    return this.withShipping(await this.queuesOf(prs));
+  }
+  /** Each GitHub row's `graphite`: its repository ships through Graphite (`shipsViaGraphite`), asked once per repository. */
+  private async withShipping(prs: InboxPr[]): Promise<InboxPr[]> {
+    const ships = this.d.shipsViaGraphite; if (!ships) return prs;
+    const byRepo = new Map<string, Promise<boolean>>();
+    return Promise.all(prs.map(async p => {
+      if (forgeOf(p.repo) !== "github") return p;
+      if (!byRepo.has(p.repo)) byRepo.set(p.repo, Promise.resolve(ships(p.repo)).catch(() => false));
+      const graphite = await byRepo.get(p.repo)!;
+      if (graphite === !!p.graphite) return p;
+      const { graphite: _was, ...rest } = p;
+      return graphite ? { ...rest, graphite: true } : rest;
+    }));
+  }
+  private async queuesOf(prs: InboxPr[]): Promise<InboxPr[]> {
     const queueFor = this.d.queueFor; if (!queueFor) return prs;
     const byRepo = new Map<string, Promise<RepoQueue>>();
     return Promise.all(prs.map(async p => {
