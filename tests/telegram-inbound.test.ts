@@ -12,6 +12,7 @@ import { fakeEngine } from "./support/fake-dictation";
 import { fakeTelegram, type FakeTelegram } from "./support/fake-telegram";
 import { oggOpus } from "./support/ogg";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { untag } from "../server/telegram-html";
 import { until } from "./support/until";
 
 const DANA = 7001;
@@ -796,6 +797,19 @@ test("pictures (1077, #1076): a missing picture's caption still reaches the deve
   assert.ok(sent.length > 1, "split into more than one message");
   assert.ok(sent.every(m => m.length <= 4096), "each within Telegram's limit");
   for (const r of reasons) assert.ok(sent.join("").includes(r.missing.slice(0, 40)), "every reason is there");
+});
+
+test("pictures (1077, #1076): a long note is never split inside an HTML entity; the developer reads every character", async t => {
+  const { fake, inbound } = await line(t);
+  // An ampersand near the cut becomes "&amp;" in the HTML; each offset puts the cut at another place in or around it.
+  for (let n = 4050; n <= 4075; n++) {
+    const reason = `${"x".repeat(n)}&${"y".repeat(30)}`;
+    const before = fake.sent.length;
+    await inbound.reply(DANA, "One gone", `k-entity-${n}`, SENDER, null, [], [{ missing: reason, name: "gone.png" }]);
+    const shown = fake.sent.slice(before).map(m => untag(m.text)).join("");
+    assert.ok(shown.includes(reason), `offset ${n}: the whole reason arrives`);
+    assert.ok(fake.sent.slice(before).every(m => !/&[a-z#0-9]*$/i.test(m.text) && !/^[a-z#0-9]*;/i.test(m.text)), `offset ${n}: no message ends or starts mid-entity`);
+  }
 });
 
 test("pictures (1077, #1076): a retry whose words changed sends the new words; one that didn't sends nothing twice", async t => {

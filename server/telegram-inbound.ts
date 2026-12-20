@@ -128,6 +128,17 @@ function chunk(parts: readonly string[], max: number): string[] {
   return out;
 }
 
+/** `cut`, moved back before an entity ("&amp;") or a tag it would land inside, so each piece is still whole HTML. */
+function outside(text: string, cut: number): number {
+  const head = text.slice(0, cut);
+  let at = cut;
+  const amp = head.lastIndexOf("&");
+  if (amp > head.lastIndexOf(";")) at = Math.min(at, amp);
+  const lt = head.lastIndexOf("<");
+  if (lt > head.lastIndexOf(">")) at = Math.min(at, lt);
+  return at > 0 ? at : cut;
+}
+
 /** One part longer than a message, in pieces that fit, cut at a line or a space where it can be; no word is lost. */
 function split(text: string, max: number): string[] {
   const out: string[] = [];
@@ -135,7 +146,7 @@ function split(text: string, max: number): string[] {
   while (untag(rest).length > max) {
     const window = rest.slice(0, max);
     const at = Math.max(window.lastIndexOf("\n"), window.lastIndexOf(" "));
-    const cut = at > max / 2 ? at : max;
+    const cut = outside(rest, at > max / 2 ? at : max);
     out.push(rest.slice(0, cut).trimEnd());
     rest = rest.slice(cut).trimStart();
   }
