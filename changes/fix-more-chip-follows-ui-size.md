@@ -1,0 +1,1 @@
+- At a larger Interface size, a narrow Home row no longer draws "+N" over its time, and a red chip is never cut to a sliver.

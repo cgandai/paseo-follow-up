@@ -32,12 +32,12 @@ test("the line's floor and the title's room leave the red chips' width, so the l
 test("the desktop row gives its rail and its reserves the red chips' width", () => {
   const src = readFileSync(new URL("../client/home-list.tsx", import.meta.url), "utf8");
   const rail = src.slice(src.indexOf("const ChipRail = memo("), src.indexOf("\n}, (a, b)", src.indexOf("const ChipRail = memo(")));
-  assert.match(rail, /railHolds\(s\)/, "the rail's min-width holds its red chips");
+  assert.match(rail, /railHolds\(s, ratio\)/, "the rail's min-width holds its red chips");
   const row = src.slice(src.indexOf("const Row = memo("));
   // The rail's own reserve (rail: true) is what the row keeps beside it, so it holds nothing for itself.
   const calls = (row.match(/(rowReserve|titleRoom)\(\{[^}]*\}, scale\)/g) ?? []).filter(c => !/rail: true/.test(c));
   assert.ok(calls.length >= 3, "the row's reserves");
-  for (const c of calls) assert.match(c, /holds: railHolds\(rail\)/, c);
+  for (const c of calls) assert.match(c, /holds: railHolds\(rail, scale\)/, c);
 });
 
 test("a red PR chip is held at its drawn width, its label as drawn (\"#142 +1\")", () => {

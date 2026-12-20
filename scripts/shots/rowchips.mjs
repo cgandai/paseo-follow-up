@@ -27,17 +27,19 @@ async function rowChipShots({ shoot, out }) {
     return Math.round(split.width - side.width);
   };
   const overlaps = (a, b) => Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) > 0.5 && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) > 0.5;
-  await shoot("rowchips-check", NARROW, "dark", async page => {
-    await openHome(page); await page.setViewportSize(NARROW); check("the window is 1024 px wide", (await page.evaluate(() => window.innerWidth)) === 1024, {}); await page.waitForTimeout(600);
+  // The narrow checks, at the run's Interface size and again at 18 (`at`): every floor in a row is sized to text, so a
+  // larger Interface size grows them, and the time must still outrank them all (2026-12-21: at 18 a row's title floor
+  // and word filled its middle and "+N" ran onto the time at list 320, while the default passed).
+  const narrowChecks = async (page, at = "") => {
     for (const list of [400, 360, 320]) {
       const got = await narrowTo(page, list);
       const all = await measure(page); const rows = all.filter(r => r.total > 0);
       const bad = rows.filter(r => r.chips.some(ch => overlaps(ch, r.time)) || r.time.x2 > r.row.x2 + 0.5)
         .map(r => ({ time: [Math.round(r.time.x1), Math.round(r.time.x2)], chips: r.chips.map(ch => [Math.round(ch.x1), Math.round(ch.x2)]) }));
-      check(`list ${list} px: no row's chips cover its time`, rows.length > 0 && Math.abs(got - list) <= 2 && bad.length === 0, { list: got, rows: rows.length, bad });
-      check(`list ${list} px: every chipped row shows a whole chip or "+N"`, rows.length > 0 && rows.every(r => r.chips.length > 0 || r.more), { shown: rows.map(r => `${r.chips.length}/${r.total}${r.more ? "+" : ""}`) });
-      check(`list ${list} px: no chip is clipped to a sliver`, rows.length > 0 && rows.every(r => !r.cut.length), { cut: rows.filter(r => r.cut.length).map(r => r.cut) });
-      check(`list ${list} px: no row's "+N" or running mark covers its time`, all.length > 0 && all.every(r => !r.overTime.length), { rows: all.length, running: all.filter(r => r.running).length, more: all.filter(r => r.moreBox).length, bad: all.filter(r => r.overTime.length).map(r => ({ row: r.label, over: r.overTime, px: Object.fromEntries(["row", "time", "moreBox", "running"].map(k => [k, r[k] ? [Math.round(r[k].x1), Math.round(r[k].x2)] : null])) })) });
+      check(`list ${list} px${at}: no row's chips cover its time`, rows.length > 0 && Math.abs(got - list) <= 2 && bad.length === 0, { list: got, rows: rows.length, bad });
+      check(`list ${list} px${at}: every chipped row shows a whole chip or "+N"`, rows.length > 0 && rows.every(r => r.chips.length > 0 || r.more), { shown: rows.map(r => `${r.chips.length}/${r.total}${r.more ? "+" : ""}`) });
+      check(`list ${list} px${at}: no chip is clipped to a sliver`, rows.length > 0 && rows.every(r => !r.cut.length), { cut: rows.filter(r => r.cut.length).map(r => r.cut) });
+      check(`list ${list} px${at}: no row's "+N" or running mark covers its time`, all.length > 0 && all.every(r => !r.overTime.length), { rows: all.length, running: all.filter(r => r.running).length, more: all.filter(r => r.moreBox).length, bad: all.filter(r => r.overTime.length).map(r => ({ row: r.label, over: r.overTime, px: Object.fromEntries(["row", "time", "moreBox", "running"].map(k => [k, r[k] ? [Math.round(r[k].x1), Math.round(r[k].x2)] : null])) })) });
       // A squeezed line shows words or nothing (never a lone "·" or "· …"), and the running mark's "N running" shows
       // whole or not at all ("· ◌ 1." read as a typo, 2026-12-04).
       const words = await page.evaluate(() => [...document.querySelectorAll('[id^="follow-up-row-"]')].flatMap(row => {
@@ -49,9 +51,21 @@ async function rowChipShots({ shoot, out }) {
         if (mark && shown(mark, mark.parentElement) && mark.scrollWidth > mark.clientWidth + 1) out.push({ row: label, mark: `${mark.clientWidth}/${mark.scrollWidth}` });
         return out;
       }));
-      check(`list ${list} px: a squeezed line shows words or nothing, and "N running" is whole or gone`, words.length === 0, { bad: words });
-      if (list === 320) await shoot.now("rowchips-list320-dark", page, "dark");
+      check(`list ${list} px${at}: a squeezed line shows words or nothing, and "N running" is whole or gone`, words.length === 0, { bad: words });
+      if (list === 320) await shoot.now(`rowchips-list320${at ? "-ui18" : ""}-dark`, page, "dark");
     }
+  };
+  await shoot("rowchips-check", NARROW, "dark", async page => {
+    await openHome(page); await page.setViewportSize(NARROW); check("the window is 1024 px wide", (await page.evaluate(() => window.innerWidth)) === 1024, {}); await page.waitForTimeout(600);
+    await narrowChecks(page);
+  });
+  await shoot("rowchips-check-ui18", NARROW, "dark", async page => {
+    // Paseo's Settings > Appearance > Interface size 18, as Paseo stores it (the harness's --ui-size does the same).
+    await page.addInitScript(() => { try { const s = JSON.parse(localStorage.getItem("@paseo:app-settings") ?? "{}") ?? {}; localStorage.setItem("@paseo:app-settings", JSON.stringify({ ...s, uiBaseFontSize: 18 })); } catch {} });
+    await openHome(page); await page.setViewportSize(NARROW); await page.waitForTimeout(600);
+    const title = await page.evaluate(() => { const t = document.querySelector('[id^="follow-up-row-"] [data-testid="follow-up-row-line"]')?.parentElement?.firstElementChild; return t ? parseFloat(getComputedStyle(t).fontSize) : 0; });
+    check("Interface size 18 reaches the rows (a 13 px title draws at 17)", title === 17, { title });
+    await narrowChecks(page, " at Interface size 18");
   });
   // The renders: a 1024 window as it opens, and a wide window with the list at its minimum (480).
   await shoot("rowchips-1024-dark", NARROW, "dark", async page => { await openHome(page); await page.setViewportSize(NARROW); await page.waitForTimeout(600); });

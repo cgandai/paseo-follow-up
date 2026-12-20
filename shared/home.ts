@@ -289,15 +289,19 @@ export function prChip(w: Workspace | undefined): PrChip | null {
 const CHIP_CHAR_PX = 5.1;
 /** "Draft", the chip's draft mark in English (`prs.draftMark`). */
 const DRAFT_WORD_CHARS = 5;
-export function railKeeps(s: Pick<Workstream, "badges" | "pr">): number {
+export function railKeeps(s: Pick<Workstream, "badges" | "pr">, ratio = 1): number {
   const first = railChips(s)[0];
-  return first ? chipPx(first) : 0;
+  return first ? chipPx(first, ratio) : 0;
 }
-/** One chip's drawn width at 11 px, whole. */
-function chipPx(c: RailChip): number {
-  const px = c.kind === "badge" ? 12 + c.badge.text.length * CHIP_CHAR_PX
-    : 2 + 12 + 11 + 4 + prLabelText(c.pr.label).length * CHIP_CHAR_PX + (c.pr.checks ? 4 + c.pr.checks.text.length * CHIP_CHAR_PX : 0)
-      + (c.pr.draft ? 4 + DRAFT_WORD_CHARS * CHIP_CHAR_PX : 0);
+/**
+ * One chip's drawn width, whole: its words at 11 px times the Interface size's ratio (the padding and the 11 px icon
+ * don't scale). 2026-12-21, rowchips at Interface size 18: a red chip held at its 11 px width was clipped to a sliver.
+ */
+function chipPx(c: RailChip, ratio = 1): number {
+  const ch = CHIP_CHAR_PX * ratio;
+  const px = c.kind === "badge" ? 12 + c.badge.text.length * ch
+    : 2 + 12 + 11 + 4 + prLabelText(c.pr.label).length * ch + (c.pr.checks ? 4 + c.pr.checks.text.length * ch : 0)
+      + (c.pr.draft ? 4 + DRAFT_WORD_CHARS * ch : 0);
   // +8: the rail starts at this width, and a few pixels short clipped the chip's last mark ("#142+1 ✗…", r7 1280). Whole:
   // the first chip takes its width from the line (down to LINE_FLOOR), or drops into "+N", never cut.
   return Math.ceil(px) + 8;
@@ -316,9 +320,9 @@ export const urgentChip = (c: RailChip): boolean => c.kind === "badge" ? c.badge
  * for both folds it into "+N". 2026-12-09 rowchips at list 320: a fixed floor pushed a "+2" onto its time.
  */
 export const holdsCss = (holds: number, reserve: number): string => `min(${holds}px, max(0px, 100% - ${reserve}px))`;
-export function railHolds(s: Pick<Workstream, "badges" | "pr">): number {
+export function railHolds(s: Pick<Workstream, "badges" | "pr">, ratio = 1): number {
   const red = railChips(s).filter(urgentChip);
-  return red.length ? red.reduce((n, c) => n + chipPx(c), 0) + 10 * (red.length - 1) : 0;
+  return red.length ? red.reduce((n, c) => n + chipPx(c, ratio), 0) + 10 * (red.length - 1) : 0;
 }
 
 /**
@@ -344,7 +348,7 @@ export const titleFloor = (title: string, ratio = 1): number => Math.min(Math.ro
  * gives way before the title's floor does, so in a 400 px list the line shortens instead of drawing over the time.
  */
 export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }, ratio = 1): number {
-  return 10 + titleFloor(r.title, ratio) + Math.ceil(((r.word ? r.word.length * 7 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0)) * ratio) + (r.holds ?? 0) + 10;
+  return 10 + titleFloor(r.title, ratio) + Math.ceil(((r.word ? r.word.length * 7 : 0) + (r.mark ? markWhole(r.mark, 12) : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0)) * ratio) + (r.holds ?? 0) + 10;
 }
 /**
  * An update's Read pill on a wide row (client/home-list.tsx `ReadPill`): about 59 px drawn, its 8 px margin and the
@@ -354,7 +358,7 @@ export function rowReserve(r: { title: string; word: string | null; mark: string
 export const READ_PX = 80;
 /** What a wide row's title leaves for the rest of its line (`titleMaxCss`): the word, the line's floor, the mark, "+N", Send now, Read, the gaps. */
 export function titleRoom(r: { word: string | null; line: string; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }, ratio = 1): number {
-  return 10 + Math.ceil(((r.word ? r.word.length * 7 + 10 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0)) * ratio) + lineFloor(r.line, ratio) + (r.holds ?? 0);
+  return 10 + Math.ceil(((r.word ? r.word.length * 7 + 10 : 0) + (r.mark ? markWhole(r.mark, 12) : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0)) * ratio) + lineFloor(r.line, ratio) + (r.holds ?? 0);
 }
 /**
  * A wide row's running mark ("· ◌ 2 running") keeps its whole width while the row has `reserve` (the title's floor,
@@ -368,9 +372,33 @@ export function titleRoom(r: { word: string | null; line: string; mark: string |
  * a pixel to its line ("acme-split-shipme…" at 1440), and a min-width from an estimate padded short titles with blank
  * room (2026-12-04); a max-width does neither: a title that fits is drawn at its own width.
  */
-export const titleMaxCss = (title: string, others: number, ratio = 1): string => `max(${titleFloor(title, ratio)}px, min(55%, 100% - ${others}px))`;
+export const titleMaxCss = (title: string, others: number, ratio = 1, leaves?: number): string => `max(${leaves === undefined ? `${titleFloor(title, ratio)}px` : titleFloorCss(title, leaves, ratio)}, min(55%, 100% - ${others}px))`;
+/**
+ * the-time-outranks-every-floor (invariant 34 at every Interface size): what stays beside a wide row's title however
+ * narrow the row is: the word, the running mark down to its spinner, the rail at "+N", Send now, Read, and the gaps
+ * (the line's included, empty or not). All of it is sized to text, so it takes the ratio.
+ */
+export function titleLeaves(r: { word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean }, ratio = 1): number {
+  // The same reserve the line and the mark give way to (`rowReserve`), without the title, with the mark at its spinner:
+  // the mark shrinks to its spinner while the title keeps its floor, and only then does the title's floor give way.
+  const size = ratio === 1 ? 12 : Math.max(1, Math.round(12 * ratio));
+  return rowReserve({ title: "", word: r.word, mark: null, rail: r.rail, sendNow: r.sendNow, read: r.read }, ratio) + (r.mark ? 8 + 4 + size : 0);
+}
+/**
+ * The title's floor as CSS: `titleFloor` while the row has `leaves` beside it, less below, so the floor gives way
+ * before anything runs onto the time. 2026-12-21, rowchips at Interface size 18, list 320: a fixed 103 px floor beside
+ * "Permission", the mark and "+2" overran its row by 44 px and drew "+2" over "1h".
+ */
+export const titleFloorCss = (title: string, leaves: number, ratio = 1): string => `min(${titleFloor(title, ratio)}px, max(0px, 100% - ${leaves}px))`;
+/**
+ * The rail's least width once it says "+N": the 6 px gap and the count whole at 11 px (8 px a character, generous), at
+ * the surface's Interface size, so a larger count never runs onto the time.
+ */
+export const morePx = (n: number, ratio = 1): number => 6 + Math.ceil(8 * (1 + String(n).length) * ratio) + 2;
+/** A wide row's running mark whole at `size` px: what its floor holds (markFloorCss) and what the row's reserves leave it. */
+export const markWhole = (text: string, size: number): number => 8 + 4 + size + 4 + Math.ceil(size * 0.62) * text.length + 4;
 export const markFloorCss = (text: string, size: number, reserve: number): string => {
-  const whole = 8 + 4 + size + 4 + Math.ceil(size * 0.62) * text.length + 4, spinner = 8 + 4 + size;
+  const whole = markWhole(text, size), spinner = 8 + 4 + size;
   return `min(${whole}px, max(${spinner}px, 100% - ${reserve}px))`;
 };
 /** The line's min-width as CSS: LINE_FLOOR (or its own width) while the row has `reserve` beside it, less below. */

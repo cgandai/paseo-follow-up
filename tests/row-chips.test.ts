@@ -22,18 +22,18 @@ test("the desktop row draws its chips through one rail, never loose beside the l
 
 test("the line shrinks first (to its floor), the rail's hidden second line drops chips whole, in priority order", async () => {
   const rail = block(await src(), "function ChipRail(");
-  for (const rule of [/flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps\(s\)/, /minWidth: \(held && Platform\.OS === "web" \? `min\(\$\{holds\}px, 100%\)` : held\)/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/, /hiddenChips\(/]) assert.match(rail, rule);
+  for (const rule of [/flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps\(s, ratio\)/, /minWidth: \(held && Platform\.OS === "web" \? `min\(\$\{holds\}px, 100%\)` : held\)/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/, /hiddenChips\(/]) assert.match(rail, rule);
   assert.match(rail, /railChips\(s\)/, "the rail draws railChips' order: the last to fit drops first");
 });
 
 test("nothing runs onto the time: the rail keeps \"+N\" whole and the title gives way last with a whole shrink factor", async () => {
   const all = await src();
   const rail = block(all, "function ChipRail(");
-  assert.match(rail, /const more = hidden\.size > 0 \? morePx\(hidden\.size\) : 0;/, "a rail that says +N keeps the count's width");
+  assert.match(rail, /const more = hidden\.size > 0 \? morePx\(hidden\.size, ratio\) : 0;/, "a rail that says +N keeps the count's width");
   assert.match(rail, /`max\(\$\{more\}px, \$\{held\} \+ \$\{6 \+ more\}px\)`/, "beside its red chips' hold, and never less than the count (invariant 344)");
   assert.match(rail, /minWidth: least,/);
   const row = block(all, "const Row = memo(");
-  const title = row.match(/<Text numberOfLines=\{1\} style=\{\{ flexShrink: sendNow \? 1 : 0, minWidth: titleFloor\(titleText, scale\), maxWidth: Platform\.OS === "web" \? titleMaxCss\(titleText, /);
+  const title = row.match(/<Text numberOfLines=\{1\} style=\{\{ flexShrink: sendNow \? 1 : 0, minWidth: Platform\.OS === "web" \? titleFloorCss\(titleText, titleLeaves\(\{[^}]*\}, scale\), scale\) as unknown as number : titleFloor\(titleText, scale\), maxWidth: Platform\.OS === "web" \? titleMaxCss\(titleText, /);
   // 2026-12-04, 1440: a token shrink 0.001 drew "+3" over the time (factors summing below 1 absorb only that share);
   // a factor of 100 still lost the title a pixel to its line ("acme-split-shipme…"). It never shrinks: its max-width
   // is the room the rest of the row leaves.
@@ -116,6 +116,6 @@ test("an update's Read pill is in the row's reserve: the title and line give way
   assert.ok(READ_PX >= pill, `READ_PX (${READ_PX}) covers the pill, its margin and the gap (${pill})`);
   // Both floors on the row read the pill: the title's room and the line's (and the running mark's) reserve.
   const row = block(await src(), "const Row = memo(");
-  assert.match(row, /titleMaxCss\(titleText, titleRoom\(\{[^}]*read: !!readChip \}, scale\), scale\)/, "the title's room leaves the pill");
+  assert.match(row, /titleMaxCss\(titleText, titleRoom\(\{[^}]*read: !!readChip \}, scale\), scale, titleLeaves\(\{[^}]*read: !!readChip \}, scale\)\)/, "the title's room leaves the pill");
   assert.equal((row.match(/rowReserve\(\{[^}]*read: !!readChip \}, scale\)/g) ?? []).length, 3, "the line's floor, the running mark's reserve and the rail's hold leave the pill");
 });
