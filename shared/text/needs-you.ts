@@ -21,7 +21,11 @@ export default texts(() => ({
       openFailed: ["Couldn't open a terminal. Copy the command instead.",
         "Toast when Open in terminal on an action card failed (the host couldn't create or focus the terminal tab)."],
       typed: ["Typed in the terminal. Press Enter there to run it.",
-        "Line under Open in terminal on an action card in Needs you, after the command was typed into the terminal tab (not run). Stays until the card is done."],
+        "Line under Open in terminal on an action card in Needs you, after the command was typed into the terminal tab (not run) and that tab is confirmed in front. Stays until the card is done."],
+      typedTab: ["Typed in the terminal tab \u201c{{name}}\u201d. Press Enter there to run it.",
+        "Line under Open in terminal on an action card in Needs you, after the command was typed into a terminal tab (not run) when the app can't confirm that tab is in front (for example a workspace on another host). {{name}}: the terminal tab's name, the command's first words."],
+      typedBehind: ["Typed in the terminal tab \u201c{{name}}\u201d, but it isn't in front. Open that tab and press Enter to run it.",
+        "Line under Open in terminal on an action card in Needs you, when the command was typed into a terminal tab (not run) but Paseo left another tab in front. {{name}}: the terminal tab's name, the command's first words."],
     },
     needsYou: {
       followUpResumed: ["Follow-up resumed",

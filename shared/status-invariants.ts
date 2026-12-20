@@ -27,6 +27,7 @@ import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, CHIP_SLOP_DOWN, TOUCH_TARGET, chipLine
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
 import { sideWidth } from "./split";
 import { withLiveStatus } from "./agent-load";
+import { TERMINAL_PANEL, terminalInFront, typedClaim } from "./terminal-command";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
 import { agentAnswered, conditionId, isCapped, LIMIT_REASON, mainWait, NO_PROGRESS_CAP, PACED_REASON, paceExempt, personHeld, personPart, sendDecision, SETTLE_MS, stuckRepair, taskGone } from "./send-decision";
@@ -127,6 +128,18 @@ export const INVARIANTS: Invariant[] = [
         for (const s of m.byKey.values()) if (kept.has(s.workspaceId) !== filterKeeps(view, filterFacts(s.workspaceId!))) return `${s.workspaceId}: the list and filterKeeps disagree`;
       }
       return null;
+    },
+  },
+  {
+    id: "open-in-terminal-lands-on-typed-tab",
+    why: "2026-12-20, the developer: \"I clicked open in terminal, it opened a terminal and pasted it there, but routed me to a different terminal tab, one that was open from before, so I just waited and waited\". Paseo accepted the focus and left the older tab in front while the card said \"Typed in the terminal\". The card says the command is in front only when the tab in front is, by id, the one it typed into.",
+    check() {
+      const layout = (front: string) => ({ tabs: ["old", "new"].map(id => ({ id: `tab-${id}`, panelId: TERMINAL_PANEL, params: { terminalId: id } })), focusedTabId: `tab-${front}` });
+      if (terminalInFront(layout("old"), "new") !== false) return "an older terminal in front read as the typed one";
+      if (terminalInFront(layout("new"), "new") !== true) return "the typed terminal in front didn't read as landed";
+      if (terminalInFront({ tabs: [], focusedTabId: null }, "new") !== null) return "a layout the client doesn't know read as a landing or a miss";
+      for (const landed of [false, null]) if (typedClaim(landed) === "front") return `landed ${landed} still claims the command is in front`;
+      return typedClaim(true) === "front" ? null : "a confirmed landing doesn't say so";
     },
   },
   {
