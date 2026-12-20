@@ -50,7 +50,7 @@ test("ChipRail decides through the latch, keyed on the row's width, never the wi
   // hit's line or the Interface size changed the room. Every input the decision doesn't drive is in the key.
   assert.match(rail, /const at = `\$\{s\.sig\}\|\$\{!!s\.pr\}\|\$\{words\}\|\$\{own\}\|/, "the key: sig, PR, the row's words, the chips' own widths, the row's width");
   assert.match(rail, /\[chips\.length, s\.sig, !!s\.pr, words\]/, "refit sees the row's current words");
-  assert.match(src, /a\.dim === b\.dim && a\.words === b\.words\);/, "a words-only change re-renders the rail");
+  assert.match(src, /a\.dim === b\.dim && a\.words === b\.words && a\.reserve === b\.reserve\);/, "a words-only change re-renders the rail, and so does a reserve-only one (an Interface size change: the hold's cap)");
   assert.match(src, /<ChipRail s=\{rail\} c=\{c\} dim=\{older\} words=\{\[titleText, lineText\(s, hit\)/, "the row passes what it draws beside the rail");
 });
 

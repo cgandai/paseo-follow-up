@@ -502,8 +502,9 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0, words 
     </View>
     {hidden.size > 0 && <Text testID="follow-up-row-chips-more" style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: 11 }}>+{hidden.size}</Text>}
   </View>;
-  // Show › Pull request off hands the rail a copy without the PR and the same sig, so the PR's presence counts too.
-}, (a, b) => a.s.sig === b.s.sig && !!a.s.pr === !!b.s.pr && a.c === b.c && a.dim === b.dim && a.words === b.words);
+  // Show › Pull request off hands the rail a copy without the PR and the same sig, so the PR's presence counts too. A new
+  // reserve (Interface size) re-renders it: the hold's cap (holdsCss) reads it.
+}, (a, b) => a.s.sig === b.s.sig && !!a.s.pr === !!b.s.pr && a.c === b.c && a.dim === b.dim && a.words === b.words && a.reserve === b.reserve);
 
 /** The age on the right. It re-renders on the shared minute clock without touching its row. */
 export function Age({ iso, c, size = 12 }: { iso: string | null; c: Colors; size?: number }) {
