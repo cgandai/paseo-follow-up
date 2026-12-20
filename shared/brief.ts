@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { realPrError } from "./pr-error";
 import { joinedAsks, joinedAskError, QUESTIONS_CONTEXT_ERROR } from "./one-ask";
 import { CHECKS_NOT_STARTED, checksState } from "./pr-status";
@@ -743,7 +744,7 @@ export function briefReply(ask: string, words: string): string {
 
 /** The developer's option click, in the existing answer format so Follow-up's answer card renders it. */
 export function briefAnswer(id: string, question: string, letter: string, label: string, words?: string): string {
-  const title = answerTitle(question).slice(0, 80);
+  const title = clipText(answerTitle(question), 80);
   if (isOther(letter)) return `${ANSWER_PREFIX} ${id} (${title}): ${OTHER_LABEL} — "${(words ?? "").trim()}"\n${NOT_AN_OPTION}`;
   const note = words?.trim() ? `\nThe developer added: ${words.trim()}` : "";
   return `${ANSWER_PREFIX} ${id} (${title}): ${letter} — ${label}${note}\n${CONTINUE_LINES[4]}`;

@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { TASK_LINKS_MAX, type Obligation, type State, type Workspace } from "./model";
 import { finishedTask } from "./finished";
 import { TASK_ID_PREFIX_MIN } from "./task-dup";
@@ -57,7 +58,7 @@ export function briefTask(text: string, workspaces: readonly Workspace[], scope:
 export function linkTask(w: Workspace, taskId: string, agent: { id: string; title: string | null }, at: string): boolean {
   const o = w.obligations.find(o => o.id === taskId);
   if (!o || !open(o) || o.linked?.some(l => l.agentId === agent.id)) return false;
-  o.linked = [...(o.linked ?? []), { agentId: agent.id, title: agent.title ? agent.title.slice(0, 200) : null, at }].slice(-TASK_LINKS_MAX);
+  o.linked = [...(o.linked ?? []), { agentId: agent.id, title: agent.title ? clipText(agent.title, 200) : null, at }].slice(-TASK_LINKS_MAX);
   return true;
 }
 
@@ -91,7 +92,7 @@ export function openTaskIds(workspaces: readonly Workspace[]): Record<string, st
  * call names one: the coordinator keeps it, and the link already says who builds.
  */
 export function linkedUpdate<T extends { id?: string; workingAgentId?: string }>(input: T, task: Obligation, matches: (id: string) => boolean): T & { id: string; workingAgentId?: string } {
-  if (!input.id || !matches(input.id)) throw new Error(`You can update only the task your brief named: ${task.id.slice(0, TASK_ID_PREFIX_MIN)} "${task.title.slice(0, 80)}". Call update_obligation {id: "${task.id.slice(0, TASK_ID_PREFIX_MIN)}", status: "working", evidence: "<what changed>"}; anything else goes to the agent that started you.`);
+  if (!input.id || !matches(input.id)) throw new Error(`You can update only the task your brief named: ${task.id.slice(0, TASK_ID_PREFIX_MIN)} "${clipText(task.title, 80)}". Call update_obligation {id: "${task.id.slice(0, TASK_ID_PREFIX_MIN)}", status: "working", evidence: "<what changed>"}; anything else goes to the agent that started you.`);
   return { ...input, id: task.id, workingAgentId: input.workingAgentId ?? task.workingAgentId };
 }
 

@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { finishedTask } from "./finished";
 import type { Obligation, Workspace } from "./model";
 import type { ListObligation, ListWorkspace } from "./list";
@@ -142,7 +143,7 @@ export function dueLabel(o: ListObligation, w: Pick<ListWorkspace, "prs" | "ques
 export const staleLabel = (d: TaskDue) => `Stale · ${d.label.replace(/^Due · /, "").replace(/^Due since /, "due since ")} · nudged twice, no answer`;
 
 /** A title of at most 60 characters, cut at a word. */
-const short = (title: string) => title.length <= 60 ? title : `${title.slice(0, 59).replace(/\s+\S*$/, "")}…`;
+const short = (title: string) => clipText(title, 60);
 
 /** One nudge line for the agent (about 20 tokens plus the id). */
 export function nudgeLine(o: Pick<Obligation, "id" | "title" | "afterPrs">, d: TaskDue): string {

@@ -7,7 +7,8 @@ import { randomUUID } from "node:crypto";
 import { blockedOnDeveloper, type Workspace } from "../shared/model";
 import { followUpObligations } from "../shared/follow-up";
 import { resolveTask } from "../shared/task-dup";
-import { DISMISS_REASON, OTHER, questionTitle, TASK_DONE, currentQuestion, findTaskCover, pointedQuestions, taskCardsFor, turnQuestions, taskNeed, OTHER_LABEL, QUESTION_MODE_RULES, choiceError, findDismissedMatch, findOpenMatch, isDismissed, isOpen, isOther, nextQuestionId, validChoice, type Question, type QuestionMode } from "../shared/questions";
+import { clipText } from "../shared/clip-text";
+import { DISMISS_REASON, OTHER, QUESTION_ASK_TITLE_MAX, QUESTION_TITLE_MAX, questionTitle, TASK_DONE, currentQuestion, findTaskCover, pointedQuestions, taskCardsFor, turnQuestions, taskNeed, OTHER_LABEL, QUESTION_MODE_RULES, choiceError, findDismissedMatch, findOpenMatch, isDismissed, isOpen, isOther, nextQuestionId, validChoice, type Question, type QuestionMode } from "../shared/questions";
 
 /** "other" and its label both mean Something else, so an agent recording "Something else" lands on the same answer. */
 const normalChoice = (choice: string) => [OTHER, OTHER_LABEL.toLowerCase()].includes(choice.trim().toLowerCase()) ? OTHER : choice.trim();
@@ -222,7 +223,7 @@ export function syncTaskQuestions(w: Workspace, now: number): boolean {
       open = undefined; changed = true;
     }
     if (ask && !cover && !open && !linked.some(q => q.taskRevision === o.revision && q.question === ask)) {
-      w.questions.push({ id: nextQuestionId(w.questions), title: questionTitle(o.title.slice(0, 120)), question: ask, options: need === "action" ? [{ ...TASK_DONE }] : [], recommend: null, big: null,
+      w.questions.push({ id: nextQuestionId(w.questions), title: questionTitle(clipText(o.title, QUESTION_TITLE_MAX)), question: ask, options: need === "action" ? [{ ...TASK_DONE }] : [], recommend: null, big: null,
         background: null, links: [], prKey: null, taskId: o.id, taskRevision: o.revision, askedBy: w.mainAgentId, askedAt: askedTime(o.blockedAt, now) ?? at, mode: "work-around", answer: null, closed: null, via: "task",
         ...(need === "action" ? { need } : {}), ...(command ? { command } : {}) });
       changed = true;
@@ -309,7 +310,7 @@ export function needsYouQuestions(w: Workspace, agentId: string, call: { kind?: 
     const options = (d.options ?? []).map((o, i) => ({ letter: String.fromCharCode(65 + i), label: o.label, ...(o.consequence ? { consequence: o.consequence } : {}) }));
     // The call's context is this decision's background, on its own card (one-needs-you-item-per-ask): a question card
     // shows only its own fields, so what the developer needs to decide lives on the question itself.
-    const r = askQuestion(w, agentId, { title: d.question.slice(0, 120), question: d.question, options, ...(d.options?.length ? { recommend: String.fromCharCode(65 + d.recommend!) } : {}), ...(call.context?.trim() ? { background: call.context.trim() } : {}) }, mode, now, { via: "needs_you" });
+    const r = askQuestion(w, agentId, { title: clipText(d.question.replace(/\s+/g, " ").trim(), QUESTION_ASK_TITLE_MAX), question: d.question, options, ...(d.options?.length ? { recommend: String.fromCharCode(65 + d.recommend!) } : {}), ...(call.context?.trim() ? { background: call.context.trim() } : {}) }, mode, now, { via: "needs_you" });
     // A decision the developer dismissed doesn't come back on the card.
     if (r.outcome === "dismissed") { dismissed.push(r.question.id); continue; }
     if (questionIds.includes(r.question.id)) continue;

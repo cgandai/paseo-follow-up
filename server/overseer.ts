@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { workspaceName } from "../shared/workspace-name";
 import { writeFileAtomic } from "./atomic-write";
 import { CARD_CLICKS_MAX, clickLine, type CardClick } from "../shared/card-prs";
@@ -175,7 +176,7 @@ export const OVERSEER_INPUT: Record<OverseerTool, z.ZodType> = {
 const ENSURE_EVERY_MS = 10 * 60_000;
 /** One naming write (title, project label, agent title) that hasn't settled by then counts as failed and is retried. */
 export const NAMING_STEP_MS = 30_000;
-const clip = (s: string, n: number) => s.length > n ? `${s.slice(0, n - 1)}…` : s;
+const clip = (s: string, n: number) => clipText(s, n);
 
 /**
  * The Overseer's lifecycle and tools. One long-lived Claude agent in a Follow-up-managed workspace, created on the
@@ -659,7 +660,7 @@ export class Overseer {
     if (!this.d.fleet?.queueDispatch) blockers.push("This Follow-up can't queue for another host.");
     const planId = blockers.length ? null : randomUUID();
     if (planId) this.plans.set(planId, { expiresAt: this.now() + 10 * 60_000, run: async () => {
-      const item = await this.d.fleet!.queueDispatch!(target, input, (input.title ?? input.source).replace(/\s+/g, " ").trim().slice(0, 200));
+      const item = await this.d.fleet!.queueDispatch!(target, input, clipText((input.title ?? input.source).replace(/\s+/g, " ").trim(), 200));
       return { queued: true, id: item.id, host: target.label, note: `Queued for ${target.label}: it starts there the next time the app is open with both hosts online. Tell the developer in one line.` };
     } });
     const plan = { host: target.label, title: input.title ?? null, project: input.projectId ?? null, base: input.base ?? null, note: `Starts on ${target.label}; its own Dispatch picks the project, branch and agent there.` };

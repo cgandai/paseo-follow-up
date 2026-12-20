@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { linearKeyMatches } from "../shared/about";
 import { withGithub } from "./github-usage";
 import { randomBytes } from "node:crypto";
@@ -102,7 +103,7 @@ function parseDocRefs(reply: string): { id: string; name: string; url: string | 
     if (!v || typeof v !== "object") return;
     const o = v as Record<string, unknown>;
     const id = typeof o.id === "string" ? o.id : null; const name = [o.title, o.name].find(x => typeof x === "string") as string | undefined;
-    if (id && name && !seen.has(id) && id.length <= 300) { seen.add(id); out.push({ id, name: name.slice(0, 100), url: typeof o.url === "string" && /^https:\/\//.test(o.url) ? o.url.slice(0, 500) : null }); }
+    if (id && name && !seen.has(id) && id.length <= 300) { seen.add(id); out.push({ id, name: clipText(name, 100), url: typeof o.url === "string" && /^https:\/\//.test(o.url) ? o.url.slice(0, 500) : null }); }
     for (const x of Object.values(o)) walk(x, depth + 1);
   };
   try { walk(JSON.parse(reply), 0); } catch { /* not JSON */ }

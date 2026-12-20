@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { paseoNamesFrom, workspaceName } from "../shared/workspace-name";
 import { featureOffMessage } from "../shared/features.mjs";
 import type { Suggestion } from "../shared/nobody";
@@ -271,7 +272,7 @@ export class DispatchService {
     if (input.images?.length && !this.d.images) throw new Error("This host can't keep pasted images.");
     const images = input.images?.length ? await this.d.images!.save(input.images) : [];
     const record: DispatchRecord = dispatchRecordSchema.parse({
-      id, at: this.iso(), by: actorBy(actor), source: { kind: plan.source.kind, key: plan.source.key, title: plan.source.title.slice(0, 500), url: plan.source.url },
+      id, at: this.iso(), by: actorBy(actor), source: { kind: plan.source.kind, key: plan.source.key, title: clipText(plan.source.title, 500), url: plan.source.url },
       actionId: action.id, actionName: action.name, projectId: plan.where.projectId!, projectName: plan.where.projectName!, workspace: plan.workspace,
       base: plan.base?.name ?? null, branch: plan.branch, prNumber: plan.source.kind === "pr" ? plan.source.number : null, title: plan.title, nameFrom: paseoNamesFrom({ kind: plan.source.kind, words: plan.source.body, typedTitle: input.title }), agentLabel: plan.agent, agent: input.agent ? plan.agentPick.own ?? input.agent : null,
       promptHash: plan.hash, prompt: plan.instructions, images, state: "queued", step: "Waiting to start", workspaceId: null, agentId: null, error: null, leftBehind: null,

@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { fullRefOf } from "./forge";
 import { finishedTask } from "./finished";
 import type { Obligation, Workspace } from "./model";
@@ -38,7 +39,7 @@ export function bandNote(before: number, after: number): string | null {
 }
 
 /** A title of at most 60 characters, cut at a word (the due line's rule). */
-export const shortTitle = (title: string) => title.length <= 60 ? title : `${title.slice(0, 59).replace(/\s+\S*$/, "")}…`;
+export const shortTitle = (title: string) => clipText(title, 60);
 
 /** A task handed to another agent: open, not blocked on the developer, its recorded agent isn't the main agent. */
 export function handedOff(w: Pick<Workspace, "mainAgentId">, o: Obligation): o is Obligation & { workingAgentId: string } {
