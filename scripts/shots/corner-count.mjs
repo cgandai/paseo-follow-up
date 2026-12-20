@@ -1,4 +1,4 @@
-// --only corner-count: a count on a one-row button never covers the button's icon (invariant corner-count-beside-icon).
+// --only corner-count: a count on a one-row button never covers the button's icon (invariant 1097, a-count-never-covers-its-icon).
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
