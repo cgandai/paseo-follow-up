@@ -270,9 +270,12 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   // plugin's button is primary (what the developer does next), Done beside it secondary (they say it's done after).
   const carried = useMemo(() => open ? alertsOnCards(w, now).get(q.id) ?? null : null, [open, w, now, q.id]);
   const carriedRow = doneOnly && !!carried?.action;
-  // Done keeps its ⌘↵ hint where the row fits Done, the hint, Add note and Reply instead on one line (Home's pane);
+  // Done keeps its ⌘↵ hint where the row fits Done, the hint, Add note and Reply instead on one line (Home's pane),
+  // plus the carried plugin button when there is one;
   // the narrow panel drops the hint so Reply instead doesn't wrap. Ctrl+Enter sends Done either way.
   const [rowWidth, setRowWidth] = useState(0);
+  // The carried plugin button shares that row, so the hint needs its width on top (measured, never guessed).
+  const [carriedWidth, setCarriedWidth] = useState(0);
   const done = () => quick("send", { choice: TASK_DONE.letter, words: choice === TASK_DONE.letter ? sentWords : undefined });
   const run = useMutation({
     mutationFn: async (action: "send" | "resend") => {
@@ -497,8 +500,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   </>;
   const actions = (open || q.answer && answerHasActions(q.answer.delivery)) && <View style={{ gap: 6 }}>
     <View onLayout={doneOnly ? e => setRowWidth(e.nativeEvent.layout.width) : undefined} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-      {carriedRow && <CardAlert workspace={w} questionId={q.id} theme={theme} compact={compact} now={now} inline />}
-      {doneOnly && <Button shortcut={!carriedRow && rowWidth >= DONE_HINT_MIN_WIDTH} theme={theme} compact={compact} grow={compact && !carriedRow} kind={carriedRow ? "secondary" : "primary"} icon="Check" title="Done" accessibilityLabel={`Done: tell the agent you did ${q.id}`} accessibilityHint="Sends Done to the agent at once" disabled={run.isPending || !!img.blocked} onPress={done} />}
+      {carriedRow && <View onLayout={e => setCarriedWidth(e.nativeEvent.layout.width)}><CardAlert workspace={w} questionId={q.id} theme={theme} compact={compact} now={now} inline /></View>}
+      {doneOnly && <Button shortcut={rowWidth >= DONE_HINT_MIN_WIDTH + (carriedRow ? carriedWidth + 8 : 0)} theme={theme} compact={compact} grow={compact && !carriedRow} kind={carriedRow ? "secondary" : "primary"} icon="Check" title="Done" accessibilityLabel={`Done: tell the agent you did ${q.id}`} accessibilityHint="Sends Done to the agent at once" disabled={run.isPending || !!img.blocked} onPress={done} />}
       {doneOnly && choice !== TASK_DONE.letter && <NoteLink icon="MessageSquarePlus" label="Add note" a11y={`Add a note for the agent, sent with Done on ${q.id}`} disabled={run.isPending} c={c} compact={compact}
         onPress={() => setKept({ ...base, choice: TASK_DONE.letter, noteOpen: true })} />}
       {doneOnly && <NoteLink icon="Reply" label="Reply instead" a11y={`Write a reply to ${q.id} instead of Done`} disabled={run.isPending} c={c} compact={compact} onPress={() => { setKept({ ...base, choice: OTHER, noteOpen: false }); }} />}
