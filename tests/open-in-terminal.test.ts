@@ -280,3 +280,30 @@ test("the app's terminal list is read for the workspace's own host, so another h
   assert.match(card, /useTerminals!\(\{ hosts: \[hostId\] \}\)/);
   assert.doesNotMatch(card, /useTerminals!\(\)/);
 });
+
+test("the landing check ends on a read, never a wait: a tab that comes forward during a last wait is not reported behind", async () => {
+  // Reuse path, a layout that never shows the tab: whatever the check returns was read last, not before a final pause.
+  const log: string[] = [];
+  const typed = new Map([[JSON.stringify(["w", RUN]), "t1"]]);
+  const r = await openInTerminal({ create: async () => { throw new Error("must not create"); }, focus: () => undefined,
+    landed: () => { log.push("read"); return false; }, front: () => undefined,
+    workspaceId: "w", command: RUN, typed, wait: async () => { log.push("wait"); } });
+  assert.equal(r.landed, false);
+  assert.equal(log.at(-1), "read", `the check ends on a read: ${log.join(",")}`);
+});
+
+test("the typed terminal is remembered as soon as the command is written, before the landing check settles", async () => {
+  // Another row with the same command, pressed while the check after the write runs, must find this terminal.
+  const typed = new Map<string, string>(); const key = JSON.stringify(["w", RUN]); let written = false; const seen: (string | undefined)[] = [];
+  await openInTerminal({ create: async () => ({ id: "n", write: () => { written = true; return 0; } }), focus: () => undefined,
+    landed: () => { if (written) seen.push(typed.get(key)); return true; },
+    workspaceId: "w", command: RUN, typed, wait: async () => undefined });
+  assert.ok(seen.length > 0, "the check runs after the write");
+  assert.deepEqual([...new Set(seen)], ["n"], "remembered before the check after the write");
+});
+
+test("a new press clears the card's earlier landing claim, so the line waits for this press's own check", async () => {
+  const card = await readFile(join(root, "client/command-row.tsx"), "utf8");
+  const open = card.slice(card.indexOf("const open = () => {"), card.indexOf("void openInTerminal("));
+  assert.match(open, /CLAIM\.delete\(key!?\)/, "the claim is cleared before the new press's check starts");
+});

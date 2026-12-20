@@ -130,8 +130,9 @@ export async function openInTerminal(input: { create: TerminalApi["create"]; foc
     let seen: boolean | null = null;
     for (let tries = 0; tries < LAND_TRIES; tries++) {
       try { seen = input.landed(id); } catch { seen = null; }
-      if (seen !== false) return seen;
+      if (seen !== false || tries + 1 >= LAND_TRIES) return seen;
       if (tries === LAND_FRONT_AT) try { input.front?.(id); } catch { /* read again below */ }
+      // Only between reads: a pause after the last one would return a stale "behind".
       await wait(LAND_RETRY_MS);
     }
     return seen;
@@ -163,10 +164,11 @@ export async function openInTerminal(input: { create: TerminalApi["create"]; foc
     }
   }
   terminal.write(command);
+  // Remembered at once: another row pressed for the same command during the check below reuses this terminal.
+  input.typed.set(key, terminal.id);
   // Read once more after the write: the prompt wait gives a late layout change (a pane mounting, a restore) time to move
   // the developer off the tab.
   if (input.landed) landed = await land(terminal.id);
-  input.typed.set(key, terminal.id);
   // A pane that mounts late (the app loads it on first use) still resizes the terminal after the write, and the shell's
   // redraw leaves the old line above the new one. Watch for a few seconds; if the command shows twice, Ctrl+L has the
   // shell clear the screen and draw the prompt with the typed command once. Ctrl+L runs nothing.

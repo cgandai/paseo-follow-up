@@ -7,7 +7,7 @@
    command is typed and once more after, so a late layout change can't move the developer off it. The card's line
    follows `typedClaim`: "Typed in the terminal. Press Enter there to run it." only for a confirmed landing; where the
    layout can't tell (another host's workspace, a Paseo without the layout API) it names the tab ("Typed in the terminal
-   tab “npm run deploy”"); after a real miss it says the tab isn't in front and to open it. The line waits for the
+   tab “make deploy”"); after a real miss it says the tab isn't in front and to open it. The line waits for the
    check, so it never claims a landing first. The app's terminal list is read for the workspace's own host only
    (`useTerminals({ hosts: [hostId] })`): unscoped, one host's terminal error threw, its boundary dropped the list, and
    every focus failed while the card claimed success. Other actions that put something somewhere and navigate hold to

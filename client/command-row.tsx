@@ -34,7 +34,7 @@ class TypedMap<V> extends Map<string, V> {
   override delete(key: string) { const had = super.delete(key); if (had) typedListeners.forEach(f => f()); return had; }
 }
 const TYPED = new TypedMap<string>();
-/** What the card may say about where each typed command is (`open-in-terminal-lands-on-typed-tab`): set before TYPED. */
+/** What the card may say about where each typed command is (`open-in-terminal-lands-on-typed-tab`): cleared on each press, set once its check settles. */
 const CLAIM = new TypedMap<ReturnType<typeof typedClaim>>();
 const subscribeTyped = (f: () => void) => { typedListeners.add(f); return () => { typedListeners.delete(f); }; };
 
@@ -99,6 +99,8 @@ export function CommandRow({ command, workspaceId, theme, compact }: { command: 
   const open = () => {
     if (!canOpen || busy) return;
     setBusy(true);
+    // This press's own check decides the line: an earlier claim never shows while it runs or after it fails.
+    CLAIM.delete(key!);
     const create = terminals as TerminalApi, focus = focusable as TerminalApi;
     void openInTerminal({ create: o => create.create(o), workspaceId: workspaceId!, command, typed: TYPED,
       // Unknown (null) until the app's list has loaded: then a known tab is still focused, never typed into again.
