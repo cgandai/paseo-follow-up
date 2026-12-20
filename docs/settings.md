@@ -57,6 +57,14 @@
 - **Catch up's queue rail width** is the Display field `catch_up_rail_fraction`: the rail's share of the Catch up
   screen on a desktop, 0.16 to 0.5, absent until first dragged (read as 0.28). It saves the same way as Home's right
   pane; `set_display` sets it with `{ values: { catch_up_rail_fraction: 0.3 } }`.
+- **The Pull requests pane width** is the Display field `prs_pane_fraction`: the open PR's pane's share of the page,
+  0.3 to 0.75, absent until first dragged (then the pane follows the window, `prPaneFraction`). **The workspace view's
+  list width** is `view_index_fraction`, 0.15 to 0.5 (absent: `indexDefaultFraction`; before 2.10 it was kept per
+  device, and that share still seeds it). Both save the same way as Home's right pane.
+- **Every divider is saved** (`every-divider-is-saved`): each draggable divider is a `DisplaySplit`
+  (`client/display-split.tsx`) with its own field in `SPLIT_FIELDS` (`shared/split.ts`). A drag saves once, on release,
+  and this device keeps the last share as its first-paint seed (`readSplitSeed`, `shared/settings-nav.ts`), so a reload
+  draws the saved share from the first frame; the host's value wins once read (`splitFraction`).
 - **Opening a workspace** is the Display field `open_workspace_on`: `view` (the default when absent) or `chat`. A row in
   Follow-up's sidebar list and Home's Open open the workspace's view as a main-area tab (`follow-up-view`) or its
   main agent's chat; Cmd/Ctrl-click opens the other one (`rowOpens`, `shared/display.ts`). Enter on a Home row still

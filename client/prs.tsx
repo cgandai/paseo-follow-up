@@ -18,8 +18,8 @@ import { focusRow, useListKeys } from "./list-keys";
 import { KeysSheet } from "./catch-up";
 import { extendSelection, keyBatch, keyTargets, nextSectionKey, prsKey, prsKeysSheet } from "../shared/prs-keys";
 import { isLight, withAlpha } from "./theme";
-import { ResizableSplit } from "./split";
-import { prPaneFraction } from "../shared/split";
+import { DisplaySplit, useSplitFraction } from "./display-split";
+import { prPaneFraction, sideWidth } from "../shared/split";
 import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
@@ -137,6 +137,10 @@ function useInboxRead(on: boolean, fleet: PrsFleet | null = null) {
 type PrsPageProps = { theme: Theme; compact: boolean; params: PrsParams; deps: PrsDeps;
   /** The Stats view's body (StatsPage, embedded, given the page's one repository), drawn under the page header when `params.view` is "stats". */ stats?: (link: StatsRepoLink) => ReactNode };
 /** The page, merged over every host with two or more (one-pull-requests-page-over-every-host); its pane reads route by PR. */
+/** The Pull requests pane's narrowest width, and the list's beside it (px). */
+const PR_PANE_MIN_PX = 360;
+const PR_LIST_MIN_PX = 380;
+
 export function PrsPage(props: PrsPageProps) {
   const fleet = usePrsFleet(props.deps.copies ?? NO_COPIES, props.deps.lead ?? null);
   return <PrsFleetRouter fleet={fleet}><PrsPageBody {...props} fleet={fleet} /></PrsFleetRouter>;
@@ -178,6 +182,8 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   const [statsRepos, setStatsRepos] = useState<{ choices: RepoChoice[]; shown: string | null } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(params.item ?? null);
+  // The pane's share beside the list, saved per developer when a drag ends (every-divider-is-saved).
+  const split = useSplitFraction("prs_pane_fraction");
   // A PR link's press while the page is kept mounted (invariant 462): its PR opens, past any focus or search.
   useEffect(() => { if (params.from === PR_FROM_LINK && params.item) { setOpen(params.item); setFocus(null); setSearch(""); } }, [params.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Which cards show all their rows (invariant 445): the page's, not a card's own state, so opening or closing the pane
@@ -531,7 +537,8 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
     {toasts}
   </View>;
 
-  const paneW = Math.round(width * prPaneFraction(width));
+  // The pane's width: the developer's saved share (every-divider-is-saved), else the default for this width.
+  const paneW = sideWidth(split.fraction ?? prPaneFraction(width), width, PR_PANE_MIN_PX, PR_LIST_MIN_PX);
   const list = (narrowCounts: boolean) => listLoading
     ? listError ? <View style={{ flex: 1 }}>{header}{listError}</View> : <ListSkeleton theme={theme} header={header} column={false} wide={width - paneW - 2 * LIST_PAD >= WIDE_LIST} label={loadingLabel} />
     : v && !pageOffered(v) ? <View style={{ flex: 1 }}>{header}<NothingToList theme={theme} compact={compact} noun={inbox.noun} /></View>
@@ -545,8 +552,8 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
     : null;
   return <View ref={rootRef} style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     {side
-      ? <ResizableSplit theme={theme} main={list(true)} side={side}
-        fraction={undefined} defaultFraction={prPaneFraction} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
+      ? <DisplaySplit theme={theme} main={list(true)} side={side} field="prs_pane_fraction" state={split}
+        defaultFraction={prPaneFraction} minSide={PR_PANE_MIN_PX} minMain={PR_LIST_MIN_PX} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
       : <View style={{ flex: 1, flexDirection: "row" }}>
         {!empty && <SectionsColumn ctx={ctx} focus={focus} onFocus={setFocus} />}
         {list(false)}

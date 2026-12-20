@@ -1,6 +1,7 @@
 import { reviewerLabel, type ReviewerConfig, type ReviewerEntry } from "./reviewers";
 import { NEW_OF, NEW_ICON, NEW_WORK } from "./new-name";
 import { SETUP_CLOSED_KEY } from "./setup-popup";
+import { SPLIT_FIELDS, type SplitField } from "./split";
 
 /**
  * The settings screen's categories, summaries and saved view state. Pure, so grouping, summaries and persistence are
@@ -92,16 +93,18 @@ export function readOpen(id: string, fallback: boolean, store: KeyValue = device
 }
 export const writeOpen = (id: string, open: boolean, store: KeyValue = deviceStorage) => store.set(collapseKey(id), open ? "1" : "0");
 /**
- * The new workspace view's index column share of the width (the tab and Home's pane; invariant 269,
- * the-index-is-on-the-right-and-resizable): view state, so per device, never a host setting. Unset or unreadable reads
- * undefined (the default share).
+ * A divider's last share on this device (every-divider-is-saved): the first-paint seed while the host's Display value
+ * loads, and the share when the host has none yet. The host's Display field (SPLIT_FIELDS) is the developer's choice
+ * and wins once read. The workspace view's index keeps its key from when its share was per device only (invariant 269),
+ * so that share carries over. Unset, unreadable or out of range reads undefined (the default share).
  */
 export const INDEX_FRACTION_KEY = "follow-up.view-r.index-fraction";
-export function readIndexFraction(range: readonly [number, number], store: KeyValue = deviceStorage): number | undefined {
-  const v = Number(store.get(INDEX_FRACTION_KEY));
-  return store.get(INDEX_FRACTION_KEY) != null && Number.isFinite(v) && v >= range[0] && v <= range[1] ? v : undefined;
+export const splitSeedKey = (field: SplitField) => field === "view_index_fraction" ? INDEX_FRACTION_KEY : `follow-up.split.${field}`;
+export function readSplitSeed(field: SplitField, store: KeyValue = deviceStorage): number | undefined {
+  const raw = store.get(splitSeedKey(field)); const v = Number(raw); const [lo, hi] = SPLIT_FIELDS[field];
+  return raw != null && raw !== "" && Number.isFinite(v) && v >= lo && v <= hi ? v : undefined;
 }
-export const writeIndexFraction = (fraction: number, store: KeyValue = deviceStorage) => store.set(INDEX_FRACTION_KEY, String(fraction));
+export const writeSplitSeed = (field: SplitField, fraction: number, store: KeyValue = deviceStorage) => store.set(splitSeedKey(field), String(fraction));
 /**
  * The workspace panel's sections, each with its own fold id (client/fold.tsx, invariant 132, panel-sections-fold): the
  * same id in every workspace, so a fold is the developer's choice for that section on this device. A new section
@@ -135,7 +138,7 @@ export const homeGroupOpen = (group: string, store: KeyValue = deviceStorage): b
 export const writeHomeGroupOpen = (group: string, open: boolean, store: KeyValue = deviceStorage) => { if (group !== "needs") store.set(homeFoldKey(group), open ? "1" : "0"); };
 /** Every key that is view state: what a device copies into its document the first time (never home_sort). */
 // Setup's Close (shared/setup-popup.ts) is this device's: a put-away popup stays away after a reload.
-export const isViewKey = (key: string) => key === CATEGORY_KEY || key.startsWith("follow-up.settings.fold.") || (key.startsWith("follow-up.home.fold.") && key !== homeFoldKey("needs")) || key === "follow-up.whats-new.seen" || key === SETUP_CLOSED_KEY || key === INDEX_FRACTION_KEY;
+export const isViewKey = (key: string) => key === CATEGORY_KEY || key.startsWith("follow-up.settings.fold.") || (key.startsWith("follow-up.home.fold.") && key !== homeFoldKey("needs")) || key === "follow-up.whats-new.seen" || key === SETUP_CLOSED_KEY || key === INDEX_FRACTION_KEY || key.startsWith("follow-up.split.");
 
 const names = (list: readonly ReviewerEntry[], max = 3) => list.length <= max ? list.map(reviewerLabel).join(", ") : `${list.slice(0, max).map(reviewerLabel).join(", ")} +${list.length - max}`;
 /** Anything saved: then Reviewers starts collapsed, since it's set up. */
