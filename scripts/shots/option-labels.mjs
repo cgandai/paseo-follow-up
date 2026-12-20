@@ -25,7 +25,7 @@ async function rawOptionMarks(page) {
  * (OPTION_LABELS_BEFORE=1 records it instead, for a before render of main).
  */
 async function optionLabelShots({ shoot }) {
-  const { DESKTOP, PHONE, STEPS_MD_STATES, openChat, openHome } = kit;
+  const { BASE_DESKTOP, DESKTOP, PHONE, STEPS_MD_STATES, openChat, openHome } = kit;
   const spec = STEPS_MD_STATES[0];
   const before = process.env.OPTION_LABELS_BEFORE === "1";
   const option = page => page.getByText(/30_000/).filter({ visible: true }).first();
@@ -41,22 +41,22 @@ async function optionLabelShots({ shoot }) {
   };
   for (const theme of ["light", "dark"]) {
     // Home's row: the answer chips under the row's text.
-    await shoot(`option-labels-home-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await openHome(page); await settle(page, "option-labels-home"); });
+    await shoot(`option-labels-home-${theme}`, { ...DESKTOP, height: BASE_DESKTOP.height + 100 }, theme, async page => { await openHome(page); await settle(page, "option-labels-home"); });
     // The question in Home's pane (Needs you): its option rows, with the row's chips still on the left.
-    await shoot(`option-labels-ask-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
+    await shoot(`option-labels-ask-${theme}`, { ...DESKTOP, height: BASE_DESKTOP.height + 100 }, theme, async page => {
       await openHome(page); await openHomeRow(page, spec.title);
       const title = page.locator('[data-testid^="follow-up-view-"]').getByText(/Default for maxBackoffMs/).filter({ visible: true }).first();
       await title.waitFor({ timeout: 60_000 });
       await settle(page, "option-labels-ask");
     });
-    await shoot(`option-labels-panel-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
+    await shoot(`option-labels-panel-${theme}`, { ...DESKTOP, height: BASE_DESKTOP.height + 100 }, theme, async page => {
       await openChat(page, spec.title, spec.prompt);
       await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
       await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
       await settle(page, "option-labels-panel");
     });
     await shoot(`option-labels-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await settle(page, "option-labels-phone"); });
-    await shoot(`option-labels-catch-up-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
+    await shoot(`option-labels-catch-up-${theme}`, { ...DESKTOP, height: BASE_DESKTOP.height + 100 }, theme, async page => {
       await openHome(page); await openCatchUp(page);
       // The deck starts on its first card; the queue rail jumps to this workspace's question.
       await page.getByText(/^Default for/).filter({ visible: true }).first().click({ timeout: 60_000 });
