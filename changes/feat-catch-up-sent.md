@@ -1,2 +1,0 @@
-- Catch up says what you sent: a note or a More context ask shows Queued, then Sent with its time, under the card and in More context.
-- A note from Catch up goes straight to the agent that owns the card.
