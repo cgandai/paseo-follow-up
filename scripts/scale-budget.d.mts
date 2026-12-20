@@ -46,6 +46,8 @@ export function isProbeBranch(branch: string | null | undefined): boolean;
 export function runCountsForReadings(run: { status?: string | null; conclusion?: string | null; head_branch?: string | null } | null | undefined): boolean;
 export function settlesAround(settles: { at: number; beforeMb?: number; afterMb?: number }[] | null | undefined, window: { from: number; to: number } | null | undefined): { s: number; dropMb: number }[];
 export const MIN_READINGS: number;
+export const DERIVED_IDLE_BUDGET_MB: number;
+export const IDLE_BUDGET_RULING_MB: number;
 export const REALISTIC_IDLE_BUDGET_MB: number;
 export const IDLE_BUDGETS: Record<string, number>;
 export function idleBudgetMb(value: string | null | undefined): number;
