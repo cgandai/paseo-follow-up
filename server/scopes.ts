@@ -4,9 +4,11 @@ import { randomUUID } from "node:crypto";
 import type { State, Workspace } from "../shared/model";
 import type { AgentMode, AgentWorkflow } from "../shared/pr-workflow";
 import { dueByAgent, type DueEntry } from "../shared/task-due";
-import { coordinatorsOf, ownedByAgent, rollupOf, type OwnedTask, type Rollup } from "../shared/coordination";
+import { coordinatorsDone, coordinatorsOf, ownedByAgent, rollupOf, type OwnedTask, type Rollup } from "../shared/coordination";
 import { askAgent, runOpen } from "../shared/outside-run";
 import { openTaskIds } from "../shared/task-links";
+import type { NothingMovingEntry } from "../shared/task-nudges";
+import { closedNotices, type ClosedNotice } from "../shared/landed-closes";
 
 export type Role = "main" | "contributor" | "recovery";
 /**
@@ -27,13 +29,18 @@ export type Role = "main" | "contributor" | "recovery";
  * the run, which the line names.
  */
 export type RunEntry = { plugin: string; open: boolean; asks: string[]; sameIds: string[] };
-/** `rollup` (pr-events-go-to-the-pr-owner): a main agent's one line on its coordinators' open PRs, said by its Stop hook when a PR's state differs from what the agent last heard (`prs`). */
-type Entry = { role: Role; workspaceId: string; workflow?: AgentWorkflow; demoted?: { to: string; at: string; reason: string | null; by: string }; due?: DueEntry[]; run?: RunEntry; runFile?: string; rollup?: Rollup };
+/** `rollup` (pr-events-go-to-the-pr-owner): a main agent's one line on its coordinators' open PRs, said by its Stop hook when a PR's state differs from what the agent last heard (`prs`), plus (876.2, `doneSince`: One list of tasks nothing moves on) the tasks they finished lately and after the count first ran (`done`), counted once each. */
+/**
+ * `nothingMoving` (a-nudge-checks-the-leaf-first): a main agent's list of handed-off tasks nothing moves, which its Stop
+ * hook says at most once an hour, each task once. Present only while One list of tasks nothing moves is on; then the
+ * quiet hand-offs leave `due`.
+ */
+type Entry = { role: Role; workspaceId: string; workflow?: AgentWorkflow; demoted?: { to: string; at: string; reason: string | null; by: string }; due?: DueEntry[]; run?: RunEntry; runFile?: string; rollup?: Rollup; nothingMoving?: NothingMovingEntry[] };
 /**
  * `workflow` (1.4.0-beta.14) is the workspace's PR workflow and review-fix command, so the hook and bridge give
  * GitHub-only workspaces GitHub instructions. Absent: Graphite with /fix-pr, as every earlier version said.
  */
-export function scopes(state: State, workflow?: (w: Workspace) => AgentWorkflow, now = Date.now(), runFile?: (w: Workspace) => string | null, dues?: Map<string, Record<string, DueEntry[]>>): Record<string, Entry> {
+export function scopes(state: State, workflow?: (w: Workspace) => AgentWorkflow, now = Date.now(), runFile?: (w: Workspace) => string | null, dues?: Map<string, Record<string, DueEntry[]>>, nothingMoving?: (w: Workspace) => NothingMovingEntry[] | null, doneSince: string | null = null): Record<string, Entry> {
   const agents: Record<string, Entry> = {};
   const coordinators = coordinatorsOf(state.workspaces);
   for (const w of state.workspaces) {
@@ -44,9 +51,14 @@ export function scopes(state: State, workflow?: (w: Workspace) => AgentWorkflow,
       agents[id] ??= { role: "contributor", workspaceId: w.id, ...flow, ...(lost ? { demoted: { to: lost.to, at: lost.at, reason: lost.reason, by: lost.by } } : {}) };
     }
     for (const b of w.batches) if (b.recipientAgentId && !b.settledAt && ["sending", "sent", "blocked", "uncertain"].includes(b.state) && b.tasks.every(t => t.kind === "inventory")) agents[b.recipientAgentId] = { role: "recovery", workspaceId: w.id, ...flow };
-    const rollup = coordinators.has(w.id) ? rollupOf(coordinators.get(w.id)!) : null;
-    agents[w.mainAgentId] = { role: "main", workspaceId: w.id, ...flow, ...(rollup ? { rollup } : {}) };
-    const byAgent = dueByAgent(w, now); dues?.set(w.id, byAgent);
+    const prRollup = coordinators.has(w.id) ? rollupOf(coordinators.get(w.id)!) : null;
+    // 876.2: the tasks its coordinators finished lately ride the same roll-up, while the switch is on (`doneSince`, the
+    // count's first run; null: off).
+    const done = doneSince ? coordinatorsDone(w, now, doneSince) : {};
+    const rollup = Object.keys(done).length ? { line: prRollup?.line ?? "", prs: prRollup?.prs ?? {}, done } : prRollup;
+    const list = nothingMoving?.(w) ?? null;
+    agents[w.mainAgentId] = { role: "main", workspaceId: w.id, ...flow, ...(rollup ? { rollup } : {}), ...(list?.length ? { nothingMoving: list } : {}) };
+    const byAgent = dueByAgent(w, now, 5, { handoffs: list === null }); dues?.set(w.id, byAgent);
     for (const [id, due] of Object.entries(byAgent)) { const e = agents[id]; if (e && e.workspaceId === w.id && e.role !== "recovery") e.due = due; }
     // Where the workspace's run file is (or would be, before a run starts), so a turn that starts the run is
     // bookkeeping too (a-bookkeeping-turn-asks-nothing); null while the switch is off or the format is unknown.
@@ -92,20 +104,54 @@ export function workflowSummary(modes: Iterable<AgentMode>): AgentMode | "mixed"
   const set = new Set(modes);
   return set.size === 0 ? null : set.size === 1 ? [...set][0] : "mixed";
 }
+/**
+ * `closed` (985.2, a-close-notice-reaches-its-owner-without-waking-it): by agent, the tasks Follow-up closed in the last
+ * day that the agent owns or is linked to, any role, any workspace. The Stop hook says each once at the agent's next
+ * turn end; nothing is sent to an idle agent.
+ */
+export function closedScopes(state: State, now = Date.now()): Record<string, ClosedNotice[]> {
+  const out: Record<string, ClosedNotice[]> = {};
+  for (const w of state.workspaces) {
+    if (!w.enable_tracking || w.archived) continue;
+    for (const [id, list] of Object.entries(closedNotices(w, now))) (out[id] ??= []).push(...list);
+  }
+  return out;
+}
+/**
+ * `dispositions` (every-developer-turn-has-a-disposition): true only while the switch is on; the hook says the turn-end
+ * line only then.
+ */
+/**
+ * 876.2: when the finished-task count first ran, `{ since }` in `rollup-done-since.json`, written once and read after;
+ * an unreadable file is written anew (the count then starts from now, never from the past).
+ */
+export function firstRunStamp(path: string, now = () => Date.now()): () => Promise<string> {
+  let cached: string | null = null;
+  return async () => {
+    if (cached) return cached;
+    const saved = await readFile(path, "utf8").then(t => (JSON.parse(t) as { since?: unknown }).since).catch(() => null);
+    if (typeof saved === "string" && !Number.isNaN(Date.parse(saved))) return cached = saved;
+    const since = new Date(now()).toISOString();
+    await writeFile(path, JSON.stringify({ since }), { mode: 0o600 }).catch(() => undefined);
+    return cached = since;
+  };
+}
 /** Writes scopes.json when it differs from the last write. */
 /**
  * `tasks` (a-hand-off-carries-its-task): each tracked workspace's open task ids (8 characters), only while Hand-offs link
  * their task is on (`taskLinks`), for the hook's line about a brief that names none of the caller's tasks.
  */
-export function scopeWriter(directory: string, workflow?: { agent(w: Workspace): AgentWorkflow; summary(state: State): AgentMode | "mixed" | null; runFile?(w: Workspace): string | null; taskLinks?(): boolean }) {
+export function scopeWriter(directory: string, workflow?: { agent(w: Workspace): AgentWorkflow; summary(state: State): AgentMode | "mixed" | null; runFile?(w: Workspace): string | null; taskLinks?(): boolean; dispositions?(): boolean | "dry-run"; nothingMoving?(w: Workspace): NothingMovingEntry[] | null; doneSince?(): Promise<string | null> }) {
   let last: string | null = null;
   return async (state: State): Promise<void> => {
     const now = Date.now();
     const dues = new Map<string, Record<string, DueEntry[]>>();
-    const agents = workflow ? scopes(state, w => workflow.agent(w), now, workflow.runFile ? w => workflow.runFile!(w) : undefined, dues) : scopes(state, undefined, now, undefined, dues);
+    const since = await workflow?.doneSince?.().catch(() => null) ?? null;
+    const agents = workflow ? scopes(state, w => workflow.agent(w), now, workflow.runFile ? w => workflow.runFile!(w) : undefined, dues, workflow.nothingMoving ? w => workflow.nothingMoving!(w) : undefined, since) : scopes(state, undefined, now, undefined, dues);
     const owners = ownerScopes(state, agents, now, dues);
     const tasks = workflow?.taskLinks?.() ? openTaskIds(state.workspaces) : {};
-    const text = JSON.stringify({ version: 1, agents, ...(workflow ? { workflows: workflow.summary(state) } : {}), ...(Object.keys(owners).length ? { owners } : {}), ...(Object.keys(tasks).length ? { tasks } : {}) });
+    const closed = closedScopes(state, now);
+    const text = JSON.stringify({ version: 1, agents, ...(workflow ? { workflows: workflow.summary(state) } : {}), ...(Object.keys(owners).length ? { owners } : {}), ...(Object.keys(tasks).length ? { tasks } : {}), ...(Object.keys(closed).length ? { closed } : {}), ...(workflow?.dispositions?.() ? { dispositions: workflow.dispositions() } : {}) });
     if (text === last) return;
     if (last === null && await readFile(join(directory, "scopes.json"), "utf8").catch(() => null) === text) { last = text; return; }
     const temporary = join(directory, `scopes.${randomUUID()}.tmp`);

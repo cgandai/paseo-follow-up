@@ -290,7 +290,7 @@ export function UpdatesStep({ theme, compact }: { theme: Theme; compact: boolean
   return <View style={{ gap: 12 }}>
     {why && <Text style={t.meta}>{why}</Text>}
     <OptionList c={c} radio label="Updates">
-      {SETUP_CARDS.map(card => <OptionCard key={card.mode} theme={theme} compact={compact} label={MODE_LABEL[card.mode]} consequence={card.hint} recommended={updatable && card.mode === "auto"}
+      {SETUP_CARDS.map(card => <OptionCard key={card.mode} theme={theme} compact={compact} textRole="ui" label={MODE_LABEL[card.mode]} consequence={card.hint} recommended={updatable && card.mode === "auto"}
         selected={view.mode === card.mode} disabled={!updatable || save.isPending} onPress={() => view.mode !== card.mode && save.mutate({ mode: card.mode })} />)}
     </OptionList>
     <SettingsCard>

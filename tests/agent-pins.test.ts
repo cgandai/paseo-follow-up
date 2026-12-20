@@ -60,7 +60,9 @@ const runBlocks = (text: string) => {
 // whose own checks compare the installed CLIs with its pins (test:install's check-agent-tools: a publish retry of a tag)
 // installs the tree's pins when it has them and says when it falls back to the workflow's (CodeRabbit, same day).
 const OTHER_REVISION = /ref: \$\{\{ (inputs\.|env\.RELEASE_TAG)/;
-const OWN_REVISION_PINS = /^specs=\$\(node ("\$RUNNER_TEMP\/pins\/pins\.mjs"|\.pins\/scripts\/pins\.mjs) --npm\b/;
+const OWN_REVISION_PINS = /^specs=\$\(node ("\$RUNNER_TEMP\/pins\/pins\.mjs"|\.ci-tools\/scripts\/pins\.mjs) --npm\b/;
+// global-installs-are-age-gated (invariant 1069): the install itself goes through the helper, with the resolved specs.
+const INSTALL = /^(\.ci-tools\/)?scripts\/global-install\.sh \$specs$/;
 const TREE_PINS_FIRST = [
   "if [ -f scripts/pins.mjs ] && [ -f scripts/agent-pins.json ]; then", "pins=scripts/pins.mjs", "else",
   'git show "$PUBLISH_WORKFLOW_SHA:scripts/pins.mjs" > "$RUNNER_TEMP/pins/pins.mjs"', 'pins="$RUNNER_TEMP/pins/pins.mjs"', "fi",
@@ -73,18 +75,18 @@ test("no workflow installs Paseo or an agent CLI at a version of its own", () =>
   for (const { name, text } of workflows) {
     for (const pkgName of Object.values(PACKAGES)) assert.doesNotMatch(text, new RegExp(`${pkgName.replace(/[/.]/g, "\\$&")}@\\d`), `${name} pins ${pkgName} itself; install it from scripts/pins.mjs --npm`);
     // No command substitution inside npm's argument list: a failing $(…) there leaves a bare `npm install --global`.
-    for (const line of text.split("\n").filter(l => /npm (install|i) (-g|--global)\b/.test(l) && !/--global npm@/.test(l) && !/^\s*#/.test(l))) assert.match(line.trim(), /^npm install --global \$specs$/, `${name}: ${line.trim()}`);
+    for (const line of text.split("\n").filter(l => /npm (install|i) (-g|--global)\b/.test(l) && !/--global npm@/.test(l) && !/^\s*#/.test(l))) assert.fail(`${name} installs globally outside scripts/global-install.sh: ${line.trim()}`);
   }
-  const installers = workflows.filter(w => /npm install --global \$specs/.test(w.text)).map(w => w.name).sort();
+  const installers = workflows.filter(w => w.text.split("\n").some(l => INSTALL.test(l.trim()))).map(w => w.name).sort();
   assert.deepEqual(installers, ["ci.yml", "publish-npm.yml", "scale-live.yml", "scale-planted.yml", "scale-probe.yml"]);
 });
 
 test("a pins failure fails its step, and a tree at another revision reads the workflow's own pins", () => {
   for (const { name, text } of workflows) {
-    for (const block of runBlocks(text).filter(b => b.includes("npm install --global $specs"))) {
+    for (const block of runBlocks(text).filter(b => b.some(l => INSTALL.test(l)))) {
       // set -euo pipefail first, and the specs resolved in their own assignment before the install.
       assert.equal(block[0], "set -euo pipefail", `${name}: ${block.join(" / ")}`);
-      const at = block.indexOf("npm install --global $specs");
+      const at = block.findIndex(l => INSTALL.test(l));
       const assign = block.slice(0, at).filter(l => l.startsWith("specs=$(node "));
       assert.equal(assign.length, 1, `${name}: one specs assignment before the install`);
       assert.match(assign[0], /(pins\.mjs|\$pins)"? --npm\b/, `${name}: ${assign[0]}`);
@@ -94,11 +96,11 @@ test("a pins failure fails its step, and a tree at another revision reads the wo
     }
   }
   // The rule has teeth: the shapes CodeRabbit caught fail it.
-  assert.equal(runBlocks("      - run: |\n          npm install --global $specs\n").length, 1);
+  assert.equal(runBlocks("      - run: |\n          scripts/global-install.sh $specs\n").length, 1);
   assert.doesNotMatch("specs=$(node scripts/pins.mjs --npm)", OWN_REVISION_PINS);
   assert.doesNotMatch("specs=$(node head/scripts/pins.mjs --npm)", OWN_REVISION_PINS);
   assert.match('specs=$(node "$RUNNER_TEMP/pins/pins.mjs" --npm)', OWN_REVISION_PINS);
-  assert.match("specs=$(node .pins/scripts/pins.mjs --npm)", OWN_REVISION_PINS);
+  assert.match("specs=$(node .ci-tools/scripts/pins.mjs --npm)", OWN_REVISION_PINS);
   assert.ok(!inOrder(["set -euo pipefail", 'specs=$(node "$RUNNER_TEMP/pins/pins.mjs" --npm)'], TREE_PINS_FIRST), "the workflow's pins alone fail a tag's own drift check on retry");
   assert.ok(!inOrder(["set -euo pipefail", "specs=$(node scripts/pins.mjs --npm)"], TREE_PINS_FIRST), "the tag's pins with no fallback break an older tag");
 });
