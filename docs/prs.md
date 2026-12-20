@@ -896,7 +896,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   dialog, only while focus is on the page. / opens the search (below). S (or the header's keyboard icon) shows the keys sheet, which lists only
   the keys that work right now, from `PRS_KEYS`. Every key but one is plain; none is a combo Paseo binds (`PASEO_BOUND`) and
   none means something else on Home. The one modifier key, ⌘⇧C (Ctrl+Shift+C; `copyLinkKey`), copies the open PR's
-  link, else the cursor's row's, as Copy link copies it, with its toast. Paseo 0.22 binds no Shift+C combo, and its
+  link by pressing the pane's own Copy link (`copyPulse`: its Copied state, no toast over the header), else the
+  cursor's row's, as the row menu's Copy link does, with its toast. Paseo 0.22 binds no Shift+C combo, and its
   terminal pane keeps its own keys (the page isn't a terminal). On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
 - **Row menu** (invariant 371; `shared/pr-menu.ts`): a row's ⋯ (beside its action on desktop, drawn while the pointer
   or focus is on the row), right-click, the menu key or ⇧F10, and a long-press on a phone open one list

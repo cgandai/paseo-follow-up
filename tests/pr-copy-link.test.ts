@@ -68,3 +68,12 @@ test("copy-link: Cmd+Shift+C (Ctrl+Shift+C) is the page's copy key, a combo Pase
   assert.ok(sheet(false, "acme/app#41").includes(k.what), "on the cursor's row");
   assert.ok(!sheet(false, null).includes(k.what), "nothing to copy, not listed");
 });
+
+test("copy-link: with the pane open the key presses the pane's own Copy link (its Copied state, no toast over the header)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile("client/prs.tsx", "utf8");
+  assert.match(src, /if \(copyLinkKey\(e, isMac\(\)\)\) \{\n\s*if \(open\) \{ if \(!e\.repeat\) setCopyPulse\(n => n \+ 1\); return true; \}/, "the open pane's button does the copy");
+  assert.equal(src.match(/copyPulse=\{copyPulse\}/g)?.length, 3, "PrPane, LinkedPane and the linked PrPane get it");
+  assert.match(src, /useEffect\(\(\) => \{ if \(pulse === seen\.current\) return; seen\.current = pulse; press\(\); \}/, "the button presses itself on a bump");
+  assert.match(src, /void copyPrLink\(link, tr\);/, "a cursor row with no pane copies with the row menu's toast");
+});
