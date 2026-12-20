@@ -8,26 +8,26 @@ import { join } from "node:path";
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
-/** The fake Slack's port: chosen before the daemon starts, so FOLLOW_UP_SLACK_API reaches its environment. */
-let port = 0;
+/** The fake Slack, listening on port 0 before the daemon starts, so FOLLOW_UP_SLACK_API names its real port. */
+let fake = null;
 
 export default {
   names: ["slack-settings"],
   review: true,
-  init: k => {
+  init: async k => {
     kit = k;
     if (!k.only?.includes("slack-settings")) return;
-    port = 20_000 + Math.floor(Math.random() * 20_000);
+    const { fakeSlack } = await import("../../tests/support/fake-slack.ts");
+    fake = await fakeSlack();
     // The harness drops every FOLLOW_UP_* it inherits and points Slack at a dead port; the script passes this one on.
-    process.env.FOLLOW_SHOTS_SLACK_API = `http://127.0.0.1:${port}/api`;
+    process.env.FOLLOW_SHOTS_SLACK_API = fake.base;
   },
   run: ctx => slackSettingsShots(ctx),
 };
 
 async function slackSettingsShots({ shoot, call, home, out }) {
   const { DESKTOP, PHONE, fail, openSettingsAt } = kit;
-  const { fakeSlack, dmEvent, FAKE_DEVELOPER } = await import("../../tests/support/fake-slack.ts");
-  const fake = await fakeSlack({ port });
+  const { dmEvent, FAKE_DEVELOPER } = await import("../../tests/support/fake-slack.ts");
   const results = [];
   const visible = l => l.filter({ visible: true }).first();
   const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
