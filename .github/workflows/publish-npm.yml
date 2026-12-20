@@ -96,6 +96,15 @@ jobs:
           console.log(`npm trusted publishing authorization verified for ${name}.`);
           JS
 
+      # global-installs-are-age-gated: the install helper comes from this workflow's own revision, since the tree checked
+      # out above can predate it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+          path: .ci-tools
+          sparse-checkout: scripts/global-install.sh
+          sparse-checkout-cone-mode: false
       - run: npm ci
       # npm ci's prepare builds server/*-source.ts from their sources (scripts/build.mjs); they're never committed.
       - name: Install CLIs for isolated integration checks
@@ -118,7 +127,7 @@ jobs:
             pins="$RUNNER_TEMP/pins/pins.mjs"
           fi
           specs=$(node "$pins" --npm)
-          npm install --global $specs
+          .ci-tools/scripts/global-install.sh $specs
       - run: npm run verify
       - run: npm run test:install
       - run: npm pack --dry-run
