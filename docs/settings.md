@@ -27,7 +27,7 @@
   Paseo wrote to disk on any Display save, so it couldn't tell a choice from the default; it is dropped on read.
 - **Booleans** use positive `enable_` names. Fields only ever gain defaults, so documents saved by older versions
   keep parsing.
-- **A new field has no schema default** (invariant `display-defaults-stay-unset`). Paseo's settings store saves the
+- **A new field has no schema default** (invariant 1107, `display-defaults-stay-unset`). Paseo's settings store saves the
   schema's output, so a `.default()` is written to disk the first time any Display field is saved and can never be
   changed later. A new field is `.optional()`, and its reader decides what unset means (`oneRowOn`, `followUpRowOn`,
   `rankerEnabled`). `tests/display-defaults.test.ts` holds the fields that had a default before 2.9.1 to that list.
