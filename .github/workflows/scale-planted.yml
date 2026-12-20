@@ -44,13 +44,15 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.sha }}
-      # The pins come from this workflow's own revision: a measured tree can predate scripts/pins.mjs (agent-pins-one-source).
+      # global-installs-are-age-gated and agent-pins-one-source: the install helper and the pins come from this workflow's
+      # own revision, since the tree checked out above can predate them.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
-          path: .pins
+          path: .ci-tools
           sparse-checkout: |
+            scripts/global-install.sh
             scripts/pins.mjs
             scripts/agent-pins.json
           sparse-checkout-cone-mode: false
@@ -61,8 +63,8 @@ jobs:
       # The same CLIs as verify (ci.yml): the scale check drives a real (isolated) Paseo daemon.
       - run: |
           set -euo pipefail
-          specs=$(node .pins/scripts/pins.mjs --npm)
-          npm install --global $specs
+          specs=$(node .ci-tools/scripts/pins.mjs --npm)
+          .ci-tools/scripts/global-install.sh $specs
       # A run over its budget still prints its scale-diag line; the table reads the line, not the exit code.
       - name: Plain and planted runs
         run: |

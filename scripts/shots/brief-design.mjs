@@ -45,8 +45,7 @@ async function briefDesignShots({ shoot, call, home }) {
   if (!["started", "running"].includes(r.state)) throw new Error(`regenerate-day answered ${r.state}`);
   let first = null;
   await until("the day's first message", async () => { const d = await call("follow.daily-message", {}); first = d.message; return !d.running && !!first; }, { tries: 240, every: 250 });
-  await until("the fresh install's Sources default", async () => !!JSON.parse(await fs.readFile(join(home, "plugin-data", "follow-up", "source-setup.json"), "utf8").catch(() => "{}")).freshOffAt, { tries: 120, every: 250 });
-  await call("follow.set-feature", { id: "compass", on: true });
+  await kit.sourcesOn(call, home);
   const now = Date.parse(first.createdAt) + 60_000;
   const iso = ago => new Date(now - ago).toISOString();
   const { buildDailyMessage, validAsks } = await tsImport("../../shared/daily-message.ts", import.meta.url);
@@ -132,7 +131,7 @@ async function briefDesignShots({ shoot, call, home }) {
     await until(`sources for ${state}`, async () => { const v = await call("follow.brief-sources", {}); return !v.checking; }, { tries: 120, every: 250 });
     const m = build(state);
     await write(m);
-    const tapChip = chip ? async page => { await visible(page.getByRole("button", { name: new RegExp(`^${chip}, `) })).click(); await visible(page.getByTestId("follow-up-source-detail")).waitFor({ timeout: 10_000 }); } : null;
+    const tapChip = chip ? async page => { await visible(page.getByRole("button", { name: new RegExp(`^${chip}: `) })).click(); await visible(page.getByTestId("follow-up-source-detail")).waitFor({ timeout: 10_000 }); } : null;
     for (const theme of ["light", "dark"]) {
       await shoot(`brief-${state}-desktop-${theme}`, DESKTOP, theme, open(m));
       await shoot(`brief-${state}-panel-${theme}`, PANEL, theme, open(m, null, PANEL));
