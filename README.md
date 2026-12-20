@@ -85,7 +85,8 @@ from you: your review, a fix, a merge. Pick one and its description, conversatio
 the list, the files as a list or a folder tree with the changed words marked in each patch. Approve, merge, turn on
 auto-merge or add reviewers from a row or for a whole selection, with Undo where it can be undone, and Send fix hands a
 tracked PR's waiting fixes to its agent in one click. Comment on the description, or draw a box on one of its images,
-and send it all as one review. Add your own sections from search words, and drive it all from the keyboard.
+and send it all as one review: on GitHub each comment is its own thread the author can resolve, shown back in place in
+the description, and a press on any quote takes you to its text. Add your own sections from search words, and drive it all from the keyboard.
 
 Hover a PR link anywhere in Follow-up to preview it beside what you're reading: status, checks, reviews and
 description. Group the page by stack to see each stack as one card with its progress, what holds it and one Merge.

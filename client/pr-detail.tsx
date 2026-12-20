@@ -16,7 +16,8 @@ import { ReviewerPicker } from "./reviewers";
 import { RichText } from "./rich-text";
 import { PrImagesContext } from "./text-image";
 import { Raisable } from "./raise-over";
-import { ReviewBodyView, ReviewDescription } from "./pr-review";
+import { QuoteLink, ReviewBodyView, ReviewDescription } from "./pr-review";
+import { descriptionThread } from "../shared/pr-review";
 import { changeNoun, forgeOf, parsePrKey, refOf } from "../shared/forge";
 import { AddCheckToRepairs } from "./check-actions";
 import { prDetailRpc, prImageRpc, prPatchRpc, prThreadRpc } from "../shared/contracts";
@@ -77,13 +78,15 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   const github = forgeOf(s.repo) === "github";
   // Reviews on the description work on both forges (invariants 384, 410); Conversation and Files are GitHub's for now.
   const reviewable = github || forgeOf(s.repo) === "gitlab";
+  const threadAct = useThreadAct(s, description.queryKey);
   // Invariant 443: every image in the PR's words draws from what the daemon read, fitted to the column.
   // Each section is a Raisable (client/raise-over.tsx): what draws past one (the selection's Comment button) takes
   // clicks over the sections after it.
   const reading = description.enabled ? <PrImagesContext.Provider value={description.shown ?? {}}><Raisable style={{ flex: 1, minWidth: 0, gap: 18 }}>
     {description.detail?.limitedUntil && description.detail.limitedUntil > ctx.now ? <Text testID="follow-up-pr-limit" style={[t.body, { color: c.foregroundMuted, maxWidth: READING_MAX }]}>{limitLine(description.detail.limitedUntil)}</Text> : null}
     <Raisable viewRef={anchors?.description} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} onPress={() => ctx.openLink(edit.url)} /> : undefined}>
-      {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
+      {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body}
+        threads={description.detail.threads} files={github ? description.detail.filesTotal || description.detail.files.length : undefined} thread={(th, o) => <ThreadCard ctx={ctx} s={s} thread={th} onAct={threadAct} about={o} />} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <AfterDelay><SkeletonText lines={4} lineHeight={compact ? 20 : 18} color={skeletonColor(c)} widths={["94%", "86%", "90%", "58%"]} label="Reading the description" /></AfterDelay>
         : description.error ? <View style={{ gap: 8, alignItems: "flex-start" }}>
           <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
@@ -176,13 +179,13 @@ export const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
  * Resolve; resolved ones fold. A write updates the read in place (no read again), and the list reads again for its
  * threads column. Resolve and Unresolve move the thread at once and move it back with a toast if GitHub refuses.
  */
-export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: DetailCtx; s: PrSubject; detail: PrDetail; queryKey: readonly unknown[]; shown?: Record<string, string> }) {
-  const { theme, compact } = ctx; const c = theme.colors;
+/** A thread Follow-up sent for the description (invariant NNNN): it draws under its place there, not in Conversation. */
+export const aboutDescription = (t: ReviewThread) => !!descriptionThread(t.comments[0]?.body ?? "");
+
+/** Reply, Resolve and Unresolve on one of the pane's threads, wherever it draws (Conversation, the description). */
+function useThreadAct(s: PrSubject, queryKey: readonly unknown[]) {
   const queryClient = useQueryClient(); const toast = useToast();
-  const write = usePrRpc(prThreadRpc); const read = usePrRpc(prDetailRpc);
-  const [showResolved, setShowResolved] = useKept(`prs:${s.key}:resolved-open`, false);
-  const [paging, setPaging] = useState(false);
-  const { open, resolved } = conversation(detail.threads);
+  const write = usePrRpc(prThreadRpc);
   const put = (thread: ReviewThread) => queryClient.setQueryData<PrDetail>(queryKey, d => d ? { ...d, threads: d.threads.map(x => x.id === thread.id ? thread : x) } : d);
   const act = async (t: ReviewThread, action: ThreadAction, body?: string): Promise<boolean> => {
     // Resolve and Unresolve read as done at once; a refusal puts the thread back.
@@ -199,6 +202,17 @@ export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: De
       return false;
     }
   };
+  return act;
+}
+
+export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: DetailCtx; s: PrSubject; detail: PrDetail; queryKey: readonly unknown[]; shown?: Record<string, string> }) {
+  const { theme, compact } = ctx; const c = theme.colors;
+  const queryClient = useQueryClient(); const toast = useToast();
+  const read = usePrRpc(prDetailRpc); const act = useThreadAct(s, queryKey);
+  const [showResolved, setShowResolved] = useKept(`prs:${s.key}:resolved-open`, false);
+  const [paging, setPaging] = useState(false);
+  const threads = detail.threads.filter(t => !aboutDescription(t));
+  const { open, resolved } = conversation(threads);
   const more = async () => {
     if (!detail.threadsCursor) return;
     setPaging(true);
@@ -209,11 +223,11 @@ export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: De
     finally { setPaging(false); }
   };
   const reviews = detail.reviews ?? [];
-  if (!detail.threads.length && !reviews.length) return null;
+  if (!threads.length && !reviews.length) return null;
   return <View accessibilityLabel="Conversation" testID="follow-up-pr-conversation" style={{ gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
       <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>Conversation</Text>
-      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{conversationCount(detail.threads, detail.threadsTotal, reviews.length)}</Text>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{conversationCount(threads, detail.threadsTotal - (detail.threads.length - threads.length), reviews.length)}</Text>
     </View>
     {reviews.map(r => <SentReviewCard key={r.id} ctx={ctx} s={s} review={r} description={detail.body} shown={shown} />)}
     {open.map(t => <ThreadCard key={t.id} ctx={ctx} s={s} thread={t} onAct={act} />)}
@@ -247,10 +261,12 @@ export function AnchorLine({ ctx, detail, active = "description", onJump, onHeig
   const { theme, compact } = ctx; const c = theme.colors;
   // Each count is what its section holds (invariant 444): Conversation's reviews and every thread, open or resolved,
   // with the ones not loaded yet, as its heading counts them; never "Conversation 0" over a section that lists a review.
-  const talk = (detail.reviews?.length ?? 0) + Math.max(detail.threadsTotal, detail.threads.length);
+  // The description's own threads draw in Description (invariant NNNN), so Conversation doesn't count them.
+  const mine = detail.threads.filter(aboutDescription).length;
+  const talk = (detail.reviews?.length ?? 0) + Math.max(detail.threadsTotal, detail.threads.length) - mine;
   const items: Segment<Anchor>[] = [
     { value: "description", label: "Description" },
-    ...(detail.threads.length || detail.reviews?.length ? [{ value: "conversation" as const, label: "Conversation", count: talk }] : []),
+    ...(talk > 0 ? [{ value: "conversation" as const, label: "Conversation", count: talk }] : []),
     ...(detail.files.length ? [{ value: "files" as const, label: "Files", count: detail.filesTotal || detail.files.length }] : []),
   ];
   return <View onLayout={e => onHeight?.(e.nativeEvent.layout.height)} style={{ minHeight: ANCHOR_H, justifyContent: "center", paddingHorizontal: compact ? 12 : 16, paddingVertical: 8, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>
@@ -524,13 +540,15 @@ function SentReviewCard({ ctx, s, review: r, description, shown }: { ctx: Detail
       {r.url ? <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${changeNoun([s.repo]).site}`} onPress={() => ctx.openLink(r.url)} /> : null}
     </View>
     <View style={{ paddingHorizontal: 12, paddingVertical: 10 }}>
-      <ReviewBodyView c={c} style={tx.body} body={r.body} description={description} shown={shown} />
+      <ReviewBodyView c={c} style={tx.body} body={r.body} description={description} shown={shown} k={s.key} />
     </View>
   </View>;
 }
 
-function ThreadCard({ ctx, s, thread: t, onAct }: { ctx: DetailCtx; s: PrSubject; thread: ReviewThread; onAct: (t: ReviewThread, action: ThreadAction, body?: string) => Promise<boolean> }) {
-  const { theme, compact, now } = ctx; const c = theme.colors; const tx = text(c, compact);
+function ThreadCard({ ctx, s, thread: t, onAct, about }: { ctx: DetailCtx; s: PrSubject; thread: ReviewThread; onAct: (t: ReviewThread, action: ThreadAction, body?: string) => Promise<boolean>;
+  /** A description thread drawn under its place: `gone` when its text left the description, `on` while landed on. */ about?: { gone: boolean; on: boolean } }) {
+  const { theme, compact, now } = ctx; const c = theme.colors; const tx = text(c, compact); const tr = useText();
+  const d = about ? descriptionThread(t.comments[0]?.body ?? "") : null;
   // The reply field and its words survive a view rebuild (invariant 184).
   const [replying, setReplying] = useKept(`prs:${s.key}:${t.id}:replying`, false);
   const [words, setWords] = useKept(`prs:${s.key}:${t.id}:reply`, "");
@@ -547,18 +565,21 @@ function ThreadCard({ ctx, s, thread: t, onAct }: { ctx: DetailCtx; s: PrSubject
   const flip: ThreadAction = t.resolved ? "unresolve" : "resolve";
   const flipWhy = threadRefusal(t, flip);
   const first = t.comments[0];
-  return <View accessibilityLabel={`Thread on ${threadWhere(t)}${t.resolved ? ", resolved" : ""}`} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden", opacity: t.resolved ? 0.85 : 1 }}>
+  const where = d ? tr("prs.review.onDescription") : threadWhere(t);
+  return <View nativeID={`follow-up-review-${t.id}`} accessibilityLabel={`Thread on ${where}${t.resolved ? ", resolved" : ""}`} style={{ borderWidth: 1, borderColor: about?.on ? c.accent : c.border, borderRadius: 8, overflow: "hidden", opacity: t.resolved ? 0.85 : 1 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: c.surface1, borderBottomWidth: 1, borderBottomColor: c.border }}>
-      <Icon name="FileCode" size={13} color={c.foregroundMuted} />
-      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, fontFamily: MONO }}>{threadWhere(t)}</Text>
+      <Icon name={d ? "FileText" : "FileCode"} size={13} color={c.foregroundMuted} />
+      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, fontFamily: d ? undefined : MONO }}>{where}</Text>
       {t.resolved && <Text style={{ color: c.statusSuccess, fontSize: 12, fontWeight: "600" }}>Resolved</Text>}
     </View>
     <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 12 }}>
+      {d && (d.quote || d.image) && <QuoteLink c={c} k={s.key} id={t.id} quote={d.quote} image={d.image} muted={about?.gone} />}
+      {d && about?.gone && <Text style={[tx.meta, { color: c.statusWarning }]}>{tr("prs.review.gone")}</Text>}
       {t.comments.map((m, i) => <View key={m.id} style={{ flexDirection: "row", gap: 8 }}>
         <Disc theme={theme} name={m.name ?? m.author} login={m.author} repo={s.repo} size={20} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{reviewerName({ login: m.author, name: m.name }, s.me ?? [])}<Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · ${ago(now - m.at)}`}</Text></Text>
-          <RichText markdown={c} style={tx.body}>{bodyMarkdown(m.body)}</RichText>
+          <RichText markdown={c} style={tx.body}>{i === 0 && d ? d.words : bodyMarkdown(m.body)}</RichText>
           {i === 0 && t.more > 0 && <Pressable accessibilityRole="link" onPress={() => ctx.openLink(first!.url || s.url)} style={{ alignSelf: "flex-start", minHeight: compact ? 44 : 24, justifyContent: "center" }}>
             <Text style={{ color: c.foregroundMuted, fontSize: 12, textDecorationLine: "underline" }}>{`${t.more} more on ${site}`}</Text>
           </Pressable>}

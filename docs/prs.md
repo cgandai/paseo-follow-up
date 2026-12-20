@@ -828,17 +828,37 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   and Comment…; once a comment or a summary is written it reads **Submit review · N** (docked under a phone's pane, **Submit · N**, so the count always shows, `submitShort`) and opens the **review box** (a
   popover; a sheet on a phone): each comment (a click goes to it), Summary, Comment / Approve / Request changes, Submit
   and Discard review (two clicks). It starts on Approve where the developer's review is asked and on Comment on their own
-  PR, where Approve and Request changes are off with GitHub's reason. **Submit** sends one review (design option A,
-  2026-12-10): the body is the summary, then one `> quote` plus words section per comment in description order, rules
-  between (`reviewBody`), with the verdict and `commit_id` pinned to the head the developer saw; a push since refuses
-  Approve and Request changes ("Commits were pushed since you looked") and keeps everything, while Comment still sends. A pending
-  review the developer started on github.com (the viewer's PENDING review, read in the pane's request and again at
-  Submit) is sent along with `submitPullRequestReview`, its words after the summary; else `addPullRequestReview`. One
-  read of the PR and one write per Submit. A toast follows ("Approved #2210 with 2 comments", Open on GitHub; no Undo:
+  PR, where Approve and Request changes are off with GitHub's reason. **Submit** sends one review in which every
+  comment is its **own resolvable thread** (invariant NNNN, `a-description-comment-is-a-resolvable-thread`): GitHub
+  resolves only threads on files, and "require conversation resolution" counts only those, so each comment on the
+  description or an image is a file-level thread (`addPullRequestReviewThread` with `subjectType: FILE`, never a made-up
+  line). It sits on the image's own file when the image is a changed file (its link ends in the file's path,
+  `imageFile`), else on the first changed file in diff order that still exists (`threadFile`). Its body says plainly
+  what it is about and why it sits there ("**On the PR description, not on this file.** GitHub has no resolvable
+  general comments, so it sits on the first changed file."), then the quote under **From the description:**, the words,
+  and a hidden marker (`<!-- follow-up:description v1 -->`, `threadBody`; an image thread keeps the image and its box
+  marker). The writes, from one read of the PR (its id, state, head, first 100 changed files and the developer's pending
+  review): a pending review (`addPullRequestReview` with no verdict, `commit_id` pinned to the head the developer saw),
+  or the pending review the developer started on github.com (GitHub keeps one per person per PR, so its comments go
+  along); one thread per comment; then `submitPullRequestReview` with the summary (and the pending review's own words
+  after it) and the verdict. Each added thread is marked on its comment (`sent`, the pending review's id), so a Submit
+  that fails between threads keeps everything and Submit again adds only the rest. A PR with no changed files has
+  nowhere for a thread: the composer says so ("No changed files, so this goes in the review's text and can't be
+  resolved") and its comments go as `> quote` sections in the one review body, as before (`reviewBody`). A push since
+  refuses Approve and Request changes ("Commits were pushed since you looked") and keeps everything, while Comment
+  still sends. A toast follows ("Approved #2210 with 2 comments", Open on GitHub; no Undo:
   GitHub can't take a review back), and a failure keeps everything and quotes GitHub. A row with unsent comments reads
   **Submit review · N** and opens the pane's review box; batch Approve, `A` and `pr_batch approve` skip it and say why
-  ("has 2 comments not sent", `unsentWhy`). Agents: `pr_review` (planned; its plan shows the exact body GitHub gets and
-  any refusal; an agent's quote must be in the description as written; refused where Review comments is Fix only or Off,
+  ("has 2 comments not sent", `unsentWhy`). **Sent threads read back in place:** the pane draws each thread Follow-up
+  sent for the description (`descriptionThread`, by its marker) under the paragraph or image it is about
+  (`blockOfThread`), with Reply, Resolve and its resolved state, headed **Description** instead of the file, and leaves it
+  out of Conversation and its count; one whose text left the description sits at the end and says so. **A quote is a
+  link everywhere** (`QuoteLink`, labelled **From the description**: the composer, a Pending card, a sent thread, a sent
+  review's quote, the review box's list): a press scrolls the description to it, marks the quote in the accent and
+  underlined (the CSS Custom Highlight API; other quotes stay a soft highlight, found by their context, `placeOf`),
+  pulses its block once and rings an image (its box drawn), and keeps it marked until another lands or the same quote
+  is pressed again (`landOn`). A quote no longer in the description says so in a toast. Agents: `pr_review` (planned;
+  its plan shows the exact review body, each thread's file and body (`threads`) and any refusal; an agent's quote must be in the description as written; refused where Review comments is Fix only or Off,
   like `pr_reply`), and `pr_detail` returns `review`. Image files in Files come later (the design's part 3).
 - **Reviews on a GitLab merge request** (invariants 409, 410, 411; `server/gitlab-review.ts`, loaded on demand like the
   rest of GitLab, invariant 335): the same comments, box, review box and `pr_review`. The pane's one read is the MR, its
