@@ -1,4 +1,4 @@
-import { Fragment, createContext, useContext, useState, type ReactNode } from "react";
+import { Fragment, createContext, useContext, useState, type ReactNode, type Ref } from "react";
 import { useOpenLink } from "./open-link";
 import { Platform, StyleSheet, View, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
@@ -136,9 +136,14 @@ type RichTextProps = {
   markdown?: Colors;
   /** Drawn inline after the text, inside the same line box (a question's muted number, QuestionTitle), so a clamp cuts it first. */
   trail?: ReactNode;
+  /**
+   * The one <Text> a one-line RichText draws (`plain`, marks, a short clamp): a caller that measures its words (a chip
+   * line's cut, client/line-hover.tsx) holds it directly, so the label costs no wrapper view (tests/home-cost.test.ts).
+   */
+  textRef?: Ref<unknown>;
 };
 
-function RichTextBody({ children, style, linkColor, numberOfLines, selectable, plain = false, accessibilityRole, tooltip, marks, markdown, trail }: RichTextProps) {
+function RichTextBody({ children, style, linkColor, numberOfLines, selectable, plain = false, accessibilityRole, tooltip, marks, markdown, trail, textRef }: RichTextProps) {
   const prs = useContext(PrLinks);
   const open = useOpenLink();
   // An image (`![alt](src)`) is a thumbnail where the text has room for one, else an inline chip: never its raw link.
@@ -146,7 +151,7 @@ function RichTextBody({ children, style, linkColor, numberOfLines, selectable, p
   if (looksLikeMarkdown(children ?? "")) {
     const p: MdProps = { style, linkColor, selectable, colors: markdown, prs, open, thumbs, plain };
     if (plain || trail || marks?.ranges.length || (!markdown && numberOfLines !== undefined && numberOfLines <= INLINE_LINES)) {
-      return <InlineMarkdown source={children ?? ""} numberOfLines={numberOfLines} accessibilityRole={accessibilityRole} tooltip={tooltip} marks={marks} trail={trail} {...p} />;
+      return <InlineMarkdown source={children ?? ""} numberOfLines={numberOfLines} accessibilityRole={accessibilityRole} tooltip={tooltip} marks={marks} trail={trail} textRef={textRef} {...p} />;
     }
     return <MarkdownText source={children ?? ""} numberOfLines={numberOfLines} {...p} />;
   }
@@ -158,7 +163,7 @@ function RichTextBody({ children, style, linkColor, numberOfLines, selectable, p
         ? (part.trim() ? <RichText key={i} style={words} linkColor={linkColor} selectable={selectable} accessibilityRole={accessibilityRole}>{part.trim()}</RichText> : null)
         : <TextImage key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={open} style={words} />)}</View>;
     }
-    return <Text style={[style, wrap]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
+    return <Text ref={textRef as never} style={[style, wrap]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
       {parts.map((part, i) => typeof part === "string"
         ? (plain ? part : linkify(part, prs).map((r, j) => r.url ? <LinkRun key={`${i}.${j}`} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text))
         : <ImageChip key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={plain ? undefined : open} style={textOf(style)} />)}{trail ? trail : null}
@@ -174,7 +179,7 @@ function RichTextBody({ children, style, linkColor, numberOfLines, selectable, p
   const body = linked ? runs.map((r, i) => r.url
       ? <LinkRun key={i} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{mark ? marked(r.text, offsets[i], mark.ranges, mark.colors) : r.text}</LinkRun>
       : mark ? <Text key={i}>{marked(r.text, offsets[i], mark.ranges, mark.colors)}</Text> : r.text) : mark ? marked(children ?? "", 0, mark.ranges, mark.colors) : children ?? "";
-  return <Text style={[style, linked ? wrap : null]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
+  return <Text ref={textRef as never} style={[style, linked ? wrap : null]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
     {trail ? <>{body}{trail}</> : body}
   </Text>;
 }
@@ -341,7 +346,7 @@ function trimEnds(spans: MdSpan[]): MdSpan[] {
  * item after its marker, a code block as inline code. A search hit's `marks` (offsets into the source) highlight the
  * span words they cover.
  */
-function InlineMarkdown({ source, numberOfLines, accessibilityRole, tooltip, marks, trail, ...p }: { trail?: ReactNode; source: string; numberOfLines?: number; accessibilityRole?: "header" | "text"; tooltip?: string; marks?: { ranges: readonly Range[]; colors: Colors } } & MdProps) {
+function InlineMarkdown({ source, numberOfLines, accessibilityRole, tooltip, marks, trail, textRef, ...p }: { trail?: ReactNode; textRef?: Ref<unknown>; source: string; numberOfLines?: number; accessibilityRole?: "header" | "text"; tooltip?: string; marks?: { ranges: readonly Range[]; colors: Colors } } & MdProps) {
   const spans = flatSpans(parseMarkdown(source), numberOfLines === 1 || !!p.plain ? " " : "\n");
   // Each span's words sit in the source in order (escapes aside), so a span's offset is where its words next appear.
   let at = 0;
@@ -357,7 +362,7 @@ function InlineMarkdown({ source, numberOfLines, accessibilityRole, tooltip, mar
     return o;
   });
   const mark = marks?.ranges.length ? (text: string, i: number) => offsets[i]! >= 0 ? marked(text, offsets[i]!, marks.ranges, marks.colors) : text : undefined;
-  return <Text style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
+  return <Text ref={textRef as never} style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
     {trail ? <><Spans spans={spans} mark={mark} {...p} />{trail}</> : <Spans spans={spans} mark={mark} {...p} />}
   </Text>;
 }
