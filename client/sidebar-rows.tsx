@@ -22,7 +22,7 @@ import { FOLLOW_UP_ICON } from "./follow-up-icon";
 import { EndMark, OwnedSidebarRow } from "./sidebar-mark";
 import { NEW_NAME } from "../shared/new-name";
 import { MODE } from "../shared/catch-up";
-import { ROW_ICONS, type RowIcon, SIDEBAR_CARD_ROWS, catchUpRowOn, countRow, oneRowOn, ownedTitle, rowRegistered, sidebarBadges } from "../shared/sidebar-rows";
+import { ROW_ICONS, type RowIcon, SIDEBAR_CARD_ROWS, catchUpRowOn, cornerCountLayout, countRow, oneRowOn, ownedTitle, rowRegistered, sidebarBadges } from "../shared/sidebar-rows";
 import { PRS_NAME } from "../shared/pr-inbox";
 import type { Theme } from "./kit";
 import { hoverTitle } from "./hover-title";
@@ -111,6 +111,7 @@ export const rowHints = (tr: Tr = english) => ({
   prsOff: tr("app.sidebarRows.isOffInSettingsFollowing"),
 } as const);
 
+const PREVIEW_COUNT = cornerCountLayout("preview");
 /** One row of the picture: slides open and fades in when switched on, folds away when off. */
 /** `marked`: a Follow-up row other than Follow-up's own, drawn with the sidebar's mark (invariant 429). */
 function PreviewRow({ theme, on, icon, label, count, gear, marked, reduced, buttons }: { theme: Theme; on: boolean; icon: string | typeof FOLLOW_UP_ICON; label: string; count?: number; gear?: boolean; marked?: boolean; reduced: boolean; buttons?: { icon: RowIcon; count?: number }[] }) {
@@ -124,9 +125,10 @@ function PreviewRow({ theme, on, icon, label, count, gear, marked, reduced, butt
       {typeof icon === "string" ? <Icon name={icon} size={15} color={c.foreground} /> : <Icon icon={icon} size={15} color={c.foreground} />}
       <Text numberOfLines={1} style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "500" }}>{label}</Text>
       {!!count && <View style={{ minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}><Text style={{ color: c.surface0, fontSize: 10, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{count}</Text></View>}
-      {buttons?.map((b, i) => <View key={i} style={{ marginLeft: i ? 2 : 0 }}>
-        <Glyph icon={b.icon} size={13} color={c.foregroundMuted} />
-        {!!b.count && <View style={{ position: "absolute", top: -4, right: -6, minWidth: 12, height: 12, paddingHorizontal: 2, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}><Text style={{ color: c.surface0, fontSize: 8, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{b.count}</Text></View>}
+      {/* Each count beside its icon, at its top-right corner, as the one row draws it (a-count-never-covers-its-icon). */}
+      {buttons?.map((b, i) => <View key={i} style={{ marginLeft: i ? 2 : 0, flexDirection: "row", alignItems: "flex-start", height: PREVIEW_COUNT.button, paddingTop: PREVIEW_COUNT.inset }}>
+        <Glyph icon={b.icon} size={PREVIEW_COUNT.glyph} color={c.foregroundMuted} />
+        {!!b.count && <View style={{ marginLeft: PREVIEW_COUNT.gap, marginTop: PREVIEW_COUNT.top - PREVIEW_COUNT.inset, minWidth: PREVIEW_COUNT.height, height: PREVIEW_COUNT.height, paddingHorizontal: 2, borderRadius: PREVIEW_COUNT.height / 2, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}><Text style={{ color: c.surface0, fontSize: 8, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{b.count}</Text></View>}
       </View>)}
       {gear && <Icon name="Settings" size={12} color={c.foregroundMuted} />}
       {marked && <EndMark theme={theme as never} />}
