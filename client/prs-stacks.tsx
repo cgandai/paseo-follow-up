@@ -8,6 +8,7 @@ import { Platform, View } from "react-native";
 import { Icon, copyText } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { useText } from "./i18n";
+import { hoverTitle } from "./hover-title";
 import { focusRing, type Theme } from "./kit";
 import { isLight, withAlpha } from "./theme";
 import { toneInk } from "./pr-detail";
@@ -85,9 +86,9 @@ export function StackCaption({ theme, compact, stack, elsewhere, left, first }: 
   const name = stackLabel(stack);
   const cue = elsewhereCue(elsewhere, tr);
   const cueNode = useTitle(cue ? elsewhereWords(elsewhere, tr) : "");
-  const copyNode = useTitle(tr("prs.stack.copy"));
+  const copyLabel = tr("prs.stack.copy");
   const line = withAlpha(c.foregroundMuted, isLight(c) ? 0.42 : 0.5);
-  const copy = () => void runAction({ label: tr("prs.stack.copy"), run: () => copyText(stackLines(stack.filter(p => p.state === "OPEN"))), success: tr("prs.stack.copied"), failure: tr("prs.stack.copyFailed") });
+  const copy = () => void runAction({ label: copyLabel, run: () => copyText(stackLines(stack.filter(p => p.state === "OPEN"))), success: tr("prs.stack.copied"), failure: tr("prs.stack.copyFailed") });
   return <View accessibilityRole="header" accessibilityLabel={[tr("prs.stack.tipName", { name }), cue ? elsewhereWords(elsewhere, tr) : ""].filter(Boolean).join(", ")}
     style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 30 : 26, paddingLeft: left, paddingRight: compact ? 12 : 8, paddingTop: 2, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
     {/* The rail's start: from the line's middle down into the block's first row, with a short tick toward the name. */}
@@ -101,8 +102,8 @@ export function StackCaption({ theme, compact, stack, elsewhere, left, first }: 
       <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{cue}</Text>
     </View>}
     <View style={{ flex: 1 }} />
-    <View ref={copyNode} collapsable={false}>
-      <Pressable accessibilityRole="button" accessibilityLabel={tr("prs.stack.copy")} hitSlop={compact ? { top: 8, bottom: 8, left: 8, right: 8 } : 4} onPress={copy}
+    <View collapsable={false}>
+      <Pressable {...hoverTitle(copyLabel)} accessibilityRole="button" accessibilityLabel={copyLabel} hitSlop={compact ? { top: 8, bottom: 8, left: 8, right: 8 } : 4} onPress={copy}
         style={state => ({ ...focusRing(focused(state), c), alignItems: "center", justifyContent: "center", width: 24, height: 22, borderRadius: 5, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}>
         <Icon name="Copy" size={12} color={c.foregroundMuted} />
       </Pressable>
