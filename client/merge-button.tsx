@@ -101,7 +101,7 @@ export function HeldMerges({ workspace: w, theme, compact, now = Date.now(), fra
   return <PrLinksProvider prs={prLinksByNumber(w.prs)}><View accessibilityRole="summary" style={framed ? { paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.border, gap: 6 } : { gap: 6 }}>
     <PagedRows items={held} theme={theme} compact={compact} noun="PRs" row={h => <View key={h.pr.key} style={{ flexDirection: "row", gap: 8 }}>
       <View style={{ paddingTop: 2 }}><Icon name="Clock" size={13} color={c.foregroundMuted} /></View>
-      <RichText linkColor={c.foreground} style={[t.meta, { flex: 1 }]}>{h.line}</RichText>
+      <RichText textRole="ui" linkColor={c.foreground} style={[t.meta, { flex: 1 }]}>{h.line}</RichText>
     </View>} />
   </View></PrLinksProvider>;
 }

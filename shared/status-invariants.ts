@@ -15,7 +15,7 @@ import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspa
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
 import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, pointedQuestions, TASK_DONE, taskCardsFor, taskNeed, turnQuestions, parseAnswerMessage, parseAnswersMessage } from "./questions";
-import { BRIEF_STATES, askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
+import { BRIEF_KINDS, BRIEF_STATES, askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEvent, REASONS, reduce, subagentsOf, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary, type Pr } from "./model";
@@ -38,6 +38,8 @@ import { changeRequestAnswer, reviewAsks as reviewAsksOf, someoneElses, threadsT
 import { needsRepair } from "./attention";
 import { PRESENCE, claimsWorking, taskStatus, waitedAgent, type TaskAgents } from "./task-status";
 import { movable, taskBacking } from "./task-movers";
+import { namedWake, NOTHING_NAMED } from "./parked";
+import { triggerWaits } from "./task-trigger";
 import { cadence, movingReason, OBSERVATION_FRESH_MS, POLL_IDLE_MS, RUNNING_POLL_MS, TICK_MS } from "./poll";
 import { staleUpdatePhase, type UpdatePhase } from "./updates";
 import { foldedAsk, needsYouBlock, onceViolation } from "./needs-block";
@@ -59,6 +61,7 @@ import { questionText } from "./questions";
 import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout, questionColumns, MEASURE_PX, PANE_PX, WIDE_MIN, WIDE_READERS } from "./question-layout";
 import { refOf, prRef, refsIn } from "./forge";
 import { lazySchema } from "./lazy-schema";
+import { cardChecksPr } from "./rerun-checks";
 export { reopenViolations } from "./reopen";
 
 /** Invariants 313 and 314: two invented projects, app and web, one row labelled billing. */
@@ -571,6 +574,24 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "parked-names-its-wake",
+    why: "2026-12-16: 18 asks sat as waiting or working with nothing that would ever move them (11 on the developer, 7 on upstream work nobody watched), a merge trigger on a task with no PRs read \"Check-back set\" for days, and a question answered \"later\" never came back. A trigger counts as moving a task only while it can still fire, and a waiting task that names no wake (a time, its PRs, waitsFor, a question) says so on its row instead of reading as parked.",
+    check(w, now) {
+      if (w.taskMovers === false || w.parkedWakes === false) return null;
+      const agents = w.taskAgents ?? {};
+      for (const o of followUpObligations(w)) {
+        if (!movable(o)) continue;
+        const b = taskBacking(o, w, agents, now);
+        if (b.movers.some(m => m.kind === "time") && !triggerWaits(o, w, now)) return `task ${o.id} counts a trigger that can no longer fire as moving it`;
+        if (o.status !== "waiting" || o.movedTo) continue;
+        const s = taskStatus(o, w, agents, now);
+        if (!namedWake(o, w, now) && !b.leaf && !b.movers.length && !s.text.startsWith(NOTHING_NAMED) && !o.trigger?.notSent && !["Queued", "Sent", "Ready to send"].includes(s.text)) return `waiting task ${o.id} names no wake but reads "${s.text}"`;
+        if (s.text.startsWith(NOTHING_NAMED) && (namedWake(o, w, now) || b.movers.length)) return `waiting task ${o.id} reads "${s.text}" while something wakes it`;
+      }
+      return null;
+    },
+  },
+  {
     id: "a-queue-claim-is-a-fact",
     why: "2026-12-16: two tasks said their PR was \"with the captain\" when no agent had registered or watched it. A row says a PR is with an agent only when that agent registered the PR and runs (shared/task-movers.ts); otherwise the PR is no mover and the row says what is true.",
     check(w, now) {
@@ -933,6 +954,21 @@ export const INVARIANTS: Invariant[] = [
         const a = q.answer;
         if (!a?.words?.trim() || isOther(a.choice) || !q.options.some(o => o.letter === a.choice)) continue;
         if (parseAnswerMessage(answerMessage(q, a.choice, a.words))?.words !== a.words.trim()) return `${q.id}'s note on ${a.choice} doesn't reach the agent`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "a-checks-action-names-its-own-pr",
+    why: "2026-12-17, the developer: an action card asking them to renew a login (a task with no PR) showed \"Rerun failed checks\", because the card fell back to its workspace's only failing PR. A card's checks actions speak only for the PR the card names; a card naming none gets them only when it states no ask of its own (cardChecksPr).",
+    check(w) {
+      for (const kind of BRIEF_KINDS) {
+        const own = cardChecksPr({ kind, factsPr: null, moves: [], links: [] }, w.prs);
+        if (own && kind !== "unknown") return `a ${kind} card naming no PR offers checks actions for ${own.key}`;
+        for (const named of w.prs) {
+          const got = cardChecksPr({ kind, factsPr: null, moves: [], links: [{ pr: named.key }] }, w.prs);
+          if (got && got.key !== named.key) return `a ${kind} card about ${named.key} offers checks actions for ${got.key}`;
+        }
       }
       return null;
     },

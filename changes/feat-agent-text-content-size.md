@@ -1,0 +1,1 @@
+- A question's background, its options and every other line an agent writes in Follow-up now follow Paseo's Content size, not only its formatted messages.
