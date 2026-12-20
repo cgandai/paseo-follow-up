@@ -26,6 +26,10 @@ export async function loadPictures(items: readonly PictureInput[], o: {
     const label = item.path ?? item.hash ?? "picture";
     const name = label.split(/[\\/]/).pop() || label;
     const missing = (why: string): OutPicture => ({ missing: why, name, ...caption });
+    // Each picture on its own: one that fails in any way (a folder where a file was, a store that won't open) is
+    // named with its caption, and the others still go.
+    return one().catch((error: unknown) => missing(`${label} can't be read: ${String((error as Error)?.message ?? error).slice(0, 120)}`));
+    async function one(): Promise<OutPicture> {
     let abs: string;
     if (item.hash) {
       const found = await o.cardFile(item.hash);
@@ -38,6 +42,7 @@ export async function loadPictures(items: readonly PictureInput[], o: {
     const found = await resolveInside(o.root, item.path);
     if (!found.ok) return missing(found.reason.replace("outside the workspace", "outside your folder"));
     return read(found.abs, name, item.path, caption, missing);
+    }
   }));
 }
 
@@ -75,10 +80,10 @@ export function cardAlbum(card: { blocks: readonly unknown[] }, max: number): { 
   for (const b of card.blocks as { type?: string; items?: Item[] }[]) {
     if (b.type !== "media") continue;
     for (const i of b.items ?? []) {
-      if (i.before && image(i.before) && image(i.src)) {
-        all.push({ hash: i.before.hash, ...words(i.label, i.caption, "before") });
-        all.push({ hash: i.src.hash, ...words(i.label, undefined, "after") });
-      } else if (image(i.src)) all.push({ hash: i.src.hash, ...words(i.label, i.caption) });
+      // A before/after pair: each side on its own (one can be missing while the other is there), before first.
+      const pair = !!i.before;
+      if (pair && image(i.before)) all.push({ hash: i.before.hash, ...words(i.label, i.caption, "before") });
+      if (image(i.src)) all.push({ hash: i.src.hash, ...words(i.label, pair && image(i.before) ? undefined : i.caption, pair ? "after" : undefined) });
     }
   }
   return { pictures: all.slice(0, max), left: Math.max(0, all.length - max) };

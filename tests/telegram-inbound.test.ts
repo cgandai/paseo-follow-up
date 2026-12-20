@@ -739,6 +739,7 @@ test("pictures (1077, #1076): a decision with pictures goes as the album, then t
   assert.equal(fake.sent.length, texts + 1, "then the question, as its own message");
   const card = fake.sent.at(-1)!;
   assert.match(card.text, /Which app icon\?/);
+  assert.ok(fake.pictures[0].messageIds.every(id => id < card.message_id), "the album comes before the question");
   assert.deepEqual((card.options as { reply_markup: { inline_keyboard: { callback_data: string }[][] } }).reply_markup.inline_keyboard.flat().map(b => b.callback_data), ["qa:p1:A", "qa:p1:B"], "its buttons under the question, not the album");
 
   fake.push({ callback_query: { id: "c9", from, message: card, data: "qa:p1:B" } });
@@ -754,4 +755,69 @@ test("outbound: a decision's button labels pass the filter as plain text, its se
   await inbound.edit(DANA, sent.messageId!, "You chose <b>A</b>.");
   assert.deepEqual(seen, [["<b>Which cache?</b>", "html"], ["A. Keep R&D's", "plain"], ["You chose <b>A</b>.", "html"]]);
   assert.equal(fake.edits.length, 1);
+});
+
+test("pictures (1077, #1076): every part is in order, threaded the moment it goes, and its record never answers for a caller's key", async t => {
+  const { fake, inbound, delivered } = await line(t);
+  // Order: bare pictures first, then the text; pictures with their own captions after the text.
+  await inbound.reply(DANA, `Notes: ${"x".repeat(1100)}`, "k-order-bare", SENDER, null, [], [pic(31)]);
+  assert.ok(fake.pictures.at(-1)!.messageIds[0] < fake.sent.at(-1)!.message_id, "the bare picture, then the words");
+  await inbound.reply(DANA, "Pick one", "k-order-own", SENDER, null, [], [pic(32, "A"), pic(33, "B")]);
+  assert.ok(fake.sent.at(-1)!.message_id < fake.pictures.at(-1)!.messageIds[0], "the words, then the captioned album");
+
+  // A part's record is not a caller's key: "k|text" after "k" is its own message.
+  await inbound.reply(DANA, "first", "k", SENDER);
+  const other = await inbound.reply(DANA, "second", "k|text", SENDER);
+  assert.equal(other.duplicate, undefined);
+  assert.equal(fake.sent.at(-1)!.text, "second");
+
+  // The text went, the upload failed (retry later): a reply to the text already goes to the sender.
+  fake.fail("sendMediaGroup", 502, "Bad Gateway");
+  await assert.rejects(inbound.reply(DANA, "Two banners", "k-thread", SENDER, null, [], [pic(34, "Wide"), pic(35, "Tall")]));
+  fake.push(text("the wide one", { reply_to_message: { message_id: fake.sent.at(-1)!.message_id, date: 1_700_000_000, chat: { id: DANA, type: "private" } } }));
+  await until(() => delivered.length === 1, "the reply delivered");
+  assert.deepEqual(delivered[0].target, SENDER);
+});
+
+test("pictures (1077, #1076): a missing picture's caption still reaches the developer, every note is in the result, and a long note is split, never cut", async t => {
+  const { fake, inbound } = await line(t);
+  const r = await inbound.reply(DANA, "Logos", "k-gone-caption", SENDER, null, [], [pic(41, "A: new"), { missing: "gone.png: no such file", name: "gone.png", caption: "B: choose the blue one" }]);
+  assert.match(fake.sent.at(-1)!.text, /B: choose the blue one/);
+  assert.deepEqual(r.notes, ["(1 picture couldn't be sent: gone.png: no such file)"]);
+
+  fake.fail("sendPhoto", 400, "Bad Request: PHOTO_INVALID_DIMENSIONS");
+  const refused = await inbound.reply(DANA, "Banner", "k-refused-notes", SENDER, null, [], [pic(42)]);
+  assert.deepEqual(refused.notes, ["(1 picture couldn't be sent: Bad Request: PHOTO_INVALID_DIMENSIONS)"]);
+
+  const reasons = Array.from({ length: 10 }, (_, i) => ({ missing: `missing/${String(i).repeat(450)}.png: no such file`, name: `${i}.png` }));
+  const before = fake.sent.length;
+  await inbound.reply(DANA, "Ten gone", "k-long-note", SENDER, null, [], reasons);
+  const sent = fake.sent.slice(before).map(m => m.text);
+  assert.ok(sent.length > 1, "split into more than one message");
+  assert.ok(sent.every(m => m.length <= 4096), "each within Telegram's limit");
+  for (const r of reasons) assert.ok(sent.join("").includes(r.missing.slice(0, 40)), "every reason is there");
+});
+
+test("pictures (1077, #1076): a retry whose words changed sends the new words; one that didn't sends nothing twice", async t => {
+  const root = await tempDir(t, "tg-in-plan-");
+  const texts: string[] = [];
+  let albums = 0, id = 7000, failNext = 0;
+  const api = {
+    sendMessage: async (_chat: number, text: string) => { texts.push(text); if (failNext > 0 && --failNext === 0) throw new TelegramError(502, "Bad Gateway"); return { message_id: ++id }; },
+    sendPhoto: async () => { albums++; return { message_id: ++id }; },
+  };
+  const { inbound } = bare(t, root, { withApi: async fn => fn(api as never) });
+  const buttons = [[{ text: "A. Keep", data: "qa:r1:A" }]];
+  // The note goes, then the question fails; the retry finds the picture's reason changed (the file moved meanwhile).
+  failNext = 2;
+  await assert.rejects(inbound.reply(DANA, "Which logo?", "k-plan", SENDER, null, buttons, [pic(51), { missing: "old.png: no such file", name: "old.png" }]));
+  assert.equal(texts.length, 2, "the note, then the failed question");
+  const r = await inbound.reply(DANA, "Which logo?", "k-plan", SENDER, null, buttons, [pic(51), { missing: "old.png: can't be read", name: "old.png" }]);
+  assert.ok(texts.slice(2).some(m => m.includes("can't be read")), "the changed note is sent, not skipped as already sent");
+  assert.equal(albums, 1, "the unchanged picture isn't sent again");
+  assert.equal(texts.at(-1), "Which logo?");
+  assert.equal(r.messageId, id, "the question is the result");
+  // The same call once more: everything is there, nothing goes again.
+  const again = await inbound.reply(DANA, "Which logo?", "k-plan", SENDER, null, buttons, [pic(51), { missing: "old.png: can't be read", name: "old.png" }]);
+  assert.equal(again.duplicate, true);
 });

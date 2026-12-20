@@ -84,7 +84,15 @@ export class TelegramDecisions {
       const text = botText.decision(await this.o.name(workspaceId), { title: q.title, question: q.question, options, recommend: q.recommend ?? null });
       const buttons = options.map(o => [{ text: botText.decisionButton(o, q.recommend), data: `qa:${token}:${o.letter}` }]);
       const pictures = this.o.pictures ? await this.o.pictures(workspaceId, q).catch(error => { this.o.log?.(`telegram: a decision's pictures couldn't be read: ${String((error as Error)?.message ?? error).slice(0, 200)}`); return []; }) : [];
-      const messageId = await this.o.send(route, text, `decision:${workspaceId}:${q.id}`, agentId, buttons, pictures).catch(error => { this.o.log?.(`telegram: a decision couldn't go to Telegram: ${String((error as Error)?.message ?? error).slice(0, 200)}`); return null; });
+      const key = `decision:${workspaceId}:${q.id}`;
+      // The album failing (a network error, or anything else that throws) never keeps the question off Telegram: it
+      // goes alone under the same key (a refused album already falls back to its words inside the send).
+      const send = (with_: readonly OutPicture[]) => this.o.send(route, text, key, agentId, buttons, with_);
+      const messageId = await send(pictures).catch(error => {
+        if (!pictures.length) throw error;
+        this.o.log?.(`telegram: a decision's pictures couldn't go; the question goes alone: ${String((error as Error)?.message ?? error).slice(0, 200)}`);
+        return send([]);
+      }).catch(error => { this.o.log?.(`telegram: a decision couldn't go to Telegram: ${String((error as Error)?.message ?? error).slice(0, 200)}`); return null; });
       if (messageId === null) return false;
       const now = this.now();
       s.open = [...s.open.filter(x => x.settled === null || now - x.settled < KEEP_MS), { token, chatId: route.chatId, bot: route.bot, messageId, workspaceId, questionId: q.id, agentId, text, options, at: now, settled: null }].slice(-KEPT);

@@ -192,10 +192,15 @@ until a message arrives and reaches whichever agent the developer routed to.
     caption (one message). Otherwise it goes on its own: before pictures that have captions, after bare ones.
   - **Nothing cut, nothing silently dropped.** A caption over 1024 characters (as shown) leaves its picture bare and
     follows as text. A picture Telegram refuses (a 4xx) or one that couldn't be read is named in a note after the
-    pictures, with the words that rode on it (`botText.picturesFailed`); the result says `fallback`, `pictures`
-    (how many went) and `notes`. A network failure throws; each part (text, pictures, the words after) is recorded
-    once sent, so the retry under the same key sends only what's missing.
-  - **Replies come back** from any picture of an album, like from the text.
+    pictures, with the words that rode on it (`botText.picturesFailed`), and so is the caption of one that couldn't
+    be read; a note longer than a message is split, never cut. The result says `fallback`, `pictures` (how many went)
+    and `notes` (every note sent). A network failure throws; each part (text, pictures, the words after) is recorded
+    once sent under the key and a digest of what it sent, so the retry under the same key sends only what's missing,
+    and words that changed meanwhile go instead of being skipped. A part's record never answers for a caller's key.
+  - **The tool keeps its own image shape.** An agent tool's `images` are read as local files only when the tool takes
+    the shared path list (`imagePaths`); `telegram_send`'s objects reach its handler as given.
+  - **Replies come back** from any picture of an album, like from the text, from the moment each part is sent (a later
+    part failing never changes where an answer to an earlier one goes).
 
 ### Answers come back
 
@@ -256,7 +261,9 @@ A decision asked while the developer is on Telegram is answered there (`a-decisi
   images sends them first, as one photo or one album (at most 10, by hash, as `telegram_send`'s card pictures are, each
   captioned with its label and caption; a before/after pair is two), then the question as its own message: an album
   can't carry buttons, and a press settles that message. Videos stay on the card. A picture that can't be read or
-  that Telegram refuses is named in a note before the question, never dropped silently.
+  that Telegram refuses is named in a note before the question, never dropped silently; a before image goes even when
+  its after is missing. When the album can't go at all (a network failure), the question still goes, alone, under the
+  same key.
 - **Answered like the card.** A press, a reply with an option's letter, or a reply in the developer's own words (the
   card's Something else, `other` with those words) calls `Engine.answer` as the developer: recorded and sent through
   the message queue exactly as Paseo's card sends it. Only a paired person's press counts. The message keeps the

@@ -135,3 +135,18 @@ test("decisions (1077, #1076): a decision whose card has pictures sends them wit
   await bare.forward(ROUTE, "agent-uploads", "ws-uploads", Q);
   assert.deepEqual(plain[0].pictures, [], "no pictures hook: text only, as before");
 });
+
+test("decisions (1077, #1076): when the album can't go (a retryable failure), the question still goes, alone, under the same key", async t => {
+  const album: OutPicture[] = [{ bytes: new Uint8Array([1]), name: "a.png", mime: "image/png" }];
+  const directory = await tempDir(t, "decisions-album-");
+  const tries: { key: string; pictures: number }[] = [];
+  const d = new TelegramDecisions({
+    directory, bot: async () => BOT, token: () => "toka",
+    send: async (_route, _text, key, _agentId, _buttons, pictures) => { tries.push({ key, pictures: pictures.length }); if (pictures.length) throw new Error("Telegram: 502 Bad Gateway"); return 41000; },
+    edit: async () => undefined, answer: async () => undefined, name: async () => "acme uploads",
+    pictures: async () => album,
+  });
+  assert.equal(await d.forward(ROUTE, "agent-uploads", "ws-uploads", Q), true, "the question is on Telegram");
+  assert.deepEqual(tries, [{ key: "decision:ws-uploads:Q7", pictures: 1 }, { key: "decision:ws-uploads:Q7", pictures: 0 }]);
+  assert.equal(await d.press(CHAT, "qa:toka:A"), "Sent: A. Retry twice", "and it answers like any other");
+});

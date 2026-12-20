@@ -77,3 +77,21 @@ test("pictures (1077, #1076): a card's images make one album, in order, captione
   assert.equal(cut.left, 2);
   assert.deepEqual(cardAlbum({ blocks: [{ type: "table" }] }, 10), { pictures: [], left: 0 });
 });
+
+test("pictures (1077, #1076): one picture failing to read is named; the others still go (a folder where a file was, a card copy that can't open)", async t => {
+  const root = await tempDir(t, "tg-pic-each-");
+  await writeFile(join(root, "round.png"), PNG);
+  await mkdir(join(root, "now-a-folder.png"));
+  const cardFile = async (hash: string) => { if (hash === "dead") throw new Error("cards store unreadable"); return null; };
+  const got = await loadPictures([{ path: "round.png" }, { path: "now-a-folder.png", caption: "B: keep me" }, { hash: "dead", caption: "C" }], { root, cardFile });
+  assert.equal(got.length, 3);
+  assert.ok("bytes" in got[0], "the readable one still goes");
+  assert.ok("missing" in got[1] && got[1].caption === "B: keep me", "named, its caption kept");
+  assert.ok("missing" in got[2] && got[2].caption === "C");
+});
+
+test("pictures (1077, #1076): a card's before image goes even when its after is missing", () => {
+  const img = (hash: string) => ({ hash, mime: "image/png", bytes: 10, name: `${hash}.png` });
+  const card = { blocks: [{ type: "media", id: "b1", items: [{ src: { missing: "after.png: no such file", name: "after.png" }, before: img("bb01"), label: "Header", caption: "old look" }] }] };
+  assert.deepEqual(cardAlbum(card, 10).pictures, [{ hash: "bb01", caption: "<b>Header</b> before: old look" }]);
+});

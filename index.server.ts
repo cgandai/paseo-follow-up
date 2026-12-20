@@ -2139,8 +2139,7 @@ export default function contribute(server: PluginServerContext) {
       pictures = await loadPictures(images, { root, cardFile: hash => cards.pictureFile(hash) });
     }
     const result = await inbound.reply(chatId, text ?? "", `${actorBy(actor)}:${key}`, target, null, [], pictures);
-    const notes = pictures.flatMap(p => "missing" in p ? [p.missing] : []);
-    return notes.length && !result.duplicate ? { ...result, notes } : result;
+    return result; // its notes name every picture that didn't go (unreadable or refused), as the developer read them
   });
   handle(rpc.sendToPaseoRpc, async ({ fresh }) => sendToPaseo.view(!!fresh));
   handle(rpc.setUpSendToPaseoRpc, async ({ action }) => action === "install" ? sendToPaseo.install() : sendToPaseo.enable());
