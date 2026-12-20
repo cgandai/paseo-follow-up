@@ -219,8 +219,17 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
   `BriefBody` and `QuestionBody` right after the reason, shows it on every surface: the command verbatim, wrapped at
   spaces and never cut, Copy, and Open in terminal, which creates a terminal tab named after the command in the
   workspace on its own host (`ownerPaseoFor`, `hostIdFor`), writes the command without a newline, and focuses the tab
-  through the app (`openInTerminal`). The card then says it was typed; the developer presses Enter. A second press
-  focuses the same tab without typing again. Hosts that can't create or focus a terminal hide the button; phones keep it.
+  through the app (`openInTerminal`). The developer presses Enter. A second press focuses the same tab without typing
+  again. Hosts that can't create or focus a terminal hide the button; phones keep it.
+- **Open in terminal lands on the tab it typed into** (`open-in-terminal-lands-on-typed-tab`). A focus call that
+  returns is not proof: Paseo's plugin `focus()` returns nothing, and on 2026-12-20 it left an older terminal tab in
+  front while the card said "Typed in the terminal". After focusing, `openInTerminal` reads which tab Paseo's
+  workspace layout has in front (`useWorkspaceLayout`, `terminalInFront`: the focused tab is the `paseo/terminal`
+  panel for this terminal id), brings the tab forward itself while another is in front (`front`: focused where it
+  is, moved out of a hidden Explorer), and reads again before typing and once after. The card's line follows
+  `typedClaim`: "Typed in the terminal" only for a confirmed landing; it names the tab when the layout can't tell
+  (another host's workspace) and says it isn't in front after a real miss. The app's terminal list is read for the
+  workspace's own host only (`useTerminals({ hosts })`): unscoped, another host's terminal error emptied it.
 - **A source line only when it says something** (`a-source-line-says-something`). `sourceLine` is null unless it
   says where to act (a permission's prompt, a subagent's view) or why Follow-up couldn't act (Session Guard found no
   account, no reviewers set). With one, phones show it right after the header row (no ⓘ) and desktop as the footer;
