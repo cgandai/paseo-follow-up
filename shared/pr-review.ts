@@ -50,6 +50,11 @@ export const reviewCommentSchema = lazySchema(() => z.object({
   by: z.string().max(200),
   /** The agent's title, for the card's "Added by ...". */
   byName: z.string().max(200).optional(),
+  /**
+   * The pending GitHub review this comment's thread was already added to (a Submit that failed after it): a retry on
+   * the same pending review skips it instead of adding the thread twice.
+   */
+  sent: z.string().max(200).optional(),
 }));
 export type ReviewComment = z.infer<typeof reviewCommentSchema>;
 /** One PR's unsent review: the summary, the comments, and the head the developer saw when they started it. */
@@ -95,6 +100,8 @@ export const reviewPlanSchema = lazySchema(() => z.object({
   where: z.string().optional(),
   event: z.enum(REVIEW_EVENTS).optional(), body: z.string().optional(), comments: z.number(), onGithub: z.number(),
   /** The head the review is pinned to. */ head: z.string().optional(),
+  /** GitHub: each comment's own resolvable thread, the file it sits on and its exact body (invariant 1122). */
+  threads: z.array(z.object({ path: z.string(), body: z.string() })).optional(),
 }));
 export type ReviewPlan = z.infer<typeof reviewPlanSchema>;
 /** `warning`: what didn't go though the rest did (GitLab: the comments published, the approval refused). */
@@ -342,6 +349,85 @@ export function gitlabPlanBody(repo: string, summary: string, comments: readonly
     summary.trim() ? `with the summary:\n${summary.trim()}` : "with no summary", state ? `reviewer state: ${state}` : "", event === "approve" ? "then approve, pinned to the head you saw" : ""].filter(Boolean).join("; ");
   return [...notes, publish].join(REVIEW_RULE);
 }
+
+// ---------- description comments as resolvable threads (invariant 1122) ----------
+
+/**
+ * GitHub resolves only threads on files, and "require conversation resolution" counts only those, so each comment on the
+ * description or one of its images is sent as its own file-level thread (`subjectType: FILE`, no line) in the review.
+ * The hidden marker lets Follow-up draw the thread back at its place in the description.
+ */
+export const DESCRIPTION_MARKER = "<!-- follow-up:description v1 -->";
+const NO_GENERAL = "GitHub has no resolvable general comments, so it sits on the first changed file.";
+export const FROM_DESCRIPTION = "From the description:";
+/** One changed file as Submit reads it: its path and GitHub's change word. */
+export type DiffFile = { path: string; change?: string };
+
+/** The changed file a description image is (its link names the file's path), or null. The longest path wins. */
+export function imageFile(src: string, files: readonly DiffFile[]): string | null {
+  let s = src.split(/[?#]/)[0] ?? "";
+  try { s = decodeURI(s); } catch { /* a bad escape stays as written */ }
+  s = s.replace(/^\.\//, "");
+  let best: string | null = null;
+  for (const f of files) if (f.path && (s === f.path || s.endsWith(`/${f.path}`)) && (!best || f.path.length > best.length)) best = f.path;
+  return best;
+}
+/**
+ * The file a comment's thread sits on: an image that is a changed file sits on that file (`own`), anything else on the
+ * first changed file in diff order that still exists (a removed file only when nothing else changed). Null: no files,
+ * the review's body carries it as before.
+ */
+export function threadFile(c: Pick<ReviewComment, "image">, files: readonly DiffFile[]): { path: string; own: boolean } | null {
+  if (!files.length) return null;
+  const own = c.image ? imageFile(c.image.src, files) : null;
+  if (own) return { path: own, own: true };
+  return { path: (files.find(f => f.change !== "removed") ?? files[0]!).path, own: false };
+}
+/** A description comment's thread body: what it is about and why it sits on this file, the quote labelled, the words, the marker. */
+export function threadBody(c: Pick<ReviewComment, "quote" | "image" | "body">, file: { own: boolean }, index?: number): string {
+  if (c.image) {
+    const lead = file.own ? "**On this image, as the PR description shows it.**" : `**On an image in the PR description, not on this file.** ${NO_GENERAL}`;
+    return `${lead}\n\n${imageSection(c.image, c.body, index ?? c.image.index)}\n${DESCRIPTION_MARKER}`;
+  }
+  return `**On the PR description, not on this file.** ${NO_GENERAL}\n\n**${FROM_DESCRIPTION}**\n${quoteMarkdown(c.quote?.exact ?? "")}\n\n${c.body.trim()}\n${DESCRIPTION_MARKER}`;
+}
+/** Each comment's thread in description order, or none when the PR has no changed files. */
+export function descriptionThreads(comments: readonly Pick<ReviewComment, "quote" | "image" | "body" | "at">[], description: string, files: readonly DiffFile[]): { path: string; body: string }[] {
+  if (!files.length) return [];
+  return inDescriptionOrder(comments, description).map(c => {
+    const f = threadFile(c, files)!;
+    return { path: f.path, body: threadBody(c, f, c.image ? imageIn(description, c.image)?.index : undefined) };
+  });
+}
+
+export type DescriptionThread = { quote?: string; image?: { index: number; src: string; alt: string; box?: Box }; words: string };
+/** A thread Follow-up sent for the description, read back from its first comment; null for any other thread. */
+export function descriptionThread(body: string): DescriptionThread | null {
+  if (!body.includes(DESCRIPTION_MARKER)) return null;
+  const rest = body.replace(DESCRIPTION_MARKER, "").trim().replace(/^\*\*On [^*\n]*\*\*[^\n]*\n+/, "");
+  const marker = parseBoxMarker(rest); const img = /<img\b[^>]*\bsrc="([^"]+)"[^>]*>/i.exec(rest);
+  if (marker && img) {
+    const unattr = (v: string) => v.replace(/&lt;/g, "<").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+    const alt = /\balt="([^"]*)"/i.exec(img[0])?.[1] ?? "";
+    return { image: { index: marker.image, src: unattr(img[1]!), alt: unattr(alt), ...(marker.box ? { box: marker.box } : {}) }, words: drawnWords(rest.replace(img[0], "").replace(MARKER, "").trim()) };
+  }
+  const m = new RegExp(`^\\*\\*${FROM_DESCRIPTION}\\*\\*\\n((?:>[^\\n]*(?:\\n|$))+)`).exec(rest);
+  if (!m) return { words: rest };
+  return { quote: m[1]!.split("\n").map(l => l.replace(/^> ?/, "")).join("\n").trim(), words: rest.slice(m[0].length).trim() };
+}
+
+/** Which description block a sent thread belongs under (-1: its text or image isn't in the description any more). */
+export function blockOfThread(blocks: readonly { source: string; plain: string }[], t: DescriptionThread): number {
+  if (t.image) return blockOfImage(blocks, t.image.src);
+  return t.quote ? blockOfQuote(blocks, { exact: t.quote, prefix: "", suffix: "" }) : -1;
+}
+
+/** What Undo sends to put a deleted comment back: its quote with its context, or its image and box, and its words. */
+export function restoreAct(c: Pick<ReviewComment, "quote" | "image" | "body">): Pick<ReviewAct, "op" | "quote" | "image" | "box" | "body"> {
+  return c.image ? { op: "add", image: c.image.index, ...(c.image.box ? { box: c.image.box } : {}), body: c.body } : { op: "add", quote: c.quote, body: c.body };
+}
+/** Where the composer keeps its words: per PR and per quote, so Esc keeps a draft and the same quote brings it back. */
+export const composeKey = (key: string, q: Pick<Quote, "exact" | "prefix" | "suffix">) => `pr-review:${key}:compose:${fold(q.prefix)}|${fold(q.exact).slice(0, 200)}|${fold(q.suffix)}`;
 
 // ---------- refusals and words ----------
 
