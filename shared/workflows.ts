@@ -102,7 +102,7 @@ const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").re
 /** Adds a workflow with a unique id and name (a number added on a clash) and returns it. */
 function add(config: PrWorkflowConfig, name: string, s: WorkflowSettings): Workflow {
   const names = new Set(config.workflows.map(w => w.name.toLowerCase())); const ids = new Set(config.workflows.map(w => w.id));
-  let unique = name.trim().slice(0, 40); for (let n = 2; names.has(unique.toLowerCase()); n++) unique = `${name.trim().slice(0, 36)} ${n}`;
+  let unique = name.trim().slice(0, 40); for (let n = 2; names.has(unique.toLowerCase()); n++) unique = `${name.trim().slice(0, 36)} ${n}`; // blind-cut-ok: a workflow name is a key, kept unique
   let id = slug(unique); for (let n = 2; ids.has(id); n++) id = `${slug(unique)}-${n}`;
   const w: Workflow = { id, name: unique, ...settingsOf(s) };
   config.workflows.push(w);
@@ -209,7 +209,7 @@ export function editWorkflow(config: PrWorkflowConfig, ref: string, patch: Workf
     const name = patch.name.trim();
     if (!name) throw new Error("A workflow needs a name.");
     if (config.workflows.some(x => x !== w && x.name.toLowerCase() === name.toLowerCase())) throw new Error(`There is already a workflow named "${name}".`);
-    w.name = name.slice(0, 40);
+    w.name = name.slice(0, 40); // blind-cut-ok: a workflow name is a key, kept unique
   }
   Object.assign(w, defined({ ...patch, name: undefined }));
 }

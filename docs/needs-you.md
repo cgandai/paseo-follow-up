@@ -219,8 +219,17 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
   `BriefBody` and `QuestionBody` right after the reason, shows it on every surface: the command verbatim, wrapped at
   spaces and never cut, Copy, and Open in terminal, which creates a terminal tab named after the command in the
   workspace on its own host (`ownerPaseoFor`, `hostIdFor`), writes the command without a newline, and focuses the tab
-  through the app (`openInTerminal`). The card then says it was typed; the developer presses Enter. A second press
-  focuses the same tab without typing again. Hosts that can't create or focus a terminal hide the button; phones keep it.
+  through the app (`openInTerminal`). The developer presses Enter. A second press focuses the same tab without typing
+  again. Hosts that can't create or focus a terminal hide the button; phones keep it.
+- **Open in terminal lands on the tab it typed into** (`open-in-terminal-lands-on-typed-tab`). A focus call that
+  returns is not proof: Paseo's plugin `focus()` returns nothing, and on 2026-12-20 it left an older terminal tab in
+  front while the card said "Typed in the terminal". After focusing, `openInTerminal` reads which tab Paseo's
+  workspace layout has in front (`useWorkspaceLayout`, `terminalInFront`: the focused tab is the `paseo/terminal`
+  panel for this terminal id), brings the tab forward itself while another is in front (`front`: focused where it
+  is, moved out of a hidden Explorer), and reads again before typing and once after. The card's line follows
+  `typedClaim`: "Typed in the terminal" only for a confirmed landing; it names the tab when the layout can't tell
+  (another host's workspace) and says it isn't in front after a real miss. The app's terminal list is read for the
+  workspace's own host only (`useTerminals({ hosts })`): unscoped, another host's terminal error emptied it.
 - **A source line only when it says something** (`a-source-line-says-something`). `sourceLine` is null unless it
   says where to act (a permission's prompt, a subagent's view) or why Follow-up couldn't act (Session Guard found no
   account, no reviewers set). With one, phones show it right after the header row (no ⓘ) and desktop as the footer;
@@ -717,6 +726,25 @@ chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) un
   removes every member, and its Undo brings them all back.
 - **Agents.** The group's one action is `add_reviewers` with the PRs as a list (`list_prs needs_reviewers` finds them).
 
+## One request, one item (invariant 1096)
+
+One request reaches the developer as one item, whichever source carries it (`shared/one-ask.ts` `alertCard`,
+`shared/attention.ts` `alertsOnCards`, `client/card-alert.tsx`):
+
+- **Another plugin's item about a blocked task's ask is that task's card.** When an item sent through
+  `follow.attention-set` names an agent, and exactly one open card of a blocked task that agent asked (or whose task it
+  made) names everything the item's title names (the server, the service: "Sign in to Skyhost" names "skyhost"), the two
+  are one item. The card keeps its id, Done and age and draws the plugin's own button (`CardAlert` in `QuestionBody`, and
+  the row's first button in the Needs-you list); the plugin's row leaves every list and count. Two candidate cards, no
+  agent, another agent or a title that names only its action ("Sign in") keep both items: never a guess. When the plugin
+  clears its item, the same card stays.
+- **A blocked task asked again while its card is open rewords that card** (`syncTaskQuestions`): same id, same age,
+  keyed by the task id alone. After an answer, a new ask is a new step and gets its own card.
+- **The agent is told the one path.** `update_obligation` with a blocked ask answers with the card it made
+  (`taskCardLine`, shared/agent-text.mjs): point at it with `needs_you questions=["Qn"]` (kind `action` points at a Done
+  card, kind `decision` at a question). `needs_you` never counts the agent's own next step ("I'll send the sign-in next")
+  as a second ask.
+
 ## One Needs-you item per ask (invariant 910)
 
 `one-needs-you-item-per-ask` (`shared/one-ask.ts`): every ask is its own item with its own move, on every surface.
@@ -737,6 +765,25 @@ chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) un
   their own moves, never as one "Also: A · B" line. A blocker card (a permission, a pause, a failed turn) shows the
   agent's own ask as a separate card under it ("From the agent"), never a paragraph inside it.
 - Guarded by `tests/one-needs-you-item-per-ask.test.ts` and `INVARIANTS` (`one-needs-you-item-per-ask`).
+
+## An ask's links reach its card (invariant 1071)
+
+`ask-links-reach-the-card`: every link and picture an agent attaches to an ask shows on the card the developer
+answers, on every surface and at phone width.
+
+- **A decision `needs_you` writes carries the call's links.** Its decisions become questions, and a question card shows
+  only its own fields, so the call's `links` go onto each question it makes (`questionLinksOf` in
+  `server/questions.ts`): a url or path as it is, the first tracked PR as the question's own PR, any other PR as its
+  page's link. A decision restated as an open question adds the links that question lacks.
+- **Nothing is dropped without the agent knowing.** url or path links beside `questions` alone are refused with the
+  fix (`QUESTIONS_LINKS_ERROR`: put them on the question with `ask_question` and `supersedes`); a call the server folds
+  into cards it found itself says its links aren't shown (`FOLDED_LINKS_NOTE`).
+- **A picture shows as a picture.** A path link (from `ask_question` or `needs_you`) to an image inside the asking
+  agent's workspace becomes a card of that picture (`server/ask-pictures.ts`, the same copy `show_card` makes, id
+  `pic-<hash of the path>`), and the question links that card. A card that is one picture draws the picture at the
+  column's width, at most 240 px tall (`isPictureCard`, `pictureBox` in `shared/card-view.ts`; `CardLinkRow`), above
+  its title row; a tap opens it. A picture outside the workspace stays a path and the tool's reply says why.
+- Guarded by `tests/ask-links-reach-the-card.test.ts`.
 
 ## One Needs you block per surface
 

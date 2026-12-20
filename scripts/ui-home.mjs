@@ -8,6 +8,25 @@
 //   await openHome(page, { origin: "http://127.0.0.1:<port>", serverId, failShot: "shots/home-failed.png" });
 //   await (await homeRow(page, "TKT-1 Fix the build")).click();
 
+/**
+ * A PR row's accessible name as client/stacks.tsx draws it: `${changeNoun.One} ${refOf(repo, n)}: …`, so
+ * "Pull request #142: …" (a GitLab merge request "Merge request !41: …"); with no `gitlab` it matches either forge. Scenes match rows through this, never their
+ * own regex: the "#" came in with GitLab's "!" (bcc24ca5c) and broke every scene that spelled "Pull request 142: ".
+ * tests/pr-row-name.test.ts holds it to shared/forge.ts and keeps literal row regexes out of scripts/.
+ */
+export const prRowName = (n, { gitlab } = {}) => new RegExp(`^${gitlab === true ? "Merge request !" : gitlab === false ? "Pull request #" : "(?:Pull request #|Merge request !)"}${n}: `);
+
+/**
+ * Today's headline as the daily message draws it: the stored headline, then what still waits on the developer now
+ * ("· 2 need you", `withNeeds` in shared/daily-message.ts, #884, invariant 904), which seeded workspaces add. Scenes
+ * wait for a headline only through this, never `getByText(headline, { exact: true })`: that timed out in five scenes
+ * once the seed had something waiting (#926 scan, class 4). tests/scene-fixtures.test.ts pins it to `withNeeds`.
+ */
+export const drawnHeadline = line => new RegExp(`^${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?: · \\d+ needs? you)?$`);
+
+/** Paseo's sidebar "Show more" under a project's rows: "Show 2 more" since Paseo 0.21, plain "Show more" before. */
+export const SHOW_MORE = /^Show (?:\d+ )?more$/;
+
 /** Follow-up Home's route in Paseo's web app. `serverId` is the daemon's `$PASEO_HOME/server-id`. */
 export const homeUrl = (origin, serverId) => `${origin.replace(/\/$/, "")}/h/${serverId}/plugin/follow-up/surface/follow-up`;
 
@@ -90,6 +109,37 @@ export async function openHomeRow(page, title, options) {
 }
 
 /**
+ * The copy of `locator` a click lands on. Paseo can keep a screen's earlier copy mounted under the current one, the
+ * same button twice at the same place, and `.first()` then picked the covered copy: Playwright saw it "visible, enabled
+ * and stable" and every click attempt was "intercepted" by its twin until the 30 s timeout (2026-12-17 scan: Catch up's
+ * entry, the sidebar's Catch up and Follow-up rows, setup's Close). Waits until a visible copy's centre hit-tests to
+ * itself (or to the element holding it) and returns that copy. Click through `clickTop`, never `.first()`, wherever a
+ * target can be drawn twice.
+ */
+export async function topmost(locator, { timeout = 15_000 } = {}) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const copies = await locator.filter({ visible: true }).all();
+    for (const copy of copies) {
+      await copy.scrollIntoViewIfNeeded({ timeout: 1000 }).catch(() => {});
+      const top = await copy.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        const hit = r.width && r.height ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+        return !!hit && (el === hit || el.contains(hit) || hit.contains(el));
+      }).catch(() => false);
+      if (top) return copy;
+    }
+    if (Date.now() > end) throw new Error(`topmost: no copy of ${locator} is on top within ${timeout} ms (${copies.length} visible, each covered)`);
+    await new Promise(r => setTimeout(r, 250));
+  }
+}
+
+/** Clicks the copy of `locator` that is on top (`topmost`), with the click's own options. */
+export async function clickTop(locator, { timeout = 15_000, ...click } = {}) {
+  await (await topmost(locator, { timeout })).click({ timeout, ...click });
+}
+
+/**
  * Catch up's entry button, as either Home shows it (shared/catch-up.ts MODE): the numbered one on a phone ("Catch up on
  * 3 asks that need you, one at a time") and the daily brief's plain one, desktop's only entry since 2026-12-01
  * ("Catch up on what needs you, one at a time"). Every script opens Catch up through `openCatchUp`, never its own pattern:
@@ -110,18 +160,11 @@ export async function openCatchUp(page, { timeout = 15_000, failShot, click = tr
     throw new Error(`openCatchUp: no visible Catch up entry within ${timeout} ms (waited for a button named ${CATCH_UP_ENTRY}). Catch up buttons on the page: ${JSON.stringify(near)}. url=${page.url()}${failShot ? ` screenshot=${failShot}` : ""}`);
   }
   if (!click) return entry;
-  await entry.click({ timeout });
+  await clickTop(page.getByRole("button", { name: CATCH_UP_ENTRY }), { timeout });
   try { await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor({ timeout }); }
   catch { throw new Error(`openCatchUp: clicked the entry but no Catch up heading showed within ${timeout} ms. url=${page.url()}`); }
   return entry;
 }
-
-/**
- * A PR row's accessible name as the product writes it (client/stacks.tsx): the forge's noun and ref, then a colon —
- * "Pull request #142: …" on GitHub, "Merge request !142: …" on GitLab (shared/forge.ts refOf). Scenes look PR rows up
- * through this, so a change to the ref's spelling is one edit here, not a dozen timeouts.
- */
-export const prRowName = n => new RegExp(`^(Pull|Merge) request [#!]?${n}: `);
 
 /**
  * Scrolls `locator` into view once the element it names holds still. A view that re-renders right after its first paint

@@ -36,12 +36,24 @@ way. `scripts/screenshots.mjs --only i18n` renders the row by handing the page a
   ship in the client: the packed client cuts each leaf to `[English]` (`stripTranslatorNotes` in
   `scripts/build-client.mjs`, invariant 1027), so nothing in the client may read `textNotes()`. The worker's bundle
   still carries them, since Paseo compiles `index.server.ts` from source.
+- Keys ship short (`text-keys-ship-short`, invariant 1092). The packed client gives every leaf key a short id
+  (`textKeyIds`), flattens each area's table to `{ <id>: [English] }` and rewrites every literal key in client code
+  to its id (`shortenTextKeys`, both in `scripts/build-client.mjs`); a plural form is its base's id plus `_one` /
+  `_other`, so `t("x.count", { count })` still finds it. A key written as a template (`issues.decision.${d}`) becomes
+  a lookup over the keys it can spell; a key built with `+`, or a template that starts with an area's name and spells
+  no key, fails the build. So in client code: write each key as one literal or one template, and read text through
+  `t()` by key, never through `englishText()`'s nesting (`englishText().settings.x`), which the packed client
+  flattens. Source, the worker and `npm run i18n:export` keep full keys. A shipped translation (`LOCALES`) must go
+  through the same rewrite when one is added; today only English ships, and a render run's extra locale
+  (`__FOLLOW_UP_RENDER_LOCALES__`) works only in a directory install, where nothing is shortened.
 - `LOCALES` holds every shipped language in the SDK's `defineTranslations` resource shape (nested strings, `{{name}}`
   placeholders, `_one`/`_other` plurals); `tests/i18n.test.ts` loads them through the SDK to keep them compatible.
 - `translator(locale)` looks a key up in `pt-BR`, then `pt`, then English, key by key, and never shows a raw key.
 - Client code reads `useText()` (`client/i18n.tsx`); pure code takes a `t` (`rowMenu`, `laterChoices`), English when
   absent; `textNow()` serves code outside React.
 - Agent-facing text (tool descriptions, hook text, `set_display`'s help) stays English and never goes through it.
+- The packed client keeps each English string but strips its translator note at build time. Notes stay in
+  `shared/text/` and the generated translator export; phone bundles carry only the UI text.
 
 ## Converting text, and the guard
 
@@ -49,7 +61,7 @@ way. `scripts/screenshots.mjs --only i18n` renders the row by handing the page a
 its count in `tests/i18n-baseline.json`. A file at 0 (converted, or new) stays at 0, and no file may gain hardcoded
 text, so new UI text goes straight into an area file. What the scan counts: JSX text; a string in a JSX attribute or a
 text prop (`title`, `label`, `accessibilityLabel`, `placeholder`…); a word-like string inside a JSX expression; a
-`label:`/`title:`-style property. Icon names, test ids, style values and identifiers don't count.
+`label:`/`title:`-style property. Icon names, test ids, style values, CSS function strings (`min`, `max`, `calc`, `clamp`, `var`) and identifiers don't count.
 `npx tsx scripts/i18n-scan.ts --show client/<file>.tsx` lists a file's hits.
 
 Converting an area:
@@ -74,6 +86,11 @@ components read `useText()` before early returns. Toast Open, Undo and Report ac
 behavior survives translated labels. The sidebar badge keeps its English agreement through `_one`/`_other` keys.
 
 The Needs you area covers its inbox, question context, Your questions, row chips, row actions and workspace row menus. Shared row-menu and row-chip helpers accept a translator with English as the default, and both shared files are held at zero by the text guard.
+
+Home’s chrome, workspace list, brief cards, Linear queue, daily message, Catch up and More context read
+`home.*` keys from `shared/text/home.ts`. Their pure label helpers accept a translator and default to English;
+agent-facing card references and persisted outcome markers keep their English meaning. Count-sensitive summaries
+use plural keys, and keyboard controls that locate Home’s translated labels read the same keys as their buttons.
 
 ## For translators
 

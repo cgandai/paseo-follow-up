@@ -1,5 +1,6 @@
 import { machineCostOf, ownWindow, usageStats, type MeterWindow, type UsagePeriod, type UsageStats } from "./shared/usage-stats";
-import { FOLDED_CONTEXT_NOTE } from "./shared/one-ask";
+import { FOLDED_CONTEXT_NOTE, FOLDED_LINKS_NOTE } from "./shared/one-ask";
+import { picturesAsCards, type AskLink } from "./server/ask-pictures";
 import { NO_QUEUE, requeue, resolveQueue, type RepoQueue } from "./shared/merge-queue";
 import { mergeUsageStats, seenParts, type UsageHostInput, type UsageSeen } from "./shared/usage-fleet";
 import { githubUsage, ingestCommands, withGithub } from "./server/github-usage";
@@ -73,7 +74,7 @@ import { bundleCounts, exportBundle, importLinks, importWorkspace, markMoved, pa
 import { type State, type Workspace } from "./shared/model";
 import { bandNote, hotNote, hotWhere, lanesOf } from "./shared/coordination";
 import { createdItems } from "./server/created-items";
-import { registerPr } from "./server/register-pr";
+import { missingPrError, registerPr } from "./server/register-pr";
 import { TurnLoad } from "./server/turn-load";
 import { handoffsWaiting } from "./shared/coordination";
 import { loadLine } from "./shared/agent-text.mjs";
@@ -258,7 +259,7 @@ import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
 import { imageSupport, trustHarnessImageProviders } from "./server/image-support";
 import { TRIAGE_DEFAULTS, triageSettingsOf } from "./shared/issue-triage";
-import { forgeOf, gitlabParts, prOfUrl, repoOfKey, prKeyOf, refOf, samePrKey } from "./shared/forge";
+import { findPr, forgeOf, gitlabParts, prOfUrl, repoOfKey, prKeyOf, refOf, samePrKey } from "./shared/forge";
 
 /** Agent calls that only the main agent makes: one of these from a successor means the handover is in use. */
 const MAIN_WORK = new Set(["follow.sync", "follow.register-pr", "follow.obligation", "follow.done", "follow.acknowledge", "follow.exclude-stack", "follow.ask-question", "follow.record-answer", "follow.withdraw-question", "follow.needs-you"]);
@@ -1595,6 +1596,13 @@ export default function contribute(server: PluginServerContext) {
     const link = await linkedCaller(agentId, paseo);
     const workspaceId = link ? link.workspaceId : await callerWorkspaceId(agentId, paseo);
     let registered = prKeyOf(repo, number);
+    // register-checks-the-pr-exists (invariant 1059): a PR not tracked yet is checked with its host once (cost 1) before it is stored, so a
+    // mistyped slug is refused with the host's answer instead of showing as a dead, Closed PR. Uncertain: stored as before.
+    const tracked = (await store.snapshot()).workspaces.some(w => w.id === workspaceId && !!findPr(w.prs, registered));
+    if (!tracked) {
+      const refused = missingPrError(await github.prExists(repo, number), repo, number);
+      if (refused) throw new Error(refused);
+    }
     const result = await store.mutate(state => {
       const w = link ? linkedWorkspace(state, agentId, link) : agentWorkspace(state, agentId, "write", workspaceId, "pr");
       const { altered, key } = registerPr(w, agentId, { repo, number, stack, parentNumber, disposition, state: recorded, agentMerges });
@@ -1603,12 +1611,12 @@ export default function contribute(server: PluginServerContext) {
     });
     void engine.nudge(result.id); return { ...result, registered };
   });
-  handle(rpc.excludeStackRpc, async ({ agentId, stack, reason, obligationIds }, { paseo }) => {
+  handle(rpc.excludeStackRpc, async ({ agentId, stack, reason, obligationIds, prs }, { paseo }) => {
     await requireReady();
     const workspaceId = await callerWorkspaceId(agentId, paseo);
     const result = await store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId);
-      excludeStack(w, stack, reason, obligationIds, new Date().toISOString());
+      excludeStack(w, stack, reason, obligationIds, new Date().toISOString(), prs);
       return w;
     });
     void engine.nudge(result.id); return result;
@@ -1651,6 +1659,15 @@ export default function contribute(server: PluginServerContext) {
     });
     void engine.nudge(result.id); return result;
   });
+  /** The ask's links with each linked picture shown as a card (server/ask-pictures.ts); null when none is a path. */
+  const askPictures = async <L extends AskLink>(agentId: string, workspaceId: string, links: readonly L[] | undefined, paseo: PaseoApi) => {
+    if (!links?.some(l => l.path)) return null;
+    const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
+    if (!agent?.cwd) return null;
+    const out = await picturesAsCards(links, { cards, workspaceId, author: { agentId, title: agent.title ?? null, root: agent.cwd } });
+    if (out.shown) { await stampCards(workspaceId); feeds.workspaces(); }
+    return out;
+  };
   handle(rpc.askQuestionRpc, async ({ agentId, ...input }, { paseo }) => {
     await requireReady();
     const workspaceId = await callerWorkspaceId(agentId, paseo);
@@ -1658,13 +1675,15 @@ export default function contribute(server: PluginServerContext) {
     // A link to a card must name one this workspace shows (show it first).
     const shown = new Set((await cards.list(workspaceId)).cards.map(c => c.id));
     for (const l of input.links ?? []) if (l.card && !shown.has(l.card)) throw new Error(`No card ${l.card} in this workspace. Show it with show_card first, then link it: links:[{card:"${l.card}"}].`);
+    // ask-links-reach-the-card: a picture linked by path shows as a picture on the question's card.
+    const pictures = await askPictures(agentId, workspaceId, input.links, paseo);
     const asked = await store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId);
-      const { supersedes, ...ask } = input;
+      const { supersedes, ...ask } = { ...input, ...(pictures ? { links: pictures.links } : {}) };
       const { question, instruction, outcome, of } = askQuestion(w, agentId, ask, mode, Date.now(), { via: "ask", ...(supersedes ? { supersedes } : {}) });
       // A card a blocked task made for this decision closes now (one-decision-one-card), not on the next tick.
       if (outcome !== "duplicate") { syncTaskQuestions(w, Date.now()); changed(w); }
-      return { workspaceId: w.id, question, mode, instruction, outcome, of };
+      return { workspaceId: w.id, question, mode, instruction: [instruction, ...(pictures?.notes ?? [])].join(" "), outcome, of };
     });
     // Asked while handling a question from Telegram: it goes there too (a-request-ends-where-it-started).
     if (asked.outcome !== "duplicate") void relayDecided?.(agentId, asked.workspaceId, [asked.question]);
@@ -1838,10 +1857,10 @@ export default function contribute(server: PluginServerContext) {
     const told = secret ? await secretRequests.decline(secret).catch(() => null) : plugin ? await alerts.tellRemoved(plugin.source, plugin.key, workspaceId!).catch(() => null) : null;
     return told ? { ...out, note: told } : out;
   });
-  handle(rpc.answerQuestionRpc, async ({ workspaceId, questionId, choice, words, action, images }, context) => {
+  handle(rpc.answerQuestionRpc, async ({ workspaceId, questionId, choice, words, action, images, asked }, context) => {
     await requireReady();
     // Images go only with a send (Copy and Put in chat send nothing).
-    return withImages(action === "send" || action === "resend" ? images : undefined, refs => engine.answer(workspaceId, questionId, choice, words, action, actorOf(context), refs));
+    return withImages(action === "send" || action === "resend" ? images : undefined, refs => engine.answer(workspaceId, questionId, choice, words, action, actorOf(context), refs, asked));
   });
   handle(rpc.declareDoneRpc, async ({ agentId, summary }, { paseo }) => { await requireReady(); return engine.declareDone(agentId, summary, await callerWorkspaceId(agentId, paseo, false)); });
   handle(rpc.acknowledgeRpc, async ({ agentId, batchId, outcome, result, humanOnly, waitingOn }, { paseo }) => {
@@ -1964,7 +1983,7 @@ export default function contribute(server: PluginServerContext) {
       bot: () => telegram.botId(),
       withApi: fn => telegram.withApi(api => fn(api)),
       // Every outgoing text: the token always cut out, the redaction rules while that setting is on (off by default).
-      filter: text => telegram.outgoing(text),
+      filter: (text, mode) => telegram.outgoing(text, mode),
       reactions: () => telegram.reactions(),
       transcribe: async fileId => {
         const done = await telegram.withApi(async api => voice.transcribeVoice(api.download((await api.getFile(fileId)).file_path ?? ""), { pool: voicePool, engine: voice.engineTranscriber(engineLink) }));
@@ -2314,6 +2333,8 @@ export default function contribute(server: PluginServerContext) {
     rerunChecks: t => actions.rerunChecks(t),
     // The page's merge queue per repository (invariant 829): the developer's setting, else what the read found, a
     // Graphite label only where the repository ships through Graphite.
+    // Copy link copies Graphite's page where the repository ships through Graphite (Shipping PRs' workflow).
+    shipsViaGraphite: async repo => await prWorkflow.workflow(repo).catch(() => "github") === "graphite",
     queueFor: async (repo, found) => {
       const setting = prWorkflow.queueSetting(repo);
       if (setting) return resolveQueue({ setting, githubQueue: found.kind === "github", graphite: false });
@@ -4066,12 +4087,17 @@ export default function contribute(server: PluginServerContext) {
     const turn = inbox.currentTurn(agentId);
     const previous = await readFile(needsYouPath(agentId), "utf8").then(t => JSON.parse(t) as NeedsYouRecord).catch(() => null);
     const sameTurn = !!previous && (turn?.turnId ? previous.turnId === turn.turnId : !!turn && previous.at >= turn.at);
-    let questionIds: string[] = []; let createdIds: string[] = []; let dismissed: string[] = []; let folded = false;
+    let questionIds: string[] = []; let createdIds: string[] = []; let dismissed: string[] = []; let folded = false; let foldedLinks = false;
+    let pictureNotes: string[] = [];
     if (tracked) {
       const mode = await questionMode();
+      // ask-links-reach-the-card: the questions this call makes carry its links, a linked picture as a picture card.
+      const pictures = call.decisions?.length ? await askPictures(agentId, tracked.id, call.links, paseo) : null;
+      pictureNotes = pictures?.notes ?? [];
+      const asking = pictures ? { ...call, links: pictures.links } : call;
       const linked = await store.mutate(state => {
         const w = findWorkspace(state, tracked.id);
-        const result = needsYouQuestions(w, agentId, call, mode, Date.now(), sameTurn ? previous : null, turn?.at ?? null);
+        const result = needsYouQuestions(w, agentId, asking, mode, Date.now(), sameTurn ? previous : null, turn?.at ?? null);
         if (result.createdIds.length) syncTaskQuestions(w, Date.now());
         if (result.questionIds.length || sameTurn) changed(w);
         return { ...result, ask: foldedAsk(call.ask, result.questionIds, w.questions), created: w.questions.filter(q => result.createdIds.includes(q.id)) };
@@ -4089,6 +4115,8 @@ export default function contribute(server: PluginServerContext) {
       // one-needs-you-item-per-ask: a brief that is question cards carries no context of its own. A decision's context
       // went onto the question it made; one folded into cards the server found (a pointer, a task card) is said back.
       if (questionIds.length && call.context) { if (!createdIds.length) folded = true; delete call.context; }
+      // ask-links-reach-the-card: links went onto the questions the call made; folded into cards found here, they're said back.
+      if (questionIds.length && !createdIds.length && !(input.decisions ?? []).length && call.links?.some(l => l.url || l.path)) foldedLinks = true;
     } else if (call.questions?.length) throw new Error(stillArchived ? "questions point at a tracked workspace's open questions, and Paseo has this workspace archived. Leave questions out and state the ask in ask and decisions; ask the developer to unarchive the workspace." : "questions point at a tracked workspace's open questions, and this workspace isn't tracked.");
     // dismissing-anything-in-needs-you-sends-the-agent-nothing: an ask the developer dismissed, stated again with nothing
     // new to decide, isn't flagged again: the turn ends quiet, and the call says why.
@@ -4104,7 +4132,9 @@ export default function contribute(server: PluginServerContext) {
     return { ok: true as const, briefId: `brief:${turn?.turnId ?? record.at}`, ...(due ? { due } : {}),
       ...(restated ? { note: DISMISSED_ASK_NOTE }
         : stillArchived && call.kind !== "done" ? { note: ARCHIVED_NEEDS_YOU_NOTE }
-        : folded ? { note: FOLDED_CONTEXT_NOTE }
+        : folded ? { note: foldedLinks ? `${FOLDED_CONTEXT_NOTE} ${FOLDED_LINKS_NOTE}` : FOLDED_CONTEXT_NOTE }
+        : foldedLinks ? { note: FOLDED_LINKS_NOTE }
+        : pictureNotes.length ? { note: pictureNotes.join(" ") }
         : dismissed.length ? { note: `The developer dismissed ${dismissed.join(", ")}: ${dismissed.length === 1 ? "it no longer matters, so it was" : "they no longer matter, so they were"} left off the card. Don't raise ${dismissed.length === 1 ? "it" : "them"} again.` } : {}) };
   });
   // Replies once the answer is recorded; the send runs after (Inbox.briefAction), so a dormant agent's slow resume never

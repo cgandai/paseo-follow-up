@@ -7,12 +7,13 @@
  * Input is the search result of every GitHub account, already flattened into `InboxPr`s (server/pr-inbox.ts).
  * Nothing here reads GitHub.
  */
+import { clipText } from "./clip-text";
 import { english } from "./i18n";
 import { RERUN_DONE, RERUN_RUNNING, RERUN_SHORT, rerunBlock } from "./rerun-checks";
 import { z } from "zod";
 import { realPrError } from "./pr-error";
 import { PAGE } from "./paged";
-import { changeNoun, forgeOf, prKeyOf, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
+import { changeNoun, copyLinks, forgeOf, prKeyOf, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
 import { baseMergedStatus } from "./pr-actions";
 import { waitingOnWords } from "./pr-ownership";
 import { hasReviewers, reviewerConfig, reviewerConfigSchema, type ReviewerConfig } from "./reviewers";
@@ -100,6 +101,8 @@ export const inboxPrSchema = lazySchema(() => z.object({
   queue: repoQueueSchema.optional(),
   queueEntry: queueEntrySchema.optional(),
   queueEvents: z.array(queueEventSchema).max(10).optional(),
+  /** Its repository ships through Graphite (Shipping PRs): Copy link copies its Graphite page (`copyLinks`). */
+  graphite: z.boolean().optional(),
 }));
 export type InboxPr = z.infer<typeof inboxPrSchema>;
 
@@ -440,7 +443,7 @@ export type Row = {
 export type Section = { id: AnySection; name: string; nav: string; rows: Row[]; count: number; folded: boolean; hidden: boolean; sort: SortKey; custom?: CustomSection;
   /** A custom section GitHub refused the filter of, in GitHub's words. */ filterError?: string;
   /** A custom section not searched yet (just added or its filter changed). */ reading?: boolean;
-  /** Group by stack: this card is one stack (shared/pr-stacks.ts), its rows head first. */ stack?: import("./pr-stacks").StackCard };
+};
 
 export const ago = (ms: number) => {
   const m = Math.max(0, Math.round(ms / 60_000));
@@ -622,7 +625,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
   sections.push(make("all", SECTION_NAMES.all, SECTION_NAV.all, all));
   for (const c of prefs.custom) {
     const keys = new Set(customKeys[c.id] ?? []);
-    const s = make(`custom:${c.id}`, c.name, c.name.length > 18 ? `${c.name.slice(0, 17)}…` : c.name, all.filter(r => keys.has(r.key)), c);
+    const s = make(`custom:${c.id}`, c.name, clipText(c.name, 18), all.filter(r => keys.has(r.key)), c);
     const error = customErrors[c.id];
     sections.push(error ? { ...s, filterError: error } : c.id in customKeys ? s : { ...s, reading: true });
   }
@@ -644,37 +647,33 @@ export function linkedRow(p: InboxPr, logins: readonly string[], now: number): R
 
 /**
  * Rows in a sort. Updated and Waiting longest keep a stack whole and in order (head first, base last), placed by its newest
- * (or oldest) PR; Title and Changes go flat. Merged rows sort by when they merged, newest first.
+ * (or oldest) PR; Title and Changes go flat unless `blocks` (Group by stack on, invariant 1101), when every sort keeps a
+ * stack whole and places it by its best PR under that sort. Ties fall to the best PR's key, never the input's order.
+ * Merged rows sort by when they merged, newest first.
  */
-export function sortRows(rows: Row[], sort: SortKey, stacks: Map<string, Stack>, section: AnySection): Row[] {
-  if (sort === "title") return [...rows].sort((a, b) => a.pr.title.localeCompare(b.pr.title));
-  if (sort === "changes") return [...rows].sort((a, b) => (b.pr.additions + b.pr.deletions) - (a.pr.additions + a.pr.deletions));
+export function sortRows(rows: Row[], sort: SortKey, stacks: Map<string, Stack>, section: AnySection, blocks = sort === "updated" || sort === "waiting"): Row[] {
   const when = (r: Row) => section === "merging" && r.pr.mergedAt ? r.pr.mergedAt : r.pr.updatedAt;
+  const size = (r: Row) => r.pr.additions + r.pr.deletions;
+  // Before: a sorts ahead of b under the section's sort.
+  const by = (a: Row, b: Row) => sort === "title" ? a.pr.title.localeCompare(b.pr.title)
+    : sort === "changes" ? size(b) - size(a)
+    : sort === "waiting" ? when(a) - when(b) : when(b) - when(a);
+  const tie = (a: Row, b: Row) => by(a, b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  if (!blocks) return [...rows].sort(tie);
   const groups = new Map<string, Row[]>();
   for (const r of rows) { const id = stacks.get(r.key)?.id ?? r.key; groups.set(id, [...groups.get(id) ?? [], r]); }
   const ordered = [...groups.values()].map(g => {
     const order = stacks.get(g[0]!.key)?.prs.map(prKey) ?? [];
-    // Head first, base last by its trunk: the order the PR pane's Stack rail and a stack card draw (bottom = next to merge).
-    return g.sort((a, b) => order.indexOf(b.key) - order.indexOf(a.key));
+    // Head first, base last by its trunk: the order the PR pane's Stack rail draws (bottom = next to merge).
+    return { rows: g.sort((a, b) => order.indexOf(b.key) - order.indexOf(a.key)), best: [...g].sort(tie)[0]! };
   });
-  const pick = (g: Row[]) => sort === "waiting" ? Math.min(...g.map(when)) : Math.max(...g.map(when));
-  ordered.sort((a, b) => sort === "waiting" ? pick(a) - pick(b) : pick(b) - pick(a));
-  return ordered.flat();
+  ordered.sort((a, b) => tie(a.best, b.best));
+  return ordered.flatMap(g => g.rows);
 }
 
-/** The wrapping count line once the pane is open ("Needs your review 4 · Ready to merge 3"): built-in sections with rows. */
-/**
- * The one-line index while a PR is open: each built-in section's count; grouped by stack, the stack cards lead as one
- * entry ("Stacks 7", the PRs they hold, as the sections column's item counts them), `stacks` naming it.
- */
-export const countLine = (sections: readonly Section[], stacks?: string) => {
-  const cards = sections.filter(s => s.stack);
-  const held = cards.reduce((n, s) => n + s.count, 0);
-  return [
-    ...stacks && held ? [{ id: "stacks", text: `${stacks} ${held}`, name: stacks }] : [],
-    ...sections.filter(s => s.count && !s.hidden && s.id !== "all" && !s.custom && !s.stack).map(s => ({ id: s.id, text: `${s.nav} ${s.count}`, name: s.name })),
-  ];
-};
+/** The one-line index while a PR is open ("Needs your review 4 · Ready to merge 3"): built-in sections with rows. */
+export const countLine = (sections: readonly Section[]) =>
+  sections.filter(s => s.count && !s.hidden && s.id !== "all" && !s.custom).map(s => ({ id: s.id, text: `${s.nav} ${s.count}`, name: s.name }));
 
 // ---------- the columns ----------
 
@@ -1131,7 +1130,6 @@ export function searchInbox(inbox: Inbox, query: string): Inbox {
  * search draws each hit once (invariant 379); while searching, a section with no match isn't drawn.
  */
 export function drawnSections(inbox: Pick<Inbox, "sections">, focus: string | null, query: string): Section[] {
-  if (focus === "stacks") return inbox.sections.filter(s => s.id.startsWith("stack:"));
   if (focus) return inbox.sections.filter(s => s.id === focus);
   const typed = !!query.trim();
   return inbox.sections.filter(s => !s.hidden && s.id !== "all" && (typed ? s.count > 0 : !s.custom ? s.count > 0 : true));
@@ -1157,7 +1155,7 @@ export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
       id: s.id, name: s.name, count: s.count,
       ...(s.custom ? { filter: s.custom.filter, ...(s.filterError ? { filterError: s.filterError } : {}), ...(s.reading ? { reading: true } : {}) } : {}),
       prs: s.rows.slice(0, AGENT_ROWS).map(r => ({
-        key: r.key, url: r.pr.url, title: r.pr.title, author: r.pr.author.login, state: r.pr.state,
+        key: r.key, url: r.pr.url, ...(copyLinks(r.pr).github ? { graphiteUrl: copyLinks(r.pr).url } : {}), title: r.pr.title, author: r.pr.author.login, state: r.pr.state,
         word: r.word.text || null, status: statusGlyphs(r.pr, r.me).filter(g => !g.unknown).map(g => g.words),
         ...(r.stack ? { stack: `${r.stack.at} of ${r.stack.of}` } : {}),
         ...(r.pr.threads.total ? { threads: threadsWords(r.pr) } : {}),
@@ -1232,7 +1230,7 @@ export function conversationCount(threads: readonly ReviewThread[], total: numbe
 /** Comments an agent reads per open thread, and the longest comment it reads whole (every-tool-reply-is-bounded). */
 export const AGENT_THREAD_COMMENTS = 10;
 export const AGENT_COMMENT_CHARS = 1500;
-const clip = (s: string, n: number) => s.length > n ? `${s.slice(0, n)}…` : s;
+const clip = (s: string, n: number) => clipText(s, n);
 /** pr_detail's threads: each open one with its newest comments (thread ids for pr_reply / pr_resolve), each resolved one a line. */
 /** The verdict as the pane says it: "approved", "requested changes", "commented", "dismissed". */
 export const REVIEW_STATE_WORDS: Record<SubmittedReview["state"], string> = { approved: "approved", changes_requested: "requested changes", commented: "commented", dismissed: "review dismissed" };

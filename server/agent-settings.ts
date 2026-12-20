@@ -20,7 +20,9 @@ export class AgentSettingsStore {
   private cached: { file: AgentSettingsFile; invalid: AgentRole[] } | null = null;
   /** agents.json, written behind the reply. */
   readonly persist: WriteBehind<AgentSettingsFile>;
-  constructor(readonly directory: string) { this.persist = new WriteBehind({ path: this.path, encode: file => JSON.stringify(file, null, 2) }); }
+  /** `delayMs`: WriteBehind's window (0: right after the reply). A test that asserts a save is still pending passes a
+   * long one, so only flush() or the worker's stop writes it (a 0 ms timer would race the test's next await). */
+  constructor(readonly directory: string, { delayMs = 0 }: { delayMs?: number } = {}) { this.persist = new WriteBehind({ path: this.path, encode: file => JSON.stringify(file, null, 2), delayMs }); }
   private get path() { return join(this.directory, "agents.json"); }
   /** Waits for the changes in flight, then writes what is pending; the worker's stop calls it. */
   async flush(): Promise<void> { await this.tail; await this.persist.flush(); }

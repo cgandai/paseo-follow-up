@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 /**
  * A command the developer has to run themselves (`ask-to-run-shows-the-command`): an agent's Action ask (needs_you
  * kind=action, or a task blocked with need=action) carries it as its own field, `command`. Every surface that shows the
@@ -89,7 +90,7 @@ export function terminalName(command: string): string {
   const lead: string[] = [];
   for (const w of words) { if (w.startsWith("-") || lead.length >= 3) break; lead.push(w); }
   const name = (lead.length ? lead : words.slice(0, 1)).join(" ") || command.trim();
-  return name.length > 32 ? `${name.slice(0, 31)}\u2026` : name;
+  return clipText(name, 32);
 }
 
 /** Which terminal a command was typed into, by workspace and command: a second Open in terminal focuses it again. */
@@ -104,9 +105,17 @@ export const commandKey = (workspaceId: string, command: string) => JSON.stringi
  * `typed` remembers the terminal each command went into. A second press focuses that terminal and types nothing; only
  * when it is gone (`alive` says false, or it can't be focused) does a new terminal get the command. A new terminal's
  * focus retries for about 15 seconds; if it still gives up the command is typed all the same (`focused: false`).
+ *
+ * Where it lands is checked by id (`open-in-terminal-lands-on-typed-tab`): a focus call that returns is not proof the
+ * developer sees that tab (2026-12-20: Paseo accepted the focus and left an older terminal tab in front, so the
+ * developer watched the wrong terminal). `landed(id)` reads which tab the app has in front: true when it is this
+ * terminal's, false when it is another's, null when it can't tell (another host's workspace, a Paseo without the
+ * layout API). While it says false, `front(id)` brings the tab forward itself and the check is read again, before the
+ * command is typed and once more after. The result's `landed` is what the card may claim: only true says "in front".
  */
 export async function openInTerminal(input: { create: TerminalApi["create"]; focus: (id: string) => void; workspaceId: string; command: string;
-  typed: Map<string, string>; alive?: (id: string) => boolean | null; wait?: (ms: number) => Promise<void> }): Promise<{ id: string; reused: boolean; focused: boolean; tidied?: Promise<void> }> {
+  typed: Map<string, string>; alive?: (id: string) => boolean | null; wait?: (ms: number) => Promise<void>;
+  landed?: (id: string) => boolean | null; front?: (id: string) => void }): Promise<OpenedTerminal> {
   const command = checkedCommand(input.command);
   const key = commandKey(input.workspaceId, command);
   const wait = input.wait ?? (ms => new Promise<void>(done => setTimeout(done, ms)));
@@ -115,9 +124,23 @@ export async function openInTerminal(input: { create: TerminalApi["create"]; foc
       try { input.focus(id); return; } catch (error) { if (tries >= FOCUS_TRIES) throw error; await wait(FOCUS_RETRY_MS); }
     }
   };
+  // Read where the developer is until the app shows this terminal in front, bringing it forward itself while another
+  // tab is; false after that is a real miss, null that the app can't say.
+  const land = async (id: string): Promise<boolean | null> => {
+    if (!input.landed) return null;
+    let seen: boolean | null = null;
+    for (let tries = 0; tries < LAND_TRIES; tries++) {
+      try { seen = input.landed(id); } catch { seen = null; }
+      if (seen !== false || tries + 1 >= LAND_TRIES) return seen;
+      if (tries === LAND_FRONT_AT) try { input.front?.(id); } catch { /* read again below */ }
+      // Only between reads: a pause after the last one would return a stale "behind".
+      await wait(LAND_RETRY_MS);
+    }
+    return seen;
+  };
   const known = input.typed.get(key);
   if (known && input.alive?.(known) !== false) {
-    try { await focus(known); return { id: known, reused: true, focused: true }; } catch { /* closed since: type it into a new one */ }
+    try { await focus(known); return { id: known, reused: true, focused: true, landed: await land(known) }; } catch { /* closed since: type it into a new one */ }
   }
   input.typed.delete(key);
   const terminal = await input.create({ workspaceId: input.workspaceId, name: terminalName(command) });
@@ -125,6 +148,8 @@ export async function openInTerminal(input: { create: TerminalApi["create"]; foc
   // typed before the resize would be drawn twice (the old line stays above the redrawn one).
   let focused = true;
   try { await focus(terminal.id); } catch { focused = false; }
+  // Before typing: the developer is shown the tab that gets the command, or the card says it isn't in front.
+  let landed = await land(terminal.id);
   // A new shell also echoes input that arrives before its prompt. Wait (up to a few seconds) until the screen has the
   // prompt and holds still, then type.
   if (typeof terminal.capture === "function") {
@@ -140,14 +165,43 @@ export async function openInTerminal(input: { create: TerminalApi["create"]; foc
     }
   }
   terminal.write(command);
+  // Remembered at once: another row pressed for the same command during the check below reuses this terminal.
   input.typed.set(key, terminal.id);
+  // Read once more after the write: the prompt wait gives a late layout change (a pane mounting, a restore) time to move
+  // the developer off the tab.
+  if (input.landed) landed = await land(terminal.id);
   // A pane that mounts late (the app loads it on first use) still resizes the terminal after the write, and the shell's
   // redraw leaves the old line above the new one. Watch for a few seconds; if the command shows twice, Ctrl+L has the
   // shell clear the screen and draw the prompt with the typed command once. Ctrl+L runs nothing.
   const tidied = typeof terminal.capture === "function" ? { tidied: tidy(terminal as Required<typeof terminal>, command, wait) } : {};
   // Typed either way: a focus that gave up (the app's list slow to hear of the tab) leaves the tab in the tab bar.
-  return { id: terminal.id, reused: false, focused, ...tidied };
+  return { id: terminal.id, reused: false, focused, landed, ...tidied };
 }
+
+/** What Open in terminal did: the terminal typed into, and whether the app is confirmed to show it in front (`landed`). */
+export type OpenedTerminal = { id: string; reused: boolean; focused: boolean; landed: boolean | null; tidied?: Promise<void> };
+
+/** The words the card may say after Open in terminal: "in front" only when the landing was confirmed by id. */
+export function typedClaim(landed: boolean | null): "front" | "unconfirmed" | "behind" {
+  return landed === true ? "front" : landed === false ? "behind" : "unconfirmed";
+}
+
+/**
+ * Whether the app has this terminal's tab in front, from Paseo's workspace layout (`useWorkspaceLayout(...).get()`):
+ * the focused tab is the terminal panel for this id. Null when the layout has no tabs (a workspace the client doesn't
+ * know on this host).
+ */
+export function terminalInFront(state: { tabs: readonly { id: string; panelId: string; params: Readonly<Record<string, unknown>> }[]; focusedTabId: string | null } | null | undefined, id: string): boolean | null {
+  if (!state || !state.tabs.length) return null;
+  const tab = terminalTab(state, id);
+  return !!tab && state.focusedTabId === tab.id;
+}
+
+/** This terminal's tab in a workspace layout, or null. */
+export function terminalTab<T extends { id: string; panelId: string; params: Readonly<Record<string, unknown>> }>(state: { tabs: readonly T[] }, id: string): T | null {
+  return state.tabs.find(t => t.panelId === TERMINAL_PANEL && t.params.terminalId === id) ?? null;
+}
+export const TERMINAL_PANEL = "paseo/terminal";
 
 async function tidy(terminal: { write(data: string): number; capture(options?: { stripAnsi?: boolean }): Promise<{ lines?: readonly string[] }> }, command: string, wait: (ms: number) => Promise<void>) {
   let cleared = 0;
@@ -159,4 +213,5 @@ async function tidy(terminal: { write(data: string): number; capture(options?: {
 }
 const CLEAR_SCREEN = "\u000c", TIDY_READS = 20, TIDY_POLL_MS = 500;
 const PROMPT_END = /[$#%>❯»➜]\s*$/;
+const LAND_TRIES = 14, LAND_FRONT_AT = 3, LAND_RETRY_MS = 150;
 const FOCUS_TRIES = 100, FOCUS_RETRY_MS = 150, PROMPT_TRIES = 60, PROMPT_POLL_MS = 100, SETTLE_READS = 12;

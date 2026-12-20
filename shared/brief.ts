@@ -1,5 +1,6 @@
+import { clipText } from "./clip-text";
 import { realPrError } from "./pr-error";
-import { joinedAsks, joinedAskError, QUESTIONS_CONTEXT_ERROR } from "./one-ask";
+import { joinedAsks, joinedAskError, QUESTIONS_CONTEXT_ERROR, QUESTIONS_LINKS_ERROR } from "./one-ask";
 import { CHECKS_NOT_STARTED, checksState } from "./pr-status";
 import { prLink } from "./presentation";
 import { z } from "zod";
@@ -180,7 +181,8 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
   const decisions = input.decisions ?? [];
   if (decisions.length && input.kind !== "decision") throw new Error("decisions are only for kind \"decision\".");
   const questions = input.questions ?? [];
-  if (questions.length && input.kind !== "decision") throw new Error("questions are only for kind \"decision\".");
+  // one-request-one-item: an action points at its blocked task's Done card the same way (needsYouQuestions checks the card is one).
+  if (questions.length && input.kind !== "decision" && input.kind !== "action") throw new Error("questions are only for kind \"decision\" (open questions) or \"action\" (a blocked task's Done card).");
   for (const id of questions) if (!/^Q\d+$/.test(id)) throw new Error(`questions lists open question ids like "Q18", not ${JSON.stringify(id)}.`);
   if (decisions.length + new Set(questions).size > 3) throw new Error("Give at most 3 decisions and questions together; anything bigger belongs in the chat.");
   for (const [i, d] of decisions.entries()) {
@@ -196,6 +198,8 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
     if (!options.length && d.recommend !== undefined) throw new Error(`decisions[${i}] has no options to recommend.`);
   }
   if (questions.length && input.context?.trim()) throw new Error(QUESTIONS_CONTEXT_ERROR);
+  // ask-links-reach-the-card: with only questions, a url or path link would be on no card.
+  if (questions.length && !(input.decisions ?? []).length && (input.links ?? []).some(l => l.url || l.path)) throw new Error(QUESTIONS_LINKS_ERROR);
   // ask-to-run-shows-the-command: one line, refused otherwise; an older ```sh block in context still becomes one.
   if (input.command !== undefined && input.kind !== "action") throw new Error("command is only for kind \"action\": a command the developer runs.");
   let command = input.command !== undefined ? checkedCommand(input.command) : undefined;
@@ -743,7 +747,7 @@ export function briefReply(ask: string, words: string): string {
 
 /** The developer's option click, in the existing answer format so Follow-up's answer card renders it. */
 export function briefAnswer(id: string, question: string, letter: string, label: string, words?: string): string {
-  const title = answerTitle(question).slice(0, 80);
+  const title = clipText(answerTitle(question), 80);
   if (isOther(letter)) return `${ANSWER_PREFIX} ${id} (${title}): ${OTHER_LABEL} — "${(words ?? "").trim()}"\n${NOT_AN_OPTION}`;
   const note = words?.trim() ? `\nThe developer added: ${words.trim()}` : "";
   return `${ANSWER_PREFIX} ${id} (${title}): ${letter} — ${label}${note}\n${CONTINUE_LINES[4]}`;

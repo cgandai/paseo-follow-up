@@ -14,6 +14,8 @@
 
 /** Words that start a second ask after a comma ("…, then add the scopes"). */
 const THEN = /,?\s+(?:and\s+)?then\s+/i;
+/** A part that is the agent's own next step, not something for the developer: "I'll …", "I will …", "we'll …", "next I …". */
+const OWN_STEP = /^(?:and\s+|then\s+|next\s+|after that\s+)*(?:i|we)(?:['\u2019](?:ll|m going to)|\s+will|\s+then|\s+can then)\b(?!\s+(?:need|want|ask|have|get|wait (?:for|on))\s+(?:you|your|the developer)\b)/i;
 /** "1) … 2) …", "(1) … (2) …", "1. … 2. …" with at least two numbered parts. */
 const NUMBERED = /(?:^|\s)\(?([1-9])[.)]\s+/g;
 
@@ -36,7 +38,9 @@ export function joinedAsks(ask: string, kind?: string): string[] {
   } else {
     parts = text.split(/\s*;\s*|\s+\+\s+/).flatMap(p => p.split(THEN));
   }
-  const asks = parts.map(p => p.trim().replace(/[.,]+$/, "")).filter(Boolean);
+  // The agent's own next step ("I'll send the sign-in next", "then I'll start it") tells the developer what comes, it
+  // asks nothing of them: never a second ask (one-request-one-item; refusing it once made an agent file its ask anew).
+  const asks = parts.map(p => p.trim().replace(/[.,]+$/, "")).filter(Boolean).filter(p => !OWN_STEP.test(p));
   return asks.length > 1 && asks.every(p => words(p) >= 2) ? asks : [text];
 }
 
@@ -52,6 +56,17 @@ export function joinedAskError(asks: readonly string[]): string {
 export const QUESTIONS_CONTEXT_ERROR = "questions show each question's own card, and a question card shows only that question, never this call's context. "
   + "Leave context out (the question already says what the developer needs to decide). Anything else the developer must do is its own task (update_obligation status=blocked need=action).";
 
+/**
+ * The refusal for url or path links beside `questions` alone (ask-links-reach-the-card): each question shows its own
+ * card with its own links, so a link on this call would be on no card the developer sees.
+ */
+export const QUESTIONS_LINKS_ERROR = "questions show each question's own card with that question's own links, so links on this call would show nowhere. "
+  + "Put the link on the question: ask_question with links and supersedes=\"Q…\" (or link a card: links:[{card:id}]), then questions=[\"Q…\"]. A pr link may stay.";
+
+/** What needs_you says when it folded the call into question cards it found itself and its url or path links aren't shown. */
+export const FOLDED_LINKS_NOTE = "Shown as the question's own card, which shows only that question's links: your links aren't on it. "
+  + "Put them on the question with ask_question links and supersedes=\"Q…\".";
+
 /** What needs_you says when it folded the call into question cards it found itself (a pointer, a task card) and its context isn't shown. */
 export const FOLDED_CONTEXT_NOTE = "Shown as the question's own card, which shows only that question: your context isn't on it. "
   + "If the context names something else the developer must do, make that its own task (update_obligation status=blocked need=action).";
@@ -63,4 +78,34 @@ export const FOLDED_CONTEXT_NOTE = "Shown as the question's own card, which show
  */
 export function carriesBriefWords(item: { kind: string }, brief: { source?: string | null } | null | undefined): boolean {
   return !!brief && brief.source === "followup" && item.kind !== "question";
+}
+
+// ---------- one request, one item across sources (invariant one-request-one-item) ----------
+
+/** Words an item's title uses for what to do, never for what it is about: "Sign in to", "failed", "again". */
+const ACTION_WORDS = new Set("sign signin log login logged into the for and with your you from again failed needed needs need required requires approve allow trust connect reconnect finish open set setup please now this that card chat link server mcp access agent agents tools waiting wait pending authorize authorise auth".split(" "));
+const wordSet = (s: string) => new Set(s.toLowerCase().replace(/[\u2019']/g, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+/** What an item names (a server, a service): its title's words left after the action words. "Sign in to Skyhost" names "skyhost". */
+export const itemNames = (title: string): string[] => [...wordSet(title)].filter(w => w.length >= 3 && !ACTION_WORDS.has(w));
+
+type CardShape = { id: string; via?: string | null; taskId?: string | null; askedBy: string | null; question: string; title: string; answer?: unknown; closed?: unknown };
+/**
+ * The blocked task card another plugin's item is about, or null (one-request-one-item). Deterministic and conservative:
+ * the item names an agent; the card is an open card of a blocked task (`via: "task"`) that agent asked or whose task it
+ * made; every word the item's title names (`itemNames`, e.g. the server "Skyhost") is in the card's ask (its question; the
+ * task's title is too broad to count). Exactly one
+ * such card, else none: two candidates are never a guess, and an item that names nothing but its action never matches.
+ * The item then is that card: one Needs-you item with the card's id, Done and age, carrying the plugin's button.
+ */
+export function alertCard<Q extends CardShape>(alert: { agentId?: string | null; title: string }, questions: readonly Q[], tasks: readonly { id: string; createdBy?: string | null }[]): Q | null {
+  if (!alert.agentId) return null;
+  const names = itemNames(alert.title);
+  if (!names.length) return null;
+  const hits = questions.filter(q => {
+    if (q.via !== "task" || !q.taskId || q.answer || q.closed) return false;
+    if (q.askedBy !== alert.agentId && tasks.find(t => t.id === q.taskId)?.createdBy !== alert.agentId) return false;
+    const theirs = wordSet(q.question);
+    return names.every(n => theirs.has(n));
+  });
+  return hits.length === 1 ? hits[0] : null;
 }

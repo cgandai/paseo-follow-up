@@ -8,17 +8,19 @@ import { readFileSync, readdirSync } from "node:fs";
 import { MODE } from "../shared/catch-up";
 
 test("the harness's Catch up entry matches every label Home gives the button", async () => {
-  // @ts-expect-error: a plain .mjs helper without types
-  const { CATCH_UP_ENTRY } = await import("../scripts/ui-home.mjs") as { CATCH_UP_ENTRY: RegExp };
+  const { CATCH_UP_ENTRY } = await import("../scripts/ui-home.mjs");
   for (const label of [MODE.buttonLabel(1), MODE.buttonLabel(3), MODE.buttonNeedsLabel(1), MODE.buttonNeedsLabel(2), MODE.buttonPlainLabel])
     assert.match(label, CATCH_UP_ENTRY, `the entry pattern misses "${label}"`);
   assert.doesNotMatch(MODE.buttonLabel(2).replace("Catch up", "Catch up skipped"), CATCH_UP_ENTRY);
 });
 
+// The scenes in scripts/shots/ too, and by text as well as by name: 2026-12-17, sidebar-mark's own getByText pattern
+// clicked the covered copy of a button Paseo draws twice, which openCatchUp's clickTop picks right.
 test("no script opens Catch up with its own pattern", () => {
-  const own = readdirSync("scripts").filter(f => f.endsWith(".mjs") && f !== "ui-home.mjs")
-    .flatMap(f => readFileSync(`scripts/${f}`, "utf8").split("\n").map((line, i) => ({ at: `scripts/${f}:${i + 1}`, line })))
-    .filter(({ line }) => /name: \/\^Catch up on /.test(line)).map(({ at }) => at);
+  const files = [...readdirSync("scripts").filter(f => f.endsWith(".mjs") && f !== "ui-home.mjs").map(f => `scripts/${f}`),
+    ...readdirSync("scripts/shots").filter(f => f.endsWith(".mjs")).map(f => `scripts/shots/${f}`)];
+  const own = files.flatMap(f => readFileSync(f, "utf8").split("\n").map((line, i) => ({ at: `${f}:${i + 1}`, line })))
+    .filter(({ line }) => /(name: |getByText\()\/\^Catch up on /.test(line)).map(({ at }) => at);
   assert.deepEqual(own, [], "open Catch up with openCatchUp or CATCH_UP_ENTRY from scripts/ui-home.mjs");
 });
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { TelegramChannel } from "../server/telegram";
 import { TelegramInbound, type InboundOptions } from "../server/telegram-inbound";
 import { TelegramError, withRetries } from "../server/telegram-api";
-import { DecoderPool, transcribeVoice } from "../server/telegram-voice";
+import { DecoderPool, transcribeVoice, UnreadableVoice } from "../server/telegram-voice";
 import type { ChannelTarget } from "../shared/channel";
 import { channelReplyInstruction } from "../shared/agent-text.mjs";
 import { fakeEngine } from "./support/fake-dictation";
@@ -215,11 +215,11 @@ test("outbound: the Assistant lists telegram_send directly; any acting agent rea
 
 test("outbound: the filter is the channel's redaction setting, as the worker wires it (async), on every send", async t => {
   let channel: TelegramChannel | null = null;
-  const made = await line(t, { filter: body => channel!.outgoing(body) });
+  const made = await line(t, { filter: (body, mode) => channel!.outgoing(body, mode) });
   channel = made.channel;
   await channel.setRedaction({ enable_redaction: true, rules: [{ pattern: "ACME-\\d+", replace: "[issue]" }] });
   await made.inbound.reply(DANA, `ACME-7 merged (${made.fake.token})`, "k-redact", { kind: "assistant" });
-  assert.equal(made.fake.sent.at(-1)?.text, "[issue] merged (<token>)");
+  assert.equal(made.fake.sent.at(-1)?.text, "[issue] merged (&lt;token&gt;)", "HTML: the cut is escaped, so Telegram shows it as written");
 });
 
 // Pictures (1077, #1076): telegram_send's images, as the developer gets them. Bytes and words are invented.
@@ -306,14 +306,37 @@ test("pictures (1077, #1076): a refused upload falls back to the text with a not
 });
 
 test("pictures (1077, #1076): captions pass the filter like text: rewritten, or the whole send dropped", async t => {
-  const { fake, inbound } = await line(t, { filter: body => body.includes("drop me") ? null : body.replace(/ACME-\d+/g, "[issue]") });
+  const modes: string[] = [];
+  const { fake, inbound } = await line(t, { filter: (body, mode) => { modes.push(`${mode}:${body}`); return body.includes("drop me") ? null : body.replace(/ACME-\d+/g, "[issue]"); } });
   await inbound.reply(DANA, "Screens for ACME-12", "k-cap", SENDER, null, [], [pic(12, "ACME-12 before"), pic(13, "ACME-12 after")]);
+  assert.deepEqual(modes, ["html:Screens for ACME-12", "html:ACME-12 before", "html:ACME-12 after"], "text and captions go as HTML, so they are filtered as HTML");
   assert.equal(fake.sent.at(-1)?.text, "Screens for [issue]");
   assert.deepEqual(fake.pictures[0].items.map(i => i.caption), ["[issue] before", "[issue] after"]);
   const dropped = await inbound.reply(DANA, "fine", "k-cap-drop", SENDER, null, [], [pic(14, "please drop me")]);
   assert.deepEqual(dropped, { sent: false, messageId: null, filtered: true });
   assert.equal(fake.pictures.length, 1);
 });
+
+test("outbound (1063, #1032): every path redacts what the developer reads: an agent's HTML, the bot's own replies, the plain fallback, button labels", async t => {
+  let channel: TelegramChannel | null = null;
+  const modes: string[] = [];
+  const made = await line(t, { filter: (body, mode) => { modes.push(`${mode}:${body}`); return channel!.outgoing(body, mode); } });
+  channel = made.channel;
+  await channel.setRedaction({ enable_redaction: true, rules: [{ pattern: "ACME-\\d+", replace: "[issue]" }] });
+  // An agent's telegram_send, written with markup and an entity.
+  await made.inbound.reply(DANA, "<b>ACME</b>-4&#50; and ACME-&#55; merged", "k-1032", { kind: "assistant" });
+  assert.equal(made.fake.sent.at(-1)?.text, "<b>[issue]</b> and [issue] merged");
+  // Telegram refusing the HTML: the plain words that go instead are the redacted ones, entities read as characters.
+  made.fake.fail("sendMessage", 400, "Bad Request: can't parse entities: unclosed tag", 1);
+  await made.inbound.reply(DANA, "<b>ACME-&#55; broke <i>it", "k-1032-plain", { kind: "assistant" });
+  assert.equal(made.fake.sent.at(-1)?.text, "[issue] broke it");
+  // The /to picker's labels (plain text): an entity-looking label is plain text, a real id is redacted.
+  made.fake.push(text("/to"));
+  await until(() => made.fake.sent.some(m => m.text === "Where should your messages go?"), "the picker");
+  assert.ok(modes.includes("plain:Fix the acme checkout total"), "a button label is plain words");
+  assert.ok(modes.includes("html:Where should your messages go?"), "the bot's own message is HTML");
+});
+
 
 // The worker's own calls, without Telegram (withApi answers null: not connected): what inbound.json keeps and when.
 function bare(t: { after(fn: () => unknown): void }, root: string, over: Partial<InboundOptions> = {}) {
@@ -392,6 +415,39 @@ test("inbound: a long note's transcript echo fits Telegram's 4096 characters; th
   assert.ok(echo, "the echo went out (the fake refuses over 4096, like Telegram)");
   assert.ok(echo.text.startsWith("<blockquote expandable>word0 word1"));
   assert.ok(delivered[0].text.includes("word1499"), "the whole transcript is delivered");
+});
+
+test("inbound (#994): /send while a voice note is still transcribing sends as soon as its transcript is in", async t => {
+  const root = await tempDir(t, "tg-in-unit-");
+  let release!: () => void;
+  const heard = new Promise<void>(resolve => { release = resolve; });
+  const { inbound, delivered } = bare(t, root, { transcribe: async () => { await heard; return { text: "ship the checkout fix today", seconds: 40, parts: 1 }; } });
+  const updateId = nextUpdate++;
+  await inbound.message({ ...said("", updateId), message: { message_id: updateId, date: 1_700_000_000, chat: { id: DANA, type: "private" }, from, voice: { file_id: "note-1", file_unique_id: "u-note-1", duration: 40 } } as never });
+  await inbound.message(said("/send")); // mid-transcription
+  assert.equal(delivered.length, 0, "the note's words belong in the batch: nothing goes before the transcript");
+  release();
+  await until(() => delivered.length === 1, "sent once the transcript is in, not after the 60 s quiet time", 5_000);
+  assert.ok(delivered[0].text.includes("ship the checkout fix today"));
+});
+
+test("inbound (#994): a /send kept for an unreadable note doesn't rush the next message", async t => {
+  const root = await tempDir(t, "tg-in-unit-");
+  let release!: () => void;
+  const heard = new Promise<void>(resolve => { release = resolve; });
+  const { inbound, delivered } = bare(t, root, {
+    transcribe: async () => { await heard; throw new UnreadableVoice("not an Ogg Opus file"); },
+    withApi: async fn => fn({ sendMessage: async () => ({ message_id: 9100 }), setMessageReaction: async () => true } as never), // the "couldn't read" answer goes
+  });
+  const updateId = nextUpdate++;
+  await inbound.message({ ...said("", updateId), message: { message_id: updateId, date: 1_700_000_000, chat: { id: DANA, type: "private" }, from, voice: { file_id: "bad", file_unique_id: "u-bad", duration: 3 } } as never });
+  await inbound.message(said("/send"));
+  release();
+  // Settled and cleared: the unreadable note leaves the chat on the flush after it settles (under load, a beat later).
+  await until(async () => (await inbound.pending()).every(p => p.transcribing === 0 && p.items === 0), "the note settled");
+  await inbound.message(said("and one more thing"));
+  assert.equal((await inbound.pending())[0].items, 1, "waits for its quiet time, not sent at once");
+  assert.equal(delivered.length, 0);
 });
 
 test("inbound (#998): a message still collecting when another bot connects keeps its own bot's key; the new bot's same update id still goes", async t => {
@@ -689,4 +745,13 @@ test("pictures (1077, #1076): a decision with pictures goes as the album, then t
   await until(() => fake.edits.length === 1, "the question updates");
   assert.equal(fake.edits[0].messageId, card.message_id, "the question's message is the one rewritten");
   assert.deepEqual(answers, ["ws-icons/Q3/B"]);
+});
+
+test("outbound: a decision's button labels pass the filter as plain text, its settled rewrite as HTML", async t => {
+  const seen: [string, string][] = [];
+  const { fake, inbound } = await line(t, { filter: (body, mode) => { seen.push([body, mode]); return body; } });
+  const sent = await inbound.reply(DANA, "<b>Which cache?</b>", "k-modes", { kind: "assistant" }, null, [[{ text: "A. Keep R&D's", data: "qa:m1:A" }]]);
+  await inbound.edit(DANA, sent.messageId!, "You chose <b>A</b>.");
+  assert.deepEqual(seen, [["<b>Which cache?</b>", "html"], ["A. Keep R&D's", "plain"], ["You chose <b>A</b>.", "html"]]);
+  assert.equal(fake.edits.length, 1);
 });

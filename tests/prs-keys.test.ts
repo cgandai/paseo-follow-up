@@ -30,6 +30,8 @@ test("the page's keys are plain, never Paseo's combos, and never while typing", 
   for (const k of PRS_KEYS) for (const combo of normalizeCombos(k.combos)) {
     if (combo === "Enter" || combo === "Escape") continue;
     assert.ok(!paseo.has(combo), `${k.key} (${k.what}) is Paseo's ${combo}`);
+    // Copy link (2026-12-20) is the one modifier key, asked for as ⌘⇧C; tests/pr-copy-link.test.ts checks it.
+    if (k.action === "copy") continue;
     assert.ok(!/^(Cmd|Ctrl|Alt)\+/.test(combo), `${combo} takes a modifier Paseo keeps`);
   }
   for (const key of ["x", "m", "a", "g", "Escape"]) {

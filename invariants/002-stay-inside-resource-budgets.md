@@ -158,7 +158,10 @@
      retries with backoff, and from the third attempt shows on the worker's error line until it lands; stop flushes
      them. `state.json`'s batched write (`Store.flush`) retries and reports the same way. A crash before a write lands loses that save, as for `state.json` and `inbox.json`. 2026-11-13/14 CI:
      `follow.inbox-list` waited 664 ms behind an `inbox.json` write, `follow.save-reviewers` 1458 ms on an fsync.
-     Guarded by `tests/rpc-ack.test.ts` (every fsync 2 s slow) and `tests/ack-disk.test.ts`.
+     Guarded by `tests/rpc-ack.test.ts` (every fsync 2 s slow) and `tests/ack-disk.test.ts`. A test that asserts a
+     save is still pending holds the store's window open (`delayMs`, `HELD`), so only `flush()` or the worker's stop
+     writes it: the default 0 ms window writes on its own while the test awaits (2026-12-20 CI: "both saves are still
+     pending" failed on a loaded runner).
    - **A fast failure is not an acknowledgement** (`ack-timing-observes-slow-give-ups`): RPC timing tests count
      every slow dependency that gives up before declaring an exemption stale. Black-hole sockets consume incoming
      bytes without replying, so peer disconnects reach the close counter even after a handshake was sent.

@@ -1,0 +1,1 @@
+- Open in terminal now checks that the tab it typed the command into is the one in front, brings it forward if another terminal tab stayed in front, and says so plainly when it can't.

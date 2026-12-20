@@ -79,7 +79,7 @@ async function configOptionShots({ shoot, call, seeded }) {
         if (workflow?.reviewComments !== choice) throw new Error(`cfg-shipping-${choice}: the rule's workflow reads ${workflow?.reviewComments}`);
         const label = { reply: "Fix and reply", fix: "Fix only", off: "Off" }[choice];
         await shoot(`cfg-shipping-${choice}-${device}-${theme}`, size, theme, async page => {
-          await page.setViewportSize(size); await openSettingsAt(page, "reviewers", size);
+          await page.setViewportSize(size); await openSettingsAt(page, "prs", size);
           await vis(page, "Workflows").waitFor({ timeout: 60_000 });
           const fold = page.getByRole("button", { name: new RegExp(`^${workflow.name}, `) }).filter({ visible: true }).first();
           if (await fold.getAttribute("aria-expanded") !== "true") await fold.click();

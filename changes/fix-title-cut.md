@@ -1,0 +1,2 @@
+- A Needs-you card for a blocked task shows the task's whole title, not one cut off mid-word.
+- Titles, names and labels that are too long now end at a whole word with "…" everywhere, so a shortened one never reads as complete.

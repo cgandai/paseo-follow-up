@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "./atomic-write";
@@ -5,6 +6,7 @@ import { backoffMs, channelInput, type ChannelItem, type ChannelTarget } from ".
 import { UnreadableVoice, type VoiceResult } from "./telegram-voice";
 import type { InboundMessage, InboundPress } from "./telegram";
 import { TelegramError, withRetries, worthRetry, type SendOptions, type TelegramApi, type TgPicture } from "./telegram-api";
+import { untag } from "./telegram-html";
 import type { OutPicture } from "./telegram-pictures";
 import { botText } from "./telegram-text";
 
@@ -48,8 +50,12 @@ export type InboundOptions = {
   bot?: () => Promise<string | null>;
   /** Writes inbound.json (tests fail it); atomic by default. */
   write?: (path: string, text: string) => Promise<void>;
-  /** The hook every outgoing text passes through (docs/channels.md#outbound): the worker's redaction setting. Null drops it. */
-  filter?: (text: string) => string | null | Promise<string | null>;
+  /**
+   * The hook every outgoing text passes through (docs/channels.md#outbound): the worker's redaction setting. Null
+   * drops it. `mode` says how Telegram reads it (HTML, or plain words such as a button's label), so the rules match
+   * what the developer reads (invariant 1063).
+   */
+  filter?: (text: string, mode: "html" | "plain") => string | null | Promise<string | null>;
   /** Whether messages get reactions (the setting); on when not given. */
   reactions?: () => Promise<boolean>;
   /** Decisions sent here (server/telegram-decisions.ts): a `qa:` press, and a typed answer they claim (it returns what the bot says back). */
@@ -76,8 +82,11 @@ type Item = ChannelItem & {
 };
 /** A batch as it was first tried: a retry sends the same items under the same key. */
 type Batch = { key: string; target: ChannelTarget; items: Item[]; name: string };
-/** `lastAt`: the latest message's arrival; `prevAt`: the one before it (a stream, when they're close). */
-type Chat = { chatId: number; name: string; items: Item[]; to: ChannelTarget | null; lastAt: number; prevAt?: number; batches?: Batch[]; /** The developer's newest message here: what an answer quotes. */ lastMessageId?: number };
+/**
+ * `lastAt`: the latest message's arrival; `prevAt`: the one before it (a stream, when they're close). `sendNow`: a
+ * `/send` came while a voice note was being transcribed; the batch goes once it's in (issue #994).
+ */
+type Chat = { chatId: number; name: string; items: Item[]; to: ChannelTarget | null; lastAt: number; prevAt?: number; batches?: Batch[]; sendNow?: boolean; /** The developer's newest message here: what an answer quotes. */ lastMessageId?: number };
 type Thread = { chatId: number; messageId: number; target: ChannelTarget };
 type Sent = { key: string; chatId: number; messageId: number };
 type State = { version: 1; bot?: string | null; chats: Chat[]; seen: number[]; delivered: string[]; threads: Thread[]; sent: Sent[] };
@@ -94,7 +103,6 @@ const SEEN_KEPT = 1000;
 const DELIVERED_KEPT = 200;
 const THREADS_KEPT = 500;
 const SENT_KEPT = 500;
-const untag = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&amp;/g, "&");
 const VOICE_TRIES = 4;
 const ECHO_MAX = 3_500;
 const ACK = { received: "👀", transcribing: "✍", delivered: "👍" } as const;
@@ -177,6 +185,8 @@ export class TelegramInbound {
         : { updateId: m.updateId, messageId: m.messageId, at: m.at, kind: "text", text, state: "ready", target, bot });
       chat.prevAt = chat.lastAt;
       chat.lastAt = this.now();
+      // A /send kept for a transcript is over once nothing is transcribing: a message after it waits its quiet time.
+      if (chat.sendNow && !chat.items.some(i => i.state === "transcribing" && i.updateId !== m.updateId)) delete chat.sendNow;
       chat.lastMessageId = m.messageId;
       await this.save();
       return { kind: "item" as const, voice: !!voice };
@@ -243,13 +253,14 @@ export class TelegramInbound {
       const s = await this.current();
       const done = s.sent.find(x => x.key === key);
       if (done) return { sent: true, messageId: done.messageId, duplicate: true as const };
-      const filter = async (body: string) => this.o.filter ? await this.o.filter(body) : body;
+      // Text and captions go as HTML (parse_mode), so they are filtered as HTML; labels and notes as plain words.
+      const filter = async (body: string, mode: "html" | "plain") => this.o.filter ? await this.o.filter(body, mode) : body;
       const filtered = { sent: false, messageId: null, filtered: true as const };
-      const kept = text.trim() ? await filter(text) : "";
+      const kept = text.trim() ? await filter(text, "html") : "";
       if (kept === null) return filtered;
       const captions: (string | undefined)[] = [];
       for (const p of pictures) {
-        const c = p.caption?.trim() ? await filter(p.caption) : undefined;
+        const c = p.caption?.trim() ? await filter(p.caption, "html") : undefined;
         if (c === null) return filtered;
         captions.push(c);
       }
@@ -257,8 +268,8 @@ export class TelegramInbound {
       const quote = replyTo !== null ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {};
       // A button's label is outgoing text too (like the /to picker's): it passes the filter, and one it drops isn't offered.
       const rows = (await Promise.all(buttons.map(async row => (await Promise.all(row.map(async b => {
-        const label = await filter(b.text);
-        return label === null ? null : { text: label.slice(0, 60), callback_data: b.data };
+        const label = await filter(b.text, "plain");
+        return label === null ? null : { text: clipText(label, 60), callback_data: b.data };
       }))).filter(b => b !== null)))).filter(row => row.length);
       const markup = rows.length ? { reply_markup: { inline_keyboard: rows } } : {};
       const ids: number[] = [];
@@ -327,7 +338,7 @@ export class TelegramInbound {
         const notes: string[] = [];
         if (refused !== null) notes.push(botText.picturesFailed(upload.length, refused));
         if (missing.length) notes.push(botText.picturesFailed(missing.length, missing.map(m => m.missing).join("; ")));
-        for (const n of notes) { const k = await filter(n); if (k !== null) after.push(escape(k)); }
+        for (const n of notes) { const k = await filter(n, "plain"); if (k !== null) after.push(escape(k)); }
         const chunks = chunk(after.filter(Boolean), TEXT_MAX);
         for (const [i, c] of chunks.entries()) await part(`after${i}`, () => sendText(c));
         let first = ids[0];
@@ -349,7 +360,7 @@ export class TelegramInbound {
 
   /** Rewrite a message the bot sent (a settled decision): through the filter, as HTML, its buttons gone. */
   async edit(chatId: number, messageId: number, text: string): Promise<void> {
-    const kept = this.o.filter ? await this.o.filter(text) : text;
+    const kept = this.o.filter ? await this.o.filter(text, "html") : text;
     if (kept === null) return;
     const once = (body: string, html: boolean) => this.o.withApi(api => api.editMessageText(chatId, messageId, body, { ...(html ? { parse_mode: "HTML" as const } : {}), link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: [] } }));
     try { await once(kept, true); } catch (error) {
@@ -402,8 +413,8 @@ export class TelegramInbound {
       if (arg) { await this.route(chatId, null, arg); return; }
       const choices = (await this.o.targets()).slice(0, 8);
       // A button's label is outgoing text too: it passes the filter hook (redaction), and one it drops isn't offered.
-      const labels = await Promise.all(choices.map(async c => this.o.filter ? await this.o.filter(c.label) : c.label));
-      const keyboard = [[{ text: "Assistant", callback_data: "to:assistant" }], ...choices.flatMap((c, i) => labels[i] === null ? [] : [[{ text: labels[i]!.slice(0, 60), callback_data: `to:${c.agentId}` }]])];
+      const labels = await Promise.all(choices.map(async c => this.o.filter ? await this.o.filter(c.label, "plain") : c.label));
+      const keyboard = [[{ text: "Assistant", callback_data: "to:assistant" }], ...choices.flatMap((c, i) => labels[i] === null ? [] : [[{ text: clipText(labels[i]!, 60), callback_data: `to:${c.agentId}` }]])];
       await this.send(chatId, "Where should your messages go?", { reply_markup: { inline_keyboard: keyboard } });
       return;
     }
@@ -486,7 +497,7 @@ export class TelegramInbound {
     if (!chat?.items.length) return;
     const old = this.timers.get(chatId);
     if (old) clearTimeout(old);
-    const wait = delayMs ?? Math.max(0, chat.lastAt + this.waitFor(chat) - this.now());
+    const wait = delayMs ?? (chat.sendNow ? 0 : Math.max(0, chat.lastAt + this.waitFor(chat) - this.now()));
     const timer = setTimeout(() => { this.timers.delete(chatId); void this.flush(chatId, false); }, wait);
     (timer as { unref?: () => void }).unref?.();
     this.timers.set(chatId, timer);
@@ -513,7 +524,9 @@ export class TelegramInbound {
       const chat = s.chats.find(c => c.chatId === chatId);
       if (!chat) return { batches: [] as Batch[], early: false };
       const transcribing = chat.items.some(i => i.state === "transcribing");
-      const due = now || this.now() >= chat.lastAt + this.waitFor(chat);
+      // A /send that had to wait for a transcript is kept (saved), so the batch goes the moment the last one is in.
+      if (now && transcribing && !chat.sendNow) { chat.sendNow = true; await this.save(); }
+      const due = now || !!chat.sendNow || this.now() >= chat.lastAt + this.waitFor(chat);
       if (chat.items.length && !transcribing && due) {
         // Freeze the batches before their first try, saved: a retry sends the same items under the same key, and
         // messages that arrive meanwhile form the next batch (never a new key for words that may have gone already).
@@ -529,8 +542,11 @@ export class TelegramInbound {
         for (const b of out) b.key = `telegram:${botOf(b.items[0]) ?? "bot"}:${chatId}:${b.items[0].updateId}-${b.items[b.items.length - 1].updateId}`;
         chat.batches = [...(chat.batches ?? []), ...out];
         chat.items = [];
+        delete chat.sendNow;
         await this.save();
       }
+      // Nothing left to wait for (an unreadable note leaves nothing to send): a kept /send never rushes a later message.
+      if (!transcribing && chat.sendNow) { delete chat.sendNow; await this.save(); }
       return { batches: [...(chat.batches ?? [])], early: chat.items.length > 0 && !transcribing && !due };
     });
     for (const batch of plan.batches) {
@@ -584,7 +600,7 @@ export class TelegramInbound {
 
   /** Send through the filter hook; the sent message's id, or null (dropped, not connected or failed). */
   private async send(chatId: number, text: string, options: SendOptions = {}): Promise<number | null> {
-    const kept = this.o.filter ? await this.o.filter(text) : text;
+    const kept = this.o.filter ? await this.o.filter(text, "html") : text;
     if (kept === null) return null;
     try {
       const sent = await this.o.withApi(api => api.sendMessage(chatId, kept, { parse_mode: "HTML", link_preview_options: { is_disabled: true }, ...options }));
