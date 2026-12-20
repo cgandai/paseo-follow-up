@@ -33,6 +33,7 @@ import { openLinkQuietly } from "./open-link";
 import { errorText, focusRing, type Theme } from "./kit";
 import { withAlpha } from "./theme";
 import { useLineHover } from "./line-hover";
+import { RichText } from "./rich-text";
 import type { InboxStore } from "./inbox-store";
 import { useSendBatch } from "./send-control";
 import { gestureNow } from "./gesture-clock";
@@ -122,7 +123,7 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
     id = runUndoable(chip.kind === "pick" ? textNow()("needsYou.rowChips.answeringWith", { subject: t.questionId, detail: pickWords(chip) }) : textNow()("needsYou.rowChips.tellingTheAgentItSDone"), {
       label: tr("needsYou.rowChips.answer"), toast,
       // a-failed-send-reconciles-with-the-server: a lost reply over a recorded answer is a success, never "not sent".
-      run: () => sendAnswerChecked(() => answer({ workspaceId: t.workspaceId, questionId: t.questionId, choice, action: "send" }), readServer,
+      run: () => sendAnswerChecked(() => answer({ workspaceId: t.workspaceId, questionId: t.questionId, choice, action: "send", asked: t.asked }), readServer,
         { workspaceId: t.workspaceId, questionId: t.questionId, choice }, recorded => ({ question: recorded }) as unknown as Awaited<ReturnType<typeof answer>>),
       success: null, failure: tr("needsYou.rowChips.answerToNotSent", { questionId: t.questionId }), open: () => open(s), inPlace: true,
       onSuccess: () => sent(what),
@@ -275,7 +276,10 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
               a cut label must never squeeze the disc (a Text shrinks where a View didn't). */}
           <Text style={{ flexShrink: 0, width: disc, height: disc, lineHeight: discLine, borderRadius: disc / 2, overflow: "hidden", textAlign: "center",
             backgroundColor: chip.recommended ? withAlpha(c.foreground, 0.14) : c.surface2, color: c.foreground, fontSize: size - 1, fontWeight: "600" }}>{chip.letter}</Text>
-          <Text ref={((n: unknown) => { own!.text.current = n; }) as never} numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</Text>
+          {/* An agent wrote the label: RichText plain draws its marks (`30_000` as code), never raw backticks (invariant
+              187), as the one <Text> the hover card measures the cut on (textRef: no wrapper view per chip). */}
+          <RichText plain numberOfLines={1} markdown={c} textRef={((n: unknown) => { own!.text.current = n; }) as never}
+            style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</RichText>
           {/* The card's own mark (a thumb, as in "Recommended"): one vocabulary on both, never a colour. */}
           {/* flexShrink 0: a cut label must not squeeze the thumb. */}
           {chip.recommended && <View style={{ flexShrink: 0 }}><Icon name="ThumbsUp" size={size - 1} color={c.foregroundMuted} /></View>}

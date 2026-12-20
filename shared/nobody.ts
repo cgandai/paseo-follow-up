@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { HAND_LABEL, HAND_SOURCE, effectiveStrength, noteWho, type CompassNote, type CompassSettings, type CompassSource } from "./compass";
 import { dueWords } from "./brief-since";
 import { isWorkday, priorityName, zoned, type Clock, type RaisedNeed } from "./linear-queue";
@@ -173,7 +174,7 @@ export type CompassSince = {
 
 /** Lines per kind, so the block stays one glance (the queue screen and Settings hold the rest). */
 const HEARD_MAX = 3, SUGGEST_MAX = 2;
-const clip = (s: string | null, n: number) => !s ? null : s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s;
+const clip = (s: string | null, n: number) => !s ? null : clipText(s, n);
 
 /**
  * Compass's part of the one Since block (design §8), in the order the developer should look: workspaces Compass heard

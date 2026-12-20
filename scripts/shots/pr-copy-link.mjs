@@ -26,7 +26,7 @@ async function prCopyLinkShots({ shoot }) {
   const open = async (page, vp) => {
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.setViewportSize(vp); await kit.openHome(page); await page.goto(url());
-    await button(page, "Copy link").waitFor({ timeout: 60_000 });
+    await button(page, /^Copy link/).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(1200);
   };
   const box = async (name, page, label) => {
@@ -36,10 +36,10 @@ async function prCopyLinkShots({ shoot }) {
   };
   for (const theme of ["light", "dark"]) {
     for (const [size, vp] of [["phone", PHONE], ["1440", { width: 1440, height: 960 }], ["2560", { width: 2560, height: 1440 }]]) {
-      await shoot(`pr-copy-link-idle-${size}-${theme}`, vp, theme, async page => { await open(page, vp); const w = page.viewportSize().width; await box(`pr-copy-link-idle-${size}-${theme}${w === vp.width ? "" : `-w${w}`}`, page, "Copy link"); });
+      await shoot(`pr-copy-link-idle-${size}-${theme}`, vp, theme, async page => { await open(page, vp); const w = page.viewportSize().width; await box(`pr-copy-link-idle-${size}-${theme}${w === vp.width ? "" : `-w${w}`}`, page, /^Copy link/); });
       await shoot(`pr-copy-link-after-${size}-${theme}`, vp, theme, async page => {
         await open(page, vp);
-        await button(page, "Copy link").click();
+        await button(page, /^Copy link/).click();
         await button(page, "Link copied").waitFor({ timeout: 5_000 });
         // The script may shoot a size again wider (its -w2000 pass): name that frame the same way, never over this one.
         const w = page.viewportSize().width;
@@ -48,7 +48,7 @@ async function prCopyLinkShots({ shoot }) {
         await shoot.now(name, page, theme);
         const text = await page.evaluate(() => navigator.clipboard.readText());
         if (!/^https:\/\/github\.com\/example\/app\/pull\/2201$/.test(text)) throw new Error(`pr-copy-link: the clipboard holds ${JSON.stringify(text)}, not the PR's URL`);
-        await button(page, "Copy link").waitFor({ timeout: 5_000 });
+        await button(page, /^Copy link/).waitFor({ timeout: 5_000 });
       });
     }
   }

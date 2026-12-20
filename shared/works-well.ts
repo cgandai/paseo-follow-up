@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
 import type { PluginRow } from "./send-to-paseo";
@@ -70,7 +71,7 @@ export const worksWellViewSchema = lazySchema(() => z.object({
 export type WorksWellView = z.infer<typeof worksWellViewSchema>;
 export type WorksWellPlugin = WorksWellView["plugins"][number];
 
-const clip = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 240);
+const clip = (s: string) => clipText(s.replace(/\s+/g, " ").trim(), 240);
 
 /** The view from what the worker read. `rows` null: the list couldn't be read (unknown). A running install wins. */
 export function worksWellState(input: { rows: readonly PluginRow[] | null; installing: ReadonlySet<string>; errors: Readonly<Record<string, string>>; canInstall: boolean; now: number }): WorksWellView {

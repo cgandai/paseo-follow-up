@@ -33,6 +33,8 @@ import { useHoverWithin } from "./hover-within";
 import { NoteLink } from "./note-link";
 import { QuestionContextBlock } from "./question-context";
 import { MoreContextButton } from "./more-context";
+import { CardAlert } from "./card-alert";
+import { alertsOnCards } from "../shared/attention";
 import { PRIMARY_FORM } from "./dock";
 import { OptionList, OptionRow } from "./option-list";
 import { mergedColor, tint, withAlpha, type Colors } from "./theme";
@@ -266,9 +268,16 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   const sentWords = draft.words;
   // one-done-button: an action card is answered by Done itself; the options and Send appear only for Reply instead.
   const doneOnly = open && isDoneOnly(q) && !other;
-  // Done keeps its ⌘↵ hint where the row fits Done, the hint, Add note and Reply instead on one line (Home's pane);
+  // one-request-one-item: another plugin's item this card carries. On a Done card its button and Done share one row: the
+  // plugin's button is primary (what the developer does next), Done beside it secondary (they say it's done after).
+  const carried = useMemo(() => open ? alertsOnCards(w, now).get(q.id) ?? [] : [], [open, w, now, q.id]);
+  const carriedRow = doneOnly && carried.some(a => a.action);
+  // Done keeps its ⌘↵ hint where the row fits Done, the hint, Add note and Reply instead on one line (Home's pane),
+  // plus the carried plugin button when there is one;
   // the narrow panel drops the hint so Reply instead doesn't wrap. Ctrl+Enter sends Done either way.
   const [rowWidth, setRowWidth] = useState(0);
+  // The carried plugin button shares that row, so the hint needs its width on top (measured, never guessed).
+  const [carriedWidth, setCarriedWidth] = useState(0);
   const done = () => quick("send", { choice: TASK_DONE.letter, words: choice === TASK_DONE.letter ? sentWords : undefined });
   const run = useMutation({
     mutationFn: async (action: "send" | "resend") => {
@@ -313,7 +322,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     const chosen = pick?.choice ?? answer; const said = pick ? pick.words : sentWords;
     if (!chosen) return;
     const images = action === "send" ? img.uploads() : undefined;
-    const input = { workspaceId: w.id, questionId: q.id, choice: chosen, words: said, action, ...(images ? { images } : {}) };
+    const input = { workspaceId: w.id, questionId: q.id, choice: chosen, words: said, action, asked: q.question, ...(images ? { images } : {}) };
     // answering-is-optimistic: from this line the question reads as answered on every surface (the stores overlay the
     // entry, shared/optimistic-answers.ts), so it leaves Needs you and every count before the server replies. The entry
     // keeps exactly what was sent, so a failure brings the card back as it was and Retry sends it again.
@@ -444,6 +453,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       {state && <StateLine state={state} theme={theme} />}
     </View>
     {afterAsk}
+    {/* one-request-one-item: another plugin's item about this same ask is this card: its button, here. */}
+    {open && <CardAlert workspace={w} questionId={q.id} theme={theme} compact={compact} now={now} part={carriedRow ? "notes" : "all"} />}
     {q.closed && <View style={{ flexDirection: "row", gap: 6 }}>
       <View style={{ paddingTop: 2 }}><Icon name={isDismissed(q) ? "X" : "MessageCircleOff"} size={12} color={c.foregroundMuted} /></View>
       <Text style={[t.meta, { flex: 1 }]}>{isDismissed(q) ? `${closedLine(q)} ${ago(q.closed.at, now)}. The agent wasn't messaged.` : `Withdrawn ${ago(q.closed.at, now)}: ${q.closed.reason}`}</Text>
@@ -493,7 +504,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   </>;
   const actions = (open || q.answer && answerHasActions(q.answer.delivery)) && <View style={{ gap: 6 }}>
     <View onLayout={doneOnly ? e => setRowWidth(e.nativeEvent.layout.width) : undefined} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-      {doneOnly && <Button shortcut={rowWidth >= DONE_HINT_MIN_WIDTH} theme={theme} compact={compact} grow={compact} kind="primary" icon="Check" title="Done" accessibilityLabel={`Done: tell the agent you did ${q.id}`} accessibilityHint="Sends Done to the agent at once" disabled={run.isPending || !!img.blocked} onPress={done} />}
+      {carriedRow && <View onLayout={e => setCarriedWidth(e.nativeEvent.layout.width)}><CardAlert workspace={w} questionId={q.id} theme={theme} compact={compact} now={now} part="buttons" /></View>}
+      {doneOnly && <Button shortcut={rowWidth >= DONE_HINT_MIN_WIDTH + (carriedRow ? carriedWidth + 8 : 0)} theme={theme} compact={compact} grow={compact && !carriedRow} kind={carriedRow ? "secondary" : "primary"} icon="Check" title="Done" accessibilityLabel={`Done: tell the agent you did ${q.id}`} accessibilityHint="Sends Done to the agent at once" disabled={run.isPending || !!img.blocked} onPress={done} />}
       {doneOnly && choice !== TASK_DONE.letter && <NoteLink icon="MessageSquarePlus" label="Add note" a11y={`Add a note for the agent, sent with Done on ${q.id}`} disabled={run.isPending} c={c} compact={compact}
         onPress={() => setKept({ ...base, choice: TASK_DONE.letter, noteOpen: true })} />}
       {doneOnly && <NoteLink icon="Reply" label="Reply instead" a11y={`Write a reply to ${q.id} instead of Done`} disabled={run.isPending} c={c} compact={compact} onPress={() => { setKept({ ...base, choice: OTHER, noteOpen: false }); }} />}

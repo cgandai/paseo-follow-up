@@ -2,9 +2,9 @@
    layout (the tab, Home's pane) the index (Needs you, Agents, Pull requests, Spec and linked, Tasks, Cards) is the
    right side of a `ResizableSplit` (invariant 32) and the reader the main side, so the view never reads as Paseo's
    sidebar and then a second sidebar, Paseo's explorer open or not. The divider drags, ← → move it (Shift for big
-   steps), Enter or a double-click resets, and it is a focusable separator. Its share is view state, per device
-   (`INDEX_FRACTION_KEY` in the device document, `readIndexFraction`), never a host setting, inside `INDEX_SPLIT`'s
-   bounds (default the old fixed column, 272/300/320 px by the view's width, `indexDefaultFraction`; never under 240 px; the reader keeps 420 px; at most half). 2026-12-05,
+   steps), Enter or a double-click resets, and it is a focusable separator. Its share is the developer's, the Display field
+   `view_index_fraction` (invariants 1115 and 500: a view choice survives a reload, an update and another device; per
+   device until 2026-12-20, and that `INDEX_FRACTION_KEY` share seeds it), inside `INDEX_SPLIT`'s bounds (default the old fixed column, 272/300/320 px by the view's width, `indexDefaultFraction`; never under 240 px; the reader keeps 420 px; at most half). 2026-12-05,
    the developer on the tab: "put the column on the right ... draggable". It costs no more than the fixed column: at
    rest the divider is the side pane's border with no grip, and the split's panes are the reader and the index
    themselves (`mainTestID`, `sideTestID`); 2026-12-05 tab 1440 open 199 texts · 255 views · 5 reads against

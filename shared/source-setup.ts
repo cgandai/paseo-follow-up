@@ -2,7 +2,7 @@ import { z } from "zod";
 import { GITHUB_SOURCE, PASEO_SOURCE, parseEvents, parseMail, type BriefSource, type RecipeId } from "./brief-sources";
 import { toolResult } from "./tool-result";
 import { lazySchema } from "./lazy-schema";
-import { englishText } from "./i18n";
+import { english } from "./i18n";
 
 /**
  * Setup by conversation (docs/morning-brief.md#setup-by-conversation): the developer clicks Set up (Settings →
@@ -53,7 +53,7 @@ export type ScanCard = { found: FoundRow[]; github: string | null };
 /** "claude.ai Acme Chat" → "Acme Chat": the connector prefix says how it's reached, which `via` already does. */
 export const serverLabel = (server: string) => server.replace(/^claude\.ai /, "");
 
-const VIA = { claude: "Claude Code", codex: "Codex", mcpproxy: "mcpproxy", pi: () => englishText().settings.sourceHosts.viaPi } as const;
+const VIA = { claude: "Claude Code", codex: "Codex", mcpproxy: "mcpproxy", pi: () => english("settings.sourceHosts.viaPi") } as const;
 
 /** What I found: every server the host lists, how it's reached and its health in plain words. GitHub's line apart. */
 export function scanCard(view: ScanView): ScanCard {

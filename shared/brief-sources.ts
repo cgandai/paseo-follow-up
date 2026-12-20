@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { z } from "zod";
 import { githubOffText, type GithubOff } from "./github-setup";
 import { ASK, askItemSchema, type AskCall, type AskItem } from "./ask";
@@ -296,7 +297,7 @@ export function parseEvents(text: string): BriefEvent[] {
     const people = [o.attendees, o.guests, o.participants].find(Array.isArray) as unknown[] | undefined;
     const others = people ? people.filter(p => !(p && typeof p === "object" && ((p as { self?: unknown }).self === true || (p as { organizer?: unknown }).organizer === true && people.length === 1))).length : null;
     const end = when(o.end ?? o.endTime ?? o.end_time ?? o.endDate);
-    out.push({ title: title.slice(0, 160), start: start.slice(0, 40), url: httpUrl(firstStr(o, ["htmlLink", "url", "link", "meetingUrl", "hangoutLink"])), ...(others !== null ? { guests: others } : {}), ...(end ? { end: end.slice(0, 40) } : {}) });
+    out.push({ title: clipText(title, 160), start: start.slice(0, 40), url: httpUrl(firstStr(o, ["htmlLink", "url", "link", "meetingUrl", "hangoutLink"])), ...(others !== null ? { guests: others } : {}), ...(end ? { end: end.slice(0, 40) } : {}) });
   }
   if (!out.length) {
     // Text form: "- 10:00-10:30 Standup" or "10:00 Standup".

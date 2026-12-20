@@ -59,7 +59,8 @@ export const ROW_ACTIONS = {
   resource_unpin: { tool: "set_linked_items", note: "action: \"remove\"; the workspace's own agents unpin with unlink_item. A spec is unpinned with set_workspace_spec remove, as the page's Unpin does." },
   // The Pull requests page's row menu (shared/pr-menu.ts, invariant 371): the ⋯, right-click and long-press on a PR row.
   pr_open: { exempt: "Navigation: opens the PR on its forge and changes nothing; pr_inbox gives agents each PR's url." },
-  pr_copy_link: { exempt: "Copies the PR's link to the clipboard and changes nothing; pr_inbox gives agents each PR's url." },
+  pr_copy_link: { exempt: "Copies the PR's link to the clipboard and changes nothing; pr_inbox gives agents each PR's url, and graphiteUrl where its repository ships through Graphite (the link Copy link copies there)." },
+  pr_copy_github_link: { exempt: "Copies the PR's GitHub page in a repository that ships through Graphite and changes nothing; pr_inbox gives agents it as url." },
   pr_send_agent: { tool: "pr_send_to_agent", note: "Its dry run is dispatch's preview with the PR as the source and the same words; confirm: true starts it, as the form's action does." },
   pr_open_workspace: { exempt: "Navigation: opens the workspace that owns the PR and changes nothing." },
   pr_auto_merge: { tool: "pr_batch", note: "action: \"auto_merge\" or \"auto_merge_off\"." },

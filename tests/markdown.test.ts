@@ -352,3 +352,14 @@ test("a fenced code block has one Copy that copies the whole block, a clamped on
     });
   }
 });
+
+test("the cut line's hover card draws an agent's marks, never raw backticks or asterisks (invariant 187)", async () => {
+  // 2026-12-19: a chip "`30_000` ms" showed its backticks on Home's row and in the card that shows a cut chip whole.
+  const { cardRuns } = await import("../client/rich-text");
+  assert.deepEqual(cardRuns("`30_000` ms"), [{ text: "30_000", code: true }, { text: " ms" }]);
+  assert.deepEqual(cardRuns("Keep **one** source of truth"), [{ text: "Keep " }, { text: "one", bold: true }, { text: " source of truth" }]);
+  for (const line of ["Add `expires_at`, backfill in **10 k-row** batches", "Plain words, no marks", "_soft_ declines ~~only~~"]) {
+    assert.doesNotMatch(cardRuns(line).map(r => r.text).join(""), /`|\*\*/, `raw mark drawn for ${JSON.stringify(line)}`);
+  }
+  assert.deepEqual(cardRuns(""), []);
+});

@@ -1,0 +1,2 @@
+- The Pull requests page remembers where you drag the divider between the list and the open PR, after a reload, an update and on your other devices.
+- The workspace view's list width now follows you to your other devices too.

@@ -5,6 +5,7 @@
 //
 // Its title is the date and what's in it ("Tue, Dec 8 · 2 asks from Slack, ACME-311 raised to Urgent"), built in code,
 // never a concept name: no "Morning brief", no "daily message" on screen.
+import { clipText } from "./clip-text";
 import { z } from "zod";
 import { changeNoun, prKeyOf, prUrl, refOf } from "./forge";
 import { dayLine, type BriefMeetingInput, type DayLine } from "./daily-brief";
@@ -181,7 +182,7 @@ export function sourceErrorLine(label: string, error: unknown): string {
 
 /** What Open a workspace sends Dispatch: the item's source, and for a chat ask its short title as the workspace's name. */
 export function dispatchFor(a: Pick<ActionItem, "kind" | "source" | "title">): { source: string; title?: string } {
-  return a.kind === "chat" ? { source: a.source, title: a.title.slice(0, 200) } : { source: a.source };
+  return a.kind === "chat" ? { source: a.source, title: clipText(a.title, 200) } : { source: a.source };
 }
 
 const PRIORITY: Record<number, string> = { 1: "Urgent", 2: "High" };
@@ -239,7 +240,7 @@ export function messageHeadline(input: Pick<MessageInput, "linear" | "merged" | 
 /** A chat ask's evidence: the message it came from ("Dana in DM"), its link and when it was sent. */
 function askEvidence(a: ActionItem, chat: string | null): Evidence[] {
   const m = /^(?:.* · )?(.+?) asked you(?: in (.+))?$/.exec(a.who);
-  const label = m ? [m[1], m[2]].filter(Boolean).join(" in ") : a.title.slice(0, 40);
+  const label = m ? [m[1], m[2]].filter(Boolean).join(" in ") : clipText(a.title, 40);
   return linked([{ source: { label: chat ?? "Chat", recipe: "chat" }, label, url: a.url, at: a.at ?? null }]);
 }
 
@@ -313,7 +314,7 @@ export function validAsks(candidates: readonly AskCandidate[], reply: AskReply):
   for (const a of reply.asks) {
     const c = byId.get(a.id);
     const quote = squash(a.quote).slice(0, QUOTE_MAX);
-    const title = squash(a.title).slice(0, TITLE_MAX);
+    const title = clipText(squash(a.title), TITLE_MAX);
     if (!c || used.has(c.id) || !title || !quote || !squash(c.text).includes(quote)) continue;
     used.add(c.id);
     out.push({ id: `chat:${c.id}`, kind: "chat", title, who: askWhy(c.who, c.where), quote, url: c.url, source: c.url ?? quote, workspace: null, at: c.at });
