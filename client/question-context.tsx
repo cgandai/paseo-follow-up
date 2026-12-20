@@ -73,7 +73,7 @@ export function QuestionContext({ workspace: w, question: q, theme, dense = fals
     {!dense && pr && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Icon name={prGlyph(pr.snapshot)} size={13} color={pr.snapshot?.state === "MERGED" ? mergedColor(c) : c.foregroundMuted} />
       {/* "#142" opens the PR (a-row-that-names-a-pr-opens-it-in-one-click). */}
-      <PrLinksProvider prs={prLinksByNumber([pr])}><RichText linkColor={c.foreground} numberOfLines={1} style={[t.meta, { flexShrink: 1 }]}>{tr("needsYou.questionContext.about", { detail: refOf(pr.repo, pr.number), context: pr.snapshot?.title ? ` · ${pr.snapshot.title}` : "" })}</RichText></PrLinksProvider>
+      <PrLinksProvider prs={prLinksByNumber([pr])}><RichText textRole="ui" linkColor={c.foreground} numberOfLines={1} style={[t.meta, { flexShrink: 1 }]}>{tr("needsYou.questionContext.about", { detail: refOf(pr.repo, pr.number), context: pr.snapshot?.title ? ` · ${pr.snapshot.title}` : "" })}</RichText></PrLinksProvider>
     </View>}
   </View>;
 }

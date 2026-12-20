@@ -83,6 +83,11 @@ export function useScaledSize(size: number): number {
   return scaleSize(size, useTypeScale());
 }
 
+/** One role's ratio on this surface (`TextRole`), for a width estimate of text drawn at that role's size. */
+export function useRoleScale(role: TextRoleName): number {
+  return (useContext(Scales) ?? lastScales)[role];
+}
+
 /** Provides one surface's ratio from its own theme. */
 export function TypeScaleRoot({ theme, children }: { theme: { fontSize?: FontSizes } | undefined; children?: ReactNode }) {
   const scales = typeScalesOf(theme);

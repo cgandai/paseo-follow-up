@@ -12,6 +12,7 @@ import { useKept } from "./kept";
 import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { Pressable, Text } from "./text";
+import { TextRole } from "./type-scale";
 import { Icon, Modal, copyText } from "@getpaseo/plugin/client/ui";
 import type { ContextRequest } from "../shared/catch-up";
 import { ANSWER_LINES, HISTORY_FILTERS, askingLine, clampsAnswer, askingNow, questionCounts, questionHistory, questionOutcome, searchQuestionHistory, questionSource, unreadAnswer, unreadAnswers, type HistoryFilter, type QuestionAction } from "../shared/your-questions";
@@ -82,9 +83,10 @@ export function AnswerText({ children, style, theme, lines }: { children: string
   const parts = children.split(/`([^`\n]+)`/);
   if (parts.length === 1) return <RichText selectable numberOfLines={lines} style={style}>{children}</RichText>;
   const c = theme.colors;
-  return <Text selectable numberOfLines={lines} style={style}>{parts.map((p, i) => i % 2
-    ? <Text key={i} style={{ fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 13, backgroundColor: c.surface2, borderRadius: 3, ...(Platform.OS === "web" && p.length <= 40 ? { whiteSpace: "nowrap" } as object : {}) }}>{p}</Text>
-    : <RichText key={i} selectable>{p}</RichText>)}</Text>;
+  // The answer's words follow Content size and its `code` spans Code size, as the branch above (one RichText) does.
+  return <TextRole role="content"><Text selectable numberOfLines={lines} style={style}>{parts.map((p, i) => i % 2
+    ? <TextRole key={i} role="code"><Text style={{ fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 13, backgroundColor: c.surface2, borderRadius: 3, ...(Platform.OS === "web" && p.length <= 40 ? { whiteSpace: "nowrap" } as object : {}) }}>{p}</Text></TextRole>
+    : <RichText key={i} selectable>{p}</RichText>)}</Text></TextRole>;
 }
 
 /**

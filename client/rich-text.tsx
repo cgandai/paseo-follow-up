@@ -2,7 +2,7 @@ import { Fragment, createContext, useContext, useState, type ReactNode, type Ref
 import { useOpenLink } from "./open-link";
 import { Platform, StyleSheet, View, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
-import { TextRole } from "./type-scale";
+import { TextRole, type TextRoleName } from "./type-scale";
 import { copyText, Icon } from "@getpaseo/plugin/client/ui";
 import { linkify, type NumberedPr } from "../shared/links";
 import { prLinkOf } from "../shared/pr-link";
@@ -124,8 +124,10 @@ export function FileRun({ file, colors: c, codeSize, style, children }: { file: 
  * reads on light and dark.
  */
 export function RichText(props: RichTextProps) {
-  // An agent's words follow Paseo's Content size, as Paseo's own chat does; a plain one-line title stays UI text.
-  return props.markdown && !props.plain ? <TextRole role="content"><RichTextBody {...props} /></TextRole> : <RichTextBody {...props} />;
+  // An agent's words follow Paseo's Content size, as Paseo's own chat does (with or without `markdown`); a plain
+  // one-line title inherits the size around it, and a line Follow-up writes itself says `textRole="ui"`.
+  const role = props.textRole ?? (props.plain ? null : "content");
+  return role ? <TextRole role={role}><RichTextBody {...props} /></TextRole> : <RichTextBody {...props} />;
 }
 
 type RichTextProps = {
@@ -136,6 +138,12 @@ type RichTextProps = {
   markdown?: Colors;
   /** Drawn inline after the text, inside the same line box (a question's muted number, QuestionTitle), so a clamp cuts it first. */
   trail?: ReactNode;
+  /**
+   * Which of Paseo's size settings the words follow (`text-follows-paseo-sizes`, invariant 479). Unset: Content size,
+   * since RichText draws what an agent or the developer wrote; a `plain` title inherits the size around it. `ui` is for a
+   * line Follow-up composes itself (a status line, a timeline event, "about #12"), `code` for monospace text.
+   */
+  textRole?: TextRoleName;
   /**
    * The one <Text> a one-line RichText draws (`plain`, marks, a short clamp): a caller that measures its words (a chip
    * line's cut, client/line-hover.tsx) holds it directly, so the label costs no wrapper view (tests/home-cost.test.ts).
@@ -160,7 +168,7 @@ function RichTextBody({ children, style, linkColor, numberOfLines, selectable, p
     if (thumbs) {
       const { text: words, box } = splitStyle(style);
       return <View style={[{ gap: 6, minWidth: 0, alignSelf: "stretch" }, box]}>{parts.map((part, i) => typeof part === "string"
-        ? (part.trim() ? <RichText key={i} style={words} linkColor={linkColor} selectable={selectable} accessibilityRole={accessibilityRole}>{part.trim()}</RichText> : null)
+        ? (part.trim() ? <RichTextBody key={i} style={words} linkColor={linkColor} selectable={selectable} accessibilityRole={accessibilityRole}>{part.trim()}</RichTextBody> : null)
         : <TextImage key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={open} style={words} />)}</View>;
     }
     return <Text ref={textRef as never} style={[style, wrap]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
