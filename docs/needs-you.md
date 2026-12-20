@@ -717,6 +717,25 @@ chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) un
   removes every member, and its Undo brings them all back.
 - **Agents.** The group's one action is `add_reviewers` with the PRs as a list (`list_prs needs_reviewers` finds them).
 
+## One request, one item (invariant one-request-one-item)
+
+One request reaches the developer as one item, whichever source carries it (`shared/one-ask.ts` `alertCard`,
+`shared/attention.ts` `alertsOnCards`, `client/card-alert.tsx`):
+
+- **Another plugin's item about a blocked task's ask is that task's card.** When an item sent through
+  `follow.attention-set` names an agent, and exactly one open card of a blocked task that agent asked (or whose task it
+  made) names everything the item's title names (the server, the service: "Sign in to Skyhost" names "skyhost"), the two
+  are one item. The card keeps its id, Done and age and draws the plugin's own button (`CardAlert` in `QuestionBody`, and
+  the row's first button in the Needs-you list); the plugin's row leaves every list and count. Two candidate cards, no
+  agent, another agent or a title that names only its action ("Sign in") keep both items: never a guess. When the plugin
+  clears its item, the same card stays.
+- **A blocked task asked again while its card is open rewords that card** (`syncTaskQuestions`): same id, same age,
+  keyed by the task id alone. After an answer, a new ask is a new step and gets its own card.
+- **The agent is told the one path.** `update_obligation` with a blocked ask answers with the card it made
+  (`taskCardLine`, shared/agent-text.mjs): point at it with `needs_you questions=["Qn"]` (kind `action` points at a Done
+  card, kind `decision` at a question). `needs_you` never counts the agent's own next step ("I'll send the sign-in next")
+  as a second ask.
+
 ## One Needs-you item per ask (invariant 910)
 
 `one-needs-you-item-per-ask` (`shared/one-ask.ts`): every ask is its own item with its own move, on every surface.

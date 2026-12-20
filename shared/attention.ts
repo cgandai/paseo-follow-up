@@ -25,6 +25,7 @@ import { isOpen as questionOpen, questionState, type QuestionState } from "./que
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 import { flagFate, sectionOf, type InboxRow } from "./inbox";
 import { alertLive, alertNeedKey, alertOrder, type Alert, type AlertField } from "./alerts";
+import { alertCard } from "./one-ask";
 import { fixHandled, shownTone } from "./overview-waits";
 import { refOf, prRef, changeNoun, refsIn, hasRef, dropRepoFromRefs } from "./forge";
 import { type PrTone, prTone } from "./pr-tone";
@@ -184,7 +185,12 @@ type NeedItemBase =
     /** What Send does that the title doesn't say: it opens a closed main agent again (MAIN_CLOSED_SEND). */ detail?: string;
     /** The PRs its repairs are about: Follow-up's own PR-event brief for one of them folds into this row (shared/needs-block.ts). */ prKeys?: string[];
     /** Only the backlog Auto-send found when it turned on (invariant 203): Home folds these into one line (invariant 249). */ backlog?: true }
-  | { kind: "question"; key: string; questionId: string; title: string; detail: string; state: QuestionState; big: string | null }
+  | { kind: "question"; key: string; questionId: string; title: string; detail: string; state: QuestionState; big: string | null;
+      /**
+       * one-request-one-item: another plugin's item about this same blocked ask (`alertCard`), folded into this card: its
+       * button (pressed through the plugin's own item, `key` alert:<source>/<key>) beside the card's own answer.
+       */
+      alert?: CardAlert }
   /**
    * An outside run's stuck item (shared/outside-run.ts): a ticket blocked on something that isn't another ticket, or one
    * the agent set stuck; never overdue. Open chat, never a question. `plugin` names the owner ("From Progress · …").
@@ -419,6 +425,22 @@ export const needsYou = (w: Workspace, now = Date.now()): NeedItem[] => [...need
  */
 export const sendAsk = (items: readonly NeedItem[]): Extract<NeedItem, { kind: "send" }> | null =>
   items.find((i): i is Extract<NeedItem, { kind: "send" }> => i.kind === "send" && !i.blocker) ?? null;
+/** Another plugin's item carried by the card it is about (one-request-one-item): what its button needs. */
+export type CardAlert = { key: string; source: string; alertKey: string; severity: "warning" | "critical"; label: string | null; failed: string | null; title: string; opens?: "link"; field?: AlertField };
+export const cardAlert = (a: Alert): CardAlert => ({ key: alertNeedKey(a), source: a.source, alertKey: a.key, severity: a.severity, label: a.action?.label ?? null,
+  failed: a.failed ? `Didn't work: ${a.failed.text}` : null, title: a.title, ...(a.action?.opens ? { opens: a.action.opens } : {}), ...(a.action?.field ? { field: a.action.field } : {}) });
+/**
+ * one-request-one-item: which live alerts are a blocked task's card (`alertCard`), by question id. Such an alert is that
+ * card in every list and count: never a row of its own.
+ */
+export function alertsOnCards(w: Pick<Workspace, "alerts" | "questions" | "obligations">, now: number): Map<string, Alert> {
+  const out = new Map<string, Alert>();
+  for (const a of liveAlerts(w, now)) {
+    const card = alertCard(a, w.questions ?? [], w.obligations);
+    if (card && !out.has(card.id)) out.set(card.id, a);
+  }
+  return out;
+}
 /** A workspace's live alerts (shared/alerts.ts), critical first, then the oldest. */
 export const liveAlerts = (w: Pick<Workspace, "alerts">, now: number): Alert[] => (w.alerts ?? []).filter(a => alertLive(a, now)).sort(alertOrder);
 const alertItem = (a: Alert): NeedItem => ({ kind: "alert", key: alertNeedKey(a), source: a.source, alertKey: a.key, severity: a.severity, label: a.action?.label ?? null,
@@ -437,9 +459,16 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   const linkFor = (key: string) => { const pr = w.prs.find(p => p.key === key); return pr ? { pr: prLink(pr) } : {}; };
   // A question that stopped the agent outranks everything: nothing moves until it's answered.
   const open = questions.filter(questionOpen);
-  for (const q of open.filter(q => questionState(q) === "stopped")) items.push({ kind: "question", key: `question:${q.id}`, questionId: q.id, title: q.title, detail: q.question, state: "stopped", big: q.big });
+  // one-request-one-item: another plugin's item about a blocked task's ask is that task's card, with the plugin's button.
+  const onCards = alertsOnCards(w, now);
+  const carried = new Set([...onCards.values()]);
+  const questionItem = (q: (typeof open)[number], state: QuestionState): NeedItem => {
+    const a = onCards.get(q.id);
+    return { kind: "question", key: `question:${q.id}`, questionId: q.id, title: q.title, detail: q.question, state, big: q.big, ...(a ? { alert: cardAlert(a) } : {}) };
+  };
+  for (const q of open.filter(q => questionState(q) === "stopped")) items.push(questionItem(q, "stopped"));
   // Another plugin's urgent item comes next: the machine or a guard needs a person before work can move.
-  const alerts = liveAlerts(w, now);
+  const alerts = liveAlerts(w, now).filter(a => !carried.has(a));
   for (const a of alerts.filter(a => a.severity === "critical")) items.push(alertItem(a));
   if (w.hold && !quotaHold(w)) items.push({ kind: "hold", key: "hold", title: "Follow-up is paused", detail: w.hold });
   // A batch whose review changed, went away or was sent again (Batch.movedOn) isn't stuck: it never shows as failing.
@@ -484,7 +513,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   // that delivery, with Send again (server/outside-answers.ts comebacks).
   for (const q of outside.filter(q => q.outside.comeback && q.answer?.delivery.state === "sent" && !q.outside.answeredThere))
     items.push({ kind: "answer", key: `answer:${q.id}`, questionId: q.id, title: `Your ${q.id} answer was sent; ${q.outside.plugin} still shows it open`, detail: "Send it again, or check the agent's chat." });
-  for (const q of open.filter(q => questionState(q) !== "stopped")) items.push({ kind: "question", key: `question:${q.id}`, questionId: q.id, title: q.title, detail: q.question, state: questionState(q), big: q.big });
+  for (const q of open.filter(q => questionState(q) !== "stopped")) items.push(questionItem(q, questionState(q)));
   // The open run's stuck items (blocked, or set stuck by the agent; overdue stays off Needs you).
   if (runOpen(w.outsideRun)) for (const st of w.outsideRun.stuck)
     items.push({ kind: "stuck", key: `stuck:${st.id}`, plugin: w.outsideRun.plugin, title: st.ticket ? `Stuck · ${st.ticket}` : "Stuck", detail: `From ${w.outsideRun.plugin} · ${st.text}` });

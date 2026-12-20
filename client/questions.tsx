@@ -32,6 +32,7 @@ import { useHoverWithin } from "./hover-within";
 import { NoteLink } from "./note-link";
 import { QuestionContextBlock } from "./question-context";
 import { MoreContextButton } from "./more-context";
+import { CardAlert } from "./card-alert";
 import { PRIMARY_FORM } from "./dock";
 import { OptionList, OptionRow } from "./option-list";
 import { mergedColor, tint, withAlpha, type Colors } from "./theme";
@@ -442,6 +443,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       {state && <StateLine state={state} theme={theme} />}
     </View>
     {afterAsk}
+    {/* one-request-one-item: another plugin's item about this same ask is this card: its button, here. */}
+    {open && <CardAlert workspace={w} questionId={q.id} theme={theme} compact={compact} now={now} />}
     {q.closed && <View style={{ flexDirection: "row", gap: 6 }}>
       <View style={{ paddingTop: 2 }}><Icon name={isDismissed(q) ? "X" : "MessageCircleOff"} size={12} color={c.foregroundMuted} /></View>
       <Text style={[t.meta, { flex: 1 }]}>{isDismissed(q) ? `${closedLine(q)} ${ago(q.closed.at, now)}. The agent wasn't messaged.` : `Withdrawn ${ago(q.closed.at, now)}: ${q.closed.reason}`}</Text>

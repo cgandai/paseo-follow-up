@@ -180,7 +180,8 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
   const decisions = input.decisions ?? [];
   if (decisions.length && input.kind !== "decision") throw new Error("decisions are only for kind \"decision\".");
   const questions = input.questions ?? [];
-  if (questions.length && input.kind !== "decision") throw new Error("questions are only for kind \"decision\".");
+  // one-request-one-item: an action points at its blocked task's Done card the same way (needsYouQuestions checks the card is one).
+  if (questions.length && input.kind !== "decision" && input.kind !== "action") throw new Error("questions are only for kind \"decision\" (open questions) or \"action\" (a blocked task's Done card).");
   for (const id of questions) if (!/^Q\d+$/.test(id)) throw new Error(`questions lists open question ids like "Q18", not ${JSON.stringify(id)}.`);
   if (decisions.length + new Set(questions).size > 3) throw new Error("Give at most 3 decisions and questions together; anything bigger belongs in the chat.");
   for (const [i, d] of decisions.entries()) {

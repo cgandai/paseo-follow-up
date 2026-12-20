@@ -36,7 +36,8 @@ test("one-ask-one-item: a task that asks the developer to do something gets a Do
   const q = card(w);
   assert.equal(q.need, "action");
   assert.deepEqual(q.options, [{ ...TASK_DONE }], "one Done option, so the card never says 'No options were given. Write the decision'");
-  assert.equal(coverNote(w, o.id), null, "zero words to the agent: the card is Follow-up's, and its brief folds in on the server");
+  // one-request-one-item (2026-12-20): one line naming the card, so the agent points at it instead of restating it.
+  assert.equal(coverNote(w, o.id), `Needs you shows this as ${q.id} (Done): that card is the ask. End the turn with needs_you kind=action questions=["${q.id}"], not a restatement. A new ask on this task while ${q.id} is open rewords ${q.id}; another plugin's row for the same thing joins it.`);
   developerAnswer(w, q.id, "A", "alice picked the wide layout", "send", clock);
   assert.match(answerMessage(q, "A", "alice picked the wide layout"), /: A — Done[\s\S]*The developer added: alice picked the wide layout[\s\S]*The developer did it: continue the blocked task/);
   holds(w);
