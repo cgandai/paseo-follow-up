@@ -115,3 +115,23 @@ export async function openCatchUp(page, { timeout = 15_000, failShot, click = tr
   catch { throw new Error(`openCatchUp: clicked the entry but no Catch up heading showed within ${timeout} ms. url=${page.url()}`); }
   return entry;
 }
+
+/**
+ * A PR row's accessible name as the product writes it (client/stacks.tsx): the forge's noun and ref, then a colon —
+ * "Pull request #142: …" on GitHub, "Merge request !142: …" on GitLab (shared/forge.ts refOf). Scenes look PR rows up
+ * through this, so a change to the ref's spelling is one edit here, not a dozen timeouts.
+ */
+export const prRowName = n => new RegExp(`^(Pull|Merge) request [#!]?${n}: `);
+
+/**
+ * Scrolls `locator` into view once the element it names holds still. A view that re-renders right after its first paint
+ * (a list refetch, a fold settling) replaces the node `waitFor` just found, and Playwright's scroll then throws "Element
+ * is not attached to the DOM" instead of re-querying (steps-md-ask-home at 1440, 2026-12-19, on main too at low load).
+ * Each try re-resolves the locator; anything but a detach is thrown at once.
+ */
+export async function scrollSteady(locator, { tries = 8, every = 300 } = {}) {
+  for (let i = 0; ; i++) {
+    try { await locator.scrollIntoViewIfNeeded({ timeout: 5_000 }); return; }
+    catch (e) { if (i + 1 >= tries || !/not attached|detached/i.test(String(e))) throw e; await new Promise(r => setTimeout(r, every)); }
+  }
+}

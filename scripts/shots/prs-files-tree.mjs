@@ -1,6 +1,7 @@
 // --only prs-files-tree: moved from scripts/screenshots.mjs (one file per scene, AGENTS.md "Screenshots and the gallery").
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
+import { prRowName } from "../ui-home.mjs";
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
@@ -92,7 +93,7 @@ async function prsFilesTreeShots({ shoot, billing }) {
       await page.setViewportSize(MID);
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request #?142: / }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: prRowName(142) }).filter({ visible: true }).first().click();
       const files = visible(page.getByTestId("follow-up-pr-files"));
       await files.waitFor({ timeout: 60_000 });
       await pick(page, "tree");
