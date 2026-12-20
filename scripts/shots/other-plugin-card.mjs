@@ -88,9 +88,9 @@ async function installSparkline({ cli, home }) {
 }
 
 async function shots({ shoot, cli, home }) {
-  const { PHONE, openChat, openHome } = kit;
+  const { BASE_DESKTOP, PHONE, openChat, openHome } = kit;
   await installSparkline({ cli, home });
-  const TAB = { width: 1320, height: 1000 };
+  const TAB = { width: 1320, height: BASE_DESKTOP.height + 100 };
   const chat = page => page.getByRole("button", { name: /^Chat(,|$)/ }).filter({ visible: true }).first();
   const box = page => page.locator("[data-follow-steps]").filter({ visible: true }).first();
   const settle = name => async page => {
