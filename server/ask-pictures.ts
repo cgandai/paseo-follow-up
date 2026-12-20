@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { open } from "node:fs/promises";
 import { isVideo } from "../shared/cards";
+import { clipText } from "../shared/clip-text";
 import { resolveInside, sniffMedia, type Author, type Cards } from "./cards";
 
 /**
@@ -32,7 +33,7 @@ export async function picturesAsCards<L extends AskLink>(links: readonly L[], at
     const id = pictureCardId(link.path);
     const name = link.path.split(/[\\/]/).pop() || link.path;
     try {
-      await at.cards.show(at.workspaceId, at.author, { id, title: (link.label?.trim() || name).slice(0, 80), blocks: [{ type: "media", items: [{ src: link.path }] }] });
+      await at.cards.show(at.workspaceId, at.author, { id, title: clipText(link.label?.trim() || name, 80), blocks: [{ type: "media", items: [{ src: link.path }] }] });
       shown = true;
       out.push({ card: id, ...(link.label ? { label: link.label } : {}) });
     } catch (error) {
