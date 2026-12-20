@@ -53,6 +53,7 @@ import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
 import { loadScenes, seedConflict, traitsFor } from "./shots/index.mjs";
+import { numberedLine } from "./numbered-line.mjs";
 
 import { linkRuntimeDeps } from "./plugin-deps.mjs";
 const exec = promisify(execFile);
@@ -5517,8 +5518,8 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     const pickAll = async page => { for (const name of ["A: UTF-8 (recommended)", "A: The reports bucket (recommended)"]) await page.getByRole("radio", { name, exact: true }).filter({ visible: true }).first().click(); };
     // needs_you decisions are tracked as questions: a one-decision card in the chat is the question block (a pick opens
     // its note, scripts/ui-question-card.mjs); a card with several decisions keeps "Add note to decision N". The
-    // question line is agent Markdown, so "2. Where…" draws as a list item: wait for its words. Desktop and phone, light and dark.
-    for (const s of [{ state: "one", ...pick("pn-one"), wait: "Which encoding should the export use?" }, { state: "two", ...pick("pn-two"), wait: "Where should the export land?" }]) {
+    // question line is agent Markdown, so "2. Where…" draws as a list item: numberedLine matches it as drawn. Desktop and phone, light and dark.
+    for (const s of [{ state: "one", ...pick("pn-one"), wait: "Which encoding should the export use?" }, { state: "two", ...pick("pn-two"), wait: numberedLine(2, "Where should the export land?") }]) {
       for (const theme of ["light", "dark"]) for (const [size, frame] of [["", TALL], ["-phone", PHONE]]) {
         const open = async page => { await page.setViewportSize(TALL); await openChat(page, s.title, s.prompt); if (frame === PHONE) await page.setViewportSize(PHONE); await page.getByText(s.wait).filter({ visible: true }).first().waitFor(); };
         await shoot(`pn-${s.state}-chat${size}-${theme}`, frame, theme, open);
