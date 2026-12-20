@@ -14,15 +14,19 @@ import type { ListWorkspace } from "../shared/list";
  * Done. Every surface that draws a question (QuestionBody) shows it; the plugin's row never shows on its own. Words
  * are the plugin's; a failed press says why until the plugin sends the item again.
  */
-export function CardAlert({ workspace: w, questionId, theme, compact, now = Date.now() }: { workspace: ListWorkspace; questionId: string; theme: Theme; compact: boolean; now?: number }) {
+export function CardAlert({ workspace: w, questionId, theme, compact, now = Date.now(), inline = false }: { workspace: ListWorkspace; questionId: string; theme: Theme; compact: boolean; now?: number;
+  /** Drawn inside the card's own button row (a Done card): just the button, Done goes beside it. */
+  inline?: boolean }) {
   const a = useMemo(() => alertsOnCards(w, now).get(questionId) ?? null, [w, questionId, now]);
   if (!a?.action) return null;
   const shown = cardAlert(a);
   const t = text(theme.colors, compact);
+  const action = <AlertAction theme={theme} compact={compact} id={alertId(a)} action={{ label: a.action.label, opens: a.action.opens, field: a.action.field ?? undefined }} workspaceId={w.id}
+    after={reply => { if (reply.gone) resyncLists(); }}
+    button={(press, busy, shape) => <Button theme={theme} compact={compact} kind="primary" icon={shape.link ? "ExternalLink" : undefined} title={shape.label} accessibilityLabel={`${shape.label}: ${a.title}`} loading={busy} disabled={busy} onPress={press} />} />;
+  if (inline) return <>{action}{!!shown.failed && <Text accessibilityRole="alert" style={[t.meta, { color: theme.colors.statusWarning, flexBasis: "100%" }]}>{shown.failed}</Text>}</>;
   return <View testID="follow-up-card-alert" style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-    <AlertAction theme={theme} compact={compact} id={alertId(a)} action={{ label: a.action.label, opens: a.action.opens, field: a.action.field ?? undefined }} workspaceId={w.id}
-      after={reply => { if (reply.gone) resyncLists(); }}
-      button={(press, busy, shape) => <Button theme={theme} compact={compact} kind="primary" icon={shape.link ? "ExternalLink" : undefined} title={shape.label} accessibilityLabel={`${shape.label}: ${a.title}`} loading={busy} disabled={busy} onPress={press} />} />
+    {action}
     {!!shown.failed && <Text accessibilityRole="alert" style={[t.meta, { color: theme.colors.statusWarning, flexShrink: 1 }]}>{shown.failed}</Text>}
   </View>;
 }
