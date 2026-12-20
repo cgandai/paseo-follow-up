@@ -13,6 +13,17 @@ export const SLACK_API = "https://slack.com/api";
 /** Error codes that mean the token is wrong, revoked or of the wrong kind: nothing runs until it changes. */
 const UNAUTHORIZED = new Set(["invalid_auth", "not_authed", "account_inactive", "token_revoked", "token_expired", "not_allowed_token_type", "no_permission", "missing_scope", "team_access_not_granted"]);
 
+/**
+ * Slack's JSON answer as a typed result: the body when `ok`, else `refused` with Slack's error code (null when the
+ * answer had none or wasn't JSON). Exported for tests.
+ */
+export type SlackReply<T> = { body: T } | { refused: string | null };
+export function slackReply<T>(json: unknown): SlackReply<T> {
+  if (!json || typeof json !== "object") return { refused: null };
+  const { ok, error: code } = json as { ok?: unknown; error?: unknown };
+  return ok === true ? { body: json as T } : { refused: typeof code === "string" ? code : null };
+}
+
 /** A refused or failed call. `status` 0 means no HTTP answer (network, timeout, abort). */
 export class SlackError extends Error {
   constructor(readonly status: number, readonly code: string, readonly retryAfterS: number | null = null) {
@@ -80,13 +91,14 @@ export function slackApi({ token, base = SLACK_API, fetch = globalThis.fetch, ti
       if (signal?.aborted) throw new SlackError(0, "Stopped.");
       throw new SlackError(0, timedOut ? `No answer from Slack in ${Math.round(timeoutMs / 1000)} s.` : `Couldn't reach Slack (${redactAll(String((error as Error)?.message ?? error), [token])}).`);
     } finally { clearTimeout(timer); signal?.removeEventListener("abort", stop); }
-    const json = await response.json().catch(() => null) as ({ ok?: boolean; error?: string } & T) | null;
-    if (!response.ok || !json?.ok) {
+    const reply = slackReply<T>(await response.json().catch(() => null));
+    if (!response.ok || "refused" in reply) {
       const retry = Number(response.headers.get("retry-after"));
-      const code = redactAll(String(json?.error ?? response.statusText ?? "no_error_code"), [token]).replace(/[^\w.-]/g, "").slice(0, 80) || "no_error_code";
+      const said = "refused" in reply ? reply.refused : null;
+      const code = redactAll(String(said ?? response.statusText ?? "no_error_code"), [token]).replace(/[^\w.-]/g, "").slice(0, 80) || "no_error_code";
       throw new SlackError(response.status || 500, code, Number.isFinite(retry) && retry > 0 ? retry : null);
     }
-    return json as T;
+    return reply.body;
   };
   return {
     authTest: signal => call<SlackAuth>("auth.test", {}, signal),
