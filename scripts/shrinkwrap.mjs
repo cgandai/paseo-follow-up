@@ -12,7 +12,7 @@
 //
 //   node scripts/shrinkwrap.mjs           write npm-shrinkwrap.json
 //   node scripts/shrinkwrap.mjs --clean   remove it
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -76,7 +76,7 @@ export function productionShrinkwrap(lock, pkg) {
   return { name: pkg.name, version: pkg.version, lockfileVersion: 3, requires: true, packages };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if ((() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) {
   const target = join(root, SHRINKWRAP);
   if (process.argv.includes("--clean")) rmSync(target, { force: true });
   else {

@@ -4,12 +4,12 @@
 // scripts/check-pinned-tree.mjs checks the real tarball in test:install; these cover the rules on fixtures and the
 // repository's own package.json and lock, so a dependency added without its lock fails here first.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { pinProblems } from "../scripts/check-pinned-tree.mjs";
 import { productionShrinkwrap, runtimeClosure } from "../scripts/shrinkwrap.mjs";
+import { fileTempDir } from "./support/store-temp-dir";
 
 const root = new URL("../", import.meta.url);
 const read = (file: string) => JSON.parse(readFileSync(new URL(file, root), "utf8"));
@@ -30,8 +30,9 @@ const lock = () => ({
   },
 });
 
+/** An unpacked package folder; the temp-dir helper removes it after the test. */
 function packed(files: Record<string, unknown>) {
-  const dir = mkdtempSync(join(tmpdir(), "follow-pinned-tree-test-"));
+  const dir = fileTempDir("follow-pinned-tree-test-");
   for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), JSON.stringify(body));
   return dir;
 }
@@ -62,14 +63,11 @@ test("an entry without a registry URL or integrity is never shipped as a pin", (
 
 test("a packed package with runtime dependencies and no shrinkwrap fails the check", () => {
   const dir = packed({ "package.json": pkg });
-  try {
-    assert.match(pinProblems(dir, lock()).join("\n"), /runtime dependencies \(a\) but ships no npm-shrinkwrap\.json/);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.match(pinProblems(dir, lock()).join("\n"), /runtime dependencies \(a\) but ships no npm-shrinkwrap\.json/);
 });
 
 test("a packed package with no runtime dependencies needs no shrinkwrap", () => {
-  const dir = packed({ "package.json": { ...pkg, dependencies: {} } });
-  try { assert.deepEqual(pinProblems(dir, lock()), []); } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.deepEqual(pinProblems(packed({ "package.json": { ...pkg, dependencies: {} } }), lock()), []);
 });
 
 test("the check passes the generated shrinkwrap and refuses extra, dev or drifted entries", () => {
@@ -82,11 +80,8 @@ test("the check passes the generated shrinkwrap and refuses extra, dev or drifte
     [{ ...good, packages: { ...good.packages, "": { ...good.packages[""], devDependencies: { tool: "^2" } } } }, /root lists devDependencies/],
   ];
   for (const [wrap, expected] of cases) {
-    const dir = packed({ "package.json": pkg, "npm-shrinkwrap.json": wrap });
-    try {
-      const problems = pinProblems(dir, lock()).join("\n");
-      if (expected) assert.match(problems, expected); else assert.equal(problems, "");
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    const problems = pinProblems(packed({ "package.json": pkg, "npm-shrinkwrap.json": wrap }), lock()).join("\n");
+    if (expected) assert.match(problems, expected); else assert.equal(problems, "");
   }
 });
 
