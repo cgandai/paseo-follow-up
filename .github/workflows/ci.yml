@@ -80,13 +80,13 @@ jobs:
         run: |
           set -euo pipefail
           specs=$(node scripts/pins.mjs --npm @getpaseo/cli)
-          npm install --global $specs
+          scripts/global-install.sh $specs
       - name: Install CLIs for isolated integration checks
         if: env.QUICK != 'true'
         run: |
           set -euo pipefail
           specs=$(node scripts/pins.mjs --npm @anthropic-ai/claude-code @openai/codex)
-          npm install --global $specs
+          scripts/global-install.sh $specs
       # over-budget-is-paired: an idle or peak reading over its budget is written to this file instead of failing verify,
       # and the paired job judges it once on a runner of its own against the PR's base (the same-runner round). Any other verdict
       # fails here as before. The publish workflow sets no file, so a release's gate stays the plain budget.
@@ -202,7 +202,7 @@ jobs:
         run: |
           set -euo pipefail
           specs=$(node scripts/pins.mjs --npm)
-          npm install --global $specs
+          scripts/global-install.sh $specs
       - name: Over budget, judged once against the PR's base on this runner
         # Up to npm ci and eight reads of ~12.5 min (~101) when the round reads more; scale-paired's own deadlines
         # (28 a read, 105 the round) speak first.

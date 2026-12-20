@@ -143,6 +143,55 @@ export const FEATURES = [
     ],
   },
   {
+    id: "task-wakes", label: "Wake a task's owner when nothing moves it", category: "agents", store: "agents", field: "enable_task_wakes", default: true,
+    does: "When nothing has moved a task for a while, the agent nearest above it hears it once, with the task, then one level up if nothing moves; at most a few such messages an agent an hour.",
+    off: "Off: no such messages and nothing planned. Tasks still say what moves them.",
+    tools: [],
+    gates: [
+      { id: "task-wakes:send", kind: "background", where: "index.server.ts", what: "planning the wakes after each pass, and sending them once dry run is off" },
+      { id: "task-wakes:ladder", kind: "data", where: "index.server.ts", what: "the agents above a task's owner, read with the agent list" },
+    ],
+  },
+  {
+    id: "task-nudges", label: "One list of tasks nothing moves", category: "agents", store: "agents", field: "enable_task_nudges", default: true,
+    does: "The main agent hears, at most once an hour, the handed-off tasks nothing moves (no agent at work below them, no checks running or watched, no PR news it waits for), each with its evidence and each once.",
+    off: "Off: the main agent hears quiet hand-offs as before, in its due tasks.",
+    tools: [],
+    gates: [
+      { id: "task-nudges:list", kind: "data", where: "index.server.ts", what: "the main agent's list in its Stop hook and workspace_status" },
+    ],
+  },
+  {
+    id: "landed-closes", label: "Close tasks whose PRs landed", category: "agents", store: "agents", field: "enable_landed_closes", default: true,
+    does: "A task whose PRs all merged (or, where you named a release, were released) closes itself after a settle time, unless an agent on it is still at work or it waits on a question; a new PR or question reopens it. Starts in a dry run that only logs what it would close.",
+    off: "Off: nothing is planned or closed; tasks stay open until an agent closes them.",
+    tools: [],
+    gates: [
+      { id: "landed-closes:close", kind: "background", where: "index.server.ts", what: "planning the closes after each pass, reading the named releases, and closing once dry run is off" },
+    ],
+  },
+  {
+    id: "turn-dispositions", label: "Ask for a task when a request has none", category: "agents", store: "agents", field: "enable_turn_dispositions", default: true,
+    does: "When you ask the main agent for something and its turn ends with no task, no question and no hand-off naming a task, Follow-up logs it (a dry run, on by default). With the dry run off, the agent hears one line once: record it as a task, or say the turn answered it.",
+    off: "Off: nothing is logged or said at the end of the turn; requests become tasks only when the agent records them.",
+    tools: [],
+    gates: [
+      { id: "turn-dispositions:line", kind: "data", where: "index.server.ts", what: "the main agent's line in its Stop hook (scopes.json `dispositions`)" },
+    ],
+  },
+  {
+    id: "parked-wakes", label: "Name what wakes a waiting task", category: "agents", store: "agents", field: "enable_parked_wakes", default: true,
+    does: "Waiting tasks say when nothing will wake them, set times go to the owner, and \"later\" answers come back.",
+    off: "Off: as before.",
+    tools: [],
+    gates: [
+      { id: "parked-wakes:rows", kind: "data", where: "index.server.ts", what: "the waiting line" },
+      { id: "parked-wakes:owner", kind: "background", where: "index.server.ts", what: "times to the owner" },
+      { id: "parked-wakes:later", kind: "data", where: "index.server.ts", what: "\"later\" answers" },
+      { id: "parked-wakes:note", kind: "data", where: "index.server.ts", what: "update_obligation's note" },
+    ],
+  },
+  {
     id: "wait", label: "Wait for background jobs", category: "agents", store: "agents", field: "enable_wait", default: true,
     does: "Agents hand a long job to Follow-up and get one message when it ends, instead of polling.",
     off: "Off: no wait_* tools and no words about them.",

@@ -21,3 +21,16 @@ test("the activity log lists what happened newest first, with how long repairs a
   assert.equal(activity(workspace({ prs: [] })).length, 0);
   void clock;
 });
+
+// text-follows-paseo-sizes (invariant 479): a row's detail that quotes the agent (a batch's result, a task's evidence)
+// is marked so the timeline draws it at Content size; Follow-up's own details (a PR's title, "Asked") are not.
+test("an activity detail in the agent's words says so", () => {
+  const w = workspace({
+    prs: [pr({ snapshot: snapshot({ state: "MERGED", mergedAt: "2026-01-01T12:00:00Z", title: "Retry backoff" }) })],
+    batches: [{ id: "b1", tasks: [{ key: "k", kind: "conflict", target: "example/app#1", title: "Resolve merge conflicts on example/app#1", fingerprint: "f" }], state: "completed", createdAt: "2026-01-01T09:00:00Z", sentAt: "2026-01-01T09:05:00Z", settledAt: "2026-01-01T09:47:00Z", messageId: "m", attempts: 1, result: "Rebased onto main", recipientAgentId: null, contextPath: null, activityAt: null, acknowledgmentError: null, recoveryHandoffs: [] }],
+  });
+  const rows = activity(w);
+  assert.equal(rows.find(r => r.key === "done:b1")!.detailBy, "agent", "the agent's result");
+  assert.equal(rows.find(r => r.key === "sent:b1")!.detailBy, undefined, "the tasks Follow-up sent");
+  assert.equal(rows.find(r => r.text === "#1 merged")!.detailBy, undefined, "a PR's title");
+});
