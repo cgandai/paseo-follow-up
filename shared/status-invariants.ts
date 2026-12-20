@@ -26,7 +26,7 @@ import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW, rowDetail } from "./hom
 import { filteredModel, filterKeeps } from "./filters";
 import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, CHIP_SLOP_DOWN, TOUCH_TARGET, chipLineTop } from "./row-chips";
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
-import { sideWidth } from "./split";
+import { sideWidth, SPLIT_FIELDS, splitFraction, toFraction } from "./split";
 import { withLiveStatus } from "./agent-load";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
@@ -197,6 +197,21 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "every-divider-is-saved",
+    why: "2026-12-20, the developer: \"remember the placement of the divider in the middle between the PR list and the PR itself, so when I drag it it stays there\". The Pull requests page dropped every drag (its split had no saved share), so a reload drew the default again. Every divider's share is a Display field in SPLIT_FIELDS; a dragged share reads back as itself, and before the host's read the device's last share draws.",
+    check() {
+      for (const [field, [lo, hi]] of Object.entries(SPLIT_FIELDS)) {
+        if (!(lo > 0 && lo < hi && hi < 1)) return `${field}: its range ${lo}..${hi} is not a share`;
+        for (const total of [1100, 1440, 1880]) {
+          const dragged = toFraction(Math.round(total * (lo + hi) / 2), total, [lo, hi]);
+          if (splitFraction({ pushed: dragged, ready: true, host: undefined, seed: undefined }) !== dragged) return `${field}: a drag at ${total} px doesn't read back`;
+          if (splitFraction({ pushed: null, ready: false, host: undefined, seed: dragged }) !== dragged) return `${field}: a reload at ${total} px draws the default before the saved share`;
+        }
+      }
+      return null;
+    },
+  },
+  {
     id: "a-fit-never-flips",
     why: "2026-12-20: a pinned Home row flipped between its red PR chip and \"+1\" several times a second with no input. Folding the chip widened the rail by the count's room, so the next measure fit the chip, the count went and the rail narrowed again. A fit whose result changes the room it measured settles (settleFit): after at most one change it holds, the folded side when the two feed each other, until the row's own width changes.",
     check() {
@@ -215,7 +230,7 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "the-index-is-on-the-right-and-resizable",
-    why: "2026-12-05, the developer, on the new view in a tab: its column of Needs you, Agents, PRs, Spec and linked and Tasks sat on the left, so it read as Paseo's sidebar and then a second sidebar, and its width was fixed. The index is the right side of a ResizableSplit, its share kept per device inside INDEX_SPLIT's bounds.",
+    why: "2026-12-05, the developer, on the new view in a tab: its column of Needs you, Agents, PRs, Spec and linked and Tasks sat on the left, so it read as Paseo's sidebar and then a second sidebar, and its width was fixed. The index is the right side of a ResizableSplit, its share saved per developer (Display view_index_fraction) inside INDEX_SPLIT's bounds.",
     check() {
       for (const total of [900, 1100, 1440, 2200]) {
         const side = sideWidth(indexDefaultFraction(total), total, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain);

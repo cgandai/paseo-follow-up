@@ -37,6 +37,12 @@ export const text = (colors: Colors, compact = false) => {
     title: { color: colors.foreground, fontSize: compact ? 17 : 15, lineHeight: compact ? 23 : 21, fontWeight: "600" as const, ...cap(1.4) },
     ask: { color: colors.foreground, fontSize: compact ? 16 : 15, lineHeight: compact ? 22 : 21, fontWeight: "600" as const, ...cap(1.4) },
     body: { color: colors.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, ...cap(1.4) },
+    /**
+     * People's and agents' writing read in full (a PR's description, its reviews and comments): Paseo's default Content
+     * size (15, 16 on a phone, `paseoDefaultContent`), drawn inside RichText so it follows the Content size setting
+     * (invariant 479). Follow-up's own lines stay on `body`.
+     */
+    reading: { color: colors.foreground, fontSize: compact ? 16 : 15, lineHeight: compact ? 24 : 22, ...cap(1.4) },
     meta: { color: colors.foregroundMuted, fontSize: 12, lineHeight: 17, fontVariant: ["tabular-nums" as const], ...cap(1.25) },
     small: { color: colors.foregroundMuted, fontSize: 11, lineHeight: 15, fontVariant: ["tabular-nums" as const], ...cap(1.25) },
     label: { color: colors.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, fontWeight: "600" as const, ...cap(1.4) },

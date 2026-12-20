@@ -7,7 +7,7 @@ import { displayPreferences } from "../shared/display";
 import { SIDEBAR_CARD_ROWS, oneRowButtons, oneRowLit, oneRowOn, rowRegistered, sidebarBadges } from "../shared/sidebar-rows";
 
 /**
- * The one sidebar row (`one-sidebar-row`): Display `enable_one_sidebar_row` swaps Follow-up's four sidebar items for
+ * The one sidebar row (`one-sidebar-row`): Display `sidebar_rows` swaps Follow-up's four sidebar items for
  * one, Follow-up's own row with a button for Dispatch, Catch up, Pull requests and Settings, and every button keeps
  * its row's count. The real client modules run against a fake host that records the registrations.
  */
@@ -15,26 +15,27 @@ const root = join(import.meta.dirname, "..");
 const read = (f: string) => readFile(join(root, f), "utf8");
 const on = { dispatch: true, prs: true };
 
-test("one row: the setting is a Display field, off by default, unreadable means off", () => {
-  assert.equal(displayPreferences.schema.parse({}).enable_one_sidebar_row, false);
-  assert.equal(oneRowOn(null), false);
-  assert.equal(oneRowOn({}), false);
-  assert.equal(oneRowOn({ enable_one_sidebar_row: true }), true);
+test("one row: the setting is a Display field, on by default (unset), unreadable means on", () => {
+  assert.equal(displayPreferences.schema.parse({}).sidebar_rows, undefined);
+  assert.equal(oneRowOn(null), true);
+  assert.equal(oneRowOn({}), true);
+  assert.equal(oneRowOn({ sidebar_rows: "four" }), false);
 });
 
 test("one row: only Follow-up's item is registered while it is on; off brings back each row by its own switch", () => {
   const ids = SIDEBAR_CARD_ROWS.map(r => r.id);
   const shown = (values: Record<string, unknown> | null, f = on) => ids.filter(id => rowRegistered(id, { values, ...f }));
-  assert.deepEqual(shown({}), ["follow-up-overview", "catch-up", "new", "prs"], "four rows by default");
-  assert.deepEqual(shown(null), ["follow-up-overview", "catch-up", "new", "prs"], "unread: four rows");
-  assert.deepEqual(shown({ enable_one_sidebar_row: true }), ["follow-up-overview"], "one item, so Paseo's Show menu lists one");
-  assert.deepEqual(shown({ enable_one_sidebar_row: true, enable_follow_up_sidebar_row: false }), [], "Follow-up's switch off: no row at all");
-  assert.deepEqual(shown({ enable_catch_up_sidebar_row: false }), ["follow-up-overview", "new", "prs"]);
-  assert.deepEqual(shown({}, { dispatch: false, prs: false }), ["follow-up-overview", "catch-up"], "a feature off removes its row");
+  const four = { sidebar_rows: "four" };
+  assert.deepEqual(shown(four), ["follow-up-overview", "catch-up", "new", "prs"], "four rows when chosen");
+  assert.deepEqual(shown({}), ["follow-up-overview"], "one item by default, so Paseo's Show menu lists one");
+  assert.deepEqual(shown(null), ["follow-up-overview"], "unread: the default, one row");
+  assert.deepEqual(shown({ enable_follow_up_sidebar_row: false }), ["catch-up", "new", "prs"], "Follow-up's switch off: no one row to hold them, so the rows that are on stay");
+  assert.deepEqual(shown({ ...four, enable_catch_up_sidebar_row: false }), ["follow-up-overview", "new", "prs"]);
+  assert.deepEqual(shown(four, { dispatch: false, prs: false }), ["follow-up-overview", "catch-up"], "a feature off removes its row");
 });
 
 test("one row: a button for each row that is on, in the four rows' order (Catch up, Dispatch, Pull requests), and Settings always last", () => {
-  assert.deepEqual(oneRowButtons({ values: { enable_one_sidebar_row: true }, ...on }), ["catchUp", "dispatch", "prs", "settings"]);
+  assert.deepEqual(oneRowButtons({ values: {}, ...on }), ["catchUp", "dispatch", "prs", "settings"]);
   assert.deepEqual(oneRowButtons({ values: { enable_new_sidebar_row: false, enable_prs_sidebar_row: false }, ...on }), ["catchUp", "settings"]);
   assert.deepEqual(oneRowButtons({ values: {}, dispatch: false, prs: false }), ["catchUp", "settings"], "a feature off takes its button");
   assert.deepEqual(oneRowButtons({ values: { enable_catch_up_sidebar_row: false }, ...on }), ["dispatch", "prs", "settings"]);
@@ -91,11 +92,11 @@ async function openHost() {
 test("one row: switching swaps the registered items live, and back again, never registering one twice", { timeout: 60_000 }, async () => {
   const c = await openHost();
   try {
-    await c.push({});
+    await c.push({ sidebar_rows: "four" });
     assert.deepEqual(c.shown(), ["catch-up", "follow-up-overview", "new", "prs"], "four rows");
-    await c.push({ enable_one_sidebar_row: true });
-    assert.deepEqual(c.shown(), ["follow-up-overview"], "one item: Paseo's Show menu lists one");
-    await c.push({ enable_one_sidebar_row: false });
+    await c.push({});
+    assert.deepEqual(c.shown(), ["follow-up-overview"], "unset is one item: Paseo's Show menu lists one");
+    await c.push({ sidebar_rows: "four" });
     assert.deepEqual(c.shown(), ["catch-up", "follow-up-overview", "new", "prs"], "back to four");
     assert.equal(c.rows.filter(r => r.id === "follow-up-overview").length, 1, "Follow-up's item never re-registers: Paseo keeps its place and hide");
   } finally { c.close(); }
@@ -103,7 +104,7 @@ test("one row: switching swaps the registered items live, and back again, never 
 
 test("one row: settings sync carries it as one of yours, and set_display names it", async () => {
   const { kindOf } = await import("../shared/settings-sync");
-  assert.equal(kindOf("display", "enable_one_sidebar_row"), "yours");
+  assert.equal(kindOf("display", "sidebar_rows"), "yours");
   const mcp = await read("server/mcp.mjs");
-  assert.match(mcp.split("\n").find(l => l.includes('["set_display"'))!, /enable_one_sidebar_row/);
+  assert.match(mcp.split("\n").find(l => l.includes('["set_display"'))!, /sidebar_rows/);
 });

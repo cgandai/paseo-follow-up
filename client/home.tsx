@@ -89,7 +89,7 @@ import type { SearchKey } from "./search-key";
 import { useActionKeys, useKeyBadge } from "./key-badge";
 import { NEW_ACTION, SEARCH_ACTION } from "./anywhere-actions";
 
-import { HOME_DETAIL_DEFAULT, HOME_DETAIL_MAX, HOME_DETAIL_MIN } from "../shared/display";
+import { HOME_DETAIL_DEFAULT } from "../shared/display";
 import { useRowMenu } from "./row-actions";
 import { laterChoices } from "../shared/row-menu";
 import { PrLinksProvider, RichText } from "./rich-text";
@@ -541,7 +541,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
  */
 function HomeSplit({ theme, main, detail }: { theme: Theme; main: ReactNode; detail: ReactNode }) {
   return <DisplaySplit theme={theme} main={main} side={detail} field="home_detail_fraction" testID="follow-up-home-split" label="Resize the detail pane"
-    defaultFraction={HOME_DETAIL_DEFAULT} range={[HOME_DETAIL_MIN, HOME_DETAIL_MAX]} minSide={HOME_DETAIL_MIN_PX} minMain={HOME_LIST_MIN_PX} />;
+    defaultFraction={HOME_DETAIL_DEFAULT} minSide={HOME_DETAIL_MIN_PX} minMain={HOME_LIST_MIN_PX} />;
 }
 
 /** The right pane is never narrower than this, and the list keeps at least HOME_LIST_MIN_PX (its rows keep their reason line). */
