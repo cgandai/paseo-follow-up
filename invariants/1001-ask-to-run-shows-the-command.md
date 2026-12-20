@@ -11,7 +11,8 @@
    never cut or ellipsized, with Copy. Open in terminal creates a terminal tab in that workspace on the host that owns
    it, named after the command's leading words (`gh auth login`, `terminalName`), writes the command as literal text,
    and focuses the tab through the app (the app's own `TerminalRef` from its list). It never sends a newline or Enter:
-   the card then says "Typed in the terminal. Press Enter there to run it." until it's done. A new tab is focused
+   the card then says where it typed it until it's done ("Typed in the terminal. Press Enter there to run it." only for a
+   landing confirmed by id, invariant 1118). A new tab is focused
    first and the command typed once its prompt holds still, so the shell never draws it twice; if a late resize still
    does, Ctrl+L (which runs nothing) has the shell redraw the line once. A second press focuses the
    same tab and never types the command twice; only a closed tab gets a new one. Where the app can't create or focus a
