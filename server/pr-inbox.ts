@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { isBotActor } from "../shared/bot";
 import { randomUUID } from "node:crypto";
 import { checkVerdict, latestChecks } from "../shared/latest-checks";
@@ -555,9 +556,9 @@ export class PrInbox {
     if (!w) return;
     p.workspace = w;
     const title = await this.d.workspaceTitle?.(w).catch(() => null);
-    if (title) p.workspaceTitle = title.slice(0, 200);
+    if (title) p.workspaceTitle = clipText(title, 200);
     const stack = await this.d.stackNameOf?.(w, prKeyOf(p.repo, p.number)).catch(() => null);
-    if (stack?.trim()) p.stackName = stack.trim().slice(0, 120);
+    if (stack?.trim()) p.stackName = clipText(stack.trim(), 120);
   }
   /**
    * GitHub's part of a read: one search per gh account. An account that fails leaves the others' rows; every account

@@ -181,7 +181,7 @@ test("the terminal tab is named after the command's leading words", () => {
   assert.equal(terminalName("npm run build"), "npm run build");
   assert.equal(terminalName("FOO=1 BAR=2 make deploy-staging"), "make deploy-staging");
   assert.equal(terminalName("docker compose up -d"), "docker compose up");
-  assert.equal(terminalName("./scripts/a-really-long-script-name-for-release.sh --dry"), "./scripts/a-really-long-script-\u2026");
+  assert.equal(terminalName("./scripts/a-really-long-script-name-for-release.sh --dry"), "./scripts/a-really-long-script\u2026");
   assert.ok(terminalName("x".repeat(80)).length <= 32);
 });
 

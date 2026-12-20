@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { SECRET_LIFETIMES, requestSecretsInput, secretLifetimeOf } from "../shared/secret-requests";
 import { realPrError } from "../shared/pr-error";
 import { featureOffError } from "../shared/agent-text.mjs";
@@ -850,7 +851,7 @@ export class AgentActions {
     if (paths?.length) throw new Error(`${tool}: pasted images stay on this host. Start it on ${target.label} without images, or from ${target.label}'s own agents. Nothing started.`);
     if (!this.d.fleet) throw new Error(`${tool}: this Follow-up can't queue for another host.`);
     const queued = dispatchInputSchema.omit({ images: true }).parse(input);
-    const text = (queued.title ?? queued.source).replace(/\s+/g, " ").trim().slice(0, 200);
+    const text = clipText((queued.title ?? queued.source).replace(/\s+/g, " ").trim(), 200);
     const planId = this.plan(caller, tool, async () => {
       const item = await this.d.fleet!.queueDispatch(target, queued, text);
       await this.note(caller, caller, tool);
