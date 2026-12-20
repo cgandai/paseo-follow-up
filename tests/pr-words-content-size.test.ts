@@ -85,3 +85,31 @@ test("a quoted line of the description follows Content size too", async () => {
   assert.equal(quotes.length, 2);
   assert.equal((review.match(/<TextRole role="content"><Text numberOfLines=\{4\}/g) ?? []).length, 2);
 });
+
+// The 12-20 render at Content 19: the description's table drew its last head as "Chan" over "ge" (invariant 430). The
+// columns were measured at the written 15 px while the words drew at 19. Anything sized from the words' written size
+// but drawn outside Text (a table's columns, a task box, a fold's chevron) takes the role's ratio itself.
+test("a table's columns are measured at the size its words draw, at a raised Content size", async () => {
+  const { columnWidths } = await import("../client/rich-text");
+  const { parseMarkdown } = await import("../shared/markdown");
+  const source = "| Endpoint | Before | After | Change |\n| :--- | ---: | ---: | :---: |\n| `GET /invoices` | 182 ms | 121 ms | -34% |";
+  const table = parseMarkdown(source).find(b => b.kind === "table") as Extract<ReturnType<typeof parseMarkdown>[number], { kind: "table" }>;
+  const theme = { colors, fontSize: { base: 15, content: 24, code: 12 } };
+  const reading = text(colors, false).reading;
+  let r!: Rendered;
+  await act(() => { r = create(createElement(scale.TypeScaleRoot, { theme }, createElement(RichText, { markdown: colors, style: reading }, source))); });
+  const frame = r.root.findAll(n => typeof n.props.accessibilityLabel === "string" && n.props.accessibilityLabel.startsWith("Table,") && typeof n.props.onLayout === "function")[0]!;
+  const drawn = Math.round(15 * 24 / scale.paseoDefaultContent());
+  const cells = () => r.root.findAll(n => n.type === "View" && typeof [n.props.style].flat()[0]?.width === "number").map(n => [n.props.style].flat()[0].width as number);
+  // Wide: a grid, its columns measured at the drawn size.
+  await act(() => frame.props.onLayout({ nativeEvent: { layout: { width: 600 } } }));
+  assert.deepEqual(cells().slice(0, 4), columnWidths(598, table.head, table.rows, drawn), "measured at the drawn size");
+  // A width where the written 15 px still fits a grid (and 110 px a column), but the words draw larger and their heads
+  // don't fit: the rows stack.
+  const { TABLE_MIN_COLUMN } = await import("../shared/markdown");
+  const narrow = Array.from({ length: 100 }, (_, i) => 4 * TABLE_MIN_COLUMN + i * 4).find(w => columnWidths(w - 2, table.head, table.rows, 15) && !columnWidths(w - 2, table.head, table.rows, drawn));
+  assert.ok(narrow, "the fixture tells the two sizes apart");
+  await act(() => frame.props.onLayout({ nativeEvent: { layout: { width: narrow } } }));
+  assert.deepEqual(cells(), [], "stacked, never a grid whose heads break inside a word");
+  await act(() => r.unmount());
+});
