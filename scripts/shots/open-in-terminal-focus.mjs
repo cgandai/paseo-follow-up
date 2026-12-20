@@ -50,7 +50,18 @@ async function shots({ shoot, cli, out, seeded }) {
     await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
     await view(page, "panel").waitFor({ timeout: 60_000 }); await page.getByText(ASK).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
   };
-  const toHome = async page => { await openHome(page); await openHomeRow(page, TITLE); await page.getByText(ASK).filter({ visible: true }).first().waitFor({ timeout: 60_000 }); };
+  const homeCard = async page => { await openHomeRow(page, TITLE); await page.getByText(ASK).filter({ visible: true }).first().waitFor({ timeout: 60_000 }); };
+  // In the app, with no document load: the Command Center's "Follow-up: Home" opens Home while the workspace's screen
+  // stays kept. The older terminal has the keyboard, so it is blurred first (Ctrl+K would go into the shell).
+  const toHomeInApp = async page => {
+    const url = page.url();
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: Home");
+    await page.getByText("Follow-up: Home", { exact: true }).first().waitFor(); await page.keyboard.press("Enter");
+    await page.waitForURL(u => u.toString() !== url, { timeout: 30_000 });
+    await homeCard(page);
+  };
+  const toHome = async page => { await openHome(page); await homeCard(page); };
   const press = page => page.getByRole("button", { name: "Open in terminal" }).filter({ visible: true }).first().click();
   const check = async (page, place, oldId, before) => {
     await page.getByText(/in the terminal/).filter({ visible: true }).first().waitFor({ timeout: 45_000 }).catch(() => {});
@@ -64,6 +75,7 @@ async function shots({ shoot, cli, out, seeded }) {
     const lines = ((await cli("terminal", "capture", "-S", typed)).lines ?? []).join("");
     const hint = await page.getByText(/in the terminal/).filter({ visible: true }).allTextContents().catch(() => []);
     report[place] = { typedInto: typed, older: oldId, selected: sel, holdsCommand: lines.includes(COMMAND), url: page.url().replace(/^https?:\/\/[^/]+/, ""), hint };
+    if (strict && !report[place].holdsCommand) throw new Error(`${place}: the terminal ${typed} doesn't hold the command`);
     writeFileSync(join(out, `${prefix}open-in-terminal-focus.json`), JSON.stringify(report, null, 2));
     console.log(`[oit-focus] ${place} ${JSON.stringify(report[place])} tabs=${JSON.stringify(await tabs(page))}`);
     return { typed, sel };
@@ -74,11 +86,14 @@ async function shots({ shoot, cli, out, seeded }) {
     // The side panel beside the workspace, the older terminal tab in front.
     panel: async page => { await openChat(page, TITLE, PROMPT); await openPanel(page); return oldTab(page); },
     // Home, with the workspace's screen still kept by the app.
-    home: async page => { await openChat(page, TITLE, PROMPT); const id = await oldTab(page); await toHome(page); return id; },
+    home: async page => { await openChat(page, TITLE, PROMPT); const id = await oldTab(page); await toHomeInApp(page); return id; },
     // Home after the app reloaded (the workspace's screen not mounted, as after hours away).
     "home-reloaded": async page => { await openChat(page, TITLE, PROMPT); const id = await oldTab(page); await page.reload(); await toHome(page); return id; },
   };
-  const only = argv.find(a => a.startsWith("--oit-ways="))?.slice(10).split(",");
+  const WAYS_FLAG = "--oit-ways=";
+  const only = argv.find(a => a.startsWith(WAYS_FLAG))?.slice(WAYS_FLAG.length).split(",");
+  const unknown = (only ?? []).filter(w => !(w in ways));
+  if (unknown.length) throw new Error(`${WAYS_FLAG}: unknown ${unknown.join(",")} (known: ${Object.keys(ways).join(",")})`);
   for (const [place, reach] of Object.entries(ways)) if (!only || only.includes(place)) await shoot(`${prefix}open-in-terminal-focus-${place}`, { width: 1440, height: 1000 }, "dark", async page => {
     const oldId = await reach(page);
     const before = new Set((await ours()).map(t => t.id));
