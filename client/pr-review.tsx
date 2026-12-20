@@ -157,7 +157,7 @@ function useHighlights(root: { current: unknown }, quotes: readonly Q[], focus: 
  */
 export function ReviewDescription({ ctx, s, body, raw = body, shown = {}, style, threads = [], thread, files }: { ctx: Ctx; s: PrSubject; body: string;
   /** The description as GitHub keeps it (images by their own sources), and each loaded image's data URL by source. */ raw?: string; shown?: Record<string, string>; style: object;
-  /** The PR's review threads: those Follow-up sent for the description draw under their place (invariant NNNN), by `thread`. */
+  /** The PR's review threads: those Follow-up sent for the description draw under their place (invariant 1122), by `thread`. */
   threads?: readonly ReviewThread[]; thread?: (t: ReviewThread, o: { gone: boolean; on: boolean }) => ReactNode;
   /** The PR's changed files: none, and a comment can't be its own thread (the composer says so). */ files?: number }) {
   const { theme, compact } = ctx; const c = theme.colors; const tr = useText();

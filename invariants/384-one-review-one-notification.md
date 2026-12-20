@@ -1,6 +1,6 @@
 384. **A review on the description is one review, sent once** (`one-review-one-notification`). Comments on a PR's
    description wait in `pr-review-drafts.json` (per host, a text-quote selector each, `shared/pr-review.ts`) and reach
-   GitHub only on Submit, as one review: each comment its own resolvable file-level thread in it (invariant NNNN; a PR
+   GitHub only on Submit, as one review: each comment its own resolvable file-level thread in it (invariant 1122; a PR
    with no changed files puts each quote and its words in the body, `reviewBody`), the summary as its body, its verdict, and its commit pinned to the head the developer saw, so a push since refuses Approve and
    Request changes and keeps every comment. A pending review the developer started on github.com goes with it
    (`submitPullRequestReview`), never beside it. Your own PR takes Comment only, in GitHub's words. A failure keeps

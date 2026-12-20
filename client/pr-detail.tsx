@@ -179,7 +179,7 @@ export const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
  * Resolve; resolved ones fold. A write updates the read in place (no read again), and the list reads again for its
  * threads column. Resolve and Unresolve move the thread at once and move it back with a toast if GitHub refuses.
  */
-/** A thread Follow-up sent for the description (invariant NNNN): it draws under its place there, not in Conversation. */
+/** A thread Follow-up sent for the description (invariant 1122): it draws under its place there, not in Conversation. */
 export const aboutDescription = (t: ReviewThread) => !!descriptionThread(t.comments[0]?.body ?? "");
 
 /** Reply, Resolve and Unresolve on one of the pane's threads, wherever it draws (Conversation, the description). */
@@ -261,7 +261,7 @@ export function AnchorLine({ ctx, detail, active = "description", onJump, onHeig
   const { theme, compact } = ctx; const c = theme.colors;
   // Each count is what its section holds (invariant 444): Conversation's reviews and every thread, open or resolved,
   // with the ones not loaded yet, as its heading counts them; never "Conversation 0" over a section that lists a review.
-  // The description's own threads draw in Description (invariant NNNN), so Conversation doesn't count them.
+  // The description's own threads draw in Description (invariant 1122), so Conversation doesn't count them.
   const mine = detail.threads.filter(aboutDescription).length;
   const talk = (detail.reviews?.length ?? 0) + Math.max(detail.threadsTotal, detail.threads.length) - mine;
   const items: Segment<Anchor>[] = [

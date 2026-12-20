@@ -1,4 +1,4 @@
-NNNN. **A description comment is a resolvable thread** (`a-description-comment-is-a-resolvable-thread`). On GitHub,
+1122. **A description comment is a resolvable thread** (`a-description-comment-is-a-resolvable-thread`). On GitHub,
    every comment on a PR's description or one of its images is sent as its own file-level review thread in the
    review (`addPullRequestReviewThread`, `subjectType: FILE`, never a made-up line), so the author can resolve it and
    "require conversation resolution" counts it: on the image's own file when the image is a changed file, else on the

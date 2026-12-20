@@ -1,4 +1,4 @@
-// --only prs-review-threads (invariant NNNN, docs/prs.md#reviews-on-the-description): description comments as resolvable
+// --only prs-review-threads (invariant 1122, docs/prs.md#reviews-on-the-description): description comments as resolvable
 // threads, and a quote's press landing on its text or image. Invented data: example/app #2210 by Dana, reviewed by Kai.
 import * as fs from "node:fs/promises";
 import { join } from "node:path";

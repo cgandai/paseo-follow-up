@@ -100,7 +100,7 @@ export const reviewPlanSchema = lazySchema(() => z.object({
   where: z.string().optional(),
   event: z.enum(REVIEW_EVENTS).optional(), body: z.string().optional(), comments: z.number(), onGithub: z.number(),
   /** The head the review is pinned to. */ head: z.string().optional(),
-  /** GitHub: each comment's own resolvable thread, the file it sits on and its exact body (invariant NNNN). */
+  /** GitHub: each comment's own resolvable thread, the file it sits on and its exact body (invariant 1122). */
   threads: z.array(z.object({ path: z.string(), body: z.string() })).optional(),
 }));
 export type ReviewPlan = z.infer<typeof reviewPlanSchema>;
@@ -350,7 +350,7 @@ export function gitlabPlanBody(repo: string, summary: string, comments: readonly
   return [...notes, publish].join(REVIEW_RULE);
 }
 
-// ---------- description comments as resolvable threads (invariant NNNN) ----------
+// ---------- description comments as resolvable threads (invariant 1122) ----------
 
 /**
  * GitHub resolves only threads on files, and "require conversation resolution" counts only those, so each comment on the

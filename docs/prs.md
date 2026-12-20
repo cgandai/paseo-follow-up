@@ -829,7 +829,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   popover; a sheet on a phone): each comment (a click goes to it), Summary, Comment / Approve / Request changes, Submit
   and Discard review (two clicks). It starts on Approve where the developer's review is asked and on Comment on their own
   PR, where Approve and Request changes are off with GitHub's reason. **Submit** sends one review in which every
-  comment is its **own resolvable thread** (invariant NNNN, `a-description-comment-is-a-resolvable-thread`): GitHub
+  comment is its **own resolvable thread** (invariant 1122, `a-description-comment-is-a-resolvable-thread`): GitHub
   resolves only threads on files, and "require conversation resolution" counts only those, so each comment on the
   description or an image is a file-level thread (`addPullRequestReviewThread` with `subjectType: FILE`, never a made-up
   line). It sits on the image's own file when the image is a changed file (its link ends in the file's path,

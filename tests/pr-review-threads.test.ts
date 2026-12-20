@@ -1,4 +1,4 @@
-// Invariant NNNN (`a-description-comment-is-a-resolvable-thread`): every comment on a PR's description or one of its
+// Invariant 1122 (`a-description-comment-is-a-resolvable-thread`): every comment on a PR's description or one of its
 // images is sent as its own file-level review thread, so the author can resolve it and "require conversation
 // resolution" counts it. Invented data only (acme/app #4417, a rate-limit PR by alice).
 import { test } from "node:test";

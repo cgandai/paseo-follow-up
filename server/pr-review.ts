@@ -3,7 +3,7 @@
  * per-host store of unsent comments (`pr-review-drafts.json`) and the one GitHub write that sends them as a review.
  *
  * Nothing reaches GitHub until Submit. Submit reads the PR once (its id, state, head, changed files and the developer's
- * pending review there), then sends one review. Each comment is its own file-level thread in it (invariant NNNN), so the
+ * pending review there), then sends one review. Each comment is its own file-level thread in it (invariant 1122), so the
  * author can resolve it: a pending review (`addPullRequestReview` with no verdict, pinned to the head seen, or the one
  * the developer started on github.com, since GitHub keeps one per person per PR), one `addPullRequestReviewThread` per
  * comment, then `submitPullRequestReview` with the summary and the verdict. A PR with no changed files has nowhere for
@@ -264,7 +264,7 @@ export class PrReviews {
       return { review: await this.view(a.key), sent: { event: took, comments: out.published, url: out.url, ...(out.warning ? { warning: out.warning } : {}) } };
     }
     const repo = parsePrKey(a.key)!.repo;
-    // Invariant NNNN: with changed files, every comment is its own resolvable thread; without, quotes in the body.
+    // Invariant 1122: with changed files, every comment is its own resolvable thread; without, quotes in the body.
     const threaded = pr.files.length > 0 && draft.comments.length > 0;
     const body = reviewBody(summary, threaded ? [] : draft.comments, pr.body, pr.pending?.body);
     const ask = (query: string, variables: Record<string, string>) => withGithub({ path: "pr-actions" }, () => this.d.graphql(repo, query, variables));
