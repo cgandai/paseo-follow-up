@@ -102,6 +102,11 @@ test("scene fixtures: new's Dispatch shots keep their wide copies, and a repeate
   assert.doesNotMatch(text, /noWide/, "every desktop shot in new.mjs keeps its wide copy");
   const at = (s: string) => text.indexOf(s);
   assert.ok(at('name("home-row")') >= 0 && at('name("home-row")') < at('name("fail-worktree")'), "home-row is shot before the failed dispatches");
-  assert.match(text, /setRowSwitch\(page, false\)/, "new-row-off sets the switch off");
-  assert.match(text, /setRowSwitch\(page, true\)/, "new-row-on sets the switch on");
+  // Each shot's own body, so swapped arguments fail: new-row-off up to new-row-on, new-row-on up to the new.json write.
+  const off = text.slice(at("`new-row-off-"), at("`new-row-on-")), on = text.slice(at("`new-row-on-"), at('"new.json"'));
+  assert.ok(off.length > 0 && on.length > 0, "new-row-off comes before new-row-on, and both before the new.json write");
+  assert.match(off, /setRowSwitch\(page, false\)/, "new-row-off sets the switch off");
+  assert.doesNotMatch(off, /setRowSwitch\(page, true\)/, "new-row-off never sets the switch on");
+  assert.match(on, /setRowSwitch\(page, true\)/, "new-row-on sets the switch on");
+  assert.doesNotMatch(on, /setRowSwitch\(page, false\)/, "new-row-on never sets the switch off");
 });
