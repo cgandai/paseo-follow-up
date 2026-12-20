@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
 import { NEW_NAME, NEW_OF } from "./new-name";
-import { english, englishText, type TextKey, type Tr } from "./i18n";
+import { english, type TextKey, type Tr } from "./i18n";
 
 /**
  * your-settings-are-the-same-on-every-host (AGENTS.md invariant 481). With Follow-up on two hosts or more, the
@@ -234,19 +234,16 @@ export const offerOrder = (copies: readonly SyncCopy[]) => copies.map((c, i) => 
 const FIELD_STORES: readonly SettingStore[] = ["display", "questions", "state", "agents", "prWorkflow", "reviewers", "dispatch", "updates"];
 const DISPATCH = { dispatch: NEW_NAME, dispatchPossessive: NEW_OF };
 const humanize = (s: string) => { const w = s.replace(/^enable_/, "").replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); };
-const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
-// Read lazily: the English text is built on first use (shared/i18n.ts englishText).
-const FIELDS = () => englishText().settings.sync.field as Record<string, Record<string, string>>;
-const ROLES = () => englishText().settings.sync.role as Record<string, string>;
-
 /** A field in plain words: "Chats & display · Home's order", "Agents · Assistant", "Pull requests · Workflow · example/app". */
 export function fieldWords(key: string, t: Tr = english): string {
   const p = parseKey(key);
   if (!p) return key;
   const store = FIELD_STORES.includes(p.store) ? t(`settings.sync.store.${p.store}` as TextKey) : "";
   const roles = p.store === "agents" && p.field === "roles";
-  const name = roles && p.part ? (has(ROLES(), p.part) ? t(`settings.sync.role.${p.part}` as TextKey, DISPATCH) : humanize(p.part))
-    : FIELDS()[p.store] && has(FIELDS()[p.store]!, p.field) ? t(`settings.sync.field.${p.store}.${p.field}` as TextKey, DISPATCH) : humanize(p.field);
+  // A key with no text reads "" (never empty for a key that has English), so the field's own name stands in. Looked
+  // up by key, never through englishText()'s nesting: the packed client's tables are flat (invariant 1092).
+  const name = roles && p.part ? t(`settings.sync.role.${p.part}` as TextKey, DISPATCH) || humanize(p.part)
+    : t(`settings.sync.field.${p.store}.${p.field}` as TextKey, DISPATCH) || humanize(p.field);
   const part = p.part && !roles ? ` · ${p.part}` : "";
   return `${store} · ${name}${part}`;
 }
