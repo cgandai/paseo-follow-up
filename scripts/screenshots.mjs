@@ -7433,7 +7433,27 @@ function prsBody(number) {
 const PRS_REVIEWS_SENT = [];
 /** Pushes made after the fixture's own time, by PR number (ms): a review sent in one theme's pass is older than it. */
 const PRS_PUSHED = {};
+/** prs-review-threads: the pending review Submit starts (by id: its PR number), and its threads go in prsThreadList. */
+const PRS_PENDING = new Map();
 function prsReviewWrite(query, variables) {
+  if (/addPullRequestReview\(/.test(query) && !/event:/.test(query)) {
+    const n = Number(/PR_(\d+)/.exec(String(variables?.pr))?.[1] ?? 0);
+    PRS_PENDING.set(`PRR_P${n}`, n);
+    return { data: { addPullRequestReview: { pullRequestReview: { id: `PRR_P${n}` } } } };
+  }
+  if (/addPullRequestReviewThread\(/.test(query)) {
+    const n = PRS_PENDING.get(variables?.review); if (!n) return { data: null, errors: [{ message: "Could not resolve to a node with the global id." }] };
+    const list = prsThreadList(n); const id = `PRRT_d${list.length + 1}`;
+    list.push({ id, path: variables.path, line: null, isResolved: false, isOutdated: false, viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: true,
+      comments: [{ id: `c_${id}`, body: variables.body, createdAt: new Date(BASE + VIEW).toISOString(), url: `https://github.com/example/app/pull/${n}#discussion_${id}`, author: { login: "kai-dev", name: "Kai Doe" } }] });
+    return { data: { addPullRequestReviewThread: { thread: { id } } } };
+  }
+  if (/submitPullRequestReview\(/.test(query)) {
+    const n = PRS_PENDING.get(variables?.review); if (!n) return { data: null, errors: [{ message: "Could not resolve to a node with the global id." }] };
+    PRS_PENDING.delete(variables.review);
+    PRS_REVIEWS_SENT.push({ pr: `PR_${n}`, body: variables.body, event: /event: (\w+)/.exec(query)?.[1], threads: prsThreadList(n).filter(t => t.id.startsWith("PRRT_d")).map(t => ({ path: t.path, body: t.comments[0].body })) });
+    return { data: { submitPullRequestReview: { pullRequestReview: { id: variables.review, url: `https://github.com/example/app/pull/${n}#pullrequestreview-${PRS_REVIEWS_SENT.length}`, state: "COMMENTED" } } } };
+  }
   if (/addPullRequestReview\(/.test(query)) {
     PRS_REVIEWS_SENT.push({ ...variables, commit: /commitOID: "([0-9a-f]+)"/.exec(query)?.[1], event: /event: (\w+)/.exec(query)?.[1] });
     const n = /PR_(\d+)/.exec(String(variables?.pr))?.[1] ?? "0";
@@ -7459,6 +7479,8 @@ const PRS_FILES = new Map([[142, [
   ["test/audit/queue.test.ts", "ADDED", 6, 0], ["test/http/audit.test.ts", "MODIFIED", 2, 3], ["src/audit/legacy-sink.ts", "DELETED", 0, 5],
   ["src/audit/README.md", "RENAMED", 0, 0], ["docs/img/audit-flow.png", "ADDED", 0, 0],
 ]]]);
+// prs-review-threads (invariant 1122): the webhook-retry PR changes files, so each description comment goes as its own FILE thread.
+if (only.includes("prs-review-threads")) PRS_FILES.set(2210, [["src/webhooks/retry.ts", "MODIFIED", 120, 30], ["src/webhooks/queue.ts", "ADDED", 64, 0], ["docs/webhooks.md", "MODIFIED", 30, 11]]);
 const PRS_PATCHES = {
   // prs-files-tree (invariant 434): more languages for the highlighted shots; invented code.
   "src/billing/retry.ts": "@@ -8,14 +8,22 @@ import { schedule } from \"./backoff\";\n /** Declines the bank may take back on a second try. */\n-const SOFT = [\"insufficient_funds\", \"processing_error\"];\n+const SOFT = new Set([\"insufficient_funds\", \"processing_error\", \"try_again_later\"]);\n+const MAX_ATTEMPTS = 4; // then dunning takes over\n \n export async function retryCharge(charge: Charge, attempt = 1): Promise<RetryResult> {\n-  if (!SOFT.includes(charge.declineCode)) return { kind: \"final\" };\n+  if (!SOFT.has(charge.declineCode) || attempt > MAX_ATTEMPTS) return { kind: \"final\", attempts: attempt - 1 };\n   const delay = schedule(attempt);\n-  await sleep(delay);\n+  /* Jitter keeps a burst of declines from\n+     retrying in the same second. */\n+  await sleep(delay + Math.round(Math.random() * 250));\n   const result = await gateway.charge({ customer: charge.customer, amount: charge.amount, currency: charge.currency, idempotencyKey: `${charge.id}:retry:${attempt}` });\n   return result.ok ? { kind: \"paid\", attempts: attempt } : retryCharge({ ...charge, declineCode: result.code }, attempt + 1);\n }",
@@ -7636,11 +7658,13 @@ function prsHandle({ path, body }) {
   // prs-limit (invariant 438): GitHub's GraphQL limit, as it answers it (HTTP 200, RATE_LIMITED, x-ratelimit-reset).
   if (PRS_LIMIT_RESET && /\bbodyHTML\b/.test(body.query)) return { status: 200, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(PRS_LIMIT_RESET / 1000)), "x-ratelimit-resource": "graphql" }, body: { errors: [{ type: "RATE_LIMITED", message: "API rate limit already exceeded for user ID 1." }] } };
   if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1])) };
+  if (/\bmutation\b/.test(body.query) && /addPullRequestReviewThread\(/.test(body.query)) return { status: 200, body: prsReviewWrite(body.query, body.variables) };
   if (/\bmutation\b/.test(body.query) && /ReviewThread/.test(body.query)) return { status: 200, body: prsThreadWrite(body.query, body.variables) };
   // prs-review: Submit's read of the PR (no bodyHTML) and its one addPullRequestReview.
   if (/reviews\(states: \[PENDING\]/.test(body.query) && !/\bmutation\b/.test(body.query)) {
     const n = Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1]);
-    return { status: 200, body: { data: { repository: { pullRequest: { id: `PR_${n}`, state: "OPEN", headRefOid: `7d1e${n}a`, viewerDidAuthor: n === 2201, body: prsBody(n), reviews: { nodes: [] } } } } } };
+    return { status: 200, body: { data: { repository: { pullRequest: { id: `PR_${n}`, state: "OPEN", headRefOid: `7d1e${n}a`, viewerDidAuthor: n === 2201, body: prsBody(n), reviews: { nodes: [] },
+      files: { nodes: (PRS_FILES.get(n) ?? []).map(([path, changeType]) => ({ path, changeType })) } } } } } };
   }
   if (/\bmutation\b/.test(body.query) && /PullRequestReview\(/.test(body.query)) return { status: 200, body: prsReviewWrite(body.query, body.variables) };
   return undefined;

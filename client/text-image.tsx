@@ -220,16 +220,18 @@ export function TextImage({ alt, src: written, colors, linkColor, open, style }:
       onPress={show} {...(Platform.OS === "web" ? { title: label === "Image" ? "View image" : label } as object : {})}
       style={state => ({ alignSelf: "flex-start", ...(fitted ? { maxWidth: "100%" } : null), borderRadius: 6, opacity: state.pressed ? 0.85 : 1, ...(Platform.OS === "web" ? { cursor: "zoom-in" } : null),
         ...((state as { focused?: boolean }).focused && c ? { outlineStyle: "solid", outlineWidth: 2, outlineColor: c.accent } : null) } as object)}>
-      {state => <View style={[frame, (state as { hovered?: boolean }).hovered && c ? { borderColor: c.foregroundMuted } : null]}>
+      {state => <View style={[frame, (state as { hovered?: boolean }).hovered && c ? { borderColor: c.foregroundMuted } : null,
+        // The comment the developer landed on is on this image: a ring around it (its area drawn below).
+        comments?.focus ? { borderColor: comments.focus.color, borderWidth: 2, outlineStyle: "solid", outlineWidth: 4, outlineColor: withAlpha(comments.focus.color, 0.25) } as object : null]}>
         <Image source={{ uri: shown }} accessibilityIgnoresInvertColors resizeMode={fit ? "contain" : "cover"} style={{ width: "100%", height: "100%" }}
           onError={() => setShown(null)}
           onLoad={e => { const s = (e?.nativeEvent as { source?: { width?: number; height?: number } } | undefined)?.source; if (s?.width && s?.height) setNatural({ width: s.width, height: s.height }); }} />
         {comments?.boxes.map(b => { const pct = (n: number) => `${n * 100}%` as `${number}%`;
           const r: { left: number | `${number}%`; top: number | `${number}%`; width: number | `${number}%`; height: number | `${number}%` } = fitted ? { left: pct(b.box.x), top: pct(b.box.y), width: pct(b.box.w), height: pct(b.box.h) } : coverRect(b.box, { width, height }, aspect ?? 4 / 3);
           return (fitted ? b.box.w > 0 && b.box.h > 0 : (r.width as number) > 0 && (r.height as number) > 0) ? <View key={b.id} pointerEvents="none" style={{ position: "absolute", left: r.left, top: r.top, width: r.width, height: r.height, borderWidth: 2, borderColor: comments.color, borderRadius: 2 }}>
-            <View style={{ position: "absolute", left: 1, top: 1, minWidth: 14, height: 14, borderRadius: 7, paddingHorizontal: 3, backgroundColor: comments.color, alignItems: "center", justifyContent: "center" }}>
+            {b.n > 0 && <View style={{ position: "absolute", left: 1, top: 1, minWidth: 14, height: 14, borderRadius: 7, paddingHorizontal: 3, backgroundColor: comments.color, alignItems: "center", justifyContent: "center" }}>
               <Text style={{ color: inkOn(comments.color), fontSize: 9, lineHeight: 12, fontWeight: "700" }}>{String(b.n)}</Text>
-            </View>
+            </View>}
           </View> : null; })}
       </View>}
     </Pressable>
