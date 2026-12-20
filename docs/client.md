@@ -126,7 +126,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | File | What it is |
 | --- | --- |
 | `client/home.tsx` | Home: the list and the detail pane, the Assistant card, setup's Finish setup line. |
-| `client/display-split.tsx` | `DisplaySplit`: a ResizableSplit whose width is a Display field (Home's right pane, Catch up's rail). |
+| `client/display-split.tsx` | `DisplaySplit` and `useSplitFraction`: every draggable divider, a ResizableSplit whose share is a Display field in `SPLIT_FIELDS` (Home's right pane, Catch up's rail, the Pull requests pane, the workspace view's index), saved once per drag and restored on load ([settings](settings.md)). |
 | `client/agent-live.tsx`, `client/reply-box.tsx` | An agent's live state and its permission block (`useAgentLive`, `PermissionBlock`), and the reply box under an agent's question (`ReplyBox`). Home's detail pane, Catch up, the workspace view, the peek and the Assistant's panel share them without importing Home (invariant 357). |
 | `client/layout-notice.tsx`, `client/priority-line.tsx`, `client/note-link.tsx` | Small pieces several surfaces draw: the search box's layout notice, a row's reason line, the icon link under a question. Each is its own module so no surface imports a hub for it (invariant 357). |
 | `client/catch-up.tsx` | Catch up ([needs-you.md](needs-you.md#catch-up)): Needs you one card at a time over the pure session in `shared/catch-up.ts`. Each card renders the shared components (QuestionBody, NeedsYouList, BriefCard, the permission block); More context asks through `follow.context-ask` and parks the workstream; answers arrive on Home's feed (`extras.context`). Phones: one card with the moves in thumb reach, swipe to skip or go back. Desktop: the queue rail in a `DisplaySplit` (`catch_up_rail_fraction`) and the keys. `CatchUpButton` is Home's way in. |
@@ -1285,7 +1285,8 @@ Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332, 33
 
 ### One row
 
-Display `enable_one_sidebar_row` (off by default; `one-sidebar-row`, `client/one-row.tsx`) swaps the four items for
+Display `sidebar_rows` (unset is one row, the default since 2.9.1; `"four"` keeps four; `one-sidebar-row`,
+`client/one-row.tsx`) swaps the four items for
 one. Follow-up's own item (`follow-up-overview`, the same id, so Paseo keeps its place and its per-device hide) draws
 `OneSidebarRow`; Catch up's, Dispatch's and Pull requests' items are unregistered (`rowRegistered`), so Paseo's Show
 menu and Settings → Sidebar list one Follow-up item instead of four.

@@ -2,10 +2,12 @@
  * The review written on a PR's description (docs/prs.md#reviews-on-the-description, invariants 384 and 385): the
  * per-host store of unsent comments (`pr-review-drafts.json`) and the one GitHub write that sends them as a review.
  *
- * Nothing reaches GitHub until Submit. Submit reads the PR once (its id, state, head and the developer's pending
- * review there), then sends one review: GraphQL `addPullRequestReview` with the body, the verdict and the pinned
- * commit, or, when the developer has a pending review they started on github.com, `submitPullRequestReview` on it
- * (GitHub keeps one pending review per person per PR), so its comments go along.
+ * Nothing reaches GitHub until Submit. Submit reads the PR once (its id, state, head, changed files and the developer's
+ * pending review there), then sends one review. Each comment is its own file-level thread in it (invariant 1122), so the
+ * author can resolve it: a pending review (`addPullRequestReview` with no verdict, pinned to the head seen, or the one
+ * the developer started on github.com, since GitHub keeps one per person per PR), one `addPullRequestReviewThread` per
+ * comment, then `submitPullRequestReview` with the summary and the verdict. A PR with no changed files has nowhere for
+ * a thread: its comments go as quotes in the one review body, as before.
  */
 import { withGithub } from "./github-usage";
 import { cacheAge } from "../shared/cache-age";
@@ -17,7 +19,7 @@ import { actorBy, type Actor } from "../shared/actor";
 import { forgeOf, parsePrKey, isGithubRepo, prRef } from "../shared/forge";
 import { REPLY_MAX } from "../shared/pr-inbox";
 import {
-  GITHUB_EVENT, REVIEW_COMMENTS_MAX, QUOTE_MAX, areaWords, descriptionImages, descriptionText, fitBox, gitlabPlanBody, locateQuote, quoteOf, reviewBody, reviewDraftsFileSchema, reviewRefusal, reviewView, fold,
+  GITHUB_EVENT, REVIEW_COMMENTS_MAX, QUOTE_MAX, areaWords, descriptionThreads, threadFile, threadBody, imageIn, type DiffFile, descriptionImages, descriptionText, fitBox, gitlabPlanBody, locateQuote, quoteOf, reviewBody, reviewDraftsFileSchema, reviewRefusal, reviewView, fold, inDescriptionOrder,
   type PendingReview, type ReviewAct, type ReviewDraft, type ReviewDrafts, type ReviewEvent, type ReviewPlan, type ReviewResult, type ReviewView,
 } from "../shared/pr-review";
 
@@ -25,7 +27,8 @@ type Node = Record<string, any>;
 import type { ReviewComments as ReviewCommentsMode } from "../shared/pr-workflow";
 
 /** The PR as Submit reads it, once: never guessed from the list. */
-export type PrForReview = { id: string; open: boolean; head: string; mine: boolean | undefined; body: string; pending: PendingReview | null };
+export type PrForReview = { id: string; open: boolean; head: string; mine: boolean | undefined; body: string; pending: PendingReview | null;
+  /** Its changed files in diff order (the first page): where each comment's thread sits. Empty on GitLab. */ files: DiffFile[] };
 /** What PrReviews needs of server/gitlab-review.ts, loaded on demand (invariant 335). */
 export type GitlabReviewer = Pick<import("./gitlab-review").GitlabReview, "read" | "submit">;
 /** How long a GitLab read for the review box's "you started on GitLab" line is kept. */
@@ -46,11 +49,16 @@ export type PrReviewsDeps = {
 };
 
 export const reviewQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { id state headRefOid viewerDidAuthor body
-  reviews(states: [PENDING], first: 5) { nodes { id body viewerDidAuthor comments { totalCount } } } } } }`;
+  reviews(states: [PENDING], first: 5) { nodes { id body viewerDidAuthor comments { totalCount } } }
+  files(first: 100) { nodes { path changeType } } } } }`;
 // The commit and the verdict are written into the query text (RepoApi.graphql sends string values only): the commit a
 // checked hex object id, the verdict one of GITHUB_EVENT's three words.
 const oid = (sha: string) => { if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new Error("GitHub didn't give this PR a head commit."); return sha; };
 const addReview = (commit: string, event: string) => `mutation($pr: ID!, $body: String!) { addPullRequestReview(input: { pullRequestId: $pr, commitOID: "${oid(commit)}", body: $body, event: ${event} }) { pullRequestReview { id url state } } }`;
+/** A pending review to hang the threads on: no verdict yet, pinned to the head the developer saw. */
+const startPending = (commit: string) => `mutation($pr: ID!) { addPullRequestReview(input: { pullRequestId: $pr, commitOID: "${oid(commit)}" }) { pullRequestReview { id } } }`;
+/** One comment's thread on a file, no line (`subjectType: FILE`): resolvable, and counted by "require conversation resolution". */
+const addThread = "mutation($review: ID!, $path: String!, $body: String!) { addPullRequestReviewThread(input: { pullRequestReviewId: $review, path: $path, body: $body, subjectType: FILE }) { thread { id } } }";
 const submitPending = (event: string) => `mutation($review: ID!, $body: String!) { submitPullRequestReview(input: { pullRequestReviewId: $review, body: $body, event: ${event} }) { pullRequestReview { id url state } } }`;
 
 /** The developer's own pending review in a PR read (GitHub shows a pending review only to its author). */
@@ -86,7 +94,9 @@ export class PrReviews {
   async view(key: string, description?: string | null): Promise<ReviewView> {
     const kept = this.d.kept?.(key) ?? null;
     const d = (await this.all())[key];
-    return reviewView(key, d, description ?? kept?.body ?? null, kept?.pending?.comments ?? await this.labDrafts(key, d));
+    // Threads a failed Submit already added to the pending review are this review's comments, not ones started there.
+    const pending = kept?.pending; const ours = pending ? (d?.comments ?? []).filter(c => c.sent === pending.id).length : 0;
+    return reviewView(key, d, description ?? kept?.body ?? null, pending ? Math.max(0, pending.comments - ours) : await this.labDrafts(key, d));
   }
   /**
    * On a GitLab host before 19.7, publishing sends every draft the developer has on the merge request, so the review box
@@ -125,14 +135,15 @@ export class PrReviews {
       if (!this.d.gitlab) throw new Error("Reviews on GitLab merge requests aren't available on this host.");
       const mr = await this.gitlabRead(key, true);
       // A host before 19.7 publishes every draft the developer has there: they go along, as GitHub's pending review does.
-      return { id: key, open: mr.open, head: mr.head, mine: mr.mine, body: mr.body, pending: mr.only || !mr.drafts ? null : { id: "", comments: mr.drafts, body: "" } };
+      return { id: key, open: mr.open, head: mr.head, mine: mr.mine, body: mr.body, pending: mr.only || !mr.drafts ? null : { id: "", comments: mr.drafts, body: "" }, files: [] };
     }
     if (!ref || !isGithubRepo(ref.repo)) throw new Error("Not a pull request key.");
     const [owner, name] = ref.repo.split("/");
     const reply = await withGithub({ path: "pr-details" }, () => this.d.graphql(ref.repo, reviewQuery(ref.number), { owner: owner!, name: name! }));
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr || typeof pr.id !== "string") throw new Error(reply?.errors?.[0]?.message ?? `GitHub didn't return ${prRef(key)}.`);
-    return { id: pr.id, open: pr.state === "OPEN", head: String(pr.headRefOid ?? ""), mine: typeof pr.viewerDidAuthor === "boolean" ? pr.viewerDidAuthor : undefined, body: String(pr.body ?? ""), pending: pendingOf(pr) };
+    return { id: pr.id, open: pr.state === "OPEN", head: String(pr.headRefOid ?? ""), mine: typeof pr.viewerDidAuthor === "boolean" ? pr.viewerDidAuthor : undefined, body: String(pr.body ?? ""), pending: pendingOf(pr),
+      files: (pr.files?.nodes ?? []).filter((f: Node) => f && typeof f.path === "string").map((f: Node) => ({ path: f.path, change: String(f.changeType ?? "").toLowerCase() === "deleted" ? "removed" : "changed" })) };
   }
 
   /** What a change would do (pr_review's dry run): where a comment lands, the exact body Submit sends, any refusal. */
@@ -158,11 +169,20 @@ export class PrReviews {
       const summary = a.summary ?? d?.summary ?? "";
       const pinned = a.head ?? d?.head ?? pr.head;
       const lab = forgeOf(parsePrKey(a.key)?.repo ?? "") === "gitlab";
-      return { ...base, event, head: pinned, onGithub: pr.pending?.comments ?? 0,
-        body: lab ? gitlabPlanBody(parsePrKey(a.key)!.repo, summary, d?.comments ?? [], pr.body, event, pr.pending?.comments ?? 0) : reviewBody(summary, d?.comments ?? [], pr.body, pr.pending?.body),
-        refused: blocked ?? local ?? reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned, head: pr.head, comments: d?.comments.length ?? 0, onGithub: pr.pending?.comments ?? 0, summary }) };
+      const comments = d?.comments ?? [];
+      const theirs = this.theirs(pr, comments);
+      const threads = lab ? [] : descriptionThreads(comments.filter(c => !pr.pending || c.sent !== pr.pending.id), pr.body, pr.files);
+      return { ...base, event, head: pinned, onGithub: theirs,
+        body: lab ? gitlabPlanBody(parsePrKey(a.key)!.repo, summary, comments, pr.body, event, theirs) : reviewBody(summary, pr.files.length ? [] : comments, pr.body, pr.pending?.body),
+        ...(threads.length ? { threads } : {}),
+        refused: blocked ?? local ?? reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned, head: pr.head, comments: comments.length, onGithub: theirs, summary }) };
     }
     return { ...base, onGithub: this.d.kept?.(a.key)?.pending?.comments ?? 0, refused: blocked ?? local };
+  }
+  /** Comments the developer started on the forge, less the threads a failed Submit of this review already added there. */
+  private theirs(pr: PrForReview, comments: readonly ReviewDraft["comments"][number][]): number {
+    const ours = pr.pending?.id ? comments.filter(c => c.sent === pr.pending!.id).length : 0;
+    return Math.max(0, (pr.pending?.comments ?? 0) - ours);
   }
   /** Refusals that need no read: a missing id, empty words, the cap. */
   private localRefusal(a: ReviewAct, d: ReviewDraft | undefined): string | null {
@@ -230,7 +250,8 @@ export class PrReviews {
     const event: ReviewEvent = a.event ?? "comment";
     const summary = a.summary ?? draft.summary;
     const pinned = a.head ?? draft.head ?? pr.head;
-    const why = reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned: pinned || pr.head, head: pr.head, comments: draft.comments.length, onGithub: pr.pending?.comments ?? 0, summary });
+    const theirs = this.theirs(pr, draft.comments);
+    const why = reviewRefusal({ key: a.key, event, mine: pr.mine, open: pr.open, pinned: pinned || pr.head, head: pr.head, comments: draft.comments.length, onGithub: theirs, summary });
     if (why) throw new Error(why);
     if (forgeOf(parsePrKey(a.key)!.repo) === "gitlab") {
       // Invariant 410: draft notes, one publish with the verdict's state, then Approve pinned to the head seen.
@@ -242,17 +263,48 @@ export class PrReviews {
       this.d.sent?.(a.key, took);
       return { review: await this.view(a.key), sent: { event: took, comments: out.published, url: out.url, ...(out.warning ? { warning: out.warning } : {}) } };
     }
-    const body = reviewBody(summary, draft.comments, pr.body, pr.pending?.body);
     const repo = parsePrKey(a.key)!.repo;
-    const reply = pr.pending
-      ? await withGithub({ path: "pr-actions" }, () => this.d.graphql(repo, submitPending(GITHUB_EVENT[event]), { review: pr.pending!.id, body }))
-      : await withGithub({ path: "pr-actions" }, () => this.d.graphql(repo, addReview(pinned || pr.head, GITHUB_EVENT[event]), { pr: pr.id, body }));
-    const review = reply?.data?.[pr.pending ? "submitPullRequestReview" : "addPullRequestReview"]?.pullRequestReview;
-    // A failure keeps everything and says what GitHub said.
-    if (!review) throw new Error(`GitHub didn't take the review: ${reply?.errors?.[0]?.message ?? "no answer"}`);
-    const next = { ...all }; delete next[a.key]; this.save(next);
+    // Invariant 1122: with changed files, every comment is its own resolvable thread; without, quotes in the body.
+    const threaded = pr.files.length > 0 && draft.comments.length > 0;
+    const body = reviewBody(summary, threaded ? [] : draft.comments, pr.body, pr.pending?.body);
+    const ask = (query: string, variables: Record<string, string>) => withGithub({ path: "pr-actions" }, () => this.d.graphql(repo, query, variables));
+    let review: Node | undefined;
+    if (threaded) {
+      let pendingId = pr.pending?.id ?? "";
+      if (!pendingId) {
+        const started = await ask(startPending(pinned || pr.head), { pr: pr.id });
+        pendingId = started?.data?.addPullRequestReview?.pullRequestReview?.id ?? "";
+        if (!pendingId) throw new Error(`GitHub didn't take the review: ${started?.errors?.[0]?.message ?? "no answer"}`);
+      }
+      // Each thread is marked on its comment once added, so a retry after a failure never adds it twice.
+      for (const c of inDescriptionOrder(draft.comments, pr.body)) {
+        if (c.sent === pendingId) continue;
+        const file = threadFile(c, pr.files)!;
+        const out = await ask(addThread, { review: pendingId, path: file.path, body: threadBody(c, file, c.image ? imageIn(pr.body, c.image)?.index : undefined) });
+        if (!out?.data?.addPullRequestReviewThread?.thread) {
+          throw new Error(`GitHub didn't take the comment on ${file.path}: ${out?.errors?.[0]?.message ?? "no answer"}. Nothing is lost; Submit again to finish.`);
+        }
+        this.mark(a.key, c.id, pendingId);
+      }
+      const done = await ask(submitPending(GITHUB_EVENT[event]), { review: pendingId, body });
+      review = done?.data?.submitPullRequestReview?.pullRequestReview;
+      if (!review) throw new Error(`GitHub didn't take the review: ${done?.errors?.[0]?.message ?? "no answer"}. Nothing is lost; Submit again to finish.`);
+    } else {
+      const reply = pr.pending
+        ? await ask(submitPending(GITHUB_EVENT[event]), { review: pr.pending.id, body })
+        : await ask(addReview(pinned || pr.head, GITHUB_EVENT[event]), { pr: pr.id, body });
+      review = reply?.data?.[pr.pending ? "submitPullRequestReview" : "addPullRequestReview"]?.pullRequestReview;
+      // A failure keeps everything and says what GitHub said.
+      if (!review) throw new Error(`GitHub didn't take the review: ${reply?.errors?.[0]?.message ?? "no answer"}`);
+    }
+    const next = { ...(await this.all()) }; delete next[a.key]; this.save(next);
     this.d.sent?.(a.key, event);
-    return { review: await this.view(a.key), sent: { event, comments: draft.comments.length + (pr.pending?.comments ?? 0), url: typeof review.url === "string" ? review.url : null } };
+    return { review: await this.view(a.key), sent: { event, comments: draft.comments.length + theirs, url: typeof review.url === "string" ? review.url : null } };
+  }
+  /** Marks one comment as already on the pending review `review` (its thread was added). */
+  private mark(key: string, id: string, review: string) {
+    const all = this.value ?? {}; const d = all[key]; if (!d) return;
+    this.save({ ...all, [key]: { ...d, comments: d.comments.map(c => c.id === id ? { ...c, sent: review } : c) } });
   }
 
   async flush() { await this.store?.flush(); }

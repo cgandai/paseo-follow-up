@@ -13,7 +13,7 @@ import { RERUN_DONE, RERUN_RUNNING, RERUN_SHORT, rerunBlock } from "./rerun-chec
 import { z } from "zod";
 import { realPrError } from "./pr-error";
 import { PAGE } from "./paged";
-import { changeNoun, forgeOf, prKeyOf, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
+import { changeNoun, copyLinks, forgeOf, prKeyOf, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
 import { baseMergedStatus } from "./pr-actions";
 import { waitingOnWords } from "./pr-ownership";
 import { hasReviewers, reviewerConfig, reviewerConfigSchema, type ReviewerConfig } from "./reviewers";
@@ -101,6 +101,8 @@ export const inboxPrSchema = lazySchema(() => z.object({
   queue: repoQueueSchema.optional(),
   queueEntry: queueEntrySchema.optional(),
   queueEvents: z.array(queueEventSchema).max(10).optional(),
+  /** Its repository ships through Graphite (Shipping PRs): Copy link copies its Graphite page (`copyLinks`). */
+  graphite: z.boolean().optional(),
 }));
 export type InboxPr = z.infer<typeof inboxPrSchema>;
 
@@ -1153,7 +1155,7 @@ export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
       id: s.id, name: s.name, count: s.count,
       ...(s.custom ? { filter: s.custom.filter, ...(s.filterError ? { filterError: s.filterError } : {}), ...(s.reading ? { reading: true } : {}) } : {}),
       prs: s.rows.slice(0, AGENT_ROWS).map(r => ({
-        key: r.key, url: r.pr.url, title: r.pr.title, author: r.pr.author.login, state: r.pr.state,
+        key: r.key, url: r.pr.url, ...(copyLinks(r.pr).github ? { graphiteUrl: copyLinks(r.pr).url } : {}), title: r.pr.title, author: r.pr.author.login, state: r.pr.state,
         word: r.word.text || null, status: statusGlyphs(r.pr, r.me).filter(g => !g.unknown).map(g => g.words),
         ...(r.stack ? { stack: `${r.stack.at} of ${r.stack.of}` } : {}),
         ...(r.pr.threads.total ? { threads: threadsWords(r.pr) } : {}),

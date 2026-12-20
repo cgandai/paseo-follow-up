@@ -44,8 +44,8 @@ is working on now, and the Linear issues, Slack threads and docs it's about. It'
 sidebar, with your pinned workspaces on top and status counts you tap to filter. Display → Active hides workspaces
 idle for longer than a day, week or month, unless they need you. Filter to one project, or with several hosts to one
 host, and every list, count and Catch up shows only its work, with one quiet line saying how many need you elsewhere.
-Mark a workspace important and its rows lead Needs you. Follow-up can take one sidebar row instead of four, with
-buttons for Catch up, Dispatch, Pull requests and Settings (One row, in Settings → Chats & display), and on Paseo 0.21
+Mark a workspace important and its rows lead Needs you. Follow-up takes one sidebar row, with buttons for Catch up,
+Dispatch, Pull requests and Settings (turn One row off in Settings → Chats & display for four rows), and on Paseo 0.21
 Use Follow-up's view makes it the whole sidebar in one click.
 
 Running Paseo on more than one machine? Follow-up acts as one across them. Home, Catch up, the sidebar and every count
@@ -85,12 +85,14 @@ from you: your review, a fix, a merge. Pick one and its description, conversatio
 the list, the files as a list or a folder tree with the changed words marked in each patch. Approve, merge, turn on
 auto-merge or add reviewers from a row or for a whole selection, with Undo where it can be undone, and Send fix hands a
 tracked PR's waiting fixes to its agent in one click. Comment on the description, or draw a box on one of its images,
-and send it all as one review. Add your own sections from search words, and drive it all from the keyboard.
+and send it all as one review: on GitHub each comment is its own thread the author can resolve, shown back in place in
+the description, and a press on any quote takes you to its text. Add your own sections from search words, and drive it all from the keyboard.
 
 Hover a PR link anywhere in Follow-up to preview it beside what you're reading: status, checks, reviews and
 description. Group the page by stack to see each stack as one card with its progress, what holds it and one Merge.
 Merge uses your repository's merge queue on GitHub and Graphite, and each PR shows its place in it. Rerun failed checks
-from any PR's row, its Needs you card or a whole selection; a cancelled check never reads as failed.
+from any PR's row, its Needs you card or a whole selection; a cancelled check never reads as failed. ⌘⇧C copies the
+open PR's link: its Graphite page where the repository ships through Graphite, with Copy GitHub link in its menu.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-prs-dark.png">

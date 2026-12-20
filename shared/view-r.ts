@@ -1,3 +1,4 @@
+import { SPLIT_FIELDS } from "./split";
 import { sendAsk, stackOrder, type NeedItem } from "./attention";
 import { prTone, type PrTone } from "./pr-tone";
 import type { Pr, Workspace } from "./model";
@@ -480,7 +481,7 @@ export function lastActivityWords(at: string | null, now: number): string {
  * invariant 301, `indexDefaultFraction`); it never goes under
  * 240 px (a row keeps its title and state) and the reader keeps at least 420 px.
  */
-export const INDEX_SPLIT = { range: [0.15, 0.5] as [number, number], minSide: 240, minMain: 420 };
+export const INDEX_SPLIT = { range: [...SPLIT_FIELDS.view_index_fraction] as [number, number], minSide: 240, minMain: 420 };
 /** The index's default share of a view `width` px wide: the old fixed column's width, as a share in INDEX_SPLIT's range. */
 export function indexDefaultFraction(width: number): number {
   const px = width >= 1600 ? 380 : width >= 1400 ? 320 : width >= 1100 ? 300 : 272;

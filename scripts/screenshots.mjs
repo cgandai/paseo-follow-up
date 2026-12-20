@@ -47,7 +47,7 @@ import { fakeGithub } from "./fake-github.mjs";
 // shared/onboarding.ts imports without extensions, which plain node can't load: read its step list as text.
 const ONBOARDING_STEPS = JSON.parse((await fs.readFile(new URL("../shared/onboarding.ts", import.meta.url), "utf8")).match(/ONBOARDING_STEPS = (\[[^\]]*\])/)[1]);
 import { cardNote, noteCard, openQuestion, questionRowName } from "./ui-question-card.mjs";
-import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp, prRowName, clickTop } from "./ui-home.mjs";
+import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp, prRowName, drawnHeadline, SHOW_MORE, clickTop } from "./ui-home.mjs";
 import { openAsk } from "./view-ask.mjs";
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
@@ -3385,7 +3385,7 @@ async function clearDock(page, inPane, dockButton) {
 async function openChat(page, title, prompt) {
   const row = page.getByText(title, { exact: true }).first();
   for (let i = 0; i < 4 && !await row.isVisible().catch(() => false); i++) {
-    const more = page.getByText("Show more", { exact: true }).filter({ visible: true }).first();
+    const more = page.getByText(SHOW_MORE).filter({ visible: true }).first();
     if (!await more.isVisible().catch(() => false)) break;
     await more.click();
   }
@@ -4921,7 +4921,8 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await shoot("local-titles-spec", DESKTOP, "dark", async page => {
         await openHome(page);
         await openHomeRow(page, "Billing retries");
-        await page.getByRole("link", { name: "Open the spec: Charge retry spec" }).first().waitFor();
+        // The seed keeps its spec as the agent's `spec` card, so the header draws SpecCardChip (client/spec-card-chip.tsx).
+        await page.getByRole("link", { name: "The spec: Charge retry spec" }).first().waitFor();
       });
       await shoot("local-titles-linked", DESKTOP, "dark", async page => {
         await openHome(page);
@@ -6701,7 +6702,7 @@ async function agentCardShots({ shoot, call, seeded, restart }) {
   // A workspace with a contributor opens on whichever agent Paseo shows first: wait for either agent's prompt.
   const openWs = async (page, s) => {
     const row = page.getByText(s.title, { exact: true }).first();
-    for (let i = 0; i < 4 && !await row.isVisible().catch(() => false); i++) { const more = page.getByText("Show more", { exact: true }).filter({ visible: true }).first(); if (!await more.isVisible().catch(() => false)) break; await more.click(); }
+    for (let i = 0; i < 4 && !await row.isVisible().catch(() => false); i++) { const more = page.getByText(SHOW_MORE).filter({ visible: true }).first(); if (!await more.isVisible().catch(() => false)) break; await more.click(); }
     await row.click({ timeout: 30000 });
     await [s.prompt, ...(s.helpers ?? []).map(h => h.prompt)].map(t => page.getByText(t).first()).reduce((a, b) => a.or(b)).first().waitFor();
   };
@@ -7287,7 +7288,7 @@ async function writePrImages(dir) {
   await png("9002-8f4b2d31-5c7e-4a2f-8b3c-4d5e6f702210.png", 900, 500, fill => { fill(0, 0, 900, 500, [255, 255, 255]); fill(0, 0, 900, 56, [246, 247, 249]); fill(330, 170, 570, 330, [236, 238, 242]); fill(370, 360, 530, 380, [120, 126, 136]); fill(0, 470, 900, 500, [220, 60, 60]); });
   await png("9003-9a5c3e42-6d8f-4b3a-9c4d-5e6f70812210.png", 600, 1000, fill => { fill(0, 0, 600, 1000, [246, 247, 249]); fill(0, 0, 600, 90, [255, 255, 255]); for (let i = 0; i < 8; i++) fill(24, 120 + i * 100, 576, 200 + i * 100, [255, 255, 255]); fill(24, 120, 576, 200, [253, 240, 220]); });
 }
-/** prs-markdown (invariant 374): #2205's description holds GitHub's extras, a table, a task list and a <details>. */
+/** prs-markdown (invariant 374): #2205's description holds GitHub's extras, a table, a task list and a <details>; pr-reading shoots it too. */
 const PRS_MARKDOWN_BODY = [
   "Plan lookups hit the database on every call in a request; this caches the plan for the request's lifetime.", "",
   "## Numbers", "",
@@ -7297,6 +7298,10 @@ const PRS_MARKDOWN_BODY = [
   "![Plan queries per request, before and after](https://github.com/user-attachments/assets/5c1f0e2a-2205)", "",
   "## Checklist", "",
   "- [x] Clear the cache at the end of each request", "- [x] Test a plan change in the middle of a request", "- [ ] Watch the hit rate on staging for a day", "",
+  // pr-reading (invariant 479): nested bullets and a code block outside the fold, so the reading size shows on each.
+  "## Rollout", "",
+  "- Staging first, for a day", "  - internal accounts on the first morning", "  - then a tenth of the teams", "- Production once the hit rate holds", "",
+  "```sh", "npm run plan-cache:warm -- --region north", "```", "",
   "<details>", "<summary>Query log, before and after</summary>", "",
   "```", "before: 14 plan queries per /invoices request", "after:   1 plan query per /invoices request", "```", "",
   "The other endpoints drop the same way.", "</details>", "",
@@ -7428,7 +7433,27 @@ function prsBody(number) {
 const PRS_REVIEWS_SENT = [];
 /** Pushes made after the fixture's own time, by PR number (ms): a review sent in one theme's pass is older than it. */
 const PRS_PUSHED = {};
+/** prs-review-threads: the pending review Submit starts (by id: its PR number), and its threads go in prsThreadList. */
+const PRS_PENDING = new Map();
 function prsReviewWrite(query, variables) {
+  if (/addPullRequestReview\(/.test(query) && !/event:/.test(query)) {
+    const n = Number(/PR_(\d+)/.exec(String(variables?.pr))?.[1] ?? 0);
+    PRS_PENDING.set(`PRR_P${n}`, n);
+    return { data: { addPullRequestReview: { pullRequestReview: { id: `PRR_P${n}` } } } };
+  }
+  if (/addPullRequestReviewThread\(/.test(query)) {
+    const n = PRS_PENDING.get(variables?.review); if (!n) return { data: null, errors: [{ message: "Could not resolve to a node with the global id." }] };
+    const list = prsThreadList(n); const id = `PRRT_d${list.length + 1}`;
+    list.push({ id, path: variables.path, line: null, isResolved: false, isOutdated: false, viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: true,
+      comments: [{ id: `c_${id}`, body: variables.body, createdAt: new Date(BASE + VIEW).toISOString(), url: `https://github.com/example/app/pull/${n}#discussion_${id}`, author: { login: "kai-dev", name: "Kai Doe" } }] });
+    return { data: { addPullRequestReviewThread: { thread: { id } } } };
+  }
+  if (/submitPullRequestReview\(/.test(query)) {
+    const n = PRS_PENDING.get(variables?.review); if (!n) return { data: null, errors: [{ message: "Could not resolve to a node with the global id." }] };
+    PRS_PENDING.delete(variables.review);
+    PRS_REVIEWS_SENT.push({ pr: `PR_${n}`, body: variables.body, event: /event: (\w+)/.exec(query)?.[1], threads: prsThreadList(n).filter(t => t.id.startsWith("PRRT_d")).map(t => ({ path: t.path, body: t.comments[0].body })) });
+    return { data: { submitPullRequestReview: { pullRequestReview: { id: variables.review, url: `https://github.com/example/app/pull/${n}#pullrequestreview-${PRS_REVIEWS_SENT.length}`, state: "COMMENTED" } } } };
+  }
   if (/addPullRequestReview\(/.test(query)) {
     PRS_REVIEWS_SENT.push({ ...variables, commit: /commitOID: "([0-9a-f]+)"/.exec(query)?.[1], event: /event: (\w+)/.exec(query)?.[1] });
     const n = /PR_(\d+)/.exec(String(variables?.pr))?.[1] ?? "0";
@@ -7454,6 +7479,8 @@ const PRS_FILES = new Map([[142, [
   ["test/audit/queue.test.ts", "ADDED", 6, 0], ["test/http/audit.test.ts", "MODIFIED", 2, 3], ["src/audit/legacy-sink.ts", "DELETED", 0, 5],
   ["src/audit/README.md", "RENAMED", 0, 0], ["docs/img/audit-flow.png", "ADDED", 0, 0],
 ]]]);
+// prs-review-threads (invariant 1122): the webhook-retry PR changes files, so each description comment goes as its own FILE thread.
+if (only.includes("prs-review-threads")) PRS_FILES.set(2210, [["src/webhooks/retry.ts", "MODIFIED", 120, 30], ["src/webhooks/queue.ts", "ADDED", 64, 0], ["docs/webhooks.md", "MODIFIED", 30, 11]]);
 const PRS_PATCHES = {
   // prs-files-tree (invariant 434): more languages for the highlighted shots; invented code.
   "src/billing/retry.ts": "@@ -8,14 +8,22 @@ import { schedule } from \"./backoff\";\n /** Declines the bank may take back on a second try. */\n-const SOFT = [\"insufficient_funds\", \"processing_error\"];\n+const SOFT = new Set([\"insufficient_funds\", \"processing_error\", \"try_again_later\"]);\n+const MAX_ATTEMPTS = 4; // then dunning takes over\n \n export async function retryCharge(charge: Charge, attempt = 1): Promise<RetryResult> {\n-  if (!SOFT.includes(charge.declineCode)) return { kind: \"final\" };\n+  if (!SOFT.has(charge.declineCode) || attempt > MAX_ATTEMPTS) return { kind: \"final\", attempts: attempt - 1 };\n   const delay = schedule(attempt);\n-  await sleep(delay);\n+  /* Jitter keeps a burst of declines from\n+     retrying in the same second. */\n+  await sleep(delay + Math.round(Math.random() * 250));\n   const result = await gateway.charge({ customer: charge.customer, amount: charge.amount, currency: charge.currency, idempotencyKey: `${charge.id}:retry:${attempt}` });\n   return result.ok ? { kind: \"paid\", attempts: attempt } : retryCharge({ ...charge, declineCode: result.code }, attempt + 1);\n }",
@@ -7631,11 +7658,13 @@ function prsHandle({ path, body }) {
   // prs-limit (invariant 438): GitHub's GraphQL limit, as it answers it (HTTP 200, RATE_LIMITED, x-ratelimit-reset).
   if (PRS_LIMIT_RESET && /\bbodyHTML\b/.test(body.query)) return { status: 200, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(PRS_LIMIT_RESET / 1000)), "x-ratelimit-resource": "graphql" }, body: { errors: [{ type: "RATE_LIMITED", message: "API rate limit already exceeded for user ID 1." }] } };
   if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1])) };
+  if (/\bmutation\b/.test(body.query) && /addPullRequestReviewThread\(/.test(body.query)) return { status: 200, body: prsReviewWrite(body.query, body.variables) };
   if (/\bmutation\b/.test(body.query) && /ReviewThread/.test(body.query)) return { status: 200, body: prsThreadWrite(body.query, body.variables) };
   // prs-review: Submit's read of the PR (no bodyHTML) and its one addPullRequestReview.
   if (/reviews\(states: \[PENDING\]/.test(body.query) && !/\bmutation\b/.test(body.query)) {
     const n = Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1]);
-    return { status: 200, body: { data: { repository: { pullRequest: { id: `PR_${n}`, state: "OPEN", headRefOid: `7d1e${n}a`, viewerDidAuthor: n === 2201, body: prsBody(n), reviews: { nodes: [] } } } } } };
+    return { status: 200, body: { data: { repository: { pullRequest: { id: `PR_${n}`, state: "OPEN", headRefOid: `7d1e${n}a`, viewerDidAuthor: n === 2201, body: prsBody(n), reviews: { nodes: [] },
+      files: { nodes: (PRS_FILES.get(n) ?? []).map(([path, changeType]) => ({ path, changeType })) } } } } } };
   }
   if (/\bmutation\b/.test(body.query) && /PullRequestReview\(/.test(body.query)) return { status: 200, body: prsReviewWrite(body.query, body.variables) };
   return undefined;
@@ -7730,12 +7759,6 @@ function prsSendFixPulls() {
  * same function the worker uses, over invented inputs. Audit log export is the seeded working workspace; the others have
  * Needs-you rows. Shared by `day-message` and `overseer-panel`.
  */
-/**
- * The day's headline as drawn: the stored headline plus what still waits ("… · 2 need you", withNeeds in
- * shared/daily-message.ts, invariant 904), never part of the stored message.
- */
-const dayHeadline = m => new RegExp(`^${m.headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( · \\d+ needs? you)?$`);
-
 async function seedFullDay({ call, home, now }) {
   // The full message: built by the same function the worker uses, over invented inputs, at the worker's own time.
   const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
@@ -7795,7 +7818,7 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
   const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
   const reply = page => page.getByText(/^Two workspaces wait on you/);
   const check = async (page, name) => {
-    await visible(page.getByText(dayHeadline(full))).waitFor({ timeout: 60_000 });
+    await visible(page.getByText(drawnHeadline(full.headline))).waitFor({ timeout: 60_000 });
     await visible(reply(page)).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(800);
     if (await scrollsSideways(page)) throw new Error(`${name}: the panel scrolls sideways`);
@@ -7857,14 +7880,14 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
       await check(page, "wide");
       // Side by side: the conversation and the message in columns that don't overlap. The Assistant's chat sits left of
       // the message's panel now (the Assistant as one interface), so either side counts.
-      const [m, cv] = [await visible(page.getByText(dayHeadline(full))).boundingBox(), await visible(reply(page)).boundingBox()];
+      const [m, cv] = [await visible(page.getByText(drawnHeadline(full.headline))).boundingBox(), await visible(reply(page)).boundingBox()];
       if (!m || !cv || (cv.x < m.x + m.width && m.x < cv.x + cv.width)) throw new Error("wide: the conversation isn't beside the message");
     });
     await shoot(`overseer-panel-narrow-${theme}`, DESKTOP, theme, async page => { await openHome(page); await check(page, "narrow"); });
     await shoot(`overseer-panel-phone-${theme}`, PHONE, theme, async page => {
       await openHome(page); await page.setViewportSize(PHONE);
       await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
-      await visible(page.getByText(dayHeadline(full))).waitFor({ timeout: 60_000 });
+      await visible(page.getByText(drawnHeadline(full.headline))).waitFor({ timeout: 60_000 });
       await visible(page.getByPlaceholder("Ask, or give a task")).waitFor({ timeout: 60_000 });
       await page.waitForTimeout(800);
       if (await scrollsSideways(page)) throw new Error("phone: the panel scrolls sideways");

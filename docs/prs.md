@@ -828,17 +828,37 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   and Comment…; once a comment or a summary is written it reads **Submit review · N** (docked under a phone's pane, **Submit · N**, so the count always shows, `submitShort`) and opens the **review box** (a
   popover; a sheet on a phone): each comment (a click goes to it), Summary, Comment / Approve / Request changes, Submit
   and Discard review (two clicks). It starts on Approve where the developer's review is asked and on Comment on their own
-  PR, where Approve and Request changes are off with GitHub's reason. **Submit** sends one review (design option A,
-  2026-12-10): the body is the summary, then one `> quote` plus words section per comment in description order, rules
-  between (`reviewBody`), with the verdict and `commit_id` pinned to the head the developer saw; a push since refuses
-  Approve and Request changes ("Commits were pushed since you looked") and keeps everything, while Comment still sends. A pending
-  review the developer started on github.com (the viewer's PENDING review, read in the pane's request and again at
-  Submit) is sent along with `submitPullRequestReview`, its words after the summary; else `addPullRequestReview`. One
-  read of the PR and one write per Submit. A toast follows ("Approved #2210 with 2 comments", Open on GitHub; no Undo:
+  PR, where Approve and Request changes are off with GitHub's reason. **Submit** sends one review in which every
+  comment is its **own resolvable thread** (invariant 1122, `a-description-comment-is-a-resolvable-thread`): GitHub
+  resolves only threads on files, and "require conversation resolution" counts only those, so each comment on the
+  description or an image is a file-level thread (`addPullRequestReviewThread` with `subjectType: FILE`, never a made-up
+  line). It sits on the image's own file when the image is a changed file (its link ends in the file's path,
+  `imageFile`), else on the first changed file in diff order that still exists (`threadFile`). Its body says plainly
+  what it is about and why it sits there ("**On the PR description, not on this file.** GitHub has no resolvable
+  general comments, so it sits on the first changed file."), then the quote under **From the description:**, the words,
+  and a hidden marker (`<!-- follow-up:description v1 -->`, `threadBody`; an image thread keeps the image and its box
+  marker). The writes, from one read of the PR (its id, state, head, first 100 changed files and the developer's pending
+  review): a pending review (`addPullRequestReview` with no verdict, `commit_id` pinned to the head the developer saw),
+  or the pending review the developer started on github.com (GitHub keeps one per person per PR, so its comments go
+  along); one thread per comment; then `submitPullRequestReview` with the summary (and the pending review's own words
+  after it) and the verdict. Each added thread is marked on its comment (`sent`, the pending review's id), so a Submit
+  that fails between threads keeps everything and Submit again adds only the rest. A PR with no changed files has
+  nowhere for a thread: the composer says so ("No changed files, so this goes in the review's text and can't be
+  resolved") and its comments go as `> quote` sections in the one review body, as before (`reviewBody`). A push since
+  refuses Approve and Request changes ("Commits were pushed since you looked") and keeps everything, while Comment
+  still sends. A toast follows ("Approved #12 with 2 comments", Open on GitHub; no Undo:
   GitHub can't take a review back), and a failure keeps everything and quotes GitHub. A row with unsent comments reads
   **Submit review · N** and opens the pane's review box; batch Approve, `A` and `pr_batch approve` skip it and say why
-  ("has 2 comments not sent", `unsentWhy`). Agents: `pr_review` (planned; its plan shows the exact body GitHub gets and
-  any refusal; an agent's quote must be in the description as written; refused where Review comments is Fix only or Off,
+  ("has 2 comments not sent", `unsentWhy`). **Sent threads read back in place:** the pane draws each thread Follow-up
+  sent for the description (`descriptionThread`, by its marker) under the paragraph or image it is about
+  (`blockOfThread`), with Reply, Resolve and its resolved state, headed **Description** instead of the file, and leaves it
+  out of Conversation and its count; one whose text left the description sits at the end and says so. **A quote is a
+  link everywhere** (`QuoteLink`, labelled **From the description**: the composer, a Pending card, a sent thread, a sent
+  review's quote, the review box's list): a press scrolls the description to it, marks the quote in the accent and
+  underlined (the CSS Custom Highlight API; other quotes stay a soft highlight, found by their context, `placeOf`),
+  pulses its block once and rings an image (its box drawn), and keeps it marked until another lands or the same quote
+  is pressed again (`landOn`). A quote no longer in the description says so in a toast. Deleting a Pending comment (the card's trash) shows a toast whose **Undo** puts it back with its quote and context or its image and box, and its words, in its place (`restoreAct`). Esc in the composer closes it and keeps the words as a draft for that quote: selecting the same text again brings them back (`composeKey`, per PR and quote); Cancel clears them. Agents: `pr_review` (planned;
+  its plan shows the exact review body, each thread's file and body (`threads`) and any refusal; an agent's quote must be in the description as written; refused where Review comments is Fix only or Off,
   like `pr_reply`), and `pr_detail` returns `review`. Image files in Files come later (the design's part 3).
 - **Reviews on a GitLab merge request** (invariants 409, 410, 411; `server/gitlab-review.ts`, loaded on demand like the
   rest of GitLab, invariant 335): the same comments, box, review box and `pr_review`. The pane's one read is the MR, its
@@ -894,8 +914,11 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   `pr_batch` plan), and do nothing where no row offers it. The walk is Home's (`useListKeys`, invariant 27); the page
   adds its keys through the hook's `onExtra`, so they share its guards: never while typing, never under a menu or
   dialog, only while focus is on the page. / opens the search (below). S (or the header's keyboard icon) shows the keys sheet, which lists only
-  the keys that work right now, from `PRS_KEYS`. Every key is plain; none is a combo Paseo binds (`PASEO_BOUND`) and
-  none means something else on Home. On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
+  the keys that work right now, from `PRS_KEYS`. Every key but one is plain; none is a combo Paseo binds (`PASEO_BOUND`) and
+  none means something else on Home. The one modifier key, ⌘⇧C (Ctrl+Shift+C; `copyLinkKey`), copies the open PR's
+  link by pressing the pane's own Copy link (`copyPulse`: its Copied state, no toast over the header), else the
+  cursor's row's, as the row menu's Copy link does, with its toast. Paseo 0.22 binds no Shift+C combo, and its
+  terminal pane keeps its own keys (the page isn't a terminal). On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
 - **Row menu** (invariant 371; `shared/pr-menu.ts`): a row's ⋯ (beside its action on desktop, drawn while the pointer
   or focus is on the row), right-click, the menu key or ⇧F10, and a long-press on a phone open one list
   (`prRowMenu`), drawn by Home's row menu (`RowMenu`, invariant 13). The open pane's head carries the same ⋯ (`MoreButton`
@@ -970,9 +993,20 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   backticks and backslashes escaped; the counts left out when unknown), with the same list as links in `text/html`
   for Slack and Linear (`copyStack`, `copyRich` in `client/row-actions.ts`, the one path every Copy stack takes, the quiet line's and the rail's). It
   only copies; agents read the stack from `pr_inbox`.
-- **Copy link** on the PR page (`CopyLinkButton`, in the head beside Open on GitHub, in `PrPane` and `LinkedPane`):
-  the row menu's own copy (`copyPrLink`, quiet: no success toast, which covered the list's header at 1440), then a
-  check and the label "Link copied" for a moment, announced to screen readers; a failed copy still toasts.
+- **Copy link** on the PR page (`PaneCopyLink`, the head's one copy button beside Open on GitHub, in `PrPane` and
+  `LinkedPane`; its tooltip names ⌘⇧C): the row menu's own copy (`copyPrLink`, quiet: no success toast, which covered the list's
+  header at 1440), then a check and the label "Link copied" for a moment, announced to screen readers; a failed copy
+  still toasts.
+- **Graphite's link** (2026-12-20): in a repository whose Shipping PRs workflow is Graphite (the row's `graphite`,
+  set by the worker from `PrWorkflowService.workflow`), the copy is named Copy Graphite link (`copyLinkLabel`: the row
+  menu, the head's button and its tooltip, the keys sheet) and it and ⌘⇧C copy the PR's Graphite page; Copy GitHub
+  link (`pr_copy_github_link`) is the next row menu item, so the pane's ⋯ menu has it too; the head keeps one copy
+  button, since two look-alike icons need their tooltips to be told apart. A PR opened from a link the list doesn't
+  hold has no ⋯ menu, so only its Graphite link.
+  `copyLinks` in `shared/forge.ts` picks the two, and `graphiteUrl` there is the one spelling of Graphite's URL. A PR
+  opened from a link the list doesn't hold follows the link (`keyCopyLinks`). GitLab, Forgejo and GitHub repositories
+  without Graphite copy their own page, with no second item. `pr_inbox` gives agents `graphiteUrl` beside `url` on
+  those PRs.
 - **Stats** is the page's header switch, List | Stats (the host bar and the heading already name the page): PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
 - **Reads** (invariants 328, 398): every 60 s while it is on screen, never while it is hidden. With the feature on, the

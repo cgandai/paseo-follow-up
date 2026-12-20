@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 import { LOADING_DELAY_MS, Skeleton, skeletonColor, useShownAfter } from "./motion";
 import { isLight, withAlpha } from "./theme";
-import type { Theme } from "./kit";
+import { text, type Theme } from "./kit";
+import { scaleSize, useRoleScale } from "./type-scale";
 
 /**
  * The Pull requests page's loading shapes (invariant 807, `prs-open-pr-first`): the list's sections column, its cards
@@ -133,13 +134,14 @@ export function PaneHeadSkeleton({ theme, compact, title, actions, action, waiti
 }
 
 /**
- * The description loading: its uppercase label and the body's lines at the body's line height (18, 20 on a phone),
+ * The description loading: its uppercase label and the body's lines at the reading line height (22, 24 on a phone, at
+ * the Content ratio, as the description draws: invariant 479),
  * then the facts column beside it on a wide pane (its blocks' labels and lines).
  */
 export function DescriptionSkeleton({ theme, compact, wide, label }: { theme: Theme; compact: boolean; wide: boolean; label: string }) {
   const b = bar(theme);
   const shown = useShownAfter();
-  const lh = compact ? 20 : 18;
+  const lh = scaleSize(text(theme.colors, compact).reading.lineHeight, useRoleScale("content"));
   const lines = (ws: `${number}%`[]) => ws.map((w, i) => <View key={i} style={{ height: lh, justifyContent: "center" }}><Skeleton width={w} height={Math.round(lh * 0.5)} color={b} /></View>);
   const reading = <View style={{ flex: 1, minWidth: 0, maxWidth: 760, gap: 8 }}>
     <View style={{ height: 15, justifyContent: "center" }}><Skeleton width={84} height={8} color={b} /></View>
