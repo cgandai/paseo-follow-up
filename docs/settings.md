@@ -21,7 +21,8 @@
   through `followUpRowOn`, and `set_display` still takes `showSidebar` for a release.
 - **One sidebar row** is the Display field `sidebar_rows` (`"one"` or `"four"`; unset is one row, the default since
   2.9.1; one of yours in settings sync): Follow-up's row with the other rows as buttons ([client.md](client.md#one-row)).
-  Settings → Chats & display → In the sidebar's One row switch writes it, disabled while Follow-up's row is off;
+  Settings → Chats & display → In the sidebar's One row switch writes it; while Follow-up's row is off the
+  sidebar shows the rows that are on and the choice waits for that row (`oneRowOn`, `oneRowChosen`);
   `set_display` sets it with `{ values: { sidebar_rows: "four" } }`, and still takes 2.9.0's
   `enable_one_sidebar_row` (true one, false four) for a release. 2.9.0's key had a schema default of false, which
   Paseo wrote to disk on any Display save, so it couldn't tell a choice from the default; it is dropped on read.

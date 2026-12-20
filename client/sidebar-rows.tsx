@@ -22,7 +22,7 @@ import { FOLLOW_UP_ICON } from "./follow-up-icon";
 import { EndMark, OwnedSidebarRow } from "./sidebar-mark";
 import { NEW_NAME } from "../shared/new-name";
 import { MODE } from "../shared/catch-up";
-import { ROW_ICONS, type RowIcon, SIDEBAR_CARD_ROWS, catchUpRowOn, cornerCountLayout, countRow, oneRowOn, ownedTitle, rowRegistered, sidebarBadges } from "../shared/sidebar-rows";
+import { ROW_ICONS, type RowIcon, SIDEBAR_CARD_ROWS, catchUpRowOn, cornerCountLayout, countRow, oneRowChosen, oneRowOn, ownedTitle, rowRegistered, sidebarBadges } from "../shared/sidebar-rows";
 import { PRS_NAME } from "../shared/pr-inbox";
 import type { Theme } from "./kit";
 import { hoverTitle } from "./hover-title";
@@ -189,7 +189,7 @@ export function SidebarRowsCard({ theme, compact }: { theme: Theme; compact: boo
     <View style={{ flexDirection: compact ? "column" : "row", gap: compact ? 4 : 20, padding: compact ? 12 : 16, paddingBottom: compact ? 0 : 16, alignItems: compact ? "stretch" : "flex-start" }}>
       {sources ? <CountedPreview sources={sources} theme={theme} on={on} compact={compact} /> : <SidebarPreview theme={theme} on={on} needs={0} compact={compact} />}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <SettingsSwitch label={tr("app.sidebarRows.oneRow")} hint={rowHints(tr).oneRow} value={on.oneRow} disabled={settings.saving || !on.home} onValueChange={saveOneRow} />
+        <SettingsSwitch label={tr("app.sidebarRows.oneRow")} hint={rowHints(tr).oneRow} value={oneRowChosen(values)} disabled={settings.saving} onValueChange={saveOneRow} />
         <SettingsSwitch label={tr("app.sidebarRows.followUp")} hint={rowHints(tr).home} value={on.home} disabled={settings.saving} onValueChange={v => save("enable_follow_up_sidebar_row", v)} />
         <SettingsSwitch label={MODE.name} hint={rowHints(tr).catchUp} value={on.catchUp} disabled={settings.saving} onValueChange={v => save("enable_catch_up_sidebar_row", v)} />
         <SettingsSwitch label={NEW_NAME} hint={dispatchOn ? rowHints(tr).dispatch : rowHints(tr).dispatchOff} value={on.dispatch} disabled={settings.saving || !dispatchOn} onValueChange={v => save("enable_new_sidebar_row", v)} />

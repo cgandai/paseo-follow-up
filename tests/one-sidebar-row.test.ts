@@ -29,7 +29,7 @@ test("one row: only Follow-up's item is registered while it is on; off brings ba
   assert.deepEqual(shown(four), ["follow-up-overview", "catch-up", "new", "prs"], "four rows when chosen");
   assert.deepEqual(shown({}), ["follow-up-overview"], "one item by default, so Paseo's Show menu lists one");
   assert.deepEqual(shown(null), ["follow-up-overview"], "unread: the default, one row");
-  assert.deepEqual(shown({ enable_follow_up_sidebar_row: false }), [], "Follow-up's switch off: no row at all");
+  assert.deepEqual(shown({ enable_follow_up_sidebar_row: false }), ["catch-up", "new", "prs"], "Follow-up's switch off: no one row to hold them, so the rows that are on stay");
   assert.deepEqual(shown({ ...four, enable_catch_up_sidebar_row: false }), ["follow-up-overview", "new", "prs"]);
   assert.deepEqual(shown(four, { dispatch: false, prs: false }), ["follow-up-overview", "catch-up"], "a feature off removes its row");
 });

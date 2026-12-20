@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { displayPreferences } from "../shared/display";
-import { SIDEBAR_CARD_ROWS, oneRowOn, rowRegistered } from "../shared/sidebar-rows";
+import { SIDEBAR_CARD_ROWS, oneRowChosen, oneRowOn, rowRegistered } from "../shared/sidebar-rows";
 
 /**
  * One row is the default (`one-sidebar-row`, 2.9.1): a developer who never chose gets Follow-up's one sidebar row.
@@ -37,4 +37,19 @@ test("four rows only when the developer chose them, and the choice survives any 
 
 test("saving any other Display field never writes a sidebar_rows the developer didn't choose", () => {
   assert.equal("sidebar_rows" in stored({ home_sort: "recent" }), false);
+});
+
+test("the one-row default never hides rows the developer kept on while Follow-up's own row is off", () => {
+  // Turned off only Follow-up's row before 2.9.1 (sidebar_rows unset): one row has no row to hold its buttons, so
+  // the rows the developer kept stay as rows.
+  const homeOff = stored({ enable_follow_up_sidebar_row: false });
+  assert.equal(oneRowOn(homeOff), false);
+  assert.deepEqual(shown(homeOff), ["catch-up", "new", "prs"]);
+  assert.deepEqual(shown(stored({ enable_follow_up_sidebar_row: false, enable_new_sidebar_row: false })), ["catch-up", "prs"]);
+  // The choice itself is kept (the One row switch stays usable) and applies once Follow-up's row is back.
+  const chosen = stored({ enable_follow_up_sidebar_row: false, sidebar_rows: "one" });
+  assert.equal(oneRowChosen(chosen), true);
+  assert.deepEqual(shown(chosen), ["catch-up", "new", "prs"]);
+  assert.deepEqual(shown({ ...chosen, enable_follow_up_sidebar_row: true }), ["follow-up-overview"]);
+  assert.equal(oneRowChosen(stored({ enable_follow_up_sidebar_row: false, sidebar_rows: "four" })), false);
 });

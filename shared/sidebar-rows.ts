@@ -81,8 +81,14 @@ type RowValues = {
 export type RowsInput = { values: RowValues | Record<string, unknown>; dispatch: boolean; prs: boolean };
 export type SidebarRowId = (typeof SIDEBAR_CARD_ROWS)[number]["id"];
 
-/** One row unless the developer chose four (2.9.1): unread and unset are the default, one row. */
-export const oneRowOn = (values: RowsInput["values"]): boolean => (values as RowValues)?.sidebar_rows !== "four";
+/** The One row switch: one row unless the developer chose four (2.9.1): unread and unset are the default, one row. */
+export const oneRowChosen = (values: RowsInput["values"]): boolean => (values as RowValues)?.sidebar_rows !== "four";
+/**
+ * What the sidebar shows: one row when chosen and Follow-up's own row is on. The one row is Follow-up's row; with it
+ * off there is nothing to hold the buttons, so the rows the developer kept on stay as rows (the default never hides
+ * them). The choice is kept and applies once Follow-up's row is back.
+ */
+export const oneRowOn = (values: RowsInput["values"]): boolean => oneRowChosen(values) && followUpRowOn(values as RowValues);
 
 const rowSwitches = ({ values, dispatch, prs }: RowsInput) => {
   const v = values as RowValues;
