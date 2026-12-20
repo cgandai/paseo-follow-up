@@ -68,5 +68,5 @@ test("the rail folds by where its chips are now, not where they last changed siz
   const rail = src.slice(src.indexOf("const ChipRail = memo("), src.indexOf("\n}, (a, b)", src.indexOf("const ChipRail = memo(")));
   assert.match(rail, /boxesWithin\(/, "refit measures live on the web");
   assert.match(rail, /getBoundingClientRect/);
-  assert.match(rail, /minWidth: \(held \&\& Platform\.OS === "web" \? `min\(\$\{holds\}px, 100%\)` : held\)/, "the wrap's floor is the hold, within the rail (its 100% is the rail's, not the row's)");
+  assert.match(rail, /minWidth: \(held && Platform\.OS === "web" \? `min\(\$\{holds\}px, 100% - \$\{more \? 6 \+ more : 0\}px\)` : held\)/, "the wrap's floor is the hold, within the rail beside \"+N\" (its 100% is the rail's, not the row's): 2026-12-21 at Interface size 18 a wrap held wider than its rail spilled a Conflict chip over the row's word");
 });

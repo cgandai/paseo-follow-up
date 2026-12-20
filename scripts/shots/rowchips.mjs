@@ -40,6 +40,15 @@ async function rowChipShots({ shoot, out }) {
       check(`list ${list} px${at}: every chipped row shows a whole chip or "+N"`, rows.length > 0 && rows.every(r => r.chips.length > 0 || r.more), { shown: rows.map(r => `${r.chips.length}/${r.total}${r.more ? "+" : ""}`) });
       check(`list ${list} px${at}: no chip is clipped to a sliver`, rows.length > 0 && rows.every(r => !r.cut.length), { cut: rows.filter(r => r.cut.length).map(r => r.cut) });
       check(`list ${list} px${at}: no row's "+N" or running mark covers its time`, all.length > 0 && all.every(r => !r.overTime.length), { rows: all.length, running: all.filter(r => r.running).length, more: all.filter(r => r.moreBox).length, bad: all.filter(r => r.overTime.length).map(r => ({ row: r.label, over: r.overTime, px: Object.fromEntries(["row", "time", "moreBox", "running"].map(k => [k, r[k] ? [Math.round(r[k].x1), Math.round(r[k].x2)] : null])) })) });
+      // A rail's drawn chips and "+N" stay inside the rail: it lines them up at its end, so a wrap held wider than the
+      // rail spilled a red chip over the row's word (2026-12-21, Interface size 18: "Send" under "Conflict").
+      const spilled = await page.evaluate(() => [...document.querySelectorAll('[data-testid="follow-up-row-chips"]')].flatMap(rail => {
+        const r = rail.getBoundingClientRect();
+        const drawn = [...rail.querySelectorAll('[data-testid="follow-up-row-chip"], [data-testid="follow-up-row-chips-more"]')].filter(el => !el.closest('[data-testid="follow-up-row-chip-hidden"]'));
+        return drawn.map(el => el.getBoundingClientRect()).filter(b => b.width > 0.5 && (b.left < r.left - 0.5 || b.right > r.right + 0.5))
+          .map(b => ({ row: (rail.closest('[id^="follow-up-row-"]')?.getAttribute("aria-label") ?? "").split(". ")[0].slice(0, 40), rail: [Math.round(r.left), Math.round(r.right)], drawn: [Math.round(b.left), Math.round(b.right)] }));
+      }));
+      check(`list ${list} px${at}: a rail's chips and "+N" stay inside the rail`, spilled.length === 0, { spilled });
       // A squeezed line shows words or nothing (never a lone "·" or "· …"), and the running mark's "N running" shows
       // whole or not at all ("· ◌ 1." read as a typo, 2026-12-04).
       const words = await page.evaluate(() => [...document.querySelectorAll('[id^="follow-up-row-"]')].flatMap(row => {
