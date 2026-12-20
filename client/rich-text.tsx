@@ -2,7 +2,7 @@ import { Fragment, createContext, useContext, useState, type ReactNode, type Ref
 import { useOpenLink } from "./open-link";
 import { Platform, StyleSheet, View, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
-import { TextRole, type TextRoleName } from "./type-scale";
+import { TextRole, scaleSize, useTypeScale, type TextRoleName } from "./type-scale";
 import { copyText, Icon } from "@getpaseo/plugin/client/ui";
 import { linkify, type NumberedPr } from "../shared/links";
 import { prLinkOf } from "../shared/pr-link";
@@ -502,6 +502,8 @@ const boxSize = (style: StyleProp<TextStyle>) => { const f = textOf(style).fontS
 
 /** A task list item's box, read-only: a checkbox to assistive tech (checked or not, disabled), never pressable. */
 function TaskBox({ done, colors: c, size }: { done: boolean; colors: Colors | undefined; size: number }) {
+  // A box beside the words, drawn as a View: it takes the role's ratio itself, as the words do (invariant 479).
+  size = scaleSize(size, useTypeScale());
   const on = c?.accent ?? NEUTRAL;
   // Line-height-ish top margin so the box sits on the first line of the item's words, not above them.
   return <View accessibilityRole="checkbox" accessibilityLabel={done ? "Done" : "Not done"} accessibilityState={{ checked: done, disabled: true }} aria-checked={done} aria-disabled
@@ -559,7 +561,10 @@ function MdTable({ block: b, total, ...p }: { block: Extract<MdBlock, { kind: "t
   const more = total > b.rows.length ? <Text style={[base, muted]}>{`${total - b.rows.length} more row${total - b.rows.length === 1 ? "" : "s"}…`}</Text> : null;
   const onLayout = (e: { nativeEvent: { layout: { width: number } } }) => { const w = Math.round(e.nativeEvent.layout.width); if (w !== width) setWidth(w); };
   const frame: ViewStyle = { minWidth: 0, alignSelf: "stretch", borderWidth: 1, borderColor: line, borderRadius: 6, overflow: "hidden" };
-  const widths = width > 0 ? columnWidths(width - 2, b.head, b.rows, typeof words.fontSize === "number" ? words.fontSize : 14) : null;
+  // The columns are measured at the size the words draw (the role's ratio, invariant 479), never the written size: at a
+  // raised Content size a head word measured small broke inside itself (invariant 430).
+  const drawnSize = scaleSize(typeof words.fontSize === "number" ? words.fontSize : 14, useTypeScale());
+  const widths = width > 0 ? columnWidths(width - 2, b.head, b.rows, drawnSize) : null;
   if (!tableFits(width, cols) || (width > 0 && !widths)) {
     return <View accessibilityLabel={label} onLayout={onLayout} style={{ minWidth: 0, alignSelf: "stretch", gap: 6 }}>
       {b.rows.map((r, i) => <View key={i} accessibilityLabel={`Row ${i + 1}`} style={[frame, { paddingHorizontal: 10, paddingVertical: 6, gap: 3 }]}>
@@ -592,7 +597,8 @@ function Fold({ block: b, ...p }: { block: Extract<MdBlock, { kind: "details" }>
   const [open, setOpen] = useState(b.open);
   const c = p.colors;
   const words = textOf(p.style);
-  const size = typeof words.fontSize === "number" ? Math.max(12, Math.round(words.fontSize)) : 14;
+  // The chevron is an icon, not text: it takes the role's ratio itself (invariant 479).
+  const size = scaleSize(typeof words.fontSize === "number" ? Math.max(12, Math.round(words.fontSize)) : 14, useTypeScale());
   const summary = b.summary.map(s => s.text).join("");
   return <View style={{ minWidth: 0, alignSelf: "stretch", gap: 6 }}>
     <Pressable accessibilityRole="button" accessibilityLabel={summary} accessibilityHint={open ? "Hides what it holds" : "Shows what it holds"} accessibilityState={{ expanded: open }}

@@ -9,6 +9,7 @@ import { Pressable, Text } from "./text";
 import { Button, errorText, IconButton, SubmitScope, text, focusRing, type Theme } from "./kit";
 import { inkOn, withAlpha, type Colors } from "./theme";
 import { RichText } from "./rich-text";
+import { TextRole } from "./type-scale";
 import { Field } from "./field";
 import { FloatingSurface } from "./floating-surface";
 import { DialogFrame } from "./dialog-frame";
@@ -243,7 +244,8 @@ function ImageComposer({ ctx, keep, index, alt, target, docked, comment, act, on
 
 function QuoteBlock({ c, children, muted = false }: { c: Colors; children: string; muted?: boolean }) {
   return <View style={{ borderLeftWidth: 3, borderLeftColor: withAlpha(c.statusWarning, 0.7), paddingLeft: 10, paddingVertical: 2 }}>
-    <Text numberOfLines={4} style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontStyle: "italic" }}>{fold(children)}</Text>
+    {/* The quoted description is someone's words: it follows Content size, a step under the reading text (invariant 479). */}
+    <TextRole role="content"><Text numberOfLines={4} style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: 14, lineHeight: 20, fontStyle: "italic" }}>{fold(children)}</Text></TextRole>
   </View>;
 }
 
@@ -304,7 +306,7 @@ function PendingCard({ ctx, n, comment: cm, act }: { ctx: Ctx; n: number; commen
             <Button theme={theme} compact={compact} kind="ghost" title="Cancel" onPress={() => { setWords(cm.body); setEditing(false); }} />
           </View>
         </SubmitScope>
-        : <RichText markdown={c} style={t.body}>{cm.body}</RichText>}
+        : <RichText markdown={c} style={t.reading}>{cm.body}</RichText>}
     </View>
     {!editing && <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
       <IconButton theme={theme} compact={compact} icon="Pencil" label="Edit comment" disabled={busy} onPress={() => setEditing(true)} />
@@ -461,7 +463,7 @@ export function ReviewBodyView({ c, style, body, description, shown }: { c: Colo
         return <View key={i} style={{ gap: 6 }}>
           <Pressable accessibilityRole={there ? "link" : undefined} accessibilityHint={there ? "Shows it in the description" : undefined} disabled={!there} onPress={() => jumpToQuote(description, sec.quote)}
             style={st => ({ borderLeftWidth: 3, borderLeftColor: withAlpha(c.statusWarning, 0.7), paddingLeft: 10, paddingVertical: 2, borderRadius: 2, backgroundColor: hovered(st) && there ? c.surface1 : "transparent" })}>
-            <Text numberOfLines={4} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18, fontStyle: "italic" }}>{fold(sec.quote)}</Text>
+            <TextRole role="content"><Text numberOfLines={4} style={{ color: c.foregroundMuted, fontSize: 14, lineHeight: 20, fontStyle: "italic" }}>{fold(sec.quote)}</Text></TextRole>
           </Pressable>
           <RichText markdown={c} style={style}>{sec.words}</RichText>
         </View>;
