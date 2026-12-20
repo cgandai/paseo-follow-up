@@ -405,8 +405,8 @@ async function main() {
     // every-developer-turn-has-a-disposition: the main agent's turn the developer started with a request (never the
     // continuation Follow-up's own line caused: a provider that replays it as a prompt names the turn it asked about).
     const words = dispositionsOn && workspace && !contributor && !(turn?.dispositionSaid && String(event.prompt ?? "").includes(`(turn ${turn.dispositionSaid})`)) ? developerText(event.prompt) : null;
-    const ask = words && developerAsk(words).ask ? { turn: turnId(agentId, startedAt), at: startedAt, words: words.replace(/\s+/g, " ").slice(0, 120) } : null;
-    await save(path, { startedAt, ...(ask ? { ask } : {}), dirtyAt: null, workAt: null, ...(answerPrompt(event.prompt) ? { reportAt: startedAt } : {}), tree, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(print ? { print } : {}), ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
+    const request = words && developerAsk(words).ask ? { turn: turnId(agentId, startedAt), at: startedAt, words: words.replace(/\s+/g, " ").slice(0, 120) } : null;
+    await save(path, { startedAt, ...(request ? { ask: request } : {}), dirtyAt: null, workAt: null, ...(answerPrompt(event.prompt) ? { reportAt: startedAt } : {}), tree, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(print ? { print } : {}), ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
     // a-count-never-costs-a-turn (876.2): the finished-task count a turn end didn't carry rides on this prompt's text.
     const donePath = rollup?.done && /^[\w-]+$/.test(agentId) ? join(directory, "hook-state", `rollup-${agentId}.json`) : null;
     const done = donePath ? promptDone("main", rollup, await json(donePath).catch(() => null)) : { line: null, receipt: null };
