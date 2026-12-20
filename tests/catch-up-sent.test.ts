@@ -77,7 +77,7 @@ test("a note goes straight to the agent that owns the card, never rerouted (no A
 
 const ask = (over: Partial<ContextRequest>): ContextRequest => ({ id: "ctx-0a1b2c3d", workspaceId: "w-acme", agentId: "agent-lumen", cardKey: "agent:agent-lumen|Q4", card: "Q4: Which import mode?", target: "agent",
   ask: "I don't get it", askedOf: "agent-lumen", state: "asking", answer: null, error: null, askedAt: new Date(T0).toISOString(), settledAt: null, deliveredAt: null, by: "developer", via: "more",
-  parentId: null, readAt: null, done: null, task: null, ...over });
+  parentId: null, readAt: null, done: null, task: null, origin: null, ...over });
 const sentNote = (over: Partial<SentNote>): SentNote => ({ id: "note-0a1b2c3d", workspaceId: "w-acme", agentId: "agent-lumen", cardKey: "agent:agent-lumen|Q4", words: "Use the newer list.", by: "developer",
   state: "queued", at: new Date(T0).toISOString(), sentAt: null, error: null, ...over });
 
