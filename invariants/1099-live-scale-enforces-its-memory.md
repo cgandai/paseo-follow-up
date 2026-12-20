@@ -1,4 +1,4 @@
-1098. **The live-sized scale check enforces its memory** (`live-scale-enforces-its-memory`).
+1099. **The live-sized scale check enforces its memory** (`live-scale-enforces-its-memory`).
 
 `test:scale:live` (scale-live.yml: main after every merge, and a PR once it carries `ready-to-merge`) fails when the
 worker's idle median or its cold-start peak is over the live path's own budgets, `LIVE_IDLE_BUDGET_MB` and

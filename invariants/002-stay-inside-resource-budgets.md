@@ -69,7 +69,7 @@
      agent it sent to running, and no timeline read or directory re-read for `SEND_DRAIN_QUIET_MS` (a dirty re-read's
      whole wait, `DIRTY_REFRESH_MS` plus a tick), because nothing marks when that re-read is due. 2026-11-16: a late
      send's turn and reads landed in its idle window, 5.3 requests a minute against 2.
-     It judges its own derived memory budgets (live-scale-enforces-its-memory, invariant 1098: `LIVE_IDLE_BUDGET_MB`,
+     It judges its own derived memory budgets (live-scale-enforces-its-memory, invariant 1099: `LIVE_IDLE_BUDGET_MB`,
      `LIVE_PEAK_BUDGET_MB`, from main's own live readings) and reports busy growth, CPU, requests and drain
      (`--report-only-budgets`; dormant wakes, unsettled sends, pages, the feed and burst-return still fail). Before
      2026-12-20 it reported every budget: 2026-11-13 the busy window sat at 322–352 MB idle on beta.4, main and the

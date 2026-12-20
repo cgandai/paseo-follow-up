@@ -346,7 +346,7 @@ export function distinctSettles(ats) {
  * derived values in this file, so package.json never carries a typed-in total.
  */
 /**
- * live-scale-enforces-its-memory (invariant 1098, 2026-12-20, after 2.9.0 stable; Tom Q336: re-measure on today's code,
+ * live-scale-enforces-its-memory (invariant 1099, 2026-12-20, after 2.9.0 stable; Tom Q336: re-measure on today's code,
  * "just have common sense"): test:scale:live's own memory budgets. Until now it judged idle against 240 and peak against
  * 300, numbers from before the live-sized seed, report-only, so every main run printed "over" (idle ~268, peak ~355)
  * and stayed green: the path users run had no memory gate at all.
