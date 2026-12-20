@@ -165,3 +165,99 @@ test("Content and Code sizes reach agent text and code; the UI text keeps the In
   assert.equal(styleOf("npm test").fontSize, 18, "a code block follows Code size (12 written = Paseo's default)");
   await act(() => r.unmount());
 });
+
+// Every agent-written RichText follows Content size, not only Markdown (the 2.9 question review: a question's background
+// note and option lines stayed at the Interface size while the code block inside them grew). Unset, RichText is
+// Content; a plain title inherits the size around it; a line Follow-up composes itself says `textRole="ui"`.
+test("agent text without markdown follows Content size; a plain title and Follow-up's own lines keep the Interface size", async () => {
+  const { RichText } = await import("../client/rich-text");
+  const theme = { colors, fontSize: { ...paseoTheme(15).fontSize, content: 20, code: 18 } };
+  const written = { fontSize: 13, lineHeight: 19 };
+  let r!: Rendered;
+  await act(() => {
+    r = create(createElement(scale.TypeScaleRoot, { theme },
+      createElement(RichText, { style: written }, "Keeps the retry budget at three attempts."),
+      createElement(RichText, { style: written, numberOfLines: 2 }, "Ship the `retry` flag first."),
+      createElement(RichText, { plain: true, style: written }, "Fix the flaky upload test"),
+      createElement(RichText, { textRole: "ui", style: written }, "Merges when checks pass"),
+      createElement(RichText, { textRole: "code", style: written }, "TypeError: undefined is not a function")));
+  });
+  const own = (n: Node): string => n.children.map(c => typeof c === "string" ? c : own(c as Node)).join("");
+  const sizeOf = (words: string) => {
+    const hit = r.root.findAll(n => n.type === "Text").filter(n => own(n).includes(words)).at(0);
+    assert.ok(hit, `no Text draws "${words}"`);
+    return ([hit!.props.style].flat(Infinity) as Record<string, unknown>[]).reduce((a, s) => ({ ...a, ...s }), {} as Record<string, unknown>);
+  };
+  const content = (n: number) => Math.round(n * 20 / 16);
+  assert.deepEqual([sizeOf("retry budget").fontSize, sizeOf("retry budget").lineHeight], [content(13), content(19)], "an agent's plain words (an option's consequence, a question's note)");
+  assert.equal(sizeOf("flag first").fontSize, content(13), "a clamped one-liner with inline Markdown");
+  assert.equal(sizeOf("flaky upload").fontSize, 13, "a plain title inherits the Interface size around it");
+  assert.equal(sizeOf("checks pass").fontSize, 13, "a line Follow-up writes itself");
+  assert.equal(sizeOf("TypeError").fontSize, Math.round(13 * 18 / 12), "monospace text follows Code size");
+  await act(() => r.unmount());
+});
+
+// The lines that opt out of Content size are Follow-up's own: each one is listed here with what it draws, so an agent's
+// words can't be moved back to the Interface size without a reviewer seeing it.
+test("only Follow-up's own lines opt out of Content size", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const OWN_LINES: Record<string, number> = {
+    "client/stacks.tsx": 1, // the in-flight PR action line ("#12 Fix login · Submitting to Graphite…")
+    "client/questions.tsx": 3, // the answer heading's lead ("You answered"), the timeline's event line, and its detail unless the agent wrote it
+    "client/merge-button.tsx": 1, // a held merge's line
+    "client/needs-you.tsx": 3, // a merge row's scope line, and every title but a question's (Follow-up writes them), in both layouts
+    "client/question-context.tsx": 1, // "About #12 · title"
+    "client/option-list.tsx": 1, // the Something else row's label (only when the row is `own`; a lettered option stays Content)
+  };
+  const found: Record<string, number> = {};
+  // An option label is drawn by OptionLabel (invariant 1029), which hands textRole to RichText.
+  for (const f of await readdir(join(ROOT, "client"))) {
+    if (!f.endsWith(".tsx")) continue;
+    const n = ((await readFile(join(ROOT, "client", f), "utf8")).match(/<(?:RichText|OptionLabel)\b[^>]*\btextRole=(?:"ui"|\{[^}]*"ui")/g) ?? []).length;
+    if (n) found[`client/${f}`] = n;
+  }
+  assert.deepEqual(found, OWN_LINES);
+});
+
+// CodeRabbit's review of #1095: Follow-up's own choices, the answer heading's two voices, an answer with `code`, and the
+// brief's Show more estimate each follow the right size setting.
+test("setup choices stay on Interface; an answer's words and code follow Content and Code; widths estimate at Content", async () => {
+  const { OptionRow } = await import("../client/option-list");
+  const { AnswerText } = await import("../client/your-questions");
+  const { answerHeading } = await import("../shared/questions");
+  const theme = { colors, fontSize: { ...paseoTheme(15).fontSize, content: 20, code: 18 } };
+  const content = (n: number) => Math.round(n * 20 / 16), code = (n: number) => Math.round(n * 18 / 12);
+  const row = (props: Record<string, unknown>) => createElement(OptionRow, { c: colors, selected: false, disabled: false, onPress: () => {}, compact: false, ...props });
+  let roleScale = 0;
+  const RoleProbe = () => { roleScale = scale.useRoleScale("content"); return null; };
+  let r!: Rendered;
+  await act(() => {
+    r = create(createElement(scale.TypeScaleRoot, { theme },
+      row({ letter: "A", label: "Semicolon", consequence: "Safe for comma decimals" }),
+      row({ textRole: "ui", label: "Install updates for me", consequence: "Checks once a day" }),
+      createElement(AnswerText, { style: { fontSize: 14, lineHeight: 20 }, theme: { colors } as never }, "Run `npm test` before the merge."),
+      createElement(RoleProbe, null)));
+  });
+  const own = (n: Node): string => n.children.map(c => typeof c === "string" ? c : own(c as Node)).join("");
+  const sizeOf = (words: string) => {
+    // The innermost Text that draws `words` and sets a size: a nested piece without one inherits it.
+    const flat = (n: Node) => ([n.props.style].flat(Infinity) as Record<string, unknown>[]).reduce((a, s) => ({ ...a, ...s }), {} as Record<string, unknown>);
+    const hit = r.root.findAll(n => n.type === "Text").filter(n => own(n).includes(words) && flat(n).fontSize !== undefined).at(-1);
+    assert.ok(hit, `no Text draws "${words}"`);
+    return flat(hit!).fontSize;
+  };
+  assert.equal(sizeOf("Semicolon"), content(13), "an agent's option");
+  assert.equal(sizeOf("Safe for comma"), content(12), "its consequence");
+  assert.equal(sizeOf("Install updates"), 13, "a setup choice is Follow-up's own");
+  assert.equal(sizeOf("Checks once a day"), 12, "and so is its hint");
+  assert.equal(sizeOf("before the merge"), content(14), "an answer's words around `code`");
+  assert.equal(sizeOf("npm test"), code(13), "the `code` inside it");
+  assert.equal(roleScale, 20 / 16, "the brief's Show more estimate reads the Content ratio");
+  await act(() => r.unmount());
+
+  // "You answered" is Follow-up's; the option after it is the agent's. Something else is Follow-up's whole.
+  const q = (choice: string) => ({ options: [{ letter: "A", label: "Semicolon" }], answer: { choice, at: "2026-01-01T00:00:00Z", by: "developer", words: choice === "A" ? undefined : "Tabs", delivery: { state: "sent", to: "a", messageId: "m", at: "2026-01-01T00:00:00Z", reason: null } } });
+  const a = answerHeading(q("A") as never)!;
+  assert.deepEqual([a.lead, a.agentWords, a.text.startsWith(a.lead) && a.text.endsWith(a.label)], ["You answered ", true, true]);
+  assert.equal(answerHeading(q("other") as never)?.agentWords ?? false, false);
+});

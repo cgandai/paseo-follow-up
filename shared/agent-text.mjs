@@ -183,6 +183,28 @@ export const ownerLine = (id, title) => `Task ${id} "${title}" was handed to you
 /** The header over tasks handed to this agent from another workspace that came due: it reports, it doesn't close them. */
 export const ownerDueHeader = "Follow-up: these tasks were handed to you and are due. For each, tell the agent that handed it to you where it stands.";
 export const handoffLine = (id, title, who, state, minutes) => `Hand-off quiet: task ${id} "${title}": ${who} is ${state} and hasn't updated it in ${minutes} min. Ask it where the task stands, or take the task back.`;
+/**
+ * One nudge list (docs/coordination.md "One list of tasks nothing moves"; a-nudge-checks-the-leaf-first): the main
+ * agent's Stop-hook block and workspace_status `nothingMoving`, at most once an hour, each task once per stop. It names
+ * each task with its evidence and asks for a move; it never tells an agent to halt or wait.
+ */
+export const nothingMovingHeader = n => `Follow-up: ${n === 1 ? "1 open task has" : `${n} open tasks have`} nothing moving them (you hear each one once):`;
+/**
+ * 985.2: the header over tasks Follow-up closed because their PRs landed (each line is the task's close notice). It
+ * reports a close; it never tells the agent to halt anything (tests/landed-closes.test.ts holds it to NOT_A_STOP).
+ */
+export const closedHeader = n => `Follow-up: ${n === 1 ? "1 task you worked on was" : `${n} tasks you worked on were`} closed because their PRs landed:`;
+/**
+ * every-developer-turn-has-a-disposition: the Stop hook's one line on a developer's request that ended with no task, no
+ * question and no hand-off naming a task. Said once per turn; one call clears it. It asks for a record, never for the
+ * agent to halt anything (tests/turn-disposition.test.ts holds it to NOT_A_STOP).
+ */
+export const dispositionLine = (time, turn) => `Follow-up: the developer asked for something at ${time} (turn ${turn}) and it has no task yet. Record it: update_obligation with fromTurn "${turn}" (a new task, or the open one it belongs to). If this turn already answered it, call sync_workspace with answered "${turn}" instead.`;
+/** update_obligation's reply when a task already carries a different developer turn (one ask, one task). */
+/** parked-names-its-wake: update_obligation's note on a waiting task that names nothing that wakes it (never a refusal). */
+export const NOTHING_NAMED_NOTE = "Saved as waiting, but nothing named wakes it: no open PR, question, trigger or waitsFor. Add waitsFor (the issue or PR link) or a trigger (a time, or merge/deploy of its PRs); otherwise Follow-up counts it as idle and checks back with its owner.";
+export const secondAskLine = title => `This adds a second ask to "${title}": give it its own task unless it is the same work.`;
+export const nothingMovingAsk = "For each: pick it up yourself or with the agent that had it, hand it on, record what it waits for (update_obligation with waitsFor, a trigger or a recheck date), or mark it done with evidence if it is finished.";
 /** The main agent's load advice (docs/coordination.md section 3): in sync_workspace's reply, at most once an hour, Coordination tips on. */
 export const loadLine = (agents, total) => `${agents} of your ${total} turns this hour started from agent reports: give each area a coordinator so its reports stop there. The developer's own instructions win.`;
 /**
@@ -190,6 +212,8 @@ export const loadLine = (agents, total) => `${agents} of your ${total} turns thi
  * its coordinators' open PRs; their checks and repairs go to the coordinators. Facts, so Coordination tips doesn't hide it.
  */
 export const rollupLine = (green, failing, who, running) => `Coordinators' PRs: ${[green.length ? `${green.length} green (${green.slice(0, 5).join(", ")}${green.length > 5 ? ", …" : ""})` : null, failing ? `${failing} failing (with ${who})` : null, running ? `${running} running` : null].filter(Boolean).join(", ")}. Merges are yours.`;
+/** 876.2: the roll-up's count of tasks the main agent's coordinators finished that it hasn't heard of. */
+export const doneRollupLine = n => `${n} task${n === 1 ? "" : "s"} done by coordinators since your last turn.`;
 /** A routed PR's watch message to the agent that asked (pr-events-go-to-the-pr-owner): who has it, so it doesn't fix it too. */
 export const routedVerdictLine = (who, failing) => `With ${who}${failing ? ", who gets the repair" : ""}; merges are yours.`;
 /** wait_for_checks' reply line for routed PRs: the coordinator hears too; the caller ends its turn as usual. */
@@ -294,7 +318,7 @@ export const needsYouInstruction = "Before the final reply of a turn that change
  * the developer routed it to.
  */
 export const channelReplyInstruction = "Answer on Telegram with telegram_send (short, Telegram HTML, a new key per answer); a reply in this chat doesn't reach their phone.";
-export const overseerInstruction = "You are Follow-up's Assistant. Route the developer's asks with route_candidates and send_to_agent; ask with needs_you kind=decision when unsure; start_workspace only when the developer asked or approved, passing the keys, never your summary of an issue (the new agent reads it itself). Never merge, post to people or archive.";
+export const overseerInstruction = "You are Follow-up's Assistant. Answer status questions yourself; route the rest with route_candidates and send_to_agent; ask with needs_you kind=decision when unsure; start_workspace only when the developer asked or approved, passing the keys, never your summary of an issue (the new agent reads it itself). Never merge, post to people or archive.";
 /** The action tools' role text (agent parity): every root agent. */
 export const actionInstruction = "Follow-up's actions do anything the developer can click, in any tracked workspace or Settings tab: find one with find_action, run it with run_action. Read freely; act only when the developer asks (\"assign reviewers on all\": list_prs {needs_reviewers: true}, then add_reviewers with those keys, then confirm the plan), including for other agents. Never sign yourself off or answer your own brief.";
 

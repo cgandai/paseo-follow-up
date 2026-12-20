@@ -1,14 +1,16 @@
 import { linkablePrs } from "../shared/lite-list";
 import { PrHover, pressLink } from "./pr-link";
-import { onlyFailingPr, useRerun } from "./check-actions";
+import { cardChecksPr, useRerun } from "./check-actions";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useChatCardsOn } from "./display-store";
+import { useInChatSection } from "./host-chat";
 import { useKept } from "./kept";
 import { Spinner } from "./motion";
 import { LinkWorkspaceProvider, openLinkQuietly } from "./open-link";
 import { browserKey, liveBriefKey, LIVE_BRIEF_POLL_MS, workspaceKey } from "./keys";
 import { Platform, View, useWindowDimensions } from "react-native";
 import { Pressable, Text } from "./text";
+import { useRoleScale } from "./type-scale";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { useRoutedRpc as useRpc } from "./fleet";
@@ -196,6 +198,8 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [details, setDetails] = useState(false);
   const [fullContext, setFullContext] = useState(false);
+  // The context is the agent's words at Content size: a larger size fits fewer characters a line (clamps).
+  const contentScale = useRoleScale("content");
   // Only the copy whose "Add note" was pressed takes focus: the chat, the panel and Home can show the same card, and a
   // field opening in another copy (the store is shared) must never pull the caret out of the one being typed in.
   const [focusNote, setFocusNote] = useState<string | null>(null);
@@ -252,7 +256,7 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
     </View>; })}
 
     {!!b.mono && !b.ask.endsWith(b.mono) && <View style={{ borderRadius: 8, backgroundColor: withAlpha(c.statusDanger, isLight(c) ? 0.07 : 0.1), paddingHorizontal: 10, paddingVertical: 8 }}>
-      <RichText selectable numberOfLines={tight && !readonly ? 3 : undefined} style={{ color: c.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>{b.mono}</RichText>
+      <RichText textRole="code" selectable numberOfLines={tight && !readonly ? 3 : undefined} style={{ color: c.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>{b.mono}</RichText>
     </View>}
 
     {!readonly && extra && tight && !extrasFit(b, height) && <Pressable accessibilityRole="button" aria-expanded={details} accessibilityLabel={details ? "Hide details" : "Show details"} onPress={() => setDetails(v => !v)} hitSlop={6}
@@ -265,7 +269,7 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
       <RichText selectable linkColor={c.foreground} numberOfLines={readonly || fullContext ? undefined : CONTEXT_LINES} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 19 }}>{b.context}</RichText>
     </View>}
     {/* Clamped by lines (a word boundary, with an ellipsis), never cut in the data; long context opens in full. */}
-    {showExtra && !readonly && clamps(b.context, CONTEXT_LINES, contextWidth) && <Reveal label="Show more" openLabel="Show less" open={fullContext} onPress={() => setFullContext(v => !v)} c={c} compact={compact} />}
+    {showExtra && !readonly && clamps(b.context, CONTEXT_LINES, contextWidth / contentScale) && <Reveal label="Show more" openLabel="Show less" open={fullContext} onPress={() => setFullContext(v => !v)} c={c} compact={compact} />}
 
     {/* ask-to-run-shows-the-command: an Action's command after its reason, verbatim with Copy and Open in terminal, while it asks. */}
     {!readonly && !!b.command && <CommandRow command={b.command} workspaceId={b.workspaceId ?? workspace?.id ?? null} theme={{ colors: c } as Theme} compact={compact} />}
@@ -532,9 +536,8 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const browser = useQuery({ queryKey: browserKey, queryFn: () => browserRead({}), enabled: !!sheet, staleTime: 0, refetchOnMount: "always" });
   // Rerun failed checks (invariant 476): a card about a tracked PR whose checks fail offers it beside its moves, read
   // from the PR's live state, so it leaves the card the moment the checks pass (nothing is stored on the brief).
-  // A card that names no PR ("1 repair ready") speaks for the workspace's only open PR with failing checks, if one.
-  const rerunKey = b.factsPr ?? b.moves.find(m => m.prKey)?.prKey ?? null;
-  const rerunPr = rerunKey ? workspace?.prs.find(p => p.key === rerunKey) ?? null : onlyFailingPr(workspace?.prs);
+  // Only for the PR the card names; a card naming none only when it states no ask (`a-checks-action-names-its-own-pr`).
+  const rerunPr = cardChecksPr(b, workspace?.prs);
   const rerun = useRerun(row.workspaceId ?? null, rerunPr);
   // Send again on an undelivered answer: the same answerId, so the server resends that answer and never a second one.
   const resend = () => {
@@ -788,6 +791,7 @@ const MOVE_ICON: Record<BriefMove["kind"], string> = { merge: "GitMerge", open_p
 
 export function contributeBrief(client: PluginClientContext, deps: BriefDeps) {
   // Cards in chats off (off-means-fully-off): a card the worker appended before stays in the timeline, drawn as nothing.
-  const Component = (props: PluginTimelineItemProps<Brief>) => useChatCardsOn() ? <BriefCard {...props} deps={deps} /> : null;
+  // Inside the Chat section's embedded chat (#683) it draws nothing: Follow-up's own body leaves it out too.
+  const Component = (props: PluginTimelineItemProps<Brief>) => { const on = useChatCardsOn(); const inSection = useInChatSection(); return on && !inSection ? <BriefCard {...props} deps={deps} /> : null; };
   return client.addTimelineRenderer({ kind: BRIEF_KIND, version: BRIEF_VERSION, schema: briefSchema, Component });
 }

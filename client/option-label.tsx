@@ -1,5 +1,6 @@
 import type { StyleProp, TextStyle } from "react-native";
 import { RichText } from "./rich-text";
+import type { TextRoleName } from "./type-scale";
 
 export { optionWords } from "../shared/option-label";
 
@@ -10,8 +11,9 @@ export { optionWords } from "../shared/option-label";
  * it inert inside a pressable chip (the chip is the tap target); `textRef` is the drawn line, for a cut check.
  * Words without marks (a spoken name, a toast, a hover card) come from `optionWords`.
  */
-export function OptionLabel({ children, style, numberOfLines, plain = false, linkColor, textRef }: {
+export function OptionLabel({ children, style, numberOfLines, plain = false, linkColor, textRef, textRole }: {
   children: string; style?: StyleProp<TextStyle>; numberOfLines?: number; plain?: boolean; linkColor?: string; textRef?: (node: unknown) => void;
+  /** Which of Paseo's size settings the label follows (RichText's `textRole`); unset, an agent's words are Content. */ textRole?: TextRoleName;
 }) {
-  return <RichText plain={plain} numberOfLines={numberOfLines} linkColor={linkColor} textRef={textRef} style={style}>{children}</RichText>;
+  return <RichText plain={plain} numberOfLines={numberOfLines} linkColor={linkColor} textRef={textRef} textRole={textRole} style={style}>{children}</RichText>;
 }

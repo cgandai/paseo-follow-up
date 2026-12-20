@@ -116,6 +116,12 @@ export const questionSchema = lazySchema(() => z.object({
   /** Which path created it (1.4.0-beta.25): ask_question, a needs_you decision, or a blocked task. Older records: null. */
   via: z.enum(["ask", "needs_you", "task"]).nullable().optional(),
   /**
+   * parked-names-its-wake: the developer answered "later" (shared/question-later.ts). The question stays open and its
+   * task still waits on them, but it is out of Needs you until `until`, then back once by itself. `by` is who said it
+   * ("developer", or "agent:<id>" for answer_question).
+   */
+  later: z.object({ until: z.string(), at: z.string(), by: z.string().nullable() }).nullable().optional(),
+  /**
    * A blocked task's card that asks the developer to do something and report back ("Share the page with alice and tell
    * me when they've picked"), not to decide: one Done option (TASK_DONE), never "write the decision" (one-ask-one-item).
    */
@@ -132,6 +138,9 @@ export type Question = z.infer<typeof questionSchema>;
 export type Answer = z.infer<typeof answerSchema>;
 
 export const isOpen = (q: Pick<Question, "answer" | "closed">) => !q.answer && !q.closed;
+/** parked-names-its-wake: a question answered "later" (shared/question-later.ts) whose time is still ahead: open, out of Needs you. */
+export const deferredNow = (q: { later?: { until: string } | null; answer?: unknown; closed?: unknown }, now: number) =>
+  !!q.later && !q.answer && !q.closed && Date.parse(q.later.until) > now;
 /**
  * A task blocked on the developer: blocked with a real question for them (`ask`). Only these become questions, flag
  * Needs you or count as the developer's. A task blocked on a PR or another agent has no ask (agents use waiting).
@@ -691,11 +700,14 @@ export function answerStatus(q: Pick<Question, "answer">): AnswerStatus | null {
  * failed is the developer's answer (a check) but never reads as received (2026-11-16 harness renders: a Failed answer
  * sat in a green block under "Check the agent's chat, then Retry").
  */
-export function answerHeading(q: Pick<Question, "answer" | "options">): { text: string; delivered: boolean } | null {
+export function answerHeading(q: Pick<Question, "answer" | "options">): { text: string; lead: string; label: string; agentWords: boolean; delivered: boolean } | null {
   const a = q.answer, s = answerStatus(q);
   if (!a || !s) return null;
-  const label = isOther(a.choice) ? OTHER_LABEL : answerLabel(q, a.choice);
-  return { text: `${a.by === "agent" ? "Answered in chat: " : "You answered "}${label}`, delivered: s.delivered };
+  const other = isOther(a.choice);
+  const label = other ? OTHER_LABEL : answerLabel(q, a.choice);
+  const lead = a.by === "agent" ? "Answered in chat: " : "You answered ";
+  // `lead` is Follow-up's words; `label` is the agent's option (Content size), or Something else, Follow-up's own.
+  return { text: `${lead}${label}`, lead, label, agentWords: !other, delivered: s.delivered };
 }
 /** A brief card over questions (its decisions): the least delivered of their answers, so it never reads Answered early. */
 export function briefAnswerStatus(questionIds: readonly string[], questions: readonly Pick<Question, "id" | "answer">[]): AnswerStatus | null {
