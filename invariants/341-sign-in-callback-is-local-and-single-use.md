@@ -4,5 +4,6 @@
    (`checkCallback`); the same address is refused the second time (only its hash is kept). Follow-up never fetches it:
    it goes to that login's own input, so nothing is requested on the developer's behalf from an address someone pasted.
    A claude.ai connector gets a link to claude.ai's connectors page and no paste field. Stop ends every login Follow-up
-   started. Guarded by `tests/source-setup.test.ts` (another host, port or path, https, user info, no code, a lookalike
+   started. The login runs under a pseudo-terminal (`loginArgv`), since Claude Code's `mcp login` exits at once without
+   one; a login that ended before the paste is reported as an error, never handed over as a link to paste into. Guarded by `tests/source-setup.test.ts` (another host, port or path, https, user info, no code, a lookalike
    host, reuse) and `tests/source-setup-service.test.ts`.
