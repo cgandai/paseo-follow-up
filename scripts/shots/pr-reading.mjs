@@ -54,7 +54,9 @@ async function prReadingShots({ shoot, call }) {
     await shoot(name, vp, theme, async page => {
       await open(page, vp, size === "phone");
       const s = await sizes(page);
-      results.push({ shot: name, ...s, ok: !!s.paragraph && s.paragraph === s.bullet && !s.overflow });
+      // The reading size: 16 on the phone (only shot without --content-size), 15 on desktop, or the raised Content size.
+      const expected = size === "phone" ? 16 : (content ?? 15);
+      results.push({ shot: name, ...s, expected, ok: s.paragraph === expected && s.bullet === expected && !s.overflow });
     });
   }
   await fs.writeFile(join(out, "pr-reading.json"), JSON.stringify(results, null, 2));

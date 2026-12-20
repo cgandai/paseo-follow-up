@@ -50,6 +50,21 @@ test("a PR's words draw at the reading size and follow Content size; Follow-up's
   assert.equal(styleOf("three attempts").fontSize, grown, "a bullet reads at the same size");
   assert.equal(styleOf("npm run check").fontSize, 12, "a code block follows Code size, unchanged");
   await act(() => r.unmount());
+  // The pane's own section label (Block's head, as over Description) keeps Interface size when Content is raised.
+  const { Block } = await import("../client/pr-detail");
+  const labelSize = async (content: number) => {
+    let b!: Rendered;
+    await act(() => {
+      b = create(createElement(scale.TypeScaleRoot, { theme: { colors, fontSize: { base: 15, content, code: 12 } } },
+        createElement(Block, { theme: { colors }, label: "Description" }, createElement(RichText, { markdown: colors, style: reading }, "Body words."))));
+    });
+    const head = b.root.findAll(n => n.type === "Text" && n.props.accessibilityRole === "header")[0];
+    assert.ok(head, "Block draws its label");
+    const size = ([head.props.style].flat(Infinity) as Record<string, unknown>[]).reduce((a, s) => ({ ...a, ...s }), {} as Record<string, unknown>).fontSize;
+    await act(() => b.unmount());
+    return size;
+  };
+  assert.equal(await labelSize(24), await labelSize(scale.paseoDefaultContent()), "the label stays on Interface size");
 });
 
 test("every RichText on the PR page draws people's words with the reading style, never the Interface body", async () => {
