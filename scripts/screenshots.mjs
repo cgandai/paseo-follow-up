@@ -47,7 +47,7 @@ import { fakeGithub } from "./fake-github.mjs";
 // shared/onboarding.ts imports without extensions, which plain node can't load: read its step list as text.
 const ONBOARDING_STEPS = JSON.parse((await fs.readFile(new URL("../shared/onboarding.ts", import.meta.url), "utf8")).match(/ONBOARDING_STEPS = (\[[^\]]*\])/)[1]);
 import { cardNote, noteCard, openQuestion, questionRowName } from "./ui-question-card.mjs";
-import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp, prRowName, clickTop } from "./ui-home.mjs";
+import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp, prRowName, drawnHeadline, SHOW_MORE, clickTop } from "./ui-home.mjs";
 import { openAsk } from "./view-ask.mjs";
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
@@ -3385,7 +3385,7 @@ async function clearDock(page, inPane, dockButton) {
 async function openChat(page, title, prompt) {
   const row = page.getByText(title, { exact: true }).first();
   for (let i = 0; i < 4 && !await row.isVisible().catch(() => false); i++) {
-    const more = page.getByText("Show more", { exact: true }).filter({ visible: true }).first();
+    const more = page.getByText(SHOW_MORE).filter({ visible: true }).first();
     if (!await more.isVisible().catch(() => false)) break;
     await more.click();
   }
@@ -4921,7 +4921,8 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await shoot("local-titles-spec", DESKTOP, "dark", async page => {
         await openHome(page);
         await openHomeRow(page, "Billing retries");
-        await page.getByRole("link", { name: "Open the spec: Charge retry spec" }).first().waitFor();
+        // The seed keeps its spec as the agent's `spec` card, so the header draws SpecCardChip (client/spec-card-chip.tsx).
+        await page.getByRole("link", { name: "The spec: Charge retry spec" }).first().waitFor();
       });
       await shoot("local-titles-linked", DESKTOP, "dark", async page => {
         await openHome(page);
@@ -6701,7 +6702,7 @@ async function agentCardShots({ shoot, call, seeded, restart }) {
   // A workspace with a contributor opens on whichever agent Paseo shows first: wait for either agent's prompt.
   const openWs = async (page, s) => {
     const row = page.getByText(s.title, { exact: true }).first();
-    for (let i = 0; i < 4 && !await row.isVisible().catch(() => false); i++) { const more = page.getByText("Show more", { exact: true }).filter({ visible: true }).first(); if (!await more.isVisible().catch(() => false)) break; await more.click(); }
+    for (let i = 0; i < 4 && !await row.isVisible().catch(() => false); i++) { const more = page.getByText(SHOW_MORE).filter({ visible: true }).first(); if (!await more.isVisible().catch(() => false)) break; await more.click(); }
     await row.click({ timeout: 30000 });
     await [s.prompt, ...(s.helpers ?? []).map(h => h.prompt)].map(t => page.getByText(t).first()).reduce((a, b) => a.or(b)).first().waitFor();
   };
@@ -7734,12 +7735,6 @@ function prsSendFixPulls() {
  * same function the worker uses, over invented inputs. Audit log export is the seeded working workspace; the others have
  * Needs-you rows. Shared by `day-message` and `overseer-panel`.
  */
-/**
- * The day's headline as drawn: the stored headline plus what still waits ("… · 2 need you", withNeeds in
- * shared/daily-message.ts, invariant 904), never part of the stored message.
- */
-const dayHeadline = m => new RegExp(`^${m.headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( · \\d+ needs? you)?$`);
-
 async function seedFullDay({ call, home, now }) {
   // The full message: built by the same function the worker uses, over invented inputs, at the worker's own time.
   const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
@@ -7799,7 +7794,7 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
   const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
   const reply = page => page.getByText(/^Two workspaces wait on you/);
   const check = async (page, name) => {
-    await visible(page.getByText(dayHeadline(full))).waitFor({ timeout: 60_000 });
+    await visible(page.getByText(drawnHeadline(full.headline))).waitFor({ timeout: 60_000 });
     await visible(reply(page)).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(800);
     if (await scrollsSideways(page)) throw new Error(`${name}: the panel scrolls sideways`);
@@ -7861,14 +7856,14 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
       await check(page, "wide");
       // Side by side: the conversation and the message in columns that don't overlap. The Assistant's chat sits left of
       // the message's panel now (the Assistant as one interface), so either side counts.
-      const [m, cv] = [await visible(page.getByText(dayHeadline(full))).boundingBox(), await visible(reply(page)).boundingBox()];
+      const [m, cv] = [await visible(page.getByText(drawnHeadline(full.headline))).boundingBox(), await visible(reply(page)).boundingBox()];
       if (!m || !cv || (cv.x < m.x + m.width && m.x < cv.x + cv.width)) throw new Error("wide: the conversation isn't beside the message");
     });
     await shoot(`overseer-panel-narrow-${theme}`, DESKTOP, theme, async page => { await openHome(page); await check(page, "narrow"); });
     await shoot(`overseer-panel-phone-${theme}`, PHONE, theme, async page => {
       await openHome(page); await page.setViewportSize(PHONE);
       await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
-      await visible(page.getByText(dayHeadline(full))).waitFor({ timeout: 60_000 });
+      await visible(page.getByText(drawnHeadline(full.headline))).waitFor({ timeout: 60_000 });
       await visible(page.getByPlaceholder("Ask, or give a task")).waitFor({ timeout: 60_000 });
       await page.waitForTimeout(800);
       if (await scrollsSideways(page)) throw new Error("phone: the panel scrolls sideways");
