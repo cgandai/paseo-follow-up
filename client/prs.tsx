@@ -49,12 +49,12 @@ import { useKept } from "./kept";
 import { useViewChoice } from "./view-choice";
 import { GroupToggle, RailMark, StackCaption, StackPlace } from "./prs-stacks";
 import { GROUP_STACK, connectStacks, railLinks, stackCounts, stackElsewhere, stackLabel } from "../shared/pr-stacks";
-import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, PrHeadline, GLYPH_ICON, MONO, PrDetailBody, PaneRerun, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
+import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, PrHeadline, GLYPH_ICON, MONO, PrDetailBody, PaneRerun, scrollToView, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
 import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
 import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type PrLinkTarget } from "../shared/pr-link";
 import { canGoBack, goBack } from "./pr-link";
 import type { Description } from "./pr-detail";
-import { ReviewButton, useQuoting } from "./pr-review";
+import { ReviewButton, RevealContext, useQuoting } from "./pr-review";
 import { AfterDelay, Skeleton, Spinner, skeletonColor } from "./motion";
 import { DescriptionSkeleton, ListSkeleton, PaneHeadSkeleton, PhoneListSkeleton } from "./prs-skeleton";
 import { startEvent, type ReviewEvent } from "../shared/pr-review";
@@ -1409,8 +1409,10 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
     const target = anchors[to].current, root = scroll.current;
     if (!target || !root) return;
     setActive(to); held.current = Date.now() + 900;
-    root.measureInWindow((_x, top) => target.measureInWindow((_tx, y) => root.scrollTo({ y: Math.max(0, scrollY.current + y - top - anchorH.current - ANCHOR_GAP), animated: true })));
+    scrollToView(root, target, scrollY.current, anchorH.current + ANCHOR_GAP);
   };
+  // A landed comment on a phone (no DOM): its block scrolls under the held line, a little lower than a section jump.
+  const reveal = (v: View) => { if (scroll.current) scrollToView(scroll.current, v as never, scrollY.current, anchorH.current + ANCHOR_GAP + 16); };
   // Esc closes the pane through the page's keys (invariant 370), so it closes the pane first, then the selection.
   const head = <View style={{ gap: 8, paddingHorizontal: compact ? 16 : 20, paddingTop: compact ? 12 : 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -1439,8 +1441,8 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
     {head}
     {anchorLine}
     <View style={{ paddingHorizontal: compact ? 16 : 20, paddingTop: 14 }}>
-      <PrDetailBody ctx={ctx} s={subject} description={description} anchors={anchors} rail={rail} initialWidth={width - (compact ? 32 : 40)}
-        edit={editLink(row)} facts={wide => <Facts ctx={ctx} row={row} state={state} compact={compact} folded={!wide} detail={description.detail} />} />
+      <RevealContext.Provider value={reveal}><PrDetailBody ctx={ctx} s={subject} description={description} anchors={anchors} rail={rail} initialWidth={width - (compact ? 32 : 40)}
+        edit={editLink(row)} facts={wide => <Facts ctx={ctx} row={row} state={state} compact={compact} folded={!wide} detail={description.detail} />} /></RevealContext.Provider>
     </View>
   </ScrollView>;
   if (!phone) return <View testID="follow-up-pr-pane" style={{ flex: 1, minWidth: 0, backgroundColor: c.surface0 }}>{body}</View>;

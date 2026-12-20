@@ -9,7 +9,8 @@
    github.com takes the threads; a Submit that fails between threads keeps everything, and Submit again never adds a
    thread twice (each comment marks the pending review its thread went to, `sent`). A PR with no changed files falls
    back to quotes in the review body, and the composer says so before sending. A press on any quote lands on its text
-   or image in the description and marks it; a quote no longer there says so. 2026-12-20, the developer: "I want it to
+   or image in the description and marks it, on a phone too (the pane scrolls its block into view and outlines the
+   card); a quote no longer there says so. 2026-12-20, the developer: "I want it to
    be an actual comment that the author can resolve … for comments on description and images, comment on … the first
    file … with a disclaimer"; "clicking on the quote … doesn't actually show where the quote is from". Guarded by
-   `tests/pr-review-threads.test.ts`.
+   `tests/pr-review-threads.test.ts` and `tests/pr-review-land-native.test.ts`.

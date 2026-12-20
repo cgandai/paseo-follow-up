@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePrRpc } from "./prs-fleet";
 import { useRaiseWhile } from "./raise-over";
 import { Image, Platform, View } from "react-native";
@@ -89,6 +89,8 @@ const setLanding = (l: Land | null) => { landing = l; for (const f of landListen
 /** A second press on the same comment lets go of the mark. */
 export const landOn = (l: Omit<Land, "n">) => setLanding(landing && landing.key === l.key && landing.id === l.id && landing.quote === l.quote ? null : { ...l, n: (landing?.n ?? 0) + 1 });
 const useLanding = () => useSyncExternalStore(f => { landListeners.add(f); return () => { landListeners.delete(f); }; }, () => landing, () => null);
+/** A phone has no DOM to scroll: the pane holding the description scrolls a landed block (or the gone cards) into view. */
+export const RevealContext = createContext<((v: View) => void) | null>(null);
 /** The developer's selection inside the description, as a quote with its context and the block it ends in. */
 function useSelection(root: { current: unknown }, on: boolean): [Selected | null, () => void] {
   const [sel, setSel] = useState<Selected | null>(null);
@@ -165,7 +167,7 @@ export function ReviewDescription({ ctx, s, body, raw = body, shown = {}, style,
   const blocks = useMemo(() => descriptionBlocks(raw), [raw]);
   const swap = (source: string) => { let b = source; for (const [src, data] of Object.entries(shown)) b = b.split(src).join(data); return b; };
   const images = useMemo(() => descriptionImages(raw), [raw]);
-  const root = useRef<View>(null);
+  const root = useRef<View>(null); const views = useRef<Record<number, View | null>>({}); const reveal = useContext(RevealContext);
   const [selection, clearSelection] = useSelection(root, on && !compact);
   const [composing, setComposing] = useState<{ quote: Quote; block: number } | null>(null);
   const [offer, setOffer] = useState<number | null>(null);
@@ -186,6 +188,7 @@ export function ReviewDescription({ ctx, s, body, raw = body, shown = {}, style,
     const el = (block < 0 ? doc()?.getElementById(`follow-up-review-${focus.id}`) : (root.current as Dom | null)?.querySelectorAll?.(`[data-review-block="${block}"]`)[0]) as
       { scrollIntoView?(o: object): void; animate?(k: object[], o: object): unknown } | null | undefined;
     el?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    const v = doc() ? null : views.current[block < 0 ? -1 : block]; if (v) reveal?.(v);
     if (block < 0) { pushToast("info", tr("prs.review.gone")); return; }
     el?.animate?.([{ backgroundColor: withAlpha(c.accent, 0.2) }, { backgroundColor: "transparent" }], { duration: 1500, easing: "ease-out" });
   }, [focus?.n]);
@@ -222,7 +225,7 @@ export function ReviewDescription({ ctx, s, body, raw = body, shown = {}, style,
   const cards = (i: number) => [...placed.filter(p => p.block === i).map(p => <PendingCard key={p.cm.id} ctx={ctx} k={s.key} n={p.n} comment={p.cm} act={act} on={p === fp} />),
     ...sent.filter(x => x.block === i && thread).map(x => <View key={x.t.id}>{thread!(x.t, { gone: i < 0, on: x === ft })}</View>)];
   return <ImageCommentsContext.Provider value={imageComments}><View ref={root} collapsable={false} style={{ gap: 10, position: "relative" }}>
-    {blocks.map((b, i) => <View key={i} {...({ dataSet: { reviewBlock: String(i) } } as object)} style={{ gap: 8 }}>
+    {blocks.map((b, i) => <View key={i} ref={v => { views.current[i] = v; }} collapsable={false} {...({ dataSet: { reviewBlock: String(i) } } as object)} style={{ gap: 8 }}>
       {compact
         ? <Pressable accessibilityHint="Long-press to comment on it" delayLongPress={450} onLongPress={() => setOffer(i)}><RichText markdown={c} style={style} selectable={Platform.OS === "web"}>{swap(b.source)}</RichText></Pressable>
         : <RichText markdown={c} style={style} selectable>{swap(b.source)}</RichText>}
@@ -233,7 +236,7 @@ export function ReviewDescription({ ctx, s, body, raw = body, shown = {}, style,
       {cards(i)}
       {composing && composing.block === i && !compact && <Composer ctx={ctx} keep={s.key} quote={composing.quote} files={files} onAdd={add} onCancel={() => setComposing(null)} />}
     </View>)}
-    {(placed.some(p => p.block < 0) || sent.some(x => x.block < 0)) && <View style={{ gap: 8 }}>{cards(-1)}</View>}
+    {(placed.some(p => p.block < 0) || sent.some(x => x.block < 0)) && <View ref={v => { views.current[-1] = v; }} collapsable={false} style={{ gap: 8 }}>{cards(-1)}</View>}
     {selection && !composing && <View style={{ position: "absolute", left: selection.x, top: selection.y, zIndex: 20 }}>
       <Button theme={theme} kind="primary" icon="MessageSquarePlus" title="Comment" keyHint="C" onPress={() => compose(selection)} />
     </View>}

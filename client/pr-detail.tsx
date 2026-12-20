@@ -251,6 +251,9 @@ export type Anchor = "description" | "conversation" | "files";
 export const ANCHOR_H = 49; // desktop; a phone line is taller and reports its own height (onHeight)
 /** Room a jump leaves between the held line and the section's heading, so the heading reads whole under it. */
 export const ANCHOR_GAP = 8;
+/** Scrolls `root` so `target` sits `gap` px under its top: both measured in the window, from how far it has scrolled. */
+export const scrollToView = (root: Measured & { scrollTo(o: { y: number; animated?: boolean }): void }, target: Measured, from: number, gap: number) =>
+  root.measureInWindow((_x, top) => target.measureInWindow((_tx, y) => root.scrollTo({ y: Math.max(0, from + y - top - gap), animated: true })));
 
 /**
  * The pane's section tabs, held at its top while it scrolls (invariant 447): Description, Conversation and Files as one
