@@ -115,14 +115,12 @@ test("relay: the binding survives a restart, so the answer still goes back", asy
   assert.deepEqual(sent, ["relay:ctx-1a2b3c4d"]);
 });
 
-test("relay: a decision the agent opens while handling a Telegram question goes to that chat, once; other agents' decisions don't", async t => {
-  const { relay, sent, at } = await setup(t);
+test("relay: a decision the agent opens while handling a Telegram question goes to that chat; other agents' and Paseo's don't", async t => {
+  const { relay, at } = await setup(t);
   const open = ask({ deliveredAt: at() });
   await relay.changed([open]);
-  const q = { id: "Q7", title: "Which retry policy?", question: "The flaky job needs a policy before the rc.", options: [{ letter: "A", label: "Retry twice" }, { letter: "B", label: "Fail fast" }] };
-  assert.equal(await relay.decision("agent-docs", "ws-docs", q, [open]), false, "another agent's decision stays in Paseo");
-  assert.equal(await relay.decision("agent-checkout", "ws-checkout", q, [open]), true);
-  assert.equal(await relay.decision("agent-checkout", "ws-checkout", q, [{ ...open, origin: null }]), false, "a question asked in Paseo");
-  assert.deepEqual(sent.map(s => [s.key, s.agentId]), [["relay-q:ctx-1a2b3c4d:Q7", "agent-checkout"]]);
-  assert.equal(sent[0].text, "<b>acme checkout</b> needs a decision: <b>Which retry policy?</b>\nThe flaky job needs a policy before the rc.\nA. Retry twice\nB. Fail fast\nAnswer it in Paseo, in Needs you.");
+  assert.equal(await relay.routeFor("agent-docs", [open]), null, "another agent's decision stays in Paseo");
+  assert.deepEqual(await relay.routeFor("agent-checkout", [open]), { chatId: CHAT, bot: BOT, replyTo: ASKED }, "quoting the question it came from");
+  assert.equal(await relay.routeFor("agent-checkout", [{ ...open, origin: null }]), null, "a question asked in Paseo");
+  assert.equal(await relay.routeFor("agent-checkout", [{ ...open, state: "answered" }]), null, "no longer handling it");
 });

@@ -71,7 +71,9 @@ after it is consumed too (beta.9 forwarded it to the Assistant).
 
 `follow.telegram-status` (`telegram_status`) reads the channel. `follow.telegram-act` (`telegram_act`, planned) runs the
 same handler as each button: `connect` (it takes the secret's path, and the agent never reads the file), `pair`,
-`unpair`, `disconnect`, `redaction` and `reactions` (`enable_reactions`: the bot's 👀 ✍ 👍 on messages, on by default).
+`unpair`, `disconnect`, `redaction`, `reactions` (`enable_reactions`: the bot's 👀 ✍ 👍 on messages, on by default) and
+`questions` (`enable_questions`: every open question goes to Telegram while the developer is on it, off by default; see
+[Decisions](#decisions)).
 
 ### Voice notes
 
@@ -211,6 +213,31 @@ agent answers a request whose `origin` is Telegram, the answer goes back to the 
 - **Only its own bot.** Another bot connected since the question means the answer stays in Paseo (Your questions).
   A send Telegram refused for now is tried again a minute later.
 - **Off is zero work.** Without a request from Telegram nothing loads: no module, no read, no file, no timer.
+
+### Decisions
+
+A decision asked while the developer is on Telegram is answered there (`a-decision-asked-on-telegram-is-answered-there`,
+`server/telegram-decisions.ts`):
+
+- **Which go.** A question an agent opens (`ask_question`, a `needs_you` decision) while it handles a request asked on
+  Telegram goes to that request's chat. With the `questions` setting on (off by default), any open question goes to
+  the chat that wrote last, while the developer wrote there in the last 30 minutes.
+- **One message, a button per option.** The title, the question and the lettered options, the agent's pick marked
+  "(Recommended)" as on the card, through `TelegramInbound.reply` (the filter, once per key
+  `decision:<workspace>:<question>`, quoting the developer's message when it answers a request); every button label
+  passes the filter too. A button carries a short handle (`qa:<token>:<letter>`), never ids.
+- **Answered like the card.** A press, a reply with an option's letter, or a reply in the developer's own words (the
+  card's Something else, `other` with those words) calls `Engine.answer` as the developer: recorded and sent through
+  the message queue exactly as Paseo's card sends it. Only a paired person's press counts. The message keeps the
+  question, says what was chosen and loses its buttons; a second press says "Already answered." A reply with a letter
+  that isn't an option gets a one-line hint.
+- **Which one.** A bare letter (not a reply) answers the chat's only open decision. With more than one open it answers
+  none, and the bot asks the developer to reply to the one they mean. Text that is neither a letter nor a reply to an
+  open decision is an ordinary message.
+- **Answered elsewhere.** Answered or closed in Paseo (the store's change), the message says so once and loses its
+  buttons.
+- **Kept per bot.** `telegram/decisions.json` keeps what was sent; another bot connected since never answers or edits.
+- **Off is zero work.** Nothing loads before the first decision goes, or at start unless `decisions.json` is there.
 
 ### Redaction
 

@@ -51,6 +51,12 @@ export type InboundOptions = {
   filter?: (text: string) => string | null | Promise<string | null>;
   /** Whether messages get reactions (the setting); on when not given. */
   reactions?: () => Promise<boolean>;
+  /** Decisions sent here (server/telegram-decisions.ts): a `qa:` press, and a typed answer they claim (it returns what the bot says back). */
+  decide?: {
+    press: (chatId: number, data: string) => Promise<string | null>;
+    claims: (chatId: number, replyTo: number | null, text: string) => Promise<boolean>;
+    typed: (chatId: number, replyTo: number | null, text: string) => Promise<string | null>;
+  };
   quietMs?: number;
   /** How soon a lone message goes (no other one in the `quietMs` before it). */
   firstMs?: number;
@@ -132,12 +138,16 @@ export class TelegramInbound {
   async message(m: InboundMessage): Promise<void> {
     const text = (m.message.text ?? m.message.caption ?? "").trim();
     const voice = m.message.voice;
+    const replyTo = m.message.reply_to_message?.message_id ?? null;
+    // An answer to a decision sent here (a letter, or words replying to it) is that answer, not a message for an agent.
+    const decides = !voice && !!this.o.decide && await this.o.decide.claims(m.chatId, replyTo, text);
     const fresh = await this.locked(async () => {
       const s = await this.current();
       if (s.seen.includes(m.updateId)) return null;
       s.seen = [...s.seen, m.updateId].slice(-SEEN_KEPT);
-      // A command is handled once (invariant 1021): saved as seen before it runs (see once).
+      // A command is handled once (invariant 1021): saved as seen before it runs (see once). So is a decision's letter.
       if (!voice && text.startsWith("/")) { await this.save(); return { kind: "command" as const, text }; }
+      if (decides) { await this.save(); return { kind: "letter" as const, text }; }
       const chat = this.chat(s, m.chatId, m.name);
       if (!voice && !text) { await this.save(); return { kind: "unsupported" as const }; }
       const reply = m.message.reply_to_message?.message_id;
@@ -154,6 +164,10 @@ export class TelegramInbound {
     });
     if (!fresh) return;
     if (fresh.kind === "command") { await this.once(m.updateId, () => this.command(m.chatId, fresh.text)); return; }
+    if (fresh.kind === "letter") {
+      await this.once(m.updateId, async () => { const say = await this.o.decide!.typed(m.chatId, replyTo, fresh.text); if (say) await this.send(m.chatId, say, { reply_to_message_id: m.messageId }); });
+      return;
+    }
     if (fresh.kind === "unsupported") { await this.send(m.chatId, "Only text and voice notes reach Follow-up for now."); return; }
     void this.react(m.chatId, m.messageId, fresh.voice ? ACK.transcribing : ACK.received);
     if (fresh.voice) this.pump();
@@ -172,6 +186,11 @@ export class TelegramInbound {
     });
     if (!fresh) return;
     await this.once(p.updateId, async () => {
+      if (p.data.startsWith("qa:") && this.o.decide) {
+        const toast = await this.o.decide.press(p.chatId, p.data);
+        await this.o.withApi(api => api.answerCallbackQuery(p.id, toast ?? undefined)).catch(() => undefined);
+        return;
+      }
       await this.o.withApi(api => api.answerCallbackQuery(p.id)).catch(() => undefined);
       if (p.data.startsWith("to:")) await this.route(p.chatId, p.name, p.data.slice(3));
     });
@@ -193,7 +212,7 @@ export class TelegramInbound {
    * most once per `key` (a repeated call returns the first send). A reply to it goes back to `target`. Telegram
    * refusing the HTML sends the same words as plain text instead. A failed send throws, so the caller can try again.
    */
-  async reply(chatId: number, text: string, key: string, target: ChannelTarget, replyTo: number | null = null): Promise<ReplyResult> {
+  async reply(chatId: number, text: string, key: string, target: ChannelTarget, replyTo: number | null = null, buttons: readonly (readonly { text: string; data: string }[])[] = []): Promise<ReplyResult> {
     return this.locked(async () => {
       const s = await this.current();
       const done = s.sent.find(x => x.key === key);
@@ -202,7 +221,13 @@ export class TelegramInbound {
       if (kept === null) return { sent: false, messageId: null, filtered: true as const };
       // Quoting the developer's message it answers; sent anyway if that message is gone.
       const quote = replyTo !== null ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {};
-      const once = (body: string, html: boolean) => this.o.withApi(api => api.sendMessage(chatId, body, { ...(html ? { parse_mode: "HTML" as const } : {}), link_preview_options: { is_disabled: true }, ...quote }));
+      // A button's label is outgoing text too (like the /to picker's): it passes the filter, and one it drops isn't offered.
+      const rows = (await Promise.all(buttons.map(async row => (await Promise.all(row.map(async b => {
+        const label = this.o.filter ? await this.o.filter(b.text) : b.text;
+        return label === null ? null : { text: label.slice(0, 60), callback_data: b.data };
+      }))).filter(b => b !== null)))).filter(row => row.length);
+      const markup = rows.length ? { reply_markup: { inline_keyboard: rows } } : {};
+      const once = (body: string, html: boolean) => this.o.withApi(api => api.sendMessage(chatId, body, { ...(html ? { parse_mode: "HTML" as const } : {}), link_preview_options: { is_disabled: true }, ...quote, ...markup }));
       let plain = false;
       let message;
       try { message = await once(kept, true); } catch (error) {
@@ -215,6 +240,23 @@ export class TelegramInbound {
       await this.save();
       return { sent: true, messageId: message.message_id, ...(plain ? { plain: true as const } : {}) };
     });
+  }
+
+  /** Rewrite a message the bot sent (a settled decision): through the filter, as HTML, its buttons gone. */
+  async edit(chatId: number, messageId: number, text: string): Promise<void> {
+    const kept = this.o.filter ? await this.o.filter(text) : text;
+    if (kept === null) return;
+    const once = (body: string, html: boolean) => this.o.withApi(api => api.editMessageText(chatId, messageId, body, { ...(html ? { parse_mode: "HTML" as const } : {}), link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: [] } }));
+    try { await once(kept, true); } catch (error) {
+      if (!(error instanceof TelegramError) || error.status !== 400 || !/parse entities/i.test(error.description)) throw error;
+      await once(untag(kept), false);
+    }
+  }
+
+  /** When the developer last wrote here (ms), or null: "while I'm on Telegram". */
+  async lastAt(): Promise<number | null> {
+    const s = await this.read();
+    return s.chats.reduce<number | null>((n, c) => n === null || c.lastAt > n ? c.lastAt : n, null);
   }
 
   /** The chat the developer wrote from last and their newest message there (what an answer quotes), or null. */

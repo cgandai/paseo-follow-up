@@ -26,9 +26,6 @@ export type RelayRequest = {
   origin?: { channel: string } | null;
 };
 
-/** A decision opened while handling it: Follow-up's question (shared/questions.ts), the parts the message shows. */
-export type RelayDecision = { id: string; title: string; question: string; options: readonly { letter: string; label: string }[] };
-
 /** Where an answer goes: a chat, through the bot it came in on, quoting the developer's message (`replyTo`). Kept here only; never printed. */
 export type RelayRoute = { chatId: number; bot: string; replyTo?: number | null };
 
@@ -124,16 +121,15 @@ export class RelayReturn {
   }
 
   /**
-   * A decision the agent opened while it handles a question from Telegram (ask_question or a needs_you decision): it
-   * goes to the same chat, so the developer learns of it where they asked. Once per question (the key). Answering it
-   * there with a button or a letter is the next step; until then the message says where to answer.
+   * Where a decision the agent opens while it handles a question from Telegram goes (ask_question or a needs_you
+   * decision): the chat that asked, on the bot it came in on (server/telegram-decisions.ts sends it). Null: none.
    */
-  async decision(agentId: string, workspaceId: string | null, q: RelayDecision, requests: readonly RelayRequest[]): Promise<boolean> {
+  async routeFor(agentId: string, requests: readonly RelayRequest[]): Promise<RelayRoute | null> {
     const r = requests.findLast(x => fromTelegram(x) && x.askedOf === agentId && x.state === "asking" && !!x.deliveredAt);
-    if (!r || this.stopped) return false;
+    if (!r || this.stopped) return null;
     const b = (await this.read()).bound.find(x => x.id === r.id);
-    if (!b) return false;
-    return this.post(b, botText.relayDecision(await this.o.name(workspaceId ?? r.workspaceId), q), `relay-q:${r.id}:${q.id}`, agentId);
+    const now = b ? await this.o.route().catch(() => null) : null;
+    return b && now?.bot === b.bot ? { chatId: b.chatId, bot: b.bot, replyTo: b.replyTo ?? null } : null;
   }
 
   /** Sends on the bot that got the question only; another bot connected since means the answer stays in Paseo. */
