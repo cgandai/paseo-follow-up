@@ -17,11 +17,12 @@ import { assistantMeta } from "../shared/assistant-host";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { inboxBriefRpc, linearQueueRpc } from "../shared/contracts";
-import { liveBrief } from "../shared/brief";
+import { liveBrief, keepAgentBrief } from "../shared/brief";
 import { errorText } from "../shared/errors";
 import type { HomeModel } from "../shared/home";
 import { echoed, NO_SAVED_TURN, turnPhase, turnSource } from "../shared/turn";
 import { panelLayout, whatsMoving } from "../shared/overseer-panel";
+import { overseerCard } from "../shared/overseer";
 import { BriefCard } from "./brief";
 import { bottomInset, Button, IconButton, text, type Theme } from "./kit";
 import { ScrollView } from "./keyboard";
@@ -106,7 +107,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
   const shown = turn.turn && echo ? { rows: [...turn.turn.rows, { kind: "you" as const, text: echo }], empty: false } : turn.turn ?? (echo ? { rows: [{ kind: "you" as const, text: echo }], empty: false } : null);
   const saved = turnSource(turn);
   const readBrief = useRoutedRpc(inboxBriefRpc);
-  const brief = useQuery({ queryKey: ["follow-up", "overseer-brief", agentId, row?.seq ?? 0], queryFn: () => readBrief({ agentId: agentId! }), enabled: !!agentId && !!row?.brief });
+  const brief = useQuery({ queryKey: ["follow-up", "overseer-brief", agentId, row?.seq ?? 0], queryFn: () => readBrief({ agentId: agentId! }), enabled: !!agentId && !!row?.brief, placeholderData: keepAgentBrief(agentId) });
   const b = liveBrief(brief.data?.brief);
   const [starting, setStarting] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -198,7 +199,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
       : <SetupProvider theme={theme} send={sendToOverseer}><TurnView turn={shown} theme={theme} compact={compact} full /></SetupProvider>}
     {(o?.state === "running" || echo) && !turn.running && <Spinner color={c.foregroundMuted} size={12} label="The Assistant is working" />}
     {/* Its open ask, after the conversation that led to it. Only something the developer can act on; never "No ask stated". */}
-    {b && agentId && (b.kind === "decision" && b.decisions.some(d => d.options.length) || b.kind === "action") ? <BriefCard {...({ embedded: true, item: { data: b }, theme, layout: { compact }, agentId, deps: deps.briefDeps } as unknown as Parameters<typeof BriefCard>[0])} /> : null}
+    {b && agentId && overseerCard(b) ? <BriefCard {...({ embedded: true, item: { data: b }, theme, layout: { compact }, agentId, deps: deps.briefDeps } as unknown as Parameters<typeof BriefCard>[0])} /> : null}
   </View>;
   const convoTitle = !o ? null : <Text accessibilityRole="header" style={sectionHead(c)}>{setup ? "Setting up your sources" : "Conversation"}</Text>;
   // The reply box, drawn as DockedPane's dock (a-focused-field-and-its-send-stay-in-view).
