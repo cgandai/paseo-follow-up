@@ -3,20 +3,19 @@
 // card, and the card's footer, the More context panel and catch_up_deck all say it was sent.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ContextRequests, CONTEXT_FILE, noteRecipient } from "../server/context-requests";
 import { sentMarkInFooter, sentOnCard, sentWords, type ContextRequest, type SentNote } from "../shared/catch-up";
 import { catchUpDeckRpc, catchUpNoteRpc } from "../shared/contracts";
 import { PARITY } from "../server/agent-parity";
-import { rm, trackPersistence } from "./support/store-temp-dir";
+import { rm, trackPersistence, fileTempDir } from "./support/store-temp-dir";
 
 const T0 = Date.parse("2026-11-17T10:00:00.000Z");
 const note = { workspaceId: "w-acme", agentId: "agent-lumen", cardKey: "agent:agent-lumen|item:merge", words: "The staging deploy is paused, merge after 15:00." };
 
 async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
-  const directory = await mkdtemp(join(tmpdir(), "catch-up-sent-"));
+  const directory = fileTempDir("catch-up-sent-");
   let now = T0;
   const clock = () => now;
   const store = trackPersistence(directory, new ContextRequests(directory, clock));
