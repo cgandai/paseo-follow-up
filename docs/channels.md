@@ -105,7 +105,17 @@ and a part the cloud returns empty falls back to the local model there (`server/
 (`acquireNpm` in Paseo's server), so the decoder is installed next to the package and resolves from it.
 `paseo plugin install <folder>` runs no npm install, so the checks that install the unpacked tarball link the runtime
 dependencies in first (`scripts/plugin-deps.mjs`). `scripts/check-voice-install.mjs` (in `npm run test:install`)
-installs the packed tarball with Paseo's exact npm flags and decodes a fake voice note with the installed copy.
+serves the packed tarball from a local registry and installs it with Paseo's exact npm flags, checks the installed tree
+is the pinned one, and decodes a fake voice note with the installed copy.
+
+The tree is pinned. The package ships an `npm-shrinkwrap.json` of the runtime tree (opus-decoder,
+@wasm-audio-decoders/common, @eshaz/web-worker, simple-yenc), written by prepack from package-lock.json
+(`scripts/shrinkwrap.mjs`), so a user's install gets the reviewed versions and npm checks each one's integrity
+(invariant `runtime-deps-ship-a-pinned-tree`). npm installs a shrinkwrapped package's tree under the package itself
+(`node_modules/paseo-follow-up/node_modules/`), where `import("opus-decoder")` resolves. Bundling the dependencies
+into the tarball (`bundleDependencies`) was the other way; the shrinkwrap was picked because it's the lockfile form
+the plugin listing's review asks for, keeps the dependencies' code out of Follow-up's tarball, and is checked by npm
+on every install.
 ### Inbound
 
 A paired developer's messages go through `server/telegram-inbound.ts` (`TelegramInbound`): the channel hands it each

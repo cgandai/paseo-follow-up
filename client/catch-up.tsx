@@ -23,7 +23,7 @@ import { inboxBriefRpc } from "../shared/contracts";
 import { liveBrief } from "../shared/brief";
 import { age, snoozeUntil } from "../shared/inbox";
 import { laterChoices } from "../shared/row-menu";
-import { CATCH_UP_RAIL_DEFAULT, CATCH_UP_RAIL_MAX, CATCH_UP_RAIL_MIN } from "../shared/display";
+import { CATCH_UP_RAIL_DEFAULT } from "../shared/display";
 import { CATCH_UP_KEYS, MODE, catchUpKey, contextFor, keyLabel, deckCards, groupOf, needsSource, park, prevPos, applySwipe, swipeLock, swipeOutcome, settle as settleCard, sentMarkInFooter, sentOnCard, startSession, statsOf, sync, type ContextRequest, type DeckCard, type SentMark, type SentNote, type Outcome, type Session } from "../shared/catch-up";
 import { ROW_ICONS } from "../shared/sidebar-rows";
 import type { ListWorkspace } from "../shared/list";
@@ -401,7 +401,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
       {keysOpen && !compact && <KeysSheet theme={theme} onClose={() => setKeysOpen(false)} />}
       {!compact && total > 0 && !finished
         ? <DisplaySplit theme={theme} main={main} side={rail} field="catch_up_rail_fraction" testID="follow-up-catch-up-split" label="Resize the queue"
-          defaultFraction={CATCH_UP_RAIL_DEFAULT} range={[CATCH_UP_RAIL_MIN, CATCH_UP_RAIL_MAX]} minSide={RAIL_MIN_PX} minMain={CARD_MIN_PX} />
+          defaultFraction={CATCH_UP_RAIL_DEFAULT} minSide={RAIL_MIN_PX} minMain={CARD_MIN_PX} />
         : main}
     </View>
   </View>;

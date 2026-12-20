@@ -9,6 +9,7 @@ import { Pressable, Text } from "./text";
 import { Button, errorText, IconButton, SubmitScope, text, focusRing, type Theme } from "./kit";
 import { inkOn, withAlpha, type Colors } from "./theme";
 import { RichText } from "./rich-text";
+import { TextRole } from "./type-scale";
 import { Field } from "./field";
 import { FloatingSurface } from "./floating-surface";
 import { DialogFrame } from "./dialog-frame";
@@ -290,7 +291,8 @@ function QuoteBlock({ c, children, image, muted = false }: { c: Colors; children
   const tr = useText();
   return <View style={{ gap: 2, borderLeftWidth: 3, borderLeftColor: withAlpha(muted ? c.foregroundMuted : c.statusWarning, 0.7), paddingLeft: 10, paddingVertical: 2 }}>
     <Text style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.3, textTransform: "uppercase" }}>{tr("prs.review.fromDescription")}</Text>
-    <Text numberOfLines={4} style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontStyle: image ? "normal" : "italic" }}>{fold(children)}</Text>
+    {/* The quoted description is someone's words: it follows Content size, a step under the reading text (invariant 479). */}
+    <TextRole role="content"><Text numberOfLines={4} style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: 14, lineHeight: 20, fontStyle: image ? "normal" : "italic" }}>{fold(children)}</Text></TextRole>
   </View>;
 }
 /** The quote as a link: a press lands on its text (or image) in the description and marks it (landOn). */
@@ -360,7 +362,7 @@ function PendingCard({ ctx, k, n, comment: cm, act, on }: { ctx: Ctx; k: string;
             <Button theme={theme} compact={compact} kind="ghost" title="Cancel" onPress={() => { setWords(cm.body); setEditing(false); }} />
           </View>
         </SubmitScope>
-        : <RichText markdown={c} style={t.body}>{cm.body}</RichText>}
+        : <RichText markdown={c} style={t.reading}>{cm.body}</RichText>}
     </View>
     {!editing && <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
       <IconButton theme={theme} compact={compact} icon="Pencil" label="Edit comment" disabled={busy} onPress={() => setEditing(true)} />
