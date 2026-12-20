@@ -194,6 +194,24 @@ Your-questions request (`via: "assistant"`), and its message follows one contrac
   answer from what it can read: `workstreams` (PRs, checks, the current ask) and `agent_digest` (open asks, open
   tasks, last steps). It relays only when an agent's judgement is needed.
 
+On Telegram, the channel side is `server/relay-return.ts` (`a-request-ends-where-it-started`). Whichever way the
+agent answers a request whose `origin` is Telegram, the answer goes back to the chat that asked:
+
+- **Bound when asked.** The first time an asking request with a Telegram origin is seen (the same save that made it),
+  it is bound to the chat that wrote last, the developer's newest message there, and the bot connected then, in
+  `telegram/relays.json`. Everything sent about it (the answer, the status, a decision) quotes that message
+  (`reply_parameters`, sent anyway if it was deleted). Nothing about the
+  chat goes into the request itself. A request first seen already settled (a restart in between) is never guessed a
+  chat.
+- **Once, through the one path.** A settled request sends one message through `TelegramInbound.reply` (the redaction
+  filter, once per key `relay:<id>`): the answer, or that it was answered in a chat that couldn't be read, or why the
+  ask failed. A withdrawn one sends nothing. A reply to that message goes to the agent that answered.
+- **Never silence.** A request still unanswered 10 minutes after it reached its agent gets one short status
+  (`relay-status:<id>`); the answer still follows when it comes.
+- **Only its own bot.** Another bot connected since the question means the answer stays in Paseo (Your questions).
+  A send Telegram refused for now is tried again a minute later.
+- **Off is zero work.** Without a request from Telegram nothing loads: no module, no read, no file, no timer.
+
 ### Redaction
 
 The developer chose (Q315, 2026-12-16): the Assistant's words go to Telegram everywhere, work workspaces included,
