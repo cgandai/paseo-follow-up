@@ -1,1 +1,0 @@
-- Telegram messages can no longer be lost or reach the Assistant twice after a failed save and a restart, a restarted Assistant, or a switch to another bot.
