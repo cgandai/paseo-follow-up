@@ -177,6 +177,14 @@ export function prKeyUrl(key: string): string | null {
 export const githubIssueUrl = (repo: string, number: number | string) => `https://github.com/${repo}/issues/${number}`;
 /** A PR's page on Graphite (GitHub only). */
 export const graphiteUrl = (repo: string, number: number | string) => `https://app.graphite.com/github/pr/${repo}/${number}`;
+/**
+ * What Copy link copies (the PR page's button, its Mod+Shift+C, the row menu): Graphite's page where the repository
+ * ships through Graphite (the row's `graphite`, its Shipping PRs workflow), with GitHub's as Copy GitHub link in the menu;
+ * anywhere else the PR's own page and no second copy.
+ */
+export function copyLinks(p: { repo: string; number: number; url: string; graphite?: boolean }): { url: string; github: string | null } {
+  return p.graphite && forgeOf(p.repo) === "github" ? { url: graphiteUrl(p.repo, p.number), github: p.url } : { url: p.url, github: null };
+}
 
 /** A PR named by a URL: GitHub's and Graphite's PR pages, and GitLab's merge request pages on any host (with or without `/-/`). */
 export function prOfUrl(url: string): { repo: string; number: number; forge: Forge } | null {
