@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { z } from "zod";
 import { linearKey, teamOf } from "./linked";
 import { lazySchema } from "./lazy-schema";
@@ -59,7 +60,7 @@ export const PAGE_SIZE = 25;
 export const OPEN_STATE_TYPES = ["started", "unstarted"] as const;
 
 const str = (v: unknown): string | null => typeof v === "string" && v.trim() ? v.trim() : null;
-const clip = (v: string | null, n: number) => v === null ? null : v.slice(0, n);
+const clip = (v: string | null, n: number) => v === null ? null : clipText(v, n);
 const idOf = (v: unknown): string | null => typeof v === "object" && v ? str((v as { id?: unknown }).id) : null;
 const named = (v: unknown): string | null => typeof v === "object" && v ? str((v as { name?: unknown }).name) : str(v);
 
@@ -75,7 +76,7 @@ export function toLinearIssue(raw: unknown, assigneeIsMe: boolean | null = null)
   const priority = value !== null && Number.isInteger(value) && value >= 0 && value <= 4 ? { value, name: clip((typeof p === "object" && p ? str(p.name) : null) ?? PRIORITY_NAMES[value], 40)! } : null;
   const uuid = str(i.uuid);
   return linearIssueSchema.parse({
-    id: uuid ?? key, key, title: title.slice(0, 500),
+    id: uuid ?? key, key, title: clipText(title, 500),
     state: clip(named(i.status) ?? named(i.state), 100), stateType: clip(str(i.statusType), 40),
     priority, updatedAt: clip(str(i.updatedAt), 40), team: teamOf(key), teamName: clip(named(i.team), 200),
     url: clip(str(i.url), 2000), assigneeIsMe, branchName: clip(str(i.gitBranchName), 200),

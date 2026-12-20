@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { lstat, readFile, realpath, rm } from "node:fs/promises";
@@ -138,7 +139,7 @@ export type TelegramChannelOptions = {
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const nameOf = (m: TgMessage) => [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ").slice(0, 80) || "Telegram user";
+const nameOf = (m: TgMessage) => clipText([m.from?.first_name, m.from?.last_name].filter(Boolean).join(" "), 80) || "Telegram user";
 
 /** The code the developer sent: `/start CODE`, `CODE` or `code` with spaces or a dash. Null when it isn't code-shaped. */
 export function codeIn(text: string | undefined): string | null {

@@ -50,7 +50,8 @@ test("needs_you questions=[Qn] points at an open question; a closed one is refus
   assert.deepEqual(r.questionIds, ["Q1"]); assert.equal(r.decisions.length, 1); assert.equal(r.decisions[0].options?.length, 3); assert.equal(r.decisions[0].recommend, 0);
   w.questions[0].closed = { at: new Date(clock).toISOString(), reason: "done", by: null };
   assert.throws(() => needsYouQuestions(w, "main-agent", { questions: ["Q1"] }, "work-around", clock, null), /isn't open any more/);
-  assert.throws(() => validateNeedsYou({ ask: "x", kind: "action", questions: ["Q1"] }, k => k), /only for kind "decision"/);
+  // one-request-one-item: an action may point at a blocked task's Done card; review and done never point.
+  assert.throws(() => validateNeedsYou({ ask: "x", kind: "review", questions: ["Q1"] }, k => k), /only for kind "decision" \(open questions\) or "action"/);
   assert.throws(() => validateNeedsYou({ ask: "x", kind: "decision", questions: ["ACME-1"] }, k => k), /open question ids/);
 });
 

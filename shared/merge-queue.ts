@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
 import { english, type Tr } from "./i18n";
@@ -100,7 +101,7 @@ export function queueEventsOf(nodes: readonly any[]): QueueEvent[] {
   return nodes.flatMap((n: any): QueueEvent[] => {
     const kind = EVENT_KINDS[n?.__typename]; if (!kind || typeof n.createdAt !== "string") return [];
     return [{ kind, at: n.createdAt, ...(typeof n.reason === "string" && n.reason ? { reason: n.reason.slice(0, 300) } : {}),
-      ...(typeof n.label?.name === "string" ? { label: n.label.name.slice(0, 100) } : {}), ...(n.actor ? { bot: n.actor.__typename === "Bot" } : {}) }];
+      ...(typeof n.label?.name === "string" ? { label: clipText(n.label.name, 100) } : {}), ...(n.actor ? { bot: n.actor.__typename === "Bot" } : {}) }];
   }).slice(-10);
 }
 

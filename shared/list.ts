@@ -49,7 +49,7 @@ export const listBatchSchema = lazySchema(() => batchSchema.omit(BATCH_DETAIL).e
 export const listQuestionSchema = lazySchema(() => questionSchema.omit(QUESTION_DETAIL).extend({ background: questionSchema.shape.background.unwrap().optional(), links: questionSchema.shape.links.unwrap().optional() }));
 export const listWorkspaceSchema = lazySchema(() => workspaceSchema.omit(WORKSPACE_DETAIL).extend({
   // A task's evidence goes out only while it's blocked: the list line reads "Blocked · waits for Q1" from it (shared/task-status.ts blockedLine).
-  prs: z.array(listPrSchema), obligations: z.array(obligationSchema.omit(OBLIGATION_DETAIL).extend({ evidence: obligationSchema.shape.evidence.optional() })), batches: z.array(listBatchSchema),
+  prs: z.array(listPrSchema), obligations: z.array(obligationSchema.omit(OBLIGATION_DETAIL).extend({ evidence: obligationSchema.shape.evidence.optional(), createdBy: obligationSchema.shape.createdBy.optional() })), batches: z.array(listBatchSchema),
   questions: z.array(listQuestionSchema).default([]),
   // a-list-carries-live-work: what the list left out, as counts, and the settled PRs, tasks and questions in link form
   // (shared/lite-list.ts). Optional: an older worker sends every item and none of these.
@@ -93,7 +93,8 @@ export function listForm(w: Workspace & Pick<ListWorkspace, "settled" | "settled
       ...drop(p.snapshot.state === "MERGED" && p.snapshot.complete ? drop(p.snapshot, OPEN_ONLY) : p.snapshot, SNAPSHOT_DETAIL),
       ...(p.snapshot.deployment !== undefined ? { deployment: p.snapshot.deployment && drop(p.snapshot.deployment, DEPLOYMENT_DETAIL) } : {}),
     } })),
-    obligations: w.obligations.map(o => o.status === "blocked" ? { ...drop(o, OBLIGATION_DETAIL), evidence: o.evidence } : drop(o, OBLIGATION_DETAIL)),
+    // A blocked task's creator too: another plugin's item matches its card by it (one-request-one-item, alertCard).
+    obligations: w.obligations.map(o => o.status === "blocked" ? { ...drop(o, OBLIGATION_DETAIL), evidence: o.evidence, ...(o.createdBy !== undefined ? { createdBy: o.createdBy } : {}) } : drop(o, OBLIGATION_DETAIL)),
     batches: w.batches.map(b => drop(b, BATCH_DETAIL)),
     questions: w.questions.map(q => isOpen(q) ? q : drop(q, QUESTION_DETAIL)),
   };

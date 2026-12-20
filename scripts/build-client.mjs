@@ -11,7 +11,8 @@
 // every loop binding a closure keeps is its own and no `let` or `const` is left for Hermes to read as `var`. Written
 // by `prepack` and removed by `postpack`, so a working tree never holds a stale copy that would shadow the source
 // (a directory install, as the harness does, compiles index.client.tsx as before).
-import { readFileSync, writeFileSync, rmSync, realpathSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync, realpathSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -70,70 +71,172 @@ export const TEXT_AREA_FILE = /[\\/]shared[\\/]text[\\/][^\\/]+\.ts$/;
  * The build walks each file's `texts(() => ({ ... }))` table: every value must be a nested table or a leaf written in
  * place whose parts are plain strings (a literal, or a template with no `${}`). Anything else (a leaf held in a
  * variable, a spread, a computed key, a file with no table) fails the build, so a note can't slip through in another shape.
+ *
+ * With `ids` (textKeyIds), the table is also flattened to `{ <short id>: [English] }` (invariant 1092,
+ * `text-keys-ship-short`): shortenTextKeys gives every call site the same ids.
  */
-export function stripTranslatorNotes(babel) {
+export function stripTranslatorNotes(babel, ids) {
   return {
     name: "strip-translator-notes",
     setup(build) {
       build.onLoad({ filter: TEXT_AREA_FILE }, async args => {
         if (/[\\/]define\.ts$/.test(args.path)) return undefined;
-        const { transform } = await import("esbuild");
-        const js = (await transform(readFileSync(args.path, "utf8"), { loader: "ts", format: "esm", target: "es2020", sourcefile: args.path })).code;
-        const out = await babel.transformAsync(js, {
-          babelrc: false, configFile: false, sourceType: "module", compact: false, comments: false, filename: args.path,
-          plugins: [({ types: t }) => {
-            const plain = node => t.isStringLiteral(node) || (t.isTemplateLiteral(node) && node.expressions.length === 0);
-            const fail = (path, what) => { throw path.buildCodeFrameError(`scripts/build-client.mjs: ${what}`); };
-            // Walk the table itself, so every value is a nested table or a leaf written in place: a leaf held in a
-            // variable, a spread or a computed key fails the build rather than ship a note the walk can't see.
-            const table = path => {
-              if (!path.isObjectExpression()) fail(path, "a text table is an object literal of tables and [English, note] leaves");
-              for (const prop of path.get("properties")) {
-                if (!prop.isObjectProperty() || prop.node.computed) fail(prop, "a text table holds only plain `key: value` entries");
-                const value = prop.get("value");
-                if (value.isObjectExpression()) { table(value); continue; }
-                if (!value.isArrayExpression()) fail(value, "a text leaf is [English, note] written in place, not a name or an expression");
-                const [text, note] = value.node.elements;
-                if (value.node.elements.length !== 2 || !plain(text) || !plain(note))
-                  fail(value, "a text leaf is [English, note], two plain string literals");
-                value.node.elements = [text];
-              }
-            };
-            let seen = false;
-            return { visitor: {
-              Program: { exit(path) { if (!seen) fail(path, "an area file exports default texts(() => ({ ... }))"); } },
-              CallExpression(path) {
-                if (!path.get("callee").isIdentifier({ name: "texts" })) return;
-                const fn = path.get("arguments.0");
-                if (!fn?.isArrowFunctionExpression() || !fn.get("body").isObjectExpression()) fail(path, "an area file exports default texts(() => ({ ... }))");
-                table(fn.get("body")); seen = true;
-              },
-            } };
-          }],
-        });
-        if (!out?.code) throw new Error(`scripts/build-client.mjs: Babel produced no output for ${args.path}`);
-        return { contents: out.code, loader: "js" };
+        return { contents: (await loadTextArea(babel, args.path, ids)).code, loader: "js" };
       });
     },
   };
 }
 
-/** The shipped client entry's source text: index.client.tsx bundled (ESM, externals kept), then block-scoping lowered. */
-export async function buildClientEntry() {
+/** One area file read through the table walk: its code with notes cut (and, with `ids`, the table flattened), and its full keys in order. */
+async function loadTextArea(babel, file, ids) {
+  const { transform } = await import("esbuild");
+  const js = (await transform(readFileSync(file, "utf8"), { loader: "ts", format: "esm", target: "es2020", sourcefile: file })).code;
+  const keys = [];
+  const out = await babel.transformAsync(js, {
+    babelrc: false, configFile: false, sourceType: "module", compact: false, comments: false, filename: file,
+    plugins: [({ types: t }) => {
+      const plain = node => t.isStringLiteral(node) || (t.isTemplateLiteral(node) && node.expressions.length === 0);
+      const fail = (path, what) => { throw path.buildCodeFrameError(`scripts/build-client.mjs: ${what}`); };
+      // Walk the table itself, so every value is a nested table or a leaf written in place: a leaf held in a
+      // variable, a spread or a computed key fails the build rather than ship a note the walk can't see.
+      const table = (path, prefix) => {
+        if (!path.isObjectExpression()) fail(path, "a text table is an object literal of tables and [English, note] leaves");
+        for (const prop of path.get("properties")) {
+          if (!prop.isObjectProperty() || prop.node.computed) fail(prop, "a text table holds only plain `key: value` entries");
+          const name = t.isIdentifier(prop.node.key) ? prop.node.key.name : String(prop.node.key.value);
+          const value = prop.get("value");
+          if (value.isObjectExpression()) { table(value, `${prefix}${name}.`); continue; }
+          if (!value.isArrayExpression()) fail(value, "a text leaf is [English, note] written in place, not a name or an expression");
+          const [text, note] = value.node.elements;
+          if (value.node.elements.length !== 2 || !plain(text) || !plain(note))
+            fail(value, "a text leaf is [English, note], two plain string literals");
+          value.node.elements = [text];
+          keys.push({ key: `${prefix}${name}`, text });
+        }
+      };
+      let seen = false;
+      return { visitor: {
+        Program: { exit(path) { if (!seen) fail(path, "an area file exports default texts(() => ({ ... }))"); } },
+        CallExpression(path) {
+          if (!path.get("callee").isIdentifier({ name: "texts" })) return;
+          const fn = path.get("arguments.0");
+          if (!fn?.isArrowFunctionExpression() || !fn.get("body").isObjectExpression()) fail(path, "an area file exports default texts(() => ({ ... }))");
+          table(fn.get("body"), ""); seen = true;
+          if (ids) fn.get("body").replaceWith(t.objectExpression(keys.map(({ key, text }) => {
+            const id = ids.get(key);
+            if (!id) fail(fn, `no short id for the text key ${key}`);
+            return t.objectProperty(t.isValidIdentifier(id) ? t.identifier(id) : t.stringLiteral(id), t.arrayExpression([text]));
+          })));
+        },
+      } };
+    }],
+  });
+  if (!out?.code) throw new Error(`scripts/build-client.mjs: Babel produced no output for ${file}`);
+  return { code: out.code, keys: keys.map(k => k.key) };
+}
+
+/** A plural form's suffix (shared/i18n.ts `translator` appends `_<form>` to the key it's given, then `_other`). */
+const PLURAL_FORM = /_(zero|one|two|few|many|other)$/;
+
+/**
+ * Text keys ship short (`text-keys-ship-short`, invariant 1092). A key like `home.cardViewBody.moreContext` sat in the
+ * client twice, as each call site's literal and as the table's nesting; when Home's text moved into keys, the key names were most of its ~25 KB raw growth.
+ * Every leaf key gets a short id here (`a`, `b`, ... `aB`), from every area file's table in a fixed order; a plural form
+ * is its base's id plus its suffix (`home.count_one` → `<id of home.count>_one`), so the lookup, which appends the
+ * suffix at run time, resolves from the base key. Ids hold no `.` or `_`. Source, the worker and `npm run i18n:export`
+ * keep the full keys; only the packed client (scripts/build-client.mjs) reads these.
+ */
+export async function textKeyIds(babel, dir = join(root, "shared", "text")) {
+  const files = readdirSync(dir).filter(f => f.endsWith(".ts") && f !== "define.ts").sort();
+  const ids = new Map(); let n = 0;
+  const next = () => {
+    const first = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", rest = `${first}0123456789`;
+    let i = n++, id = first[i % first.length]; i = Math.floor(i / first.length);
+    while (i > 0) { i--; id += rest[i % rest.length]; i = Math.floor(i / rest.length); }
+    return id;
+  };
+  for (const file of files) for (const key of (await loadTextArea(babel, join(dir, file))).keys) {
+    if (ids.has(key)) throw new Error(`scripts/build-client.mjs: the text key ${key} is declared twice (${file})`);
+    const form = key.match(PLURAL_FORM);
+    if (!form) { ids.set(key, ids.get(key) ?? next()); continue; }
+    const base = key.slice(0, -form[0].length);
+    if (!ids.has(base)) ids.set(base, next());
+    ids.set(key, `${ids.get(base)}${form[0]}`);
+  }
+  return ids;
+}
+
+/**
+ * The call-site half of invariant 1092, run on the bundled client: every string literal that is a full text key (or a
+ * plural key's base) becomes its short id, wherever it sits (a `tr()` argument, a table of keys, a `?? "moves.x"`
+ * fallback), and a template that spells a key (`issues.decision.${d}`) becomes a lookup over the keys it can spell,
+ * `{ __proto__: null, mine: "<id>", ... }[d] || ""`, which reads no key ("" → nothing shown) for a value outside them,
+ * as the full key would. A key the build can't see fails it: a literal ending in `.` that starts keys (a key built with
+ * `+`), or a template that starts like a key and spells none, so nothing reaches the client unresolved.
+ */
+export function shortenTextKeys(ids) {
+  const keys = [...ids.keys()];
+  /** A template whose text starts with an area's namespace (`issues.`) spells a key. */
+  const spaces = new Set(keys.map(k => `${k.split(".")[0]}.`));
+  /** Every `a.`, `a.b.` a key starts with: a literal that is one of them is half a key. */
+  const heads = new Set(keys.flatMap(k => k.split(".").slice(0, -1).map((_, i, parts) => `${parts.slice(0, i + 1).join(".")}.`)));
+  return ({ types: t }) => ({
+    visitor: {
+      StringLiteral(path) {
+        const value = path.node.value;
+        const id = ids.get(value);
+        if (id) { path.replaceWith(t.stringLiteral(id)); path.skip(); return; }
+        if (value.includes(".") && heads.has(value.endsWith(".") ? value : `${value}.`) && !path.parentPath.isImportDeclaration())
+          throw path.buildCodeFrameError(`scripts/build-client.mjs: "${value}" looks like part of a text key built from parts; write the key as one literal or a template (invariant 1092)`);
+      },
+      TemplateLiteral(path) {
+        if (path.parentPath.isTaggedTemplateExpression()) return;
+        const quasis = path.node.quasis.map(q => q.value.cooked ?? q.value.raw);
+        const head = quasis[0];
+        if (path.node.expressions.length === 0) { // a plain template is a literal
+          if (ids.has(head)) { path.replaceWith(t.stringLiteral(ids.get(head))); path.skip(); }
+          else if (head.includes(".") && heads.has(head.endsWith(".") ? head : `${head}.`))
+            throw path.buildCodeFrameError(`scripts/build-client.mjs: \`${head}\` looks like part of a text key built from parts (invariant 1092)`);
+          return;
+        }
+        if (![...spaces].some(space => head.startsWith(space))) return;
+        const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const shape = new RegExp(`^${quasis.map(escape).join("([^]+?)")}$`);
+        const spelled = keys.filter(k => shape.test(k));
+        if (!spelled.length) throw path.buildCodeFrameError(`scripts/build-client.mjs: this template starts with a text area's name but spells no text key (invariant 1092)`);
+        const rest = path.node.quasis.map((q, i) => i === 0 ? t.templateElement({ raw: "", cooked: "" }) : t.cloneNode(q));
+        const lookup = quasis.length === 2 && quasis[1] === "" ? path.node.expressions[0] : t.templateLiteral(rest, path.node.expressions);
+        const table = t.objectExpression([
+          t.objectProperty(t.identifier("__proto__"), t.nullLiteral()),
+          ...spelled.map(k => t.objectProperty(t.stringLiteral(k.slice(head.length)), t.stringLiteral(ids.get(k)))),
+        ]);
+        path.replaceWith(t.logicalExpression("||", t.memberExpression(table, lookup, true), t.stringLiteral("")));
+        path.skip();
+      },
+    },
+  });
+}
+
+/**
+ * The shipped client entry's source text: index.client.tsx bundled (ESM, externals kept), text keys shortened
+ * (invariant 1092), then block-scoping lowered. `stdin` builds another entry through the same steps (tests).
+ */
+export async function buildClientEntry({ stdin } = {}) {
   const { build } = await import("esbuild");
   const babel = await import("@babel/core");
+  const ids = await textKeyIds(babel);
   const bundled = await build({
-    entryPoints: [`${root}index.client.tsx`], absWorkingDir: root, bundle: true, format: "esm", jsx: "automatic", platform: "neutral",
+    ...(stdin ? { stdin } : { entryPoints: [`${root}index.client.tsx`] }), absWorkingDir: root, bundle: true, format: "esm", jsx: "automatic", platform: "neutral",
     target: "es2020", mainFields: ["module", "main"], external: CLIENT_EXTERNALS, write: false, logLevel: "silent", legalComments: "none",
     minifyIdentifiers: true,
     // The packed client trusts its own worker's list without the shadow parse (shared/list-trust.ts, invariant 908);
     // tests and directory installs (dev) keep it.
     define: { FOLLOW_UP_SHADOW_PARSE: "false" },
-    plugins: [stripTranslatorNotes(babel)],
+    plugins: [stripTranslatorNotes(babel, ids)],
   });
   const lowered = await babel.transformAsync(bundled.outputFiles[0].text, {
     babelrc: false, configFile: false, sourceType: "module", compact: false, comments: false,
-    plugins: [readExternalsOnce, ["@babel/plugin-transform-block-scoping", { tdz: false, throwIfClosureRequired: false }]],
+    plugins: [shortenTextKeys(ids), readExternalsOnce, ["@babel/plugin-transform-block-scoping", { tdz: false, throwIfClosureRequired: false }]],
   });
   if (!lowered?.code) throw new Error("scripts/build-client.mjs: Babel produced no output");
   return `// @ts-nocheck\n// Generated at pack time by scripts/build-client.mjs from index.client.tsx (invariant 299). Edit the source.\n${lowered.code}\n`;

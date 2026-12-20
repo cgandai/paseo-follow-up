@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -117,7 +118,7 @@ export class ContextRequests {
     const { requests, notes = [] } = await this.load();
     let id: string;
     do id = `note-${randomBytes(4).toString("hex")}`; while (notes.some(n => n.id === id));
-    const note: SentNote = { id, workspaceId: input.workspaceId, agentId: input.agentId, cardKey: input.cardKey, words: input.words.trim().slice(0, 200), by, state: "queued", at: new Date(this.now()).toISOString(), sentAt: null, error: null };
+    const note: SentNote = { id, workspaceId: input.workspaceId, agentId: input.agentId, cardKey: input.cardKey, words: clipText(input.words.trim(), 200), by, state: "queued", at: new Date(this.now()).toISOString(), sentAt: null, error: null };
     this.save(requests, [...notes, note]);
     return note;
   }
@@ -171,7 +172,7 @@ export class ContextRequests {
     return { request: await this.reply(noted.request.id, input.agentId, input.answer), already: noted.already };
   }
   private async noteOnly(input: { workspaceId: string; agentId: string; question: string }): Promise<{ request: ContextRequest; already: boolean }> {
-    const ask = plainQuestion(input.question).slice(0, 2000);
+    const ask = clipText(plainQuestion(input.question), 2000);
     if (!ask) throw new Error("note_question: give question, the developer's words.");
     const { requests } = await this.load();
     const open = requests.findLast(r => r.state === "asking" && r.askedOf === input.agentId && (r.via === "chat" || !!r.deliveredAt));
