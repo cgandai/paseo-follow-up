@@ -327,6 +327,8 @@ export type PrInboxDeps = {
   /** Rerun failed checks (invariant 476): `PrActions.rerunChecks`, the one path every surface reaches. */
   /** The merge queue a repository uses (invariant 829): the developer's setting, else `found` where it applies. */
   queueFor?: (repo: string, found: RepoQueue) => RepoQueue | Promise<RepoQueue>;
+  /** Whether a GitHub repository ships through Graphite (Shipping PRs): its rows carry `graphite`, so Copy link copies Graphite's page. */
+  shipsViaGraphite?: (repo: string) => boolean | Promise<boolean>;
   rerunChecks?: (t: RerunTarget) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   /**
    * What agents do with a repository's review comments (Settings → Pull requests → Shipping PRs, invariant 245): an
@@ -694,6 +696,22 @@ export class PrInbox {
    * a Graphite label counting only where the repository ships through Graphite (`queueFor`).
    */
   private async withQueues(prs: InboxPr[]): Promise<InboxPr[]> {
+    return this.withShipping(await this.queuesOf(prs));
+  }
+  /** Each GitHub row's `graphite`: its repository ships through Graphite (`shipsViaGraphite`), asked once per repository. */
+  private async withShipping(prs: InboxPr[]): Promise<InboxPr[]> {
+    const ships = this.d.shipsViaGraphite; if (!ships) return prs;
+    const byRepo = new Map<string, Promise<boolean>>();
+    return Promise.all(prs.map(async p => {
+      if (forgeOf(p.repo) !== "github") return p;
+      if (!byRepo.has(p.repo)) byRepo.set(p.repo, Promise.resolve(ships(p.repo)).catch(() => false));
+      const graphite = await byRepo.get(p.repo)!;
+      if (graphite === !!p.graphite) return p;
+      const { graphite: _was, ...rest } = p;
+      return graphite ? { ...rest, graphite: true } : rest;
+    }));
+  }
+  private async queuesOf(prs: InboxPr[]): Promise<InboxPr[]> {
     const queueFor = this.d.queueFor; if (!queueFor) return prs;
     const byRepo = new Map<string, Promise<RepoQueue>>();
     return Promise.all(prs.map(async p => {

@@ -376,6 +376,8 @@ export default texts(() => ({
         "label in the workspace row menu action feedback (runResourceAction)."],
       copyLink: ["Copy link",
         "Control label or accessible name in the row menu action toast. Copies the link to the clipboard."],
+      copyGithubUrl: ["Copy GitHub URL",
+        "Control label in the Pull requests row menu and beside the PR page's Copy link, in a repository that ships through Graphite (where Copy link copies the Graphite page). Copies the PR's GitHub page."],
       linkCopied: ["Link copied",
         "success in the workspace row menu action feedback (runPrAction)."],
       couldnTCopyTheLink: ["Couldn't copy the link",

@@ -244,7 +244,9 @@ export type PrMenuTarget = {
 export function runPrAction(item: Pick<RowMenuItem, "action" | "arg">, p: PrMenuTarget, t: Tr = english): Promise<boolean> {
   switch (item.action) {
     case "pr_open": return runAction({ label: t("needsYou.rowActions.open"), run: async () => p.openLink(p.url), success: null });
-    case "pr_copy_link": return runAction(copyLinkSpec(p.url, t));
+    // The item's own URL (copyLinks): Graphite's page where the repository ships there, GitHub's on Copy GitHub URL.
+    case "pr_copy_link": return runAction(copyLinkSpec(item.arg ?? p.url, t));
+    case "pr_copy_github_link": return runAction(copyLinkSpec(item.arg ?? p.url, t));
     case "pr_send_agent": return runAction({ label: t("needsYou.rowActions.sendToAnAgent"), run: async () => openNew({ source: p.url, note: item.arg }), success: null });
     case "pr_open_workspace": return runAction({ label: t("needsYou.rowActions.openWorkspace"), run: async () => p.openWorkspace?.(), success: null });
     case "pr_auto_merge": return runAction({ label: item.arg === "auto_merge_off" ? t("needsYou.rowActions.turnOffAutoMerge") : t("needsYou.rowActions.autoMerge"), run: async () => p.act(item.arg === "auto_merge_off" ? "auto_merge_off" : "auto_merge"), success: null });

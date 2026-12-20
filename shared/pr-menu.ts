@@ -1,7 +1,7 @@
 import { changeNoun, refOf } from "./forge";
 import { RERUN_LABEL } from "./rerun-checks";
 import { english } from "./i18n";
-import { graphiteUrl, prUrl } from "./forge";
+import { copyLinks, graphiteUrl, prUrl } from "./forge";
 import { changesAsk, forgeActs, refuseWhy, type InboxPr, type Row } from "./pr-inbox";
 import type { RowMenuItem } from "./row-menu";
 
@@ -13,7 +13,7 @@ import type { RowMenuItem } from "./row-menu";
  * forge can't take (FORGE_ACTIONS) or a surface can't serve (Dispatch off) is left out, never shown dead. Each item's
  * ROW_ACTIONS entry names the agent tool that does the same (agent parity).
  */
-export const PR_MENU_ACTIONS = ["pr_open", "pr_copy_link", "pr_send_agent", "pr_open_workspace", "pr_auto_merge", "pr_draft", "pr_pick_reviewers", "pr_rerun_checks", "pr_dequeue", "pr_fast_track", "pr_fast_track_graphite"] as const;
+export const PR_MENU_ACTIONS = ["pr_open", "pr_copy_link", "pr_copy_github_link", "pr_send_agent", "pr_open_workspace", "pr_auto_merge", "pr_draft", "pr_pick_reviewers", "pr_rerun_checks", "pr_dequeue", "pr_fast_track", "pr_fast_track_graphite"] as const;
 
 export type PrMenuInput = {
   row: Row;
@@ -59,10 +59,13 @@ export function stackCopy(prs: readonly StackPr[]): { text: string; html: string
 export function prRowMenu({ row, workspace, dispatch, noHover = false }: PrMenuInput): RowMenuItem[] {
   const p = row.pr;
   const site = changeNoun([p.repo]).site;
+  const links = copyLinks(p);
   const items: RowMenuItem[] = [
     { key: "open", action: "pr_open", label: `Open on ${site}`, icon: "ExternalLink", arg: p.url },
-    { key: "copy", action: "pr_copy_link", label: "Copy link", icon: "Link", arg: p.url },
+    { key: "copy", action: "pr_copy_link", label: english("needsYou.rowActions.copyLink"), icon: "Link", arg: links.url },
   ];
+  // A repository that ships through Graphite: Copy link copies Graphite's page, and GitHub's is one item below.
+  if (links.github) items.push({ key: "copy-github", action: "pr_copy_github_link", label: english("needsYou.rowActions.copyGithubUrl"), icon: "Copy", arg: links.github });
   if (workspace) items.push({ key: "workspace", action: "pr_open_workspace", label: "Open workspace", icon: "PanelRightOpen", arg: p.workspace });
   else if (dispatch) items.push({ key: "send", action: "pr_send_agent", label: "Send to an agent", icon: "Bot", hint: sendWords(row), arg: sendWords(row) });
   // Rerun failed checks (invariant 476): anyone's PR with failed checks, given write access; the rule pr_batch refuses by.

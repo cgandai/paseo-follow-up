@@ -894,8 +894,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   `pr_batch` plan), and do nothing where no row offers it. The walk is Home's (`useListKeys`, invariant 27); the page
   adds its keys through the hook's `onExtra`, so they share its guards: never while typing, never under a menu or
   dialog, only while focus is on the page. / opens the search (below). S (or the header's keyboard icon) shows the keys sheet, which lists only
-  the keys that work right now, from `PRS_KEYS`. Every key is plain; none is a combo Paseo binds (`PASEO_BOUND`) and
-  none means something else on Home. On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
+  the keys that work right now, from `PRS_KEYS`. Every key but one is plain; none is a combo Paseo binds (`PASEO_BOUND`) and
+  none means something else on Home. The one modifier key, ⌘⇧C (Ctrl+Shift+C; `copyLinkKey`), copies the open PR's
+  link, else the cursor's row's, as Copy link copies it, with its toast. Paseo 0.22 binds no Shift+C combo, and its
+  terminal pane keeps its own keys (the page isn't a terminal). On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
 - **Row menu** (invariant 371; `shared/pr-menu.ts`): a row's ⋯ (beside its action on desktop, drawn while the pointer
   or focus is on the row), right-click, the menu key or ⇧F10, and a long-press on a phone open one list
   (`prRowMenu`), drawn by Home's row menu (`RowMenu`, invariant 13). The open pane's head carries the same ⋯ (`MoreButton`
@@ -966,9 +968,17 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   backticks and backslashes escaped; the counts left out when unknown), with the same list as links in `text/html`
   for Slack and Linear (`copyStack`, `copyRich` in `client/row-actions.ts`, the one path every Copy stack takes, the stack card's and the rail's). It
   only copies; agents read the stack from `pr_inbox`.
-- **Copy link** on the PR page (`CopyLinkButton`, in the head beside Open on GitHub, in `PrPane` and `LinkedPane`):
-  the row menu's own copy (`copyPrLink`, quiet: no success toast, which covered the list's header at 1440), then a
-  check and the label "Link copied" for a moment, announced to screen readers; a failed copy still toasts.
+- **Copy link** on the PR page (`CopyLinkButtons`, in the head beside Open on GitHub, in `PrPane` and `LinkedPane`;
+  its tooltip names ⌘⇧C): the row menu's own copy (`copyPrLink`, quiet: no success toast, which covered the list's
+  header at 1440), then a check and the label "Link copied" for a moment, announced to screen readers; a failed copy
+  still toasts.
+- **Graphite's link** (2026-12-20): in a repository whose Shipping PRs workflow is Graphite (the row's `graphite`,
+  set by the worker from `PrWorkflowService.workflow`), Copy link, the row menu's Copy link and ⌘⇧C copy the PR's
+  Graphite page, and Copy GitHub URL (`pr_copy_github_link`, and a button beside Copy link) copies GitHub's.
+  `copyLinks` in `shared/forge.ts` picks the two, and `graphiteUrl` there is the one spelling of Graphite's URL. A PR
+  opened from a link the list doesn't hold follows the link (`keyCopyLinks`). GitLab, Forgejo and GitHub repositories
+  without Graphite copy their own page, with no second item. `pr_inbox` gives agents `graphiteUrl` beside `url` on
+  those PRs.
 - **Stats** is the page's header switch, List | Stats (the host bar and the heading already name the page): PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
 - **Reads** (invariants 328, 398): every 60 s while it is on screen, never while it is hidden. With the feature on, the

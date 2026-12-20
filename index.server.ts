@@ -2294,6 +2294,8 @@ export default function contribute(server: PluginServerContext) {
     rerunChecks: t => actions.rerunChecks(t),
     // The page's merge queue per repository (invariant 829): the developer's setting, else what the read found, a
     // Graphite label only where the repository ships through Graphite.
+    // Copy link copies Graphite's page where the repository ships through Graphite (Shipping PRs' workflow).
+    shipsViaGraphite: async repo => await prWorkflow.workflow(repo).catch(() => "github") === "graphite",
     queueFor: async (repo, found) => {
       const setting = prWorkflow.queueSetting(repo);
       if (setting) return resolveQueue({ setting, githubQueue: found.kind === "github", graphite: false });

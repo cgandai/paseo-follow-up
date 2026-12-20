@@ -1,0 +1,70 @@
+// Copy link in a Graphite repository (2026-12-20, the developer: "make the copy url action copy the graphite url by
+// default if graphite is enabled for that repo, and have a copy github url option for those", "when pressing
+// cmd+shift+c in PR page, it copies the PR url"). Invented data only (acme/app, kai-dev).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildInbox, inboxForAgent, type InboxPr, type PrInboxView, type Row } from "../shared/pr-inbox";
+import { copyLinks, graphiteUrl } from "../shared/forge";
+import { PR_MENU_ACTIONS, prRowMenu } from "../shared/pr-menu";
+import { ROW_ACTIONS } from "../shared/row-menu";
+import { PRS_KEYS, copyLinkKey, prsKeysSheet } from "../shared/prs-keys";
+import { PASEO_BOUND } from "../shared/search-key";
+import { normalizeCombos } from "../shared/paseo-keys";
+import { NOW, pr } from "./support/inbox-pr";
+
+// The fixture's author (kai-dev) is the developer, so every PR has a row.
+const ME = ["kai-dev"];
+const plain = pr({ number: 41, repo: "acme/app" });
+const viaGraphite = pr({ number: 42, repo: "acme/app", graphite: true });
+const gitlab = pr({ number: 43, repo: "gitlab.example.com/acme/app", url: "https://gitlab.example.com/acme/app/-/merge_requests/43", graphite: true });
+const rowOf = (p: InboxPr): Row => buildInbox({ prs: [p], logins: ME, now: NOW }).rows.get(`${p.repo}#${p.number}`)!;
+
+test("copy-link: a Graphite repository copies Graphite's page first and GitHub's as the second; others copy their own", () => {
+  assert.deepEqual(copyLinks(viaGraphite), { url: "https://app.graphite.com/github/pr/acme/app/42", github: "https://github.com/acme/app/pull/42" });
+  assert.equal(copyLinks(viaGraphite).url, graphiteUrl("acme/app", 42), "one place spells Graphite's URL");
+  assert.deepEqual(copyLinks(plain), { url: "https://github.com/acme/app/pull/41", github: null });
+  // GitLab never ships through Graphite: its own page, whatever the flag says.
+  assert.deepEqual(copyLinks(gitlab), { url: gitlab.url, github: null });
+});
+
+test("copy-link: the row menu's Copy link copies Graphite's page, with Copy GitHub URL beside it, only in a Graphite repository", () => {
+  const items = prRowMenu({ row: rowOf(viaGraphite), workspace: false, dispatch: true });
+  const at = items.findIndex(i => i.action === "pr_copy_link");
+  assert.equal(items[at]!.arg, graphiteUrl("acme/app", 42));
+  assert.equal(items[at + 1]!.action, "pr_copy_github_link", "Copy GitHub URL sits right after Copy link");
+  assert.equal(items[at + 1]!.label, "Copy GitHub URL");
+  assert.equal(items[at + 1]!.arg, viaGraphite.url);
+  for (const p of [plain, gitlab]) {
+    const its = prRowMenu({ row: rowOf(p), workspace: false, dispatch: true });
+    assert.equal(its.find(i => i.action === "pr_copy_link")!.arg, p.url);
+    assert.ok(!its.some(i => i.action === "pr_copy_github_link"), `${p.repo}#${p.number} has no second copy`);
+  }
+  assert.ok((PR_MENU_ACTIONS as readonly string[]).includes("pr_copy_github_link"));
+  assert.ok(ROW_ACTIONS.pr_copy_github_link, "the new item names its agent path (agent parity)");
+});
+
+test("copy-link: pr_inbox gives agents both URLs for a Graphite repository's PR, and one elsewhere", () => {
+  const view: PrInboxView = { prs: [viaGraphite, plain], logins: ME, seen: {}, sections: { custom: [], prefs: {} }, customKeys: {}, at: NOW, error: null, waitUntil: null, outcomes: {} };
+  const rows = inboxForAgent(view, NOW).sections.flatMap(s => s.prs) as { key: string; url: string; graphiteUrl?: string }[];
+  const g = rows.find(r => r.key === "acme/app#42")!;
+  assert.equal(g.url, viaGraphite.url, "url stays GitHub's, which gh and the other tools read");
+  assert.equal(g.graphiteUrl, graphiteUrl("acme/app", 42));
+  assert.equal(rows.find(r => r.key === "acme/app#41")!.graphiteUrl, undefined);
+});
+
+test("copy-link: Cmd+Shift+C (Ctrl+Shift+C) is the page's copy key, a combo Paseo doesn't bind, listed in its keys sheet", () => {
+  assert.equal(copyLinkKey({ key: "c", metaKey: true, shiftKey: true }, true), true);
+  assert.equal(copyLinkKey({ key: "C", metaKey: true, shiftKey: true }, true), true, "Shift reports the capital on a Mac");
+  assert.equal(copyLinkKey({ key: "C", ctrlKey: true, shiftKey: true }, false), true);
+  assert.equal(copyLinkKey({ key: "C", ctrlKey: true, shiftKey: true }, true), false, "on a Mac Ctrl is not Mod");
+  assert.equal(copyLinkKey({ key: "C", metaKey: true, shiftKey: true }, false), false, "elsewhere ⌘ is not Mod");
+  assert.equal(copyLinkKey({ key: "c", metaKey: true }, true), false, "⌘C stays the browser's copy");
+  assert.equal(copyLinkKey({ key: "C", metaKey: true, shiftKey: true, altKey: true }, true), false);
+  const k = PRS_KEYS.find(x => x.action === "copy")!;
+  const paseo = new Set(normalizeCombos(PASEO_BOUND));
+  for (const c of normalizeCombos(k.combos)) assert.ok(!paseo.has(c), `${c} is Paseo's`);
+  const sheet = (pane: boolean, cursor: string | null) => prsKeysSheet({ rows: 2, sections: 1, pane, selected: 0, merge: null, approve: null, cursor }).flatMap(s => s.keys).map(x => x.what);
+  assert.ok(sheet(true, null).includes(k.what), "with a PR open");
+  assert.ok(sheet(false, "acme/app#41").includes(k.what), "on the cursor's row");
+  assert.ok(!sheet(false, null).includes(k.what), "nothing to copy, not listed");
+});
