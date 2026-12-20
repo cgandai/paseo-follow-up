@@ -13,7 +13,6 @@ import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { CONTEXT_ASKS, askHeadline, contextFor, keyLabel, questionCardKey, sentWords, type ContextRequest, type SentMark } from "../shared/catch-up";
-import { useText } from "./i18n";
 import { contextSource, subscribeContextSource, type ContextSource } from "./context-source";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
 import { errorText } from "../shared/errors";
