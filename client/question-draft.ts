@@ -50,8 +50,13 @@ function save(key: string, d: QuestionDraft | undefined): void {
   const added = !mem.get(key) && !!d;
   mem.delete(key); mem.set(key, d ?? null);
   revs.set(key, (revs.get(key) ?? 0) + 1);
-  // The oldest drafts go first, in memory and on the device.
-  while (mem.size > DRAFTS_KEPT * 2) mem.delete(mem.keys().next().value!);
+  // The oldest drafts go first, in memory and on the device. A dropped memory copy is a change for its readers: the next
+  // read goes to the device, which may have pruned it.
+  while (mem.size > DRAFTS_KEPT * 2) {
+    const old = mem.keys().next().value!;
+    mem.delete(old);
+    revs.set(old, (revs.get(old) ?? 0) + 1);
+  }
   const s = storage(); if (!s) return;
   try {
     if (!d) { s.removeItem(PREFIX + key); return; }
