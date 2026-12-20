@@ -6,14 +6,16 @@
 import type { ListKeyEvent } from "./list-keys";
 import { batchOf, type BatchAction, type Inbox } from "./pr-inbox";
 import { prRef } from "./forge";
+import { english } from "./i18n";
+import { copyLinkLabel } from "./pr-menu";
 
-export type PrsKeyAction = "search" | "walk" | "edge" | "section" | "open" | "select" | "extend" | "merge" | "approve" | "comment" | "box" | "close" | "clear" | "keys";
+export type PrsKeyAction = "search" | "walk" | "edge" | "section" | "open" | "select" | "extend" | "merge" | "approve" | "comment" | "box" | "close" | "clear" | "copy" | "keys";
 
 /**
  * Every key the page handles, in the sheet's order. `combos` in Paseo's spelling, checked against PASEO_BOUND
  * (tests/prs-keys.test.ts); `when` is the state the key works in, and the sheet lists a key only then.
  */
-export const PRS_KEYS: readonly { key: string; what: string; action: PrsKeyAction; combos: readonly string[]; when?: "rows" | "sections" | "pane" | "selection" | "merge" | "approve" | "quote" | "image" }[] = [
+export const PRS_KEYS: readonly { key: string; what: string; action: PrsKeyAction; combos: readonly string[]; when?: "rows" | "sections" | "pane" | "target" | "selection" | "merge" | "approve" | "quote" | "image" }[] = [
   { key: "↑ ↓ / J K", what: "Move through the list", action: "walk", combos: ["ArrowUp", "ArrowDown", "J", "K"], when: "rows" },
   { key: "Home / End", what: "First or last row", action: "edge", combos: ["Home", "End"], when: "rows" },
   { key: "G", what: "Next section", action: "section", combos: ["G"], when: "sections" },
@@ -27,6 +29,9 @@ export const PRS_KEYS: readonly { key: string; what: string; action: PrsKeyActio
   { key: "C", what: "Comment on the selected text", action: "comment", combos: ["C"], when: "quote" },
   // A description image open in the pane's viewer: B drops a box, arrows move it, ⇧ arrows resize it, Enter comments.
   { key: "B", what: "Draw a box on the image", action: "box", combos: ["B"], when: "image" },
+  // The open PR's link, else the cursor's row's (2026-12-20): Copy link's own URL (Graphite's where the repository ships
+  // there) and its toast. The page's one modifier key, a combo Paseo doesn't bind (PASEO_BOUND).
+  { key: "⌘⇧C", what: "Copy link", action: "copy", combos: ["Cmd+Shift+C", "Ctrl+Shift+C"], when: "target" },
   { key: "Esc", what: "Close the pane", action: "close", combos: ["Escape"], when: "pane" },
   { key: "Esc", what: "Clear the selection", action: "clear", combos: ["Escape"], when: "selection" },
   { key: "/", what: "Search the list", action: "search", combos: ["/"], when: "rows" },
@@ -109,6 +114,7 @@ export type PrsKeysState = {
   /** A description image is open in the pane's viewer: B draws a box on it. */ image?: boolean;
   /** The cursor's row when nothing is selected (M and A name it). */
   cursor: string | null;
+  /** ⌘⇧C's PR (the pane's, else the cursor's) ships through Graphite: the key reads Copy Graphite link, as its button. */ graphite?: boolean;
 };
 
 /**
@@ -122,6 +128,7 @@ export function prsKeysSheet(s: PrsKeysState): { title: string; keys: { key: str
       case "rows": return s.rows > 0;
       case "sections": return s.sections > 1;
       case "pane": return s.pane;
+      case "target": return s.pane || !!s.cursor;
       case "selection": return !s.pane && s.selected > 0;
       case "merge": return !!s.merge;
       case "approve": return !!s.approve;
@@ -130,12 +137,13 @@ export function prsKeysSheet(s: PrsKeysState): { title: string; keys: { key: str
     }
   };
   const named = (k: typeof PRS_KEYS[number]) => {
+    if (k.action === "copy") return english(copyLinkLabel(!!s.graphite));
     const b = k.action === "merge" ? s.merge : k.action === "approve" ? s.approve : null;
     if (!b) return k.what;
     return s.selected > 0 ? b.label : `${k.what} ${b.keys.length === 1 ? prRef(b.keys[0]!) : `${b.keys.length}`}`;
   };
   const shown = PRS_KEYS.filter(works);
-  const acts = new Set<PrsKeyAction>(["merge", "approve", "comment", "box", "close", "clear"]);
+  const acts = new Set<PrsKeyAction>(["merge", "approve", "copy", "comment", "box", "close", "clear"]);
   const rows = (keep: boolean) => shown.filter(k => acts.has(k.action) === keep).map(k => ({ key: k.key, what: named(k) }));
   return [
     { title: "In the list", keys: rows(false) },
@@ -148,3 +156,10 @@ export const commentKey = (e: ListKeyEvent, typing: boolean): boolean => !typing
 
 /** B in the pane's image viewer (invariant 386): plain b only, never while typing (the composer's field). */
 export const boxKey = (e: ListKeyEvent, typing: boolean): boolean => !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "b";
+
+/**
+ * Mod+Shift+C (⌘⇧C on a Mac, Ctrl+Shift+C elsewhere): copy the open PR's link. Exact modifiers, so ⌘C stays the
+ * browser's copy; it works with focus in the search field too, since no field types it.
+ */
+export const copyLinkKey = (e: ListKeyEvent, mac: boolean): boolean =>
+  !!e.shiftKey && !e.altKey && (mac ? !!e.metaKey && !e.ctrlKey : !!e.ctrlKey && !e.metaKey) && (e.key === "c" || e.key === "C");

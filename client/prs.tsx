@@ -16,7 +16,9 @@ import type { StatsRepoLink } from "./pr-stats";
 import { Button, errorText, IconButton, Segmented, SubmitScope, bottomInset, text, focusRing, rowDomId, useNow, type Theme } from "./kit";
 import { focusRow, useListKeys } from "./list-keys";
 import { KeysSheet } from "./catch-up";
-import { extendSelection, keyBatch, keyTargets, nextSectionKey, prsKey, prsKeysSheet } from "../shared/prs-keys";
+import { keyLabel } from "../shared/catch-up";
+import { isMac } from "../shared/search-key";
+import { copyLinkKey, extendSelection, keyBatch, keyTargets, nextSectionKey, prsKey, prsKeysSheet } from "../shared/prs-keys";
 import { isLight, withAlpha } from "./theme";
 import { DisplaySplit, useSplitFraction } from "./display-split";
 import { prPaneFraction, sideWidth } from "../shared/split";
@@ -26,7 +28,7 @@ import { useHoverWithin } from "./hover-within";
 import { useMoveGuard, useSteadySections } from "./steady-rows";
 import { heldCounts, unconfirmedReason, type Placed } from "../shared/steady-rows";
 import { PAGE } from "../shared/paged";
-import { changeNoun, forgeOf, parsePrKey, refOf, prRef, prUrl, repoOfKey } from "../shared/forge";
+import { changeNoun, copyLinks, forgeOf, parsePrKey, refOf, prRef, prUrl, repoOfKey } from "../shared/forge";
 import { prBatchRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { QueryField } from "./home-chrome";
@@ -41,7 +43,7 @@ import { UNDO_MS, UNDO_WAIT_MS, batchResults, queuedOutcomes, undoFlow, type Bat
 import { openNew } from "./new";
 import { reviewerSettingsKey } from "./reviewers";
 import { setReviewerConfig } from "../shared/reviewers";
-import { prRowMenu, retryReviewers, sendWords } from "../shared/pr-menu";
+import { copyLinkLabel, prRowMenu, retryReviewers, sendWords } from "../shared/pr-menu";
 import { saveReviewersRpc } from "../shared/contracts";
 import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
@@ -51,7 +53,7 @@ import { GroupToggle, RailMark, StackCaption, StackPlace } from "./prs-stacks";
 import { GROUP_STACK, connectStacks, railLinks, stackCounts, stackElsewhere, stackLabel } from "../shared/pr-stacks";
 import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, PrHeadline, GLYPH_ICON, MONO, PrDetailBody, PaneRerun, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
 import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
-import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type PrLinkTarget } from "../shared/pr-link";
+import { browserTarget, fallbackShown, FALLBACK_MS, keyCopyLinks, PR_FROM_LINK, prLinkOf, type PrLinkTarget } from "../shared/pr-link";
 import { canGoBack, goBack } from "./pr-link";
 import type { Description } from "./pr-detail";
 import { ReviewButton, useQuoting } from "./pr-review";
@@ -197,6 +199,8 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   /** The keyboard's row (invariant 370): J/K move it, X selects it, M and A act on it when nothing is selected. */
   const [cursor, setCursor] = useState<string | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
+  /** ⌘⇧C with the pane open presses the pane's own Copy link (its Copied state, no toast over the header). */
+  const [copyPulse, setCopyPulse] = useState(0);
   /** The row menu open now (invariant 371): its row, where it opens (null: the phone's sheet) and where focus goes back. */
   const [menu, setMenu] = useState<{ key: string; anchor: MenuAnchor; returnTo: DomNode | null; keyboard?: boolean } | null>(null);
   /** Pick reviewers… shows the picker in this PR's pane (kept across the phone's list → PR screen). */
@@ -395,6 +399,11 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
     onClose={() => setForm(null)} onSave={op => { editSections(op); setForm(null); }} /> : null;
   const listOn = on && view === "list" && !compact && !!v && pageOffered(v);
   // The page's keys (desktop web, invariant 370): Home's walk (J/K, ↑/↓, Home/End, ↵/O, S) plus the page's own.
+  /** What ⌘⇧C copies (copyLinks): the open PR's links, else the focused or cursor's row's; a linked PR's from its link. */
+  const copyTarget = (at?: string | null) => {
+    const key = open ?? at ?? cursor; const row = key ? inbox.rows.get(key) : undefined;
+    return row ? copyLinks(row.pr) : open ? keyCopyLinks(open, fromLink(open) ? params.via : undefined) : null;
+  };
   useListKeys({
     enabled: listOn, mode: "select", selectedKey: cursor, claimBody: true,
     order: () => drawn().map(r => r.key),
@@ -405,6 +414,14 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
     onKeys: () => setKeysOpen(o => !o),
     reveal: () => undefined,
     onExtra: (e, { focused: at }) => {
+      // ⌘⇧C / Ctrl+Shift+C: the open PR's link, else the cursor's row's, as Copy link copies it (its toast too).
+      if (copyLinkKey(e, isMac())) {
+        if (open) { if (!e.repeat) setCopyPulse(n => n + 1); return true; }
+        const link = copyTarget(at)?.url ?? null;
+        if (!link || e.repeat) return !!link;
+        void copyPrLink(link, tr);
+        return true;
+      }
       const k = prsKey(e, false);
       if (!k) return false;
       const from = at ?? (cursor && drawn().some(r => r.key === cursor) ? cursor : null);
@@ -445,7 +462,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   });
   const sheet = keysOpen && listOn ? <KeysSheet theme={theme} label={`${inbox.noun.Many} keys`} keyWidth={84} onClose={() => setKeysOpen(false)} sections={prsKeysSheet({
     rows: drawn().length || [...inbox.rows.values()].length, sections: new Set(drawn().map(r => r.section)).size, pane: !!open, selected: selected.length,
-    merge: keyMerge, approve: keyApprove, cursor, quote: quoting,
+    merge: keyMerge, approve: keyApprove, cursor, quote: quoting, graphite: !!copyTarget()?.github,
   })} /> : null;
 
   // The phone's PR screen (params.item): the host's ← returns to the list.
@@ -546,9 +563,9 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
       add={narrowCounts && !focus && !typed} search={searchLine} noMatch={noMatch} hold={{ props: { ...steady.props, ...moves.props }, waiting: steady.waiting, apply: steady.apply, hint: movedAt > 0 }} />;
   const fromLink = (key: string) => params.from === PR_FROM_LINK && params.item === key;
   const side = paneRow
-    ? <PrPane ctx={ctx} row={paneRow} width={paneW} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)}
+    ? <PrPane ctx={ctx} row={paneRow} width={paneW} copyPulse={copyPulse} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)}
       back={fromLink(paneRow.key) && canGoBack()} forge={fromLink(paneRow.key) ? browserTarget(paneRow.pr, params.via === "graphite" ? "graphite" : params.via === "github" ? "github" : null) : undefined} />
-    : openTarget ? <LinkedPane ctx={ctx} target={openTarget} via={fromLink(openTarget.key) ? params.via : undefined} logins={v?.logins ?? []} width={paneW} phone={false} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />
+    : openTarget ? <LinkedPane ctx={ctx} target={openTarget} copyPulse={copyPulse} via={fromLink(openTarget.key) ? params.via : undefined} logins={v?.logins ?? []} width={paneW} phone={false} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />
     : null;
   return <View ref={rootRef} style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     {side
@@ -1373,7 +1390,9 @@ function BatchBar({ ctx, onClear }: { ctx: RowCtx; onClear: () => void }) {
   </View>;
 }
 
-function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge, back }: { ctx: RowCtx; row: Row; width: number; phone?: boolean; onSwitch: (key: string) => void; onClose?: () => void;
+function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge, back, copyPulse = 0, links }: { ctx: RowCtx; row: Row; width: number; phone?: boolean; onSwitch: (key: string) => void; onClose?: () => void;
+  /** Bumped by ⌘⇧C: Copy link presses itself. */ copyPulse?: number;
+  /** A linked PR's copy links (keyCopyLinks, from its link), so its button reads the same before and after the read. */ links?: { url: string; github: string | null };
   /** The linked page's read (LinkedPane), so the pane draws it without reading again. */ read?: Description;
   /** Where its forge button goes: the linked page's GitHub or Graphite (`browserTarget`); else the PR's own page. */ forge?: { url: string; site: string };
   /** Back to where a PR link was pressed (web, opened from a link). */ back?: boolean }) {
@@ -1427,7 +1446,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
       {isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} fontSize={t.meta.fontSize} />}
       <View style={{ flex: 1 }} />
       <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${forge?.site ?? changeNoun([p.repo]).site}`} onPress={() => ctx.openLink(forge?.url ?? p.url)} />
-      <CopyLinkButton theme={theme} compact={compact} url={p.url} />
+      <PaneCopyLink theme={theme} compact={compact} links={links ?? copyLinks(p)} pulse={copyPulse} />
       {/* The row's ⋯ menu (invariant 371): the same items and handlers, here where a phone has no row beside the pane. */}
       {!read && <MoreButton ctx={ctx} row={row} shown always />}
       {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" onPress={onClose} />}
@@ -1646,16 +1665,30 @@ const COPIED_MS = 1600;
  * Copied state: a check and "Link copied" as its label for a moment, said to screen readers (native: announce; web: a
  * polite live region, as client/dismiss.tsx). A failed copy still says so in a toast.
  */
-function CopyLinkButton({ theme, compact, url }: { theme: Theme; compact: boolean; url: string }) {
+function CopyLinkButton({ theme, compact, url, label, icon = "Link", pulse = 0 }: { theme: Theme; compact: boolean; url: string; label: string; icon?: string; pulse?: number }) {
   const tr = useText();
   const [copied, setCopied] = useState(false);
   useEffect(() => { if (!copied) return; const id = setTimeout(() => setCopied(false), COPIED_MS); return () => clearTimeout(id); }, [copied]);
   const done = tr("needsYou.rowActions.linkCopied");
+  const press = () => void copyPrLink(url, tr, { quiet: true }).then(ok => { if (!ok) return; setCopied(true); AccessibilityInfo.announceForAccessibility?.(done); });
+  // ⌘⇧C on the page (copyPulse): the same press, so the key copies what the button copies, with its Copied state.
+  const seen = useRef(pulse);
+  useEffect(() => { if (pulse === seen.current) return; seen.current = pulse; press(); }, [pulse]); // eslint-disable-line react-hooks/exhaustive-deps
   return <View>
     {Platform.OS === "web" && <Text accessibilityLiveRegion="polite" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 }}>{copied ? done : ""}</Text>}
-    <IconButton theme={theme} compact={compact} icon={copied ? "Check" : "Link"} color={copied ? theme.colors.statusSuccess : undefined} label={copied ? done : tr("needsYou.rowActions.copyLink")}
-      onPress={() => void copyPrLink(url, tr, { quiet: true }).then(ok => { if (!ok) return; setCopied(true); AccessibilityInfo.announceForAccessibility?.(done); })} />
+    <IconButton theme={theme} compact={compact} icon={copied ? "Check" : icon} color={copied ? theme.colors.statusSuccess : undefined} label={copied ? done : label}
+      onPress={press} />
   </View>;
+}
+
+/**
+ * The head's one copy button (copyLinks): Copy Graphite link where the repository ships through Graphite, else Copy link,
+ * its key in the tooltip where the page has keys. Copy GitHub link is in the pane's ⋯ menu (the row menu's item).
+ */
+function PaneCopyLink({ theme, compact, links, pulse = 0 }: { theme: Theme; compact: boolean; links: { url: string; github: string | null }; pulse?: number }) {
+  const tr = useText();
+  const copy = tr(copyLinkLabel(!!links.github));
+  return <CopyLinkButton theme={theme} compact={compact} url={links.url} pulse={pulse} label={compact || Platform.OS !== "web" ? copy : `${copy} (${keyLabel("⌘⇧C", isMac())})`} />;
 }
 
 /**
@@ -1665,7 +1698,7 @@ function CopyLinkButton({ theme, compact, url }: { theme: Theme; compact: boolea
  * a failed read. Once the read is in, the page's own pane (PrPane) with the list row the read carries (`linkedRow`);
  * a closed PR, which has no row, its title, state and detail.
  */
-function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch, onClose }: { ctx: RowCtx; target: PrLinkTarget; via?: string; logins: readonly string[]; width: number; phone: boolean; onSwitch: (key: string) => void; onClose?: () => void }) {
+function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch, onClose, copyPulse = 0 }: { ctx: RowCtx; target: PrLinkTarget; via?: string; logins: readonly string[]; width: number; phone: boolean; onSwitch: (key: string) => void; onClose?: () => void; copyPulse?: number }) {
   const { theme, now } = ctx; const c = theme.colors; const t = text(c, phone); const tr = useText();
   const subject: PrSubject = { key: target.key, repo: target.repo, number: target.number, url: target.url, headSha: "", updatedAt: 0 };
   const description = useDescription(subject);
@@ -1674,7 +1707,7 @@ function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch, onClose 
   useEffect(() => { setWaited(false); const id = setTimeout(() => setWaited(true), FALLBACK_MS); return () => clearTimeout(id); }, [target.key]);
   const d = description.detail;
   const back = !phone && canGoBack();
-  if (d?.pr) return <PrPane ctx={ctx} row={linkedRow(d.pr, logins.length ? logins : d.logins ?? [], now)} width={width} phone={phone} onSwitch={onSwitch} onClose={onClose} read={description} forge={forge} back={back} />;
+  if (d?.pr) return <PrPane ctx={ctx} row={linkedRow(d.pr, logins.length ? logins : d.logins ?? [], now)} width={width} phone={phone} onSwitch={onSwitch} onClose={onClose} read={description} forge={forge} back={back} copyPulse={copyPulse} links={keyCopyLinks(target.key, via) ?? undefined} />;
   const failed = !!description.error;
   const fallback = fallbackShown({ loaded: !!d, failed, waited: waited ? FALLBACK_MS : 0 });
   const ref = refOf(target.repo, target.number);
@@ -1689,7 +1722,7 @@ function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch, onClose 
         <Text style={[t.meta, { flexShrink: 1 }]}>{`${target.repo} ${refOf(target.repo, target.number)}`}</Text>
         <View style={{ flex: 1 }} />
         <IconButton theme={theme} compact={phone} icon="ExternalLink" label={`Open on ${forge.site}`} onPress={() => ctx.openLink(forge.url)} />
-        <CopyLinkButton theme={theme} compact={phone} url={target.url} />
+        <PaneCopyLink theme={theme} compact={phone} links={keyCopyLinks(target.key, via) ?? { url: target.url, github: null }} pulse={copyPulse} />
         {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" onPress={onClose} />}
       </View>
       {d ? <>

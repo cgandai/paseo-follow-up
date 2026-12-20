@@ -217,3 +217,18 @@ test("a-github-limit-shows-the-last-read (invariant 438): the pane keeps its las
   await assert.rejects(inbox.detail("example/app#632"), /rate limit/, "with nothing read yet it is still an error");
   await inbox.close();
 });
+
+// Copy link copies Graphite's page where the repository ships through Graphite (2026-12-20): the worker marks each
+// GitHub row from Shipping PRs' workflow, asked once per repository; without the dep nothing is marked.
+test("copy-link: rows of a repository that ships through Graphite carry graphite, asked once per repository", async t => {
+  const dir = await tempDir(t, "pr-inbox-graphite-");
+  const asked: string[] = [];
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir, shipsViaGraphite: repo => { asked.push(repo); return repo === "example/app"; } })));
+  const prs = (await inbox.read({ wait: true })).prs;
+  assert.ok(prs.length >= 2);
+  assert.ok(prs.every(p => p.graphite === true), "every example/app row ships through Graphite");
+  assert.deepEqual(asked, ["example/app"], "one ask for the repository");
+  const plain = trackPersistence(dir, new PrInbox(deps({ dir: await tempDir(t, "pr-inbox-plain-"), shipsViaGraphite: () => false })));
+  assert.ok((await plain.read({ wait: true })).prs.every(p => p.graphite === undefined), "a GitHub-only repository's rows carry nothing");
+  await inbox.close(); await plain.close();
+});
