@@ -1,4 +1,4 @@
-// --only open-in-terminal-focus (invariant open-in-terminal-lands-on-typed-tab): the workspace already has an older
+// --only open-in-terminal-focus (invariant 1118, open-in-terminal-lands-on-typed-tab): the workspace already has an older
 // terminal tab open and selected. Open in terminal, pressed from Home and from the side panel, must land the developer
 // on the new tab that holds the typed command, never on the older one. Each shot fails unless the selected tab is the
 // terminal the command went into (read by id from the tab strip, then by the daemon's capture). All data fictional.
