@@ -19,6 +19,10 @@ import { composerBox, toastPlace, type Box } from "./toast-place";
 
 export { pushToast, dismissToast, notice, runAction, runUndoable, openQuestion, useQuestionOpener, hasToastHost } from "./toast-store";
 import { dismissToast, emit, holdToast, hosts, shownToasts, subscribe, undoShortcut, type KeyLike, type ToastItem } from "./toast-store";
+import { hoverTitle } from "./hover-title";
+import { LabelHost, setLabelPalette } from "./label-tip";
+import { useScaledSize } from "./type-scale";
+import { labelPalette } from "../shared/hover-title";
 type UndoKey = KeyLike & { preventDefault(): void; stopPropagation(): void };
 const isMac = () => /Mac|iPhone|iPad/.test((globalThis as { navigator?: { platform?: string } }).navigator?.platform ?? "");
 /** Web only: the Undo button's name says its key, so screen readers and hover-less users can find it. */
@@ -106,7 +110,8 @@ function hostToastBottom(): number {
  * Mounted beside WhatsNewGate on every Follow-up root (Home, the panel, the sidebar row). Only the first mounted
  * host draws, so two open surfaces never show the same toast twice.
  */
-export function ToastHost({ theme, compact }: { theme: Theme; compact: boolean }) {
+/** `labels={false}`: a host inside a clipped frame (a card) never draws long-press labels, which it would cut off. */
+export function ToastHost({ theme, compact, labels = true }: { theme: Theme; compact: boolean; labels?: boolean }) {
   const [hostId] = useState(() => nextHost++);
   useEffect(() => { hosts.push(hostId); emit(); return () => { hosts.splice(hosts.indexOf(hostId), 1); emit(); }; }, [hostId]);
   const leader = useSyncExternalStore(subscribe, () => hosts[0] === hostId, () => false);
@@ -114,6 +119,10 @@ export function ToastHost({ theme, compact }: { theme: Theme; compact: boolean }
   // trapped and the toast never shows. The leader hands its theme to a layer of its own on document.body.
   const layered = Platform.OS === "web" && webLayer();
   useEffect(() => { if (layered && leader) setLayerProps({ theme, compact }); }, [layered, leader, theme, compact]);
+  // Long-press labels (client/label-tip.tsx) wear the leader's theme, inverted.
+  // At Interface size: the web label is a DOM node, which Text's scaling never reaches.
+  const labelPx = useScaledSize(13);
+  useEffect(() => { if (leader) setLabelPalette({ ...labelPalette(theme.colors), fontPx: labelPx }); }, [leader, theme, labelPx]);
   // Ctrl/Cmd+Z runs the showing Undo toast's Undo (undoShortcut decides when). One listener: the leader's.
   useEffect(() => {
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: UndoKey) => void, c: boolean): void; removeEventListener(t: string, f: (e: UndoKey) => void, c: boolean): void } }).document;
@@ -125,7 +134,8 @@ export function ToastHost({ theme, compact }: { theme: Theme; compact: boolean }
     return () => doc.removeEventListener("keydown", onKey, true);
   }, [leader]);
   if (layered) return null;
-  return leader ? <ToastStack theme={theme} compact={compact} /> : null;
+  // The long-press labels' host on native (client/label-tip.tsx); the web draws them on the body instead.
+  return <>{leader && <ToastStack theme={theme} compact={compact} />}{labels && <LabelHost />}</>;
 }
 
 // ---------- web: a top-level layer outside every Follow-up container ----------
@@ -220,26 +230,42 @@ function ToastView({ item, theme, compact }: { item: ToastItem; theme: Theme; co
   // reached Undo and let the toast run out under it.
   const hover = useHoverWithin();
   useEffect(() => { holdToast(item.id, hover.shown); }, [item.id, hover.shown]);
+  const buttons = item.actions.map(a => <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={`${a.label}${(a.kind === "undo" || a.label === "Undo") ? undoKeyHint() : ""}: ${item.message}`} hitSlop={8}
+    onPress={() => { dismissToast(item.id); a.onPress(); }}
+    // Desktop matches the host toast's height (no 24 px floor); phones get a real 44 px target (the web ignores hitSlop).
+    style={(s: { pressed: boolean; hovered?: boolean }) => ({ minHeight: compact ? 44 : 20, minWidth: compact ? 44 : undefined, alignItems: "center", paddingHorizontal: 8, borderRadius: 8, justifyContent: "center", backgroundColor: s.pressed || s.hovered ? c.surface2 : "transparent" })}>
+    <Text style={{ color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{a.label}</Text>
+  </Pressable>);
+  const close = item.sticky && <Pressable {...hoverTitle(tr("app.toasts.dismiss"))} accessibilityRole="button" accessibilityLabel={tr("app.toasts.dismiss")} hitSlop={compact ? 10 : 6} onPress={() => dismissToast(item.id)}
+    style={(s: { pressed: boolean; hovered?: boolean }) => ({ padding: compact ? 6 : 4, minWidth: compact ? 28 : 24, minHeight: compact ? 28 : 24, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: s.pressed || s.hovered ? c.surface2 : "transparent" })}>
+    <Icon name="X" size={14} color={c.foregroundMuted} />
+  </Pressable>;
+  const frame = { borderRadius: 16, borderWidth: 1, borderColor: item.tone === "error" ? tone : c.border, backgroundColor: c.surface0,
+    shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 4 } as const;
+  // Phones (toast-text-never-clips-on-a-phone): a toast with buttons puts its words on a line of their own, whole, and
+  // the buttons on the line under them. On one line at 360-430 px, Retry, Open and Report this left the words a few
+  // letters wide, clipped ("Q<n> not" over a cut "sent", 2026-12-18).
+  if (compact && item.actions.length) return <View pointerEvents="auto" accessibilityRole="alert" accessibilityLiveRegion={item.tone === "error" ? "assertive" : "polite"} {...(hover.props as object)}
+    testID="follow-up-toast" style={{ width: "100%", maxWidth: 480 }}>
+    <View style={[frame, { paddingTop: 10, paddingBottom: 4, paddingHorizontal: 12, gap: 2 }]}>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+        <View style={{ flexShrink: 0, paddingTop: 2 }}><Icon name={icon} size={15} color={tone} /></View>
+        <Text style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 14, lineHeight: 20 }}>{item.message}</Text>
+        {close ? <View style={{ marginTop: -6, marginRight: -6 }}>{close}</View> : null}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", marginRight: -6 }}>{buttons}</View>
+    </View>
+  </View>;
   return <View pointerEvents="auto" accessibilityRole="alert" accessibilityLiveRegion={item.tone === "error" ? "assertive" : "polite"} {...(hover.props as object)}
-    style={{ width: "92%", maxWidth: 480, alignItems: "center" }}>
-    <View style={{ alignSelf: "center", maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingHorizontal: 12,
-      borderRadius: 16, borderWidth: 1, borderColor: item.tone === "error" ? tone : c.border, backgroundColor: c.surface0,
-      shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 4 }}>
+    testID="follow-up-toast" style={{ width: "92%", maxWidth: 480, alignItems: "center" }}>
+    <View style={[frame, { alignSelf: "center", maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingHorizontal: 12 }]}>
       {/* Never crushed by a wrapping message. */}
       <View style={{ flexShrink: 0 }}><Icon name={icon} size={15} color={tone} /></View>
       {/* With Open the message is one short line and the reason waits behind Open, so it may clamp; otherwise it is the
           only copy of the reason and shows in full. */}
       <Text style={{ flexShrink: 1, color: c.foreground, fontSize: 14, lineHeight: 20 }} numberOfLines={opens ? 2 : undefined}>{item.message}</Text>
-      {item.actions.map(a => <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={`${a.label}${(a.kind === "undo" || a.label === "Undo") ? undoKeyHint() : ""}: ${item.message}`} hitSlop={8}
-        onPress={() => { dismissToast(item.id); a.onPress(); }}
-        // Desktop matches the host toast's height (no 24 px floor); phones get a real 44 px target (the web ignores hitSlop).
-        style={(s: { pressed: boolean; hovered?: boolean }) => ({ minHeight: compact ? 44 : 20, minWidth: compact ? 44 : undefined, alignItems: "center", paddingHorizontal: compact ? 4 : 8, borderRadius: 8, justifyContent: "center", backgroundColor: s.pressed || s.hovered ? c.surface2 : "transparent" })}>
-        <Text style={{ color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{a.label}</Text>
-      </Pressable>)}
-      {item.sticky && <Pressable accessibilityRole="button" accessibilityLabel={tr("app.toasts.dismiss")} hitSlop={compact ? 10 : 6} onPress={() => dismissToast(item.id)}
-        style={(s: { pressed: boolean; hovered?: boolean }) => ({ padding: compact ? 6 : 4, minWidth: compact ? 28 : 24, minHeight: compact ? 28 : 24, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: s.pressed || s.hovered ? c.surface2 : "transparent" })}>
-        <Icon name="X" size={14} color={c.foregroundMuted} />
-      </Pressable>}
+      {buttons}
+      {close}
     </View>
   </View>;
 }

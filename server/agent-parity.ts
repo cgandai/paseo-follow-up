@@ -1,5 +1,6 @@
 import { treeForAgent } from "../shared/agent-tree";
 import { JOB_IDS } from "../shared/activity-page";
+import { TURN_ON_TARGETS } from "../shared/tools-off";
 import { hostsForAgent, installHostRefusal } from "../shared/hosts-card";
 import type { HostsSeen } from "../shared/hosts-seen";
 import { hostsSeenNow } from "./hosts-seen";
@@ -28,8 +29,14 @@ import { noteActionBase } from "../shared/compass";
 import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { compareVersions } from "../shared/version";
 import { githubRepoSchema, prKeySchema } from "../shared/forge";
+import { DECISIONS } from "../shared/issue-triage";
 import { QUOTE_MAX, REVIEW_EVENTS, REVIEW_IMAGES_MAX, REVIEW_OPS, boxSchema, reviewForAgent } from "../shared/pr-review";
 import { BATCH_ACTIONS, BATCH_KEYS_MAX, REPLY_MAX, inboxForAgent, prSectionsSchema, threadsForAgent, reviewsForAgent, filesForAgent, patchForAgent, factsForAgent } from "../shared/pr-inbox";
+
+/** decide_issue's arguments as the RPC and its dry run take them. */
+const issueArgs = (a: Record<string, any>) => ({ repo: a.repo, number: a.number, decision: a.decision,
+  ...(a.duplicateOf ? { duplicateOf: a.duplicateOf } : {}), ...(a.workspaceId ? { workspaceId: a.workspaceId } : {}), ...(a.undo ? { undo: true } : {}) });
+
 
 /**
  * Agent parity, part 2 (1.4.0-beta.21): tools that are a developer RPC one-to-one. A read runs the RPC's handler; a
@@ -113,6 +120,12 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ action: z.enum(BATCH_ACTIONS), keys: z.array(prKeySchema("Use owner/repo#number keys from pr_inbox.")).min(1).max(BATCH_KEYS_MAX), reviewers: z.array(reviewerLoginSchema).min(1).max(MAX_REVIEWERS).optional(), ...confirm })
       .refine(a => !a.reviewers || a.action === "add_reviewers" || a.action === "remove_reviewers", { message: "reviewers goes only with add_reviewers (Pick reviewers…) or remove_reviewers." })
       .refine(a => a.action !== "remove_reviewers" || !!a.reviewers?.length, { message: "remove_reviewers needs reviewers: the logins whose review request to take back." }) },
+  // Issue triage (docs/prs.md#issues), off by default: the queue as the Issues view reads it, and one decision, planned.
+  // Both refuse while the switch is off (featureOffMessage), and neither is offered then (featuresOff).
+  { name: "triage_issues", rpc: "follow.issue-triage", kind: "read", input: z.strictObject({ repo: githubRepoSchema().optional(), fresh: z.boolean().optional() }) },
+  { name: "decide_issue", rpc: "follow.issue-decide", kind: "planned", before: { rpc: "follow.issue-decide-plan", input: a => issueArgs(a) },
+    input: z.strictObject({ repo: githubRepoSchema(), number: z.number().int().positive(), decision: z.enum(DECISIONS), duplicateOf: z.number().int().positive().optional(),
+      workspaceId: z.string().min(1).max(200).optional(), undo: z.boolean().optional(), ...confirm }), toRpc: a => ({ ...issueArgs(a), by: "agent" }) },
   { name: "set_pr_sections", rpc: "follow.set-pr-sections", kind: "planned", before: { rpc: "follow.pr-sections" }, input: prSectionsSchema.extend(confirm).strict() },
   { name: "pr_stats", rpc: "follow.pr-stats", kind: "read", input: prStatsInputSchema },
   // The agents pill's tree (docs/client.md#the-agents-pill): the same nodes and lines, the caller's own tree by default.
@@ -138,6 +151,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "features", rpc: "follow.features", kind: "read", input: none },
   { name: "set_feature", rpc: "follow.set-feature", kind: "planned", before: { rpc: "follow.features" },
     input: z.strictObject({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]).optional(), on: z.boolean().optional(), ...confirm }) },
+  // Turn on Paseo's tools (tools-turn-on-waits-for-a-person): planned, and its confirm only files a Needs-you approval.
+  { name: "turn_on_paseo_tools", rpc: "follow.turn-on-tools", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
+    input: z.strictObject({ provider: z.string().trim().min(1).max(120).optional(), turn_on: z.array(z.enum(TURN_ON_TARGETS)).min(1).max(TURN_ON_TARGETS.length).optional(), ...confirm }) },
   { name: "set_outside_runs", rpc: "follow.set-outside-runs", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
     input: z.strictObject({ progress: z.boolean().optional(), ...confirm }) },
   // Onboarding
@@ -324,6 +340,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.activity": { tools: ["workspace_status"] },
   "follow.control": { tools: ["set_auto_send", "clear_hold", "retry_batch", "add_repair", "make_main_agent", "snooze_workspace", "mark_important"] },
   "follow.send": { tools: ["send_repairs"] },
+  // Turn on Paseo's tools (tools-turn-on-waits-for-a-person): the agent's confirm only files an Approve in Needs you.
+  "follow.turn-on-tools": { tools: ["turn_on_paseo_tools"] },
   "follow.recover": { tools: ["run_recovery"] },
   "follow.refresh": { tools: ["refresh"] },
   "follow.request-reviewers": { tools: ["add_reviewers"] },
@@ -349,6 +367,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.plugin-activity": { tools: ["activity", "usage_stats", "set_feature", "retry_job"], note: "Follow-up activity: the headline, Right now, every job's last and next run, what it did and what it cost; its switches and buttons are those tools." },
   "follow.retry-job": { tools: ["retry_job"] },
   "follow.usage-stats": { tools: ["usage_stats", "set_agent_setting", "set_feature", "set_compass", "set_follow_settings"], note: "Follow-up's usage page: the number, each feature with its tip and switch, the Auto-send workspaces; its buttons and switches are those settings' own tools." },
+  "follow.issue-triage": { tools: ["triage_issues"], note: "The Issues view's queue (off by default; the switch is set_feature issues)." },
+  "follow.issue-decide": { tools: ["decide_issue"], note: "The Issues view's decision buttons and Undo (undo: true)." },
   "follow.pr-inbox": { tools: ["pr_inbox"], note: "The page's sections; fresh: true searches GitHub again." },
   "follow.pr-inbox-badge": { exempt: "The sidebar row's and Home's icon count: Needs your review's length from the page's last read, which pr_inbox returns whole." },
   "follow.pr-detail": { tools: ["pr_detail"] },
@@ -405,6 +425,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.overseer-ask": { tools: ["overseer_ask"] },
   "follow.inbox-list": { tools: ["inbox_list"] },
   "follow.context-ask": { tools: ["ask_context"] },
+  "follow.catch-up-note": { exempt: "The developer's own note to a card's agent; an agent messages another agent with Paseo's send_agent_prompt, and reads what was sent with catch_up_deck (each card's `sent`)." },
   "follow.attachment-image": { exempt: "Draws the thumbnail of an image Paseo attached to a message, read-only; an agent reads that file with its own tools, and nothing changes." },
   "follow.image-support": { exempt: "The field's warning before Send. An agent's tool passes image paths to the same RPCs, and the server leaves images off for a recipient that can't take them and says so in the message (imageSupport), so a tool never has to ask first." },
   "follow.context-list": { tools: ["context_requests"] },
@@ -424,6 +445,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.set-linked-items": { tools: ["set_linked_items", "link_item", "unlink_item"] },
   // What agents show in the workspace view (client/shown-cards.tsx, docs/cards.md).
   "follow.cards": { tools: ["workspace_cards"] },
+  "follow.secret-reveal": { exempt: "A given secret's eye and Copy return its value to the developer's screen only (invariant 1020, and invariant 930: no value reaches an agent). The agent that gave it has its store path from show_card's reply; any agent reads that path with workspace_cards and uses the file by path." },
   "follow.card-act": { tools: ["card_action", "show_card"], note: "The card's ⋯ menu: Remove (with Undo) and Keep are card_action's remove, undo, keep and unkeep; the card's own agent removes it with show_card remove: true and keeps it current by showing it again." },
   "follow.card-media": { exempt: "The image and video bytes a card draws. An agent reads the card with workspace_cards and has the source files it showed." },
   "follow.linked-index": { tools: ["link_items"], note: "Home's search over every workspace's links; an agent reads them per workspace with link_items." },

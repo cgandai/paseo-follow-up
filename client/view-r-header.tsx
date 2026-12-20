@@ -15,6 +15,7 @@ import { StackBar, STALE_MS } from "./header";
 import { queuedFix } from "../shared/overview-waits";
 import { useAutoSendHold } from "./send-hold";
 import { prTally, prTallyText } from "../shared/view-r";
+import { WorkspaceLabels } from "./workspace-labels";
 
 /**
  * The new workspace view's one header (client/view-r.tsx, invariant 220). The Follow-up bar (Home, version, settings) and the workspace head
@@ -34,7 +35,7 @@ export const CHECKED_WORDS_MIN = 1240;
  */
 export const HEAD_COUNT_MIN = 1000;
 
-export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, onHome, titleLead, titleTail, actions, resize, more, onRefresh, refreshing, onAuto, autoPending, notice, moves, onOpenPr, onPart, needs }: {
+export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, onHome, titleLead, titleTail, actions, resize, more, onRefresh, refreshing, onAuto, autoPending, notice, moves, onOpenPr, onPart, needs, labels = [] }: {
   workspace: Workspace; theme: Theme; compact: boolean; now: number;
   /** One row (the view is at least 760 px wide). */ wide: boolean;
   /** The view's width: "Checked 1m" in words from CHECKED_WORDS_MIN. */ width: number;
@@ -47,6 +48,8 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
   onPart?: (to: "needs" | "fix") => void;
   /** The view's Needs-you count (shared/view-r.ts needsCount), so "N need you" matches the index (invariant 224). */
   needs?: number;
+  /** Paseo's labels on this workspace (useWorkspaceLabels): the workspace's own, so the header shows them, never an item's line. */
+  labels?: readonly string[];
 }) {
   const c = theme.colors; const t = text(c, compact);
   // A queued fix and why it waits (invariant 295): Home's Sending words, the governor's hold included, under the status.
@@ -72,24 +75,25 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
     {parts.map((part, i) => <Text key={part.text} numberOfLines={1} {...press(part.tone, part.text)} style={[t.meta, toneOf(part.tone) ? { color: toneOf(part.tone), fontWeight: "600" } : { color: c.foreground }]}>
       {part.text}{i < parts.length - 1 ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{" ·"}</Text> : null}</Text>)}
   </View>;
-  const home = onHome ? <IconButton icon="House" label="Home" tooltip onPress={onHome} theme={theme} compact={compact} /> : null;
+  const home = onHome ? <IconButton icon="House" label="Home" onPress={onHome} theme={theme} compact={compact} /> : null;
   // Wide: one line with an ellipsis. Narrow (below 760): up to two lines, since the status has its own row there.
   // Important (invariant 319): the same quiet star Home's row wears, and "Important" in the header's label.
   const star = w.important ? <Text testID="follow-up-important" style={[t.meta, { color: c.foregroundMuted, fontWeight: "400" }]}>{IMPORTANT_STAR}</Text> : null;
   const titleText = (lines: number) => <Text accessibilityRole="header" {...(w.important ? { accessibilityLabel: `${w.title}, Important` } : {})} numberOfLines={lines} style={[t.title, { flexShrink: 1, minWidth: 0 }]}>{w.title}{star}{titleTail}</Text>;
   const title = titleText(1);
-  const refresh = <IconButton icon="RefreshCw" label={`${checkedText}. ${w.githubOff ? "Check GitHub again" : "Refresh PR status"}`} tooltip onPress={onRefresh} theme={theme} compact={compact} disabled={refreshing} spinning={refreshing} />;
+  const refresh = <IconButton icon="RefreshCw" label={`${checkedText}. ${w.githubOff ? "Check GitHub again" : "Refresh PR status"}`} onPress={onRefresh} theme={theme} compact={compact} disabled={refreshing} spinning={refreshing} />;
   const auto = <Switch theme={theme} compact={compact} label="Auto-send" accessibilityLabel="Auto-send repairs" hint="Send repairs to the main agent on its own when the agent is idle. Off means each message waits for your click."
     value={w.enable_auto_sends} disabled={autoPending} onChange={onAuto} />;
   const tools = <>
     {actions}
-    {resize && <IconButton icon={resize.icon} label={resize.label} tooltip onPress={resize.onPress} theme={theme} compact={compact} />}
+    {resize && <IconButton icon={resize.icon} label={resize.label} onPress={resize.onPress} theme={theme} compact={compact} />}
     <UpdatePill theme={theme} compact={compact} />
     {more}
   </>;
   const words = stale || w.githubOff || width >= CHECKED_WORDS_MIN;
   const checkedWords = words ? <Text numberOfLines={1} style={[t.small, { flexShrink: 0 }, stale && !w.githubOff ? { color: c.statusWarning } : null]}>{checkedText}</Text> : null;
   const after = <>
+    {labels.length > 0 && <View style={{ paddingHorizontal: wide ? 0 : compact ? 16 : 12 }}><WorkspaceLabels labels={labels} c={c} size={compact ? 13 : 12} /></View>}
     {notice && <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 6, paddingHorizontal: wide ? 0 : 4 }}>
       <View style={{ paddingTop: 3 }}><Icon name="TriangleAlert" size={12} color={c.statusWarning} /></View>
       <Text style={[t.meta, { flex: 1, color: c.statusWarning }]}>{notice}</Text>

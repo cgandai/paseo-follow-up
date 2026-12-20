@@ -47,6 +47,18 @@ export const FEATURES = [
     ],
   },
   {
+    // Off by default (Tom, 2026-12-17: "just make it all configurable and off by default, for example I have no need
+    // for the issues page"). Off: no Issues tab, no triage tools, zero GitHub issue reads (invariant 1012).
+    id: "issues", label: "Issue triage", category: "reviewers", store: "display", field: "enable_issues", default: false,
+    does: "An Issues tab on the Pull requests page: a repository's open issues, one key per decision (yours, duplicate, not planned, done, to an agent), each with Undo.",
+    off: "Off: no Issues tab, no triage tools for agents, and nothing about issues is read from GitHub. Settings and past decisions are kept.",
+    tools: ["triage_issues", "decide_issue"],
+    gates: [
+      { id: "issues:read", kind: "background", where: "index.server.ts", guards: ["(await issueTriage()).read("], what: "the Issues tab's read of a repository's issues, and every decision and Undo (IssueTriage asks it before each)" },
+      { id: "issues:tab", kind: "surface", where: "client/prs.tsx", what: "the Pull requests page's Issues tab" },
+    ],
+  },
+  {
     // Shown as "Sources" (setup by conversation); `compass` stays the internal id. A fresh install starts off, written
     // once at its first start (server/source-setup.ts freshDefault), and turning a source on turns it on.
     id: "compass", label: "Sources", category: "brief", store: "display", field: "enable_compass", default: true,
@@ -119,6 +131,15 @@ export const FEATURES = [
       { id: "task-links:link", kind: "background", where: "index.server.ts", what: "linking a new agent to the task its first message names" },
       { id: "task-links:tools", kind: "data", where: "index.server.ts", what: "a linked agent's register_pr and update_obligation" },
       { id: "task-links:line", kind: "data", where: "index.server.ts", what: "the open task ids the agent hook reads for its no-task-id line" },
+    ],
+  },
+  {
+    id: "task-movers", label: "What moves a task", category: "agents", store: "agents", field: "enable_task_movers", default: true,
+    does: "A task's line says what is moving it now: the agent at work below its owner, a PR's checks, your answer, or how long ago it stopped.",
+    off: "Off: a task's line names only the agent recorded on it, as before.",
+    tools: [],
+    gates: [
+      { id: "task-movers:rows", kind: "data", where: "index.server.ts", what: "what moves each task, read with the agent list, and the lines that say it" },
     ],
   },
   {
