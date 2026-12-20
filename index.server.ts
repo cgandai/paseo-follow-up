@@ -2104,7 +2104,7 @@ export default function contribute(server: PluginServerContext) {
     return inbound.reply(chatId, text, `${actorBy(actor)}:${key}`, target);
   });
 
-  // The Slack channel (docs/channels.md#slack): off by default (shared/features.mjs `slack`, invariant SLACKOFF). Off:
+  // The Slack channel (docs/channels.md#slack): off by default (shared/features.mjs `slack`, invariant 1110). Off:
   // the module never loads and nothing of the line is read or connected. On: one Socket Mode connection while both
   // tokens are kept; its state lives in slack/ and only the line reads it.
   let slackKept: import("./server/slack").SlackChannel | null = null;

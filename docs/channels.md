@@ -277,7 +277,7 @@ Telegram is untouched, and both lines can run at once.
 ### Off by default
 
 The line is a feature switch, `slack` (Display `enable_slack`, off), per machine: the tokens are kept on the host that
-connected, so the switch is never copied to another host. While it is off (invariant SLACKOFF,
+connected, so the switch is never copied to another host. While it is off (invariant 1110,
 `slack-off-means-zero`) there is no Slack section in Settings, agents are not offered `slack_status` or `slack_act` (a
 call by name gets the switch's words), and the worker never loads `server/slack*.ts`, reads `slack/` or calls Slack.
 Turning it on starts the connection when the tokens are there; turning it off closes it. The kept tokens and the
@@ -312,7 +312,7 @@ issue. Disconnect deletes them.
 
 ### One user
 
-The line answers exactly one member of one workspace (invariant SLACKONE, `slack-answers-one-user`, `slackSenderIs` in
+The line answers exactly one member of one workspace (invariant 1110.2, `slack-answers-one-user`, `slackSenderIs` in
 `shared/slack.ts`): the member id set in Settings or with `slack_act` `user` (in Slack: their profile, the menu, Copy
 member ID), in the workspace `auth.test` named, in a DM with the app. Anything else (another member, another
 workspace, a channel or group DM, a bot, an edit) gets no reply and no processing; only `dropped` counts it. Before a

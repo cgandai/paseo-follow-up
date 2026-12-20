@@ -1,4 +1,4 @@
-// The Slack channel (docs/channels.md#slack): connect from secret files, the one-user rule (invariant
+// The Slack channel (docs/channels.md#slack): connect from secret files, the one-user rule (invariant 1110.2,
 // `slack-answers-one-user`), status, disconnect. Against a local fake; every id, name and token is invented.
 import test from "node:test";
 import assert from "node:assert/strict";

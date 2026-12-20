@@ -1,4 +1,4 @@
-// slack-off-means-zero (invariant SLACKOFF): the Slack line starts off. While it is off, the worker never loads the
+// slack-off-means-zero (invariant 1110): the Slack line starts off. While it is off, the worker never loads the
 // line's modules, reads its files or calls Slack, agents are not offered its tools, and a call by name gets the
 // switch's words. Turning it on starts the line; turning it off stops it.
 import test from "node:test";
