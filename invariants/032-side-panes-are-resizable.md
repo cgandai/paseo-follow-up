@@ -1,7 +1,7 @@
 32. **Side panes are resizable** (`side-panes-are-resizable`). Every desktop layout that puts a pane beside a
    flexible one draws it through `ResizableSplit` (`client/split.tsx`): a divider the developer drags (or moves with
    the arrow keys; Enter or double-click resets), clamped so both sides stay usable, its width a fraction of the split
-   so it carries across window sizes. Every divider's share is a Display field (`SPLIT_FIELDS`, `every-divider-is-saved`):
+   so it carries across window sizes. Every divider's share is a Display field (`SPLIT_FIELDS`, invariant 1115):
    Home's right pane is `home_detail_fraction`, so `display_settings` reads it and `set_display` sets it (agent parity). A drag updates the width locally and saves
    once, on release. Phones keep their stacked layout and draw no handle. A fixed layout stays only in
    `client/pane-allowlist.ts`, with why it isn't a pane (the wide workspace view's two columns scroll together).
