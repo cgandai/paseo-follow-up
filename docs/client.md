@@ -1267,7 +1267,8 @@ Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332, 33
 
 ### One row
 
-Display `enable_one_sidebar_row` (off by default; `one-sidebar-row`, `client/one-row.tsx`) swaps the four items for
+Display `sidebar_rows` (unset is one row, the default since 2.9.1; `"four"` keeps four; `one-sidebar-row`,
+`client/one-row.tsx`) swaps the four items for
 one. Follow-up's own item (`follow-up-overview`, the same id, so Paseo keeps its place and its per-device hide) draws
 `OneSidebarRow`; Catch up's, Dispatch's and Pull requests' items are unregistered (`rowRegistered`), so Paseo's Show
 menu and Settings → Sidebar list one Follow-up item instead of four.

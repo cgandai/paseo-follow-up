@@ -7,7 +7,7 @@ import { text, type Theme } from "./kit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Text } from "./text";
 import { useText } from "./i18n";
-import { subscribeDisplay } from "./display-store";
+import { displayValues, subscribeDisplay } from "./display-store";
 import { FeatureBody, FeatureSwitch, featureOnNow, useFeatureOn } from "./features";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { PRS_ROW_POINTER, ROW_ICONS, ownedTitle, rowRegistered, sidebarBadges } from "../shared/sidebar-rows";
@@ -95,7 +95,7 @@ export function PrsSidebarRow(enter: (openScreen: PluginSidebarItemProps["openSc
 export function contributePrsRow(client: Pick<PluginClientContext, "addSidebarHeaderItem" | "rpc">, enter: (openScreen: PluginSidebarItemProps["openScreen"]) => void) {
   const row = sidebarVisibility(() => client.addSidebarHeaderItem({ id: "prs", title: ownedTitle(PRS_NAME), Component: PrsSidebarRow(enter) }));
   // With one row (one-sidebar-row) Pull requests is a button on Follow-up's row instead.
-  let values: Record<string, unknown> | null = null;
+  let values = displayValues() as Record<string, unknown> | null;
   const sync = () => row.set(rowRegistered("prs", { values, dispatch: false, prs: prsEntryShown(featureOnNow("prs")) }));
   // Whether the host has anything to list comes from the badge's read (no GitHub read: the worker answers from its
   // sign-in check). While the page isn't offered nothing else asks, so it asks again every BADGE_MS while visible.
