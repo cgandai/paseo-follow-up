@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "./atomic-write";
@@ -75,8 +76,11 @@ type Item = ChannelItem & {
 };
 /** A batch as it was first tried: a retry sends the same items under the same key. */
 type Batch = { key: string; target: ChannelTarget; items: Item[]; name: string };
-/** `lastAt`: the latest message's arrival; `prevAt`: the one before it (a stream, when they're close). */
-type Chat = { chatId: number; name: string; items: Item[]; to: ChannelTarget | null; lastAt: number; prevAt?: number; batches?: Batch[]; /** The developer's newest message here: what an answer quotes. */ lastMessageId?: number };
+/**
+ * `lastAt`: the latest message's arrival; `prevAt`: the one before it (a stream, when they're close). `sendNow`: a
+ * `/send` came while a voice note was being transcribed; the batch goes once it's in (issue #994).
+ */
+type Chat = { chatId: number; name: string; items: Item[]; to: ChannelTarget | null; lastAt: number; prevAt?: number; batches?: Batch[]; sendNow?: boolean; /** The developer's newest message here: what an answer quotes. */ lastMessageId?: number };
 type Thread = { chatId: number; messageId: number; target: ChannelTarget };
 type Sent = { key: string; chatId: number; messageId: number };
 type State = { version: 1; bot?: string | null; chats: Chat[]; seen: number[]; delivered: string[]; threads: Thread[]; sent: Sent[] };
@@ -158,6 +162,8 @@ export class TelegramInbound {
         : { updateId: m.updateId, messageId: m.messageId, at: m.at, kind: "text", text, state: "ready", target, bot });
       chat.prevAt = chat.lastAt;
       chat.lastAt = this.now();
+      // A /send kept for a transcript is over once nothing is transcribing: a message after it waits its quiet time.
+      if (chat.sendNow && !chat.items.some(i => i.state === "transcribing" && i.updateId !== m.updateId)) delete chat.sendNow;
       chat.lastMessageId = m.messageId;
       await this.save();
       return { kind: "item" as const, voice: !!voice };
@@ -224,7 +230,7 @@ export class TelegramInbound {
       // A button's label is outgoing text too (like the /to picker's): it passes the filter, and one it drops isn't offered.
       const rows = (await Promise.all(buttons.map(async row => (await Promise.all(row.map(async b => {
         const label = this.o.filter ? await this.o.filter(b.text) : b.text;
-        return label === null ? null : { text: label.slice(0, 60), callback_data: b.data };
+        return label === null ? null : { text: clipText(label, 60), callback_data: b.data };
       }))).filter(b => b !== null)))).filter(row => row.length);
       const markup = rows.length ? { reply_markup: { inline_keyboard: rows } } : {};
       const once = (body: string, html: boolean) => this.o.withApi(api => api.sendMessage(chatId, body, { ...(html ? { parse_mode: "HTML" as const } : {}), link_preview_options: { is_disabled: true }, ...quote, ...markup }));
@@ -298,7 +304,7 @@ export class TelegramInbound {
       const choices = (await this.o.targets()).slice(0, 8);
       // A button's label is outgoing text too: it passes the filter hook (redaction), and one it drops isn't offered.
       const labels = await Promise.all(choices.map(async c => this.o.filter ? await this.o.filter(c.label) : c.label));
-      const keyboard = [[{ text: "Assistant", callback_data: "to:assistant" }], ...choices.flatMap((c, i) => labels[i] === null ? [] : [[{ text: labels[i]!.slice(0, 60), callback_data: `to:${c.agentId}` }]])];
+      const keyboard = [[{ text: "Assistant", callback_data: "to:assistant" }], ...choices.flatMap((c, i) => labels[i] === null ? [] : [[{ text: clipText(labels[i]!, 60), callback_data: `to:${c.agentId}` }]])];
       await this.send(chatId, "Where should your messages go?", { reply_markup: { inline_keyboard: keyboard } });
       return;
     }
@@ -381,7 +387,7 @@ export class TelegramInbound {
     if (!chat?.items.length) return;
     const old = this.timers.get(chatId);
     if (old) clearTimeout(old);
-    const wait = delayMs ?? Math.max(0, chat.lastAt + this.waitFor(chat) - this.now());
+    const wait = delayMs ?? (chat.sendNow ? 0 : Math.max(0, chat.lastAt + this.waitFor(chat) - this.now()));
     const timer = setTimeout(() => { this.timers.delete(chatId); void this.flush(chatId, false); }, wait);
     (timer as { unref?: () => void }).unref?.();
     this.timers.set(chatId, timer);
@@ -408,7 +414,9 @@ export class TelegramInbound {
       const chat = s.chats.find(c => c.chatId === chatId);
       if (!chat) return { batches: [] as Batch[], early: false };
       const transcribing = chat.items.some(i => i.state === "transcribing");
-      const due = now || this.now() >= chat.lastAt + this.waitFor(chat);
+      // A /send that had to wait for a transcript is kept (saved), so the batch goes the moment the last one is in.
+      if (now && transcribing && !chat.sendNow) { chat.sendNow = true; await this.save(); }
+      const due = now || !!chat.sendNow || this.now() >= chat.lastAt + this.waitFor(chat);
       if (chat.items.length && !transcribing && due) {
         // Freeze the batches before their first try, saved: a retry sends the same items under the same key, and
         // messages that arrive meanwhile form the next batch (never a new key for words that may have gone already).
@@ -424,8 +432,11 @@ export class TelegramInbound {
         for (const b of out) b.key = `telegram:${botOf(b.items[0]) ?? "bot"}:${chatId}:${b.items[0].updateId}-${b.items[b.items.length - 1].updateId}`;
         chat.batches = [...(chat.batches ?? []), ...out];
         chat.items = [];
+        delete chat.sendNow;
         await this.save();
       }
+      // Nothing left to wait for (an unreadable note leaves nothing to send): a kept /send never rushes a later message.
+      if (!transcribing && chat.sendNow) { delete chat.sendNow; await this.save(); }
       return { batches: [...(chat.batches ?? [])], early: chat.items.length > 0 && !transcribing && !due };
     });
     for (const batch of plan.batches) {

@@ -34,13 +34,15 @@ async function open() {
   return { rows, shown, push, close };
 }
 
-test("332: the Catch up row shows by default under an owned title, and an unreadable switch keeps it", { timeout: 60_000 }, async () => {
+test("332: with four rows the Catch up row shows by default under an owned title, and a missing switch keeps it", { timeout: 60_000 }, async () => {
   const c = await open();
   try {
-    assert.equal(c.shown("catch-up"), 1, "registered at start");
+    assert.equal(c.shown("catch-up"), 0, "unread is the default, one row: Catch up is a button on Follow-up's row (one-sidebar-row)");
+    await c.push({ sidebar_rows: "four" });
+    assert.equal(c.shown("catch-up"), 1, "four rows: registered");
     assert.equal(c.rows.find(r => r.id === "catch-up")?.title, ownedTitle(MODE.name), "Paseo's Settings → Sidebar names the owner");
     assert.equal(c.rows.find(r => r.id === "new")?.title, `Follow-up: ${NEW_NAME}`);
-    await c.push({});
+    await c.push({ sidebar_rows: "four", home_sort: "recent" });
     assert.equal(c.shown("catch-up"), 1, "a document without the field keeps the row (unknown is not off)");
   } finally { c.close(); }
 });
@@ -48,13 +50,13 @@ test("332: the Catch up row shows by default under an owned title, and an unread
 test("332: each row's switch removes only its own row, live, and on brings back one", { timeout: 60_000 }, async () => {
   const c = await open();
   try {
-    await c.push({ enable_catch_up_sidebar_row: false });
+    await c.push({ sidebar_rows: "four", enable_catch_up_sidebar_row: false });
     assert.equal(c.shown("catch-up"), 0, "off: no Catch up row");
     assert.equal(c.shown("follow-up-overview"), 1, "Follow-up's row stays");
     assert.equal(c.shown("new"), 1, "Dispatch's row stays");
-    await c.push({ enable_catch_up_sidebar_row: true });
+    await c.push({ sidebar_rows: "four", enable_catch_up_sidebar_row: true });
     assert.equal(c.shown("catch-up"), 1, "on again: one row, never two");
-    await c.push({ showSidebar: false, enable_catch_up_sidebar_row: true });
+    await c.push({ sidebar_rows: "four", showSidebar: false, enable_catch_up_sidebar_row: true });
     assert.equal(c.shown("follow-up-overview"), 0, "Follow-up's row off");
     assert.equal(c.shown("catch-up"), 1, "Catch up is its own row: Home's off leaves it");
   } finally { c.close(); }
