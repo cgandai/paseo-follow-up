@@ -355,7 +355,22 @@ export function idleBudgetMb(value) {
 }
 
 /**
- * test:scale's worker peak budget (realistic seed), derived from CI's own distribution the same way. 2026-12-16 later
+ * test:scale's worker peak budget (realistic seed), derived from CI's own distribution the same way. 2026-12-19 (Tom
+ * Q336 12-19: re-measure a stale budget on today's code, "just have common sense"): 55 capped runs of main and PRs,
+ * every attempt, probe/* excluded, 2026-12-19 00:54 to 12-20 00:13 UTC (tests/fixtures/ci-judged-peak.txt,
+ * ci-peak-rss.txt): judged median 246 (SD 5.7, range 230-250), starts median 246 (SD 8.1, highest 258).
+ *   Why re-derived: v2.9.0-beta.12's publish (f44a0b6c, main) failed only on peak, 249 against 247.6, and 9 of these
+ *   55 runs read over 247.6. The level moved +2 (244 to 246, under PEAK_DRIFT_LIMIT_MB); the spread moved more: starts
+ *   now land in two groups in most runs (about 230 and 248; one run's five read 224-249), so a judged median falls to
+ *   230-239 when three starts land low (18 of 55) and sits at 244-250 otherwise. The low group only pulls a reading
+ *   down, like a settle in the idle window, so the budget takes the spread on the side it guards
+ *   (idle-budget-measures-the-side-it-guards): the judged medians' spread above their median, 1.5, held at 2.0 so no
+ *   judged peak CI read fails its own gate (gates-never-fail-their-own-readings: the highest two read 250). The
+ *   plain SD (5.7) would have made it 257.4, where a +10 MB step fails 1 run in 5. Budget 250: a +10 MB step fails
+ *   every run whose starts land high (judged 244-250 → 254-260) and 67 % of all runs (the fixture shifted; 75 % at
+ *   247.6, whose plain runs failed 16 %); the low group hides a step from one run at any budget, and main's
+ *   peakDriftVerdict reads the level. The 12-16 planted fixture's +10 MB runs (judged 251-256) are all still over it.
+ *   2026-12-16 later
  * (planted-steps-are-caught): the same 36 capped runs of 761939803 as the idle fixture: judged median 244 (SD 1.3, range
  * 241-247), starts median 244 (SD 5.2, highest 250). CI_PEAK_MEDIAN_SD_MB is 1.8, the median of five independent starts'
  * spread (medianSpreadMb), not the judged medians' own 1.3: here starts in one run don't share a level (the same-runner
@@ -395,8 +410,8 @@ export function idleBudgetMb(value) {
  * #283's pre-fix head (f76a3d2d), the last large regression, read 412-413; 2026-11-28's #386 (+13 MB) is the small one.
  * tests/scale-budget.test.ts checks these constants against the fixture (drift over 1 MB fails).
  */
-export const CI_PEAK_P50_MB = 244;
-export const CI_PEAK_SD_MB = 5.2;
+export const CI_PEAK_P50_MB = 246;
+export const CI_PEAK_SD_MB = 8.1;
 /**
  * CI_PEAK_MEDIAN_SD_MB: the spread of the judged peak, the median of PEAK_COLD_STARTS starts, read from CI's judged
  * medians (2026-12-09: 3.0; below). The budget is SPREAD_SDS of it over the median (341), so noise never fails. What one
@@ -416,11 +431,11 @@ export const CI_PEAK_SD_MB = 5.2;
  * unnoticed until runs failed at 339: peakDriftVerdict now watches main's level, as idleDriftVerdict does.
  * Earlier (2026-12-06): 210 starts, median 328, SD 4.1, judged spread 2.1 (medianSpreadMb), budget 336.4.
  */
-export const CI_PEAK_MEDIAN_SD_MB = 1.8;
+export const CI_PEAK_MEDIAN_SD_MB = 2;
 /** How many judged-median SDs the peak budget absorbs since the cap (2; SPREAD_SDS, 4, before): see the 2026-12-16 note above. */
 export const PEAK_SPREAD_SDS = 2;
 export const REALISTIC_PEAK_BUDGET_MB = CI_PEAK_P50_MB + PEAK_SPREAD_SDS * CI_PEAK_MEDIAN_SD_MB;
-/** One start's limit, for a probe that can read only one (scale-check --title-index): 4 sd of one start, 264.8. */
+/** One start's limit, for a probe that can read only one (scale-check --title-index): 4 sd of one start, 278.4. */
 export const ONE_START_PEAK_MB = CI_PEAK_P50_MB + SPREAD_SDS * CI_PEAK_SD_MB;
 /**
  * The peak is judged on several cold starts (peak-is-judged-on-several-cold-starts): test:scale starts the worker
