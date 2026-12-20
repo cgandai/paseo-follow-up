@@ -44,8 +44,8 @@ is working on now, and the Linear issues, Slack threads and docs it's about. It'
 sidebar, with your pinned workspaces on top and status counts you tap to filter. Display → Active hides workspaces
 idle for longer than a day, week or month, unless they need you. Filter to one project, or with several hosts to one
 host, and every list, count and Catch up shows only its work, with one quiet line saying how many need you elsewhere.
-Mark a workspace important and its rows lead Needs you. Follow-up can take one sidebar row instead of four, with
-buttons for Catch up, Dispatch, Pull requests and Settings (One row, in Settings → Chats & display), and on Paseo 0.21
+Mark a workspace important and its rows lead Needs you. Follow-up takes one sidebar row, with buttons for Catch up,
+Dispatch, Pull requests and Settings (turn One row off in Settings → Chats & display for four rows), and on Paseo 0.21
 Use Follow-up's view makes it the whole sidebar in one click.
 
 Running Paseo on more than one machine? Follow-up acts as one across them. Home, Catch up, the sidebar and every count

@@ -71,18 +71,24 @@ export function followUpRowActive(current: { screenId?: string; params?: unknown
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// One row instead of four (`one-sidebar-row`): Display `enable_one_sidebar_row`.
+// One row instead of four (`one-sidebar-row`): Display `sidebar_rows`, one row unless the developer chose four.
 
 type RowValues = {
-  enable_one_sidebar_row?: boolean; enable_follow_up_sidebar_row?: boolean; showSidebar?: boolean;
+  sidebar_rows?: string; enable_follow_up_sidebar_row?: boolean; showSidebar?: boolean;
   enable_catch_up_sidebar_row?: boolean; enable_new_sidebar_row?: boolean; enable_prs_sidebar_row?: boolean;
 } | null | undefined;
 /** What decides the rows: the Display document (null until read) and whether Dispatch and Pull requests are offered. */
 export type RowsInput = { values: RowValues | Record<string, unknown>; dispatch: boolean; prs: boolean };
 export type SidebarRowId = (typeof SIDEBAR_CARD_ROWS)[number]["id"];
 
-/** Unread or unset is four rows: only an explicit true makes one. */
-export const oneRowOn = (values: RowsInput["values"]): boolean => (values as RowValues)?.enable_one_sidebar_row === true;
+/** The One row switch: one row unless the developer chose four (2.9.1): unread and unset are the default, one row. */
+export const oneRowChosen = (values: RowsInput["values"]): boolean => (values as RowValues)?.sidebar_rows !== "four";
+/**
+ * What the sidebar shows: one row when chosen and Follow-up's own row is on. The one row is Follow-up's row; with it
+ * off there is nothing to hold the buttons, so the rows the developer kept on stay as rows (the default never hides
+ * them). The choice is kept and applies once Follow-up's row is back.
+ */
+export const oneRowOn = (values: RowsInput["values"]): boolean => oneRowChosen(values) && followUpRowOn(values as RowValues);
 
 const rowSwitches = ({ values, dispatch, prs }: RowsInput) => {
   const v = values as RowValues;

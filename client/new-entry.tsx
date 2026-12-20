@@ -11,7 +11,7 @@ import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plug
 import { OwnedSidebarRow } from "./sidebar-mark";
 import { useNewOpen } from "./new";
 import type { NewKey } from "./search-key";
-import { subscribeDisplay } from "./display-store";
+import { displayValues, subscribeDisplay } from "./display-store";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { ROW_ICONS, ownedTitle, rowRegistered } from "../shared/sidebar-rows";
 import { NEW_NAME } from "../shared/new-name";
@@ -37,12 +37,13 @@ export function NewSidebarRow(key: NewKey, enter: (openScreen: PluginSidebarItem
 /**
  * The row is optional (new-row-is-optional): it follows the Display switch `enable_new_sidebar_row`, registered while
  * on and removed while off, on every device the developer uses and live when an agent's set_display changes it. It
- * registers at once (the default, so most hosts never flash) and the first Display read removes it when off. Off
+ * registers at once as the last read (or, unread, the default: one row, so no row of its own) says, so most hosts
+ * never flash, and each Display read after that adds or removes it. Off
  * touches nothing else: Home's + New, ⌘K and New's key keep opening New.
  */
 export function contributeNewRow(client: Pick<PluginClientContext, "addSidebarHeaderItem">, key: NewKey, enter: (openScreen: PluginSidebarItemProps["openScreen"]) => void) {
   const row = sidebarVisibility(() => client.addSidebarHeaderItem({ id: "new", title: ownedTitle(NEW_NAME), Component: NewSidebarRow(key, enter) }));
-  row.set(true);
+  row.set(rowRegistered("new", { values: displayValues(), dispatch: featureOnNow("dispatch"), prs: false }));
   // The row shows while its own switch and Dispatch's (invariant 242) are both on; either one off removes it.
   // With one row (one-sidebar-row) Dispatch is a button on Follow-up's row instead.
   const off = subscribeDisplay(values => row.set(rowRegistered("new", { values, dispatch: featureOnNow("dispatch"), prs: false })));

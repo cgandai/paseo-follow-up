@@ -19,12 +19,19 @@
 - **The Follow-up sidebar row** is the Display field `enable_follow_up_sidebar_row` (2.9; 2.8 called it `showSidebar`).
   The host moves a saved `showSidebar` to the new name once, on start (`followUpRowMigration`), every reader goes
   through `followUpRowOn`, and `set_display` still takes `showSidebar` for a release.
-- **One sidebar row** is the Display field `enable_one_sidebar_row` (off by default, one of yours in settings sync):
-  Follow-up's row with the other rows as buttons ([client.md](client.md#one-row)). Settings → Chats & display → In the
-  sidebar's One row switch writes it, disabled while Follow-up's row is off; `set_display` sets it with
-  `{ values: { enable_one_sidebar_row: true } }`.
+- **One sidebar row** is the Display field `sidebar_rows` (`"one"` or `"four"`; unset is one row, the default since
+  2.9.1; one of yours in settings sync): Follow-up's row with the other rows as buttons ([client.md](client.md#one-row)).
+  Settings → Chats & display → In the sidebar's One row switch writes it; while Follow-up's row is off the
+  sidebar shows the rows that are on and the choice waits for that row (`oneRowOn`, `oneRowChosen`);
+  `set_display` sets it with `{ values: { sidebar_rows: "four" } }`, and still takes 2.9.0's
+  `enable_one_sidebar_row` (true one, false four) for a release. 2.9.0's key had a schema default of false, which
+  Paseo wrote to disk on any Display save, so it couldn't tell a choice from the default; it is dropped on read.
 - **Booleans** use positive `enable_` names. Fields only ever gain defaults, so documents saved by older versions
   keep parsing.
+- **A new field has no schema default** (invariant 1107, `display-defaults-stay-unset`). Paseo's settings store saves the
+  schema's output, so a `.default()` is written to disk the first time any Display field is saved and can never be
+  changed later. A new field is `.optional()`, and its reader decides what unset means (`oneRowOn`, `followUpRowOn`,
+  `rankerEnabled`). `tests/display-defaults.test.ts` holds the fields that had a default before 2.9.1 to that list.
 - **Home's order** is the Display field `home_sort` (absent until first chosen, read as Priority), and **the sidebar
   view's** is `sidebar_sort` (2.6), so the sidebar can read Recent while Home reads Priority. Each surface's Display
   menu Sort writes only its own key, and each is the same on every device. The first client to read a document with
