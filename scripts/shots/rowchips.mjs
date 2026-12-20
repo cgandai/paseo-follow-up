@@ -56,7 +56,7 @@ async function rowChipShots({ shoot, out }) {
     // (the "+N" count's room) flipped a red PR chip in and out several times a second (2026-12-20). Sweep the list a
     // pixel at a time and watch each rail's state (hidden chips, "+N") for 24 frames after the first two: one change
     // at most, then still.
-    const flips = [];
+    const flips = [], unmeasured = [];
     for (let list = 460; list >= 300; list -= 1) {
       await page.locator('[data-testid="follow-up-home-split-side"]').evaluate((el, w) => el.style.setProperty("width", `${w}px`, "important"), Math.round((await page.locator('[data-testid="follow-up-home-split"]').boundingBox()).width - list));
       const seen = await page.evaluate(frames => new Promise(done => {
@@ -68,11 +68,14 @@ async function rowChipShots({ shoot, out }) {
         const tick = () => { if (n++ >= 2) out.push(snap()); if (out.length < frames) requestAnimationFrame(tick); else done(out); };
         requestAnimationFrame(tick);
       }), 24);
+      // A width where no rail was sampled measured nothing: it fails rather than passing empty.
+      if (!seen.length || seen.some(frame => !Object.keys(frame).length)) unmeasured.push(list);
       for (const id of Object.keys(seen[0] ?? {})) {
         const states = seen.map(s => s[id]); const changes = states.filter((x, i) => i && x !== states[i - 1]).length;
         if (changes > 1) flips.push({ list, row: id.slice(0, 40), changes, states: [...new Set(states)] });
       }
     }
+    check("every swept width measured the rails (no width passes with nothing sampled)", unmeasured.length === 0, { unmeasured: unmeasured.slice(0, 12), count: unmeasured.length });
     check("every rail settles: a row's chips change at most once at a width, then hold", flips.length === 0, { flips: flips.slice(0, 12), count: flips.length });
     // The edge width as frames (2026-12-20 before/after): the list at 305 px, where main flipped a red PR chip and "+1",
     // six frames apart, with each row's label, box and rail state (hidden chips / "+N") for the red boxes.

@@ -453,7 +453,7 @@ const RowTime = memo(function RowTime({ s, c, size, top = 0 }: { s: Workstream; 
  */
 /** The rail's least width once it says "+N": the gap and the count whole, so it never runs onto the time. */
 const morePx = (n: number): number => 6 + 8 * (1 + String(n).length) + 2;
-const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0 }: { s: Workstream; c: Colors; /** An Older row: chips at 60 %, like its glyph. */ dim?: boolean; /** The row's reserve beside the rail (`rowReserve`, no hold): the hold never takes it. */ reserve?: number }) {
+const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0, words = "" }: { s: Workstream; c: Colors; /** An Older row: chips at 60 %, like its glyph. */ dim?: boolean; /** The row's reserve beside the rail (`rowReserve`, no hold): the hold never takes it. */ reserve?: number; /** What the row draws beside the rail (title, line, word, mark): a change re-measures and resets the fit latch (a-fit-never-flips). */ words?: string }) {
   chipRails++;
   const chips = railChips(s);
   // Laid-out sizes live in refs: a rail re-renders only when the set of chips it hides changes (invariant 200's cost).
@@ -467,7 +467,9 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0 }: { s:
   const chipEls = useRef<unknown[]>([]);
   // a-fit-never-flips: folding a chip widens the rail by the count's room ("+N", `least`), so the next measure can ask
   // for the chip back, which narrows the rail again. The latch keeps the folded side of such a pair until the row's
-  // own width (the rail's parent, which no fit changes) or the row's words change.
+  // own width (the rail's parent, which no fit changes), what it draws beside the rail (`words`, which a search hit or a
+  // shown title changes without the sig) or the chips' own widths (they keep their layout when folded, so only the
+  // Interface size or the font moves them) change.
   const latch = useRef(fitLatch());
   const refit = useCallback(() => {
     const rect = (el: unknown) => (el as { getBoundingClientRect?: () => { left: number; top: number; width: number } } | null)?.getBoundingClientRect?.() ?? null;
@@ -475,9 +477,12 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0 }: { s:
     const live = wrap ? boxesWithin(wrap, chips.map((_, i) => rect(chipEls.current[i]))) : null;
     const asked = [...hiddenChips(chips.map((_, i) => live?.[i] ?? boxes.current[i] ?? null), wrap ? wrap.width : width.current)].join(",");
     const row = Platform.OS === "web" ? rect((railEl.current as { parentElement?: unknown } | null)?.parentElement) : null;
-    const at = `${s.sig}|${!!s.pr}|${Math.round(row ? row.width : Dimensions.get("window").width)}`;
+    // Only numbers reach the key: a stand-in layout or Dimensions (a test renderer's, an older host's) never throws here.
+    const px = (v: unknown): number => typeof v === "number" && Number.isFinite(v) ? Math.round(v) : 0;
+    const own = chips.map((_, i) => px(live?.[i]?.width ?? boxes.current[i]?.width)).join(",");
+    const at = `${s.sig}|${!!s.pr}|${words}|${own}|${px(row ? row.width : (Dimensions as { get?: (k: string) => { width?: unknown } } | undefined)?.get?.("window")?.width)}`;
     setHiddenKey(drawn => settleFit(latch.current, at, drawn, asked, foldsMore));
-  }, [chips.length, s.sig, !!s.pr]);
+  }, [chips.length, s.sig, !!s.pr, words]);
   const box = useCallback((i: number, b: { x: number; y: number; width: number }) => { boxes.current[i] = { x: b.x, y: b.y, width: b.width }; refit(); }, [refit]);
   if (chips.length === 0) return null;
   const hidden = new Set(hiddenKey ? hiddenKey.split(",").map(Number) : []);
@@ -498,7 +503,7 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0 }: { s:
     {hidden.size > 0 && <Text testID="follow-up-row-chips-more" style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: 11 }}>+{hidden.size}</Text>}
   </View>;
   // Show › Pull request off hands the rail a copy without the PR and the same sig, so the PR's presence counts too.
-}, (a, b) => a.s.sig === b.s.sig && !!a.s.pr === !!b.s.pr && a.c === b.c && a.dim === b.dim);
+}, (a, b) => a.s.sig === b.s.sig && !!a.s.pr === !!b.s.pr && a.c === b.c && a.dim === b.dim && a.words === b.words);
 
 /** The age on the right. It re-renders on the shared minute clock without touching its row. */
 export function Age({ iso, c, size = 12 }: { iso: string | null; c: Colors; size?: number }) {
@@ -668,7 +673,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
         </Text>
       </View>
       {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight reserve={rowReserve({ title: titleText, word: leads(s.group) ? s.word : null, mark: null, rail: railChips(rail).length > 0, holds: railHolds(rail), sendNow: !!sendNow, read: !!readChip }, scale)} />}
-      <ChipRail s={rail} c={c} dim={older} reserve={rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: true, sendNow: !!sendNow, read: !!readChip }, scale)} />
+      <ChipRail s={rail} c={c} dim={older} words={[titleText, lineText(s, hit), !via && leads(s.group) ? s.word : "", via ? "" : runningMark(s) ?? ""].join("\u0000")} reserve={rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: true, sendNow: !!sendNow, read: !!readChip }, scale)} />
       {sendNow}
       {readChip && <ReadPill c={c} label={`Mark read: ${titleText}`} onPress={() => onChip!(s, readChip)} />}
     </View>{detail?.meta && <View style={{ paddingRight: 40 }}><MetaLine d={detail} chips={[]} c={c} touch={false} dim={older} /></View>}
