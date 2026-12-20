@@ -179,7 +179,7 @@ export const githubIssueUrl = (repo: string, number: number | string) => `https:
 export const graphiteUrl = (repo: string, number: number | string) => `https://app.graphite.com/github/pr/${repo}/${number}`;
 /**
  * What Copy link copies (the PR page's button, its Mod+Shift+C, the row menu): Graphite's page where the repository
- * ships through Graphite (the row's `graphite`, its Shipping PRs workflow), with GitHub's as Copy GitHub URL beside it;
+ * ships through Graphite (the row's `graphite`, its Shipping PRs workflow), with GitHub's as Copy GitHub link in the menu;
  * anywhere else the PR's own page and no second copy.
  */
 export function copyLinks(p: { repo: string; number: number; url: string; graphite?: boolean }): { url: string; github: string | null } {

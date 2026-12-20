@@ -56,16 +56,20 @@ export function stackCopy(prs: readonly StackPr[]): { text: string; html: string
   return { text, html };
 }
 
+/** The first copy item's name (copyLinks): Copy Graphite link where the repository ships through Graphite, else Copy link. */
+export const copyLinkLabel = (graphite: boolean) =>
+  graphite ? "needsYou.rowActions.copyGraphiteLink" as const : "needsYou.rowActions.copyLink" as const;
+
 export function prRowMenu({ row, workspace, dispatch, noHover = false }: PrMenuInput): RowMenuItem[] {
   const p = row.pr;
   const site = changeNoun([p.repo]).site;
   const links = copyLinks(p);
   const items: RowMenuItem[] = [
     { key: "open", action: "pr_open", label: `Open on ${site}`, icon: "ExternalLink", arg: p.url },
-    { key: "copy", action: "pr_copy_link", label: english("needsYou.rowActions.copyLink"), icon: "Link", arg: links.url },
+    { key: "copy", action: "pr_copy_link", label: english(copyLinkLabel(!!links.github)), icon: "Link", arg: links.url },
   ];
-  // A repository that ships through Graphite: Copy link copies Graphite's page, and GitHub's is one item below.
-  if (links.github) items.push({ key: "copy-github", action: "pr_copy_github_link", label: english("needsYou.rowActions.copyGithubUrl"), icon: "Copy", arg: links.github });
+  // A repository that ships through Graphite: Copy Graphite link first, and Copy GitHub link one item below.
+  if (links.github) items.push({ key: "copy-github", action: "pr_copy_github_link", label: english("needsYou.rowActions.copyGithubLink"), icon: "Copy", arg: links.github });
   if (workspace) items.push({ key: "workspace", action: "pr_open_workspace", label: "Open workspace", icon: "PanelRightOpen", arg: p.workspace });
   else if (dispatch) items.push({ key: "send", action: "pr_send_agent", label: "Send to an agent", icon: "Bot", hint: sendWords(row), arg: sendWords(row) });
   // Rerun failed checks (invariant 476): anyone's PR with failed checks, given write access; the rule pr_batch refuses by.

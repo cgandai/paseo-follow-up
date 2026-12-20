@@ -91,7 +91,7 @@ Hover a PR link anywhere in Follow-up to preview it beside what you're reading: 
 description. Group the page by stack to see each stack as one card with its progress, what holds it and one Merge.
 Merge uses your repository's merge queue on GitHub and Graphite, and each PR shows its place in it. Rerun failed checks
 from any PR's row, its Needs you card or a whole selection; a cancelled check never reads as failed. ⌘⇧C copies the
-open PR's link: its Graphite page where the repository ships through Graphite, with Copy GitHub URL beside it.
+open PR's link: its Graphite page where the repository ships through Graphite, with Copy GitHub link in its menu.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-prs-dark.png">

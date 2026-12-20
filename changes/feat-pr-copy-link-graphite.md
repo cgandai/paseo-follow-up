@@ -1,2 +1,2 @@
 - On the Pull requests page, ⌘⇧C (Ctrl+Shift+C) copies the open PR's link.
-- In a repository that ships through Graphite, Copy link copies the PR's Graphite page, and Copy GitHub URL sits beside it.
+- In a repository that ships through Graphite, Copy Graphite link copies the PR's Graphite page, and Copy GitHub link sits in the PR's menu.

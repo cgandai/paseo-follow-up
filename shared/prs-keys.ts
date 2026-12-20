@@ -6,6 +6,8 @@
 import type { ListKeyEvent } from "./list-keys";
 import { batchOf, type BatchAction, type Inbox } from "./pr-inbox";
 import { prRef } from "./forge";
+import { english } from "./i18n";
+import { copyLinkLabel } from "./pr-menu";
 
 export type PrsKeyAction = "search" | "walk" | "edge" | "section" | "open" | "select" | "extend" | "merge" | "approve" | "comment" | "box" | "close" | "clear" | "copy" | "keys";
 
@@ -29,7 +31,7 @@ export const PRS_KEYS: readonly { key: string; what: string; action: PrsKeyActio
   { key: "B", what: "Draw a box on the image", action: "box", combos: ["B"], when: "image" },
   // The open PR's link, else the cursor's row's (2026-12-20): Copy link's own URL (Graphite's where the repository ships
   // there) and its toast. The page's one modifier key, a combo Paseo doesn't bind (PASEO_BOUND).
-  { key: "⌘⇧C", what: "Copy its link", action: "copy", combos: ["Cmd+Shift+C", "Ctrl+Shift+C"], when: "target" },
+  { key: "⌘⇧C", what: "Copy link", action: "copy", combos: ["Cmd+Shift+C", "Ctrl+Shift+C"], when: "target" },
   { key: "Esc", what: "Close the pane", action: "close", combos: ["Escape"], when: "pane" },
   { key: "Esc", what: "Clear the selection", action: "clear", combos: ["Escape"], when: "selection" },
   { key: "/", what: "Search the list", action: "search", combos: ["/"], when: "rows" },
@@ -112,6 +114,7 @@ export type PrsKeysState = {
   /** A description image is open in the pane's viewer: B draws a box on it. */ image?: boolean;
   /** The cursor's row when nothing is selected (M and A name it). */
   cursor: string | null;
+  /** ⌘⇧C's PR (the pane's, else the cursor's) ships through Graphite: the key reads Copy Graphite link, as its button. */ graphite?: boolean;
 };
 
 /**
@@ -134,6 +137,7 @@ export function prsKeysSheet(s: PrsKeysState): { title: string; keys: { key: str
     }
   };
   const named = (k: typeof PRS_KEYS[number]) => {
+    if (k.action === "copy") return english(copyLinkLabel(!!s.graphite));
     const b = k.action === "merge" ? s.merge : k.action === "approve" ? s.approve : null;
     if (!b) return k.what;
     return s.selected > 0 ? b.label : `${k.what} ${b.keys.length === 1 ? prRef(b.keys[0]!) : `${b.keys.length}`}`;

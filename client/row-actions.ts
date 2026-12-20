@@ -244,7 +244,7 @@ export type PrMenuTarget = {
 export function runPrAction(item: Pick<RowMenuItem, "action" | "arg">, p: PrMenuTarget, t: Tr = english): Promise<boolean> {
   switch (item.action) {
     case "pr_open": return runAction({ label: t("needsYou.rowActions.open"), run: async () => p.openLink(p.url), success: null });
-    // The item's own URL (copyLinks): Graphite's page where the repository ships there, GitHub's on Copy GitHub URL.
+    // The item's own URL (copyLinks): Graphite's page where the repository ships there, GitHub's on Copy GitHub link.
     case "pr_copy_link": return runAction(copyLinkSpec(item.arg ?? p.url, t));
     case "pr_copy_github_link": return runAction(copyLinkSpec(item.arg ?? p.url, t));
     case "pr_send_agent": return runAction({ label: t("needsYou.rowActions.sendToAnAgent"), run: async () => openNew({ source: p.url, note: item.arg }), success: null });

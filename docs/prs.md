@@ -969,13 +969,16 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   backticks and backslashes escaped; the counts left out when unknown), with the same list as links in `text/html`
   for Slack and Linear (`copyStack`, `copyRich` in `client/row-actions.ts`, the one path every Copy stack takes, the stack card's and the rail's). It
   only copies; agents read the stack from `pr_inbox`.
-- **Copy link** on the PR page (`CopyLinkButtons`, in the head beside Open on GitHub, in `PrPane` and `LinkedPane`;
-  its tooltip names ⌘⇧C): the row menu's own copy (`copyPrLink`, quiet: no success toast, which covered the list's
+- **Copy link** on the PR page (`PaneCopyLink`, the head's one copy button beside Open on GitHub, in `PrPane` and
+  `LinkedPane`; its tooltip names ⌘⇧C): the row menu's own copy (`copyPrLink`, quiet: no success toast, which covered the list's
   header at 1440), then a check and the label "Link copied" for a moment, announced to screen readers; a failed copy
   still toasts.
 - **Graphite's link** (2026-12-20): in a repository whose Shipping PRs workflow is Graphite (the row's `graphite`,
-  set by the worker from `PrWorkflowService.workflow`), Copy link, the row menu's Copy link and ⌘⇧C copy the PR's
-  Graphite page, and Copy GitHub URL (`pr_copy_github_link`, and a button beside Copy link) copies GitHub's.
+  set by the worker from `PrWorkflowService.workflow`), the copy is named Copy Graphite link (`copyLinkLabel`: the row
+  menu, the head's button and its tooltip, the keys sheet) and it and ⌘⇧C copy the PR's Graphite page; Copy GitHub
+  link (`pr_copy_github_link`) is the next row menu item, so the pane's ⋯ menu has it too; the head keeps one copy
+  button, since two look-alike icons need their tooltips to be told apart. A PR opened from a link the list doesn't
+  hold has no ⋯ menu, so only its Graphite link.
   `copyLinks` in `shared/forge.ts` picks the two, and `graphiteUrl` there is the one spelling of Graphite's URL. A PR
   opened from a link the list doesn't hold follows the link (`keyCopyLinks`). GitLab, Forgejo and GitHub repositories
   without Graphite copy their own page, with no second item. `pr_inbox` gives agents `graphiteUrl` beside `url` on

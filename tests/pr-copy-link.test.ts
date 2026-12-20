@@ -27,16 +27,18 @@ test("copy-link: a Graphite repository copies Graphite's page first and GitHub's
   assert.deepEqual(copyLinks(gitlab), { url: gitlab.url, github: null });
 });
 
-test("copy-link: the row menu's Copy link copies Graphite's page, with Copy GitHub URL beside it, only in a Graphite repository", () => {
+test("copy-link: a Graphite repository's row menu reads Copy Graphite link then Copy GitHub link; others keep Copy link", () => {
   const items = prRowMenu({ row: rowOf(viaGraphite), workspace: false, dispatch: true });
   const at = items.findIndex(i => i.action === "pr_copy_link");
   assert.equal(items[at]!.arg, graphiteUrl("acme/app", 42));
-  assert.equal(items[at + 1]!.action, "pr_copy_github_link", "Copy GitHub URL sits right after Copy link");
-  assert.equal(items[at + 1]!.label, "Copy GitHub URL");
+  assert.equal(items[at]!.label, "Copy Graphite link");
+  assert.equal(items[at + 1]!.action, "pr_copy_github_link", "Copy GitHub link sits right after Copy Graphite link");
+  assert.equal(items[at + 1]!.label, "Copy GitHub link", "link, not URL, as every other copy item");
   assert.equal(items[at + 1]!.arg, viaGraphite.url);
   for (const p of [plain, gitlab]) {
     const its = prRowMenu({ row: rowOf(p), workspace: false, dispatch: true });
     assert.equal(its.find(i => i.action === "pr_copy_link")!.arg, p.url);
+    assert.equal(its.find(i => i.action === "pr_copy_link")!.label, "Copy link");
     assert.ok(!its.some(i => i.action === "pr_copy_github_link"), `${p.repo}#${p.number} has no second copy`);
   }
   assert.ok((PR_MENU_ACTIONS as readonly string[]).includes("pr_copy_github_link"));
@@ -63,10 +65,13 @@ test("copy-link: Cmd+Shift+C (Ctrl+Shift+C) is the page's copy key, a combo Pase
   const k = PRS_KEYS.find(x => x.action === "copy")!;
   const paseo = new Set(normalizeCombos(PASEO_BOUND));
   for (const c of normalizeCombos(k.combos)) assert.ok(!paseo.has(c), `${c} is Paseo's`);
-  const sheet = (pane: boolean, cursor: string | null) => prsKeysSheet({ rows: 2, sections: 1, pane, selected: 0, merge: null, approve: null, cursor }).flatMap(s => s.keys).map(x => x.what);
-  assert.ok(sheet(true, null).includes(k.what), "with a PR open");
-  assert.ok(sheet(false, "acme/app#41").includes(k.what), "on the cursor's row");
-  assert.ok(!sheet(false, null).includes(k.what), "nothing to copy, not listed");
+  const sheet = (pane: boolean, cursor: string | null, graphite = false) => prsKeysSheet({ rows: 2, sections: 1, pane, selected: 0, merge: null, approve: null, cursor, graphite }).flatMap(s => s.keys).map(x => x.what);
+  assert.ok(sheet(true, null).includes("Copy link"), "with a PR open");
+  assert.ok(sheet(false, "acme/app#41").includes("Copy link"), "on the cursor's row");
+  assert.ok(!sheet(false, null).includes("Copy link"), "nothing to copy, not listed");
+  // The key names what its button names: Copy Graphite link for a PR whose repository ships through Graphite.
+  assert.ok(sheet(true, null, true).includes("Copy Graphite link"));
+  assert.ok(!sheet(true, null, true).includes("Copy link"));
 });
 
 test("copy-link: with the pane open the key presses the pane's own Copy link (its Copied state, no toast over the header)", async () => {
@@ -76,4 +81,14 @@ test("copy-link: with the pane open the key presses the pane's own Copy link (it
   assert.equal(src.match(/copyPulse=\{copyPulse\}/g)?.length, 3, "PrPane, LinkedPane and the linked PrPane get it");
   assert.match(src, /useEffect\(\(\) => \{ if \(pulse === seen\.current\) return; seen\.current = pulse; press\(\); \}/, "the button presses itself on a bump");
   assert.match(src, /void copyPrLink\(link, tr\);/, "a cursor row with no pane copies with the row menu's toast");
+});
+
+test("copy-link: the pane's head has one copy button named as the menu's first copy; Copy GitHub link lives in its ⋯ menu", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile("client/prs.tsx", "utf8");
+  const body = src.slice(src.indexOf("function PaneCopyLink("), src.indexOf("function LinkedPane("));
+  assert.equal(body.match(/<CopyLinkButton /g)?.length, 1, "one button: two look-alike icons can't be told apart without a tooltip");
+  assert.match(body, /tr\(copyLinkLabel\(!!links\.github\)\)/, "Copy Graphite link or Copy link, as the row menu (copyLinkLabel)");
+  assert.doesNotMatch(src, /copyGithubLink/, "Copy GitHub link is the row menu's item, which the pane's ⋯ menu draws");
+  assert.match(src, /graphite: !!copyTarget\(\)\?\.github/, "the keys sheet names the key as its button");
 });
