@@ -8382,7 +8382,8 @@ const kit = {
   writeCardFixtures,
   writeDialogFit,
 };
-for (const scene of SCENES) scene.init(kit);
+// A scene's init may start what the daemon must know before it starts (a fake server's port): it is awaited.
+await Promise.all(SCENES.map(scene => scene.init(kit)));
 
 try {
   await Promise.all([home, plugin, fixture, bin, out].map(p => fs.mkdir(p, { recursive: true })));

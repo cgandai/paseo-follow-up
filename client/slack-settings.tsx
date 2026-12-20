@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { ScrollView, SettingsCard, SettingsSection, copyText } from "@getpaseo/plugin/client/ui";
+import { SettingsCard, SettingsSection, copyText } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRoutedRpc as useRpc } from "./fleet";
+import { useRoutedRpc } from "./fleet";
+import { ScrollView } from "./keyboard";
 import { Text } from "./text";
 import { Field } from "./field";
 import { Button, SubmitScope, errorText, text, type Theme } from "./kit";
@@ -41,7 +42,7 @@ export function slackStatusLine(s: SlackStatus | null | undefined, tr: ReturnTyp
 export function SlackSettings({ theme, compact }: { theme: Theme; compact: boolean }) {
   const tr = useText(); const c = theme.colors; const t = text(c, compact);
   const on = useFeature("slack").on;
-  const read = useRpc(slackStatusRpc); const act = useRpc(slackActRpc); const ask = useRpc(overseerAskRpc);
+  const read = useRoutedRpc(slackStatusRpc); const act = useRoutedRpc(slackActRpc); const ask = useRoutedRpc(overseerAskRpc);
   const cache = useQueryClient();
   const [askedAt, setAskedAt] = useState<number | null>(null);
   const status = useQuery({
