@@ -170,10 +170,10 @@ export const displayPreferences = defineSettings({
     // `issues`), and its settings (repositories, what the queue holds, labels, which decisions show, look-alikes) are
     // the developer's own, saved here so every device and agent reads the same (set_display takes them).
     enable_issues: z.boolean().default(false),
+    issue_triage: triageSettingsSchema.optional(),
     // 2.10 (shared/features.mjs `slack`): the Assistant on Slack, off by default. Per machine: the line's tokens are
     // kept on the host that connected it, so the switch is never copied to another host.
     enable_slack: z.boolean().default(false),
-    issue_triage: triageSettingsSchema.optional(),
     // 2.9 (one-sidebar-row): one sidebar row instead of four. Follow-up's own row carries a button for each other row
     // that is on (Dispatch, Catch up, Pull requests) and Settings; the other rows are not registered. Off by default.
     enable_one_sidebar_row: z.boolean().default(false),
