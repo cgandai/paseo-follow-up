@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { displayPreferences } from "../shared/display";
 
 /**
- * display-defaults-stay-unset: Paseo's settings store saves the Display schema's output, defaults filled in, on every
+ * display-defaults-stay-unset (invariant 1107): Paseo's settings store saves the Display schema's output, defaults filled in, on every
  * write of any field. A field with a `.default()` is therefore on disk for every developer who ever saved anything,
  * and a stored value can't tell their choice from the default, so the default can never be changed later (2.9.0's
  * `enable_one_sidebar_row: false`). A new Display field is `.optional()` and its reader says what unset means.

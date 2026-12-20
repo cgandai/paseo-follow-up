@@ -177,7 +177,7 @@ export const displayPreferences = defineSettings({
     issue_triage: triageSettingsSchema.optional(),
     // 2.9 (one-sidebar-row): one sidebar row instead of four. Follow-up's own row carries a button for each other row
     // that is on (Dispatch, Catch up, Pull requests) and Settings; the other rows are not registered. 2.9.1: one row is
-    // the default, so no default here (invariant `display-defaults-stay-unset`): unset reads "one" (`oneRowOn`), and
+    // the default, so no default here (invariant 1107, `display-defaults-stay-unset`): unset reads "one" (`oneRowOn`), and
     // only the developer's choice is ever stored. 2.9.0's `enable_one_sidebar_row` had `.default(false)`, which Paseo
     // wrote to disk on any Display save, chosen or not; it is no longer a key, so zod drops it on read.
     sidebar_rows: z.enum(SIDEBAR_ROWS).optional(),
