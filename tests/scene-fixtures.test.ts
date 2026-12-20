@@ -93,3 +93,15 @@ test("scene fixtures: a card in a finished turn is reached by opening the turn, 
 function loadScenesFiles(): string[] {
   return readdirSync("scripts/shots").filter(f => f.endsWith(".mjs") && f !== "index.mjs").map(f => `scripts/shots/${f}`);
 }
+
+test("scene fixtures: new's Dispatch shots keep their wide copies, and a repeated drive changes nothing it depends on", () => {
+  // 2026-12-20 (#1046 review): fail-worktree, fail-agent and new-row-off/on skipped the wide re-drive (noWide), so a
+  // default --wide run drew no wide copy of them. A re-drive is safe when the Undo row's shot comes before the failed
+  // dispatches (Home shows the newest 3) and the switch shots set the switch to a state instead of flipping it.
+  const text = readFileSync("scripts/shots/new.mjs", "utf8");
+  assert.doesNotMatch(text, /noWide/, "every desktop shot in new.mjs keeps its wide copy");
+  const at = (s: string) => text.indexOf(s);
+  assert.ok(at('name("home-row")') >= 0 && at('name("home-row")') < at('name("fail-worktree")'), "home-row is shot before the failed dispatches");
+  assert.match(text, /setRowSwitch\(page, false\)/, "new-row-off sets the switch off");
+  assert.match(text, /setRowSwitch\(page, true\)/, "new-row-on sets the switch on");
+});
