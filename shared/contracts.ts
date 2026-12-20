@@ -82,7 +82,7 @@ export const listRpc = defineRpc({ name: "follow.list", input: lazySchema(() => 
   fingerprint: z.string().optional() })) });
 export const getRpc = defineRpc({ name: "follow.get", input: lazySchema(() => z.object({ workspaceId: idSchema })), output: lazySchema(() => z.object({ workspace: workspaceSchema.nullable(), revision: z.number().optional(), error: z.string().nullable() })) });
 const hitSchema = lazySchema(() => z.object({ ranges: z.array(z.array(z.tuple([z.number(), z.number()]))), via: z.object({ label: z.string(), text: z.string(), ranges: z.array(z.tuple([z.number(), z.number()])) }).nullable() }).nullable());
-const activityRowSchema = lazySchema(() => z.object({ key: z.string(), at: z.string(), icon: z.string(), tone: z.enum(["merged", "success", "warning", "danger", "muted"]), text: z.string(), detail: z.string().nullable(), took: z.string().nullable(), number: z.string().optional() }));
+const activityRowSchema = lazySchema(() => z.object({ key: z.string(), at: z.string(), icon: z.string(), tone: z.enum(["merged", "success", "warning", "danger", "muted"]), text: z.string(), detail: z.string().nullable(), took: z.string().nullable(), number: z.string().optional(), detailBy: z.literal("agent").optional() }));
 /**
  * One page of a workspace's Activity card (shared/history.ts activityPage): the timeline or the questions tab, searched
  * across every row on the worker (`query`), then [offset, offset + limit). follow.get carries only the newest settled
