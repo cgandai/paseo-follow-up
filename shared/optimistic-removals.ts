@@ -9,6 +9,7 @@
  * on the click, and a refused Undo hides it again. Home's "Nobody's on it" rows, which have no workspace, use the same
  * entries under `ISSUES` (withPendingIssues).
  */
+import { clipText } from "./clip-text";
 import { allNeeds, dismissPrint, type NeedItem } from "./attention";
 import { groupMembers, isGroupKey } from "./needs-group";
 import { DISMISS_REASON } from "./questions";
@@ -83,7 +84,7 @@ export function withPendingRemovals<T extends W>(w: T, pending: Pending, now = D
     try { items = allNeeds(out as unknown as Workspace, now); } catch { items = []; }
     // A group's Remove hides each of its members (alike-asks-are-one-row).
     const keys = new Set(rest.flatMap(k => isGroupKey(k) ? groupMembers(items, k).map(m => m.key) : [k]));
-    const add = items.filter(i => keys.has(i.key)).map(i => ({ key: i.key, print: safePrint(i, out), title: i.title.slice(0, 400), at, by: "developer" }));
+    const add = items.filter(i => keys.has(i.key)).map(i => ({ key: i.key, print: safePrint(i, out), title: clipText(i.title, 400), at, by: "developer" }));
     if (add.length) out = { ...out, dismissed: [...(out.dismissed ?? []).filter(d => !add.some(a => a.key === d.key)), ...add] };
   }
   return out;

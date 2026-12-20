@@ -1,3 +1,4 @@
+import { clipText } from "../shared/clip-text";
 import { prState } from "../shared/finished";
 import { createHash } from "node:crypto";
 import { withGithub } from "./github-usage";
@@ -47,7 +48,7 @@ export function parseLinearIssue(text: string): LinearIssue | null {
   try { j = JSON.parse(text); } catch { if (/not found|no issue|could not find/i.test(text)) return null; throw new Error("Linear returned an unreadable issue"); }
   if (!j || typeof j.title !== "string") return null;
   const priority = typeof j.priority?.name === "string" && j.priority.name !== "No priority" ? j.priority.name : null;
-  return { title: j.title.slice(0, 300), state: typeof j.status === "string" ? j.status.slice(0, 60) : null, priority, due: typeof j.dueDate === "string" ? j.dueDate.slice(0, 10) : null, url: typeof j.url === "string" ? j.url : null, description: typeof j.description === "string" ? j.description.slice(0, LIMITS.issueChars) : "" };
+  return { title: clipText(j.title, 300), state: typeof j.status === "string" ? j.status.slice(0, 60) : null, priority, due: typeof j.dueDate === "string" ? j.dueDate.slice(0, 10) : null, url: typeof j.url === "string" ? j.url : null, description: typeof j.description === "string" ? j.description.slice(0, LIMITS.issueChars) : "" };
 }
 
 /** The thread's parent: channel, who wrote it and a one-line excerpt. Accepts JSON or the tool's text rendering. */
@@ -125,7 +126,7 @@ export type AboutInputs = {
   linkTexts: string[];
 };
 
-const clip = (s: string, n: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const clip = (s: string, n: number) => clipText(s.replace(/\s+/g, " ").trim(), n);
 
 export function tailLines(items: readonly unknown[]): { lines: string[]; users: string[]; raw: string[] } {
   const lines: string[] = [], users: string[] = [], raw: string[] = [];

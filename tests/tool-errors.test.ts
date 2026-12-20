@@ -42,10 +42,10 @@ test("the errors agents hit after a compaction teach the call", () => {
   // needs-you-done-ask-is-cut: the schema takes a long ask (1000), the server refuses one over 120 for any kind but done.
   assert.match(refusal(tool("needs_you"), { ask: "x".repeat(1001), kind: "action" }), /^arguments\.ask: outside the allowed length\. Example: needs_you /);
   assert.match(refusal(tool("register_pr"), { repo: "acme/app", number: "42", stack: "s" }), /^arguments\.number: expected integer\. Example: register_pr \{"repo":"acme\/app","number":42,"stack":"export-fix"\}$/);
-  // The server's own rules (needs_you questions only for kind=decision) are taught the same way, by the same helper.
+  // The server's own rules (needs_you questions only for kind=decision or action) are taught the same way, by the same helper.
   let server = "";
-  try { validateNeedsYou({ ask: "Look at Q2", kind: "action", questions: ["Q2"] }, k => k); } catch (e) { server = teach("needs_you", (e as Error).message); }
-  assert.match(server, /^questions are only for kind "decision"\. Example: needs_you \{"ask":/);
+  try { validateNeedsYou({ ask: "Look at Q2", kind: "review", questions: ["Q2"] }, k => k); } catch (e) { server = teach("needs_you", (e as Error).message); }
+  assert.match(server, /^questions are only for kind "decision" \(open questions\) or "action" \(a blocked task's Done card\)\. Example: needs_you \{"ask":/);
   assert.equal(teach("needs_you", server), server, "teaching twice adds nothing");
 });
 

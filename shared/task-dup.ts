@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { finishedTask } from "./finished";
 import type { Obligation, Workspace } from "./model";
 import { followUpObligations } from "./follow-up";
@@ -18,7 +19,7 @@ const open = (o: Obligation) => !finishedTask(o);
 /** Case, spacing and punctuation don't make a different task. The whole title: the exact-title rule compares this. */
 export const normTitle = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}#]+/gu, " ").trim();
 /** The similarity score reads only the first 60 characters, what an agent names a task by. */
-const tokens = (title: string) => new Set(normTitle(title.slice(0, DUP_TITLE_CHARS)).split(" ").filter(Boolean));
+const tokens = (title: string) => new Set(normTitle(title.slice(0, DUP_TITLE_CHARS)).split(" ").filter(Boolean)); // blind-cut-ok: words compared for likeness, never shown
 
 export function titleSimilarity(a: string, b: string): number {
   const x = tokens(a), y = tokens(b);
@@ -49,7 +50,7 @@ export function tasksListed(message: string): Error & { listsTasks: true } { ret
 export const listsTasks = (error: unknown) => !!(error as { listsTasks?: boolean } | null)?.listsTasks;
 /** The refusal: one line per candidate, each with the id to update by; the first says what to do. */
 export function similarLines(candidates: { o: Obligation }[]): string {
-  return candidates.map((c, i) => `Similar open task: ${c.o.id} "${c.o.title.slice(0, DUP_TITLE_CHARS)}" (${c.o.status}).${i === 0 ? " Update it by id, or pass new=true for a separate task." : ""}`).join("\n");
+  return candidates.map((c, i) => `Similar open task: ${c.o.id} "${clipText(c.o.title, DUP_TITLE_CHARS)}" (${c.o.status}).${i === 0 ? " Update it by id, or pass new=true for a separate task." : ""}`).join("\n");
 }
 
 /** A prefix this long names a task when only one task's id starts with it (ids are UUIDs: 8 hex chars is their first group). */
@@ -69,7 +70,7 @@ export function resolveTask(w: Workspace, id: string): Obligation {
   const key = id.trim().toLowerCase();
   const matches = key.length >= TASK_ID_PREFIX_MIN ? w.obligations.filter(o => o.id.toLowerCase().startsWith(key)) : [];
   if (matches.length === 1) return matches[0];
-  const line = (o: Obligation) => `${o.id} "${o.title.slice(0, DUP_TITLE_CHARS)}" (${o.status})`;
+  const line = (o: Obligation) => `${o.id} "${clipText(o.title, DUP_TITLE_CHARS)}" (${o.status})`;
   if (matches.length > 1) throw tasksListed(`Task id ${id} matches ${matches.length} tasks; pass the full id:\n${matches.slice(0, UNKNOWN_ID_MAX).map(line).join("\n")}`);
   const openTasks = followUpObligations(w).filter(open);
   if (!openTasks.length) throw new Error(`No task ${id} in this workspace, and it has no open tasks. update_obligation without an id adds one.`);

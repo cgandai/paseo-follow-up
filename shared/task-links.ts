@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { TASK_AUDIT_MAX, TASK_LINKS_MAX, type Obligation, type State, type Workspace } from "./model";
 import { finishedTask } from "./finished";
 import { TASK_ID_PREFIX_MIN } from "./task-dup";
@@ -62,7 +63,7 @@ export function briefTask(text: string, workspaces: readonly Workspace[], scope:
 export function linkTask(w: Workspace, taskId: string, agent: { id: string; title: string | null }, at: string): boolean {
   const o = w.obligations.find(o => o.id === taskId);
   if (!o || !open(o) || o.linked?.some(l => l.agentId === agent.id)) return false;
-  o.linked = [...(o.linked ?? []), { agentId: agent.id, title: agent.title ? agent.title.slice(0, 200) : null, at }].slice(-TASK_LINKS_MAX);
+  o.linked = [...(o.linked ?? []), { agentId: agent.id, title: agent.title ? clipText(agent.title, 200) : null, at }].slice(-TASK_LINKS_MAX);
   return true;
 }
 
@@ -105,7 +106,7 @@ export function linkedUpdate<T extends { id?: string; workingAgentId?: string; s
   const key = task.id.slice(0, TASK_ID_PREFIX_MIN);
   const example = `Call update_obligation {id: "${key}", status: "working", evidence: "<what changed>"}`;
   const yours = via === "linked" ? "the task your brief named" : "the task you (or the agent that started you) work on";
-  if (!input.id || !matches(input.id)) throw new Error(`You can update only ${yours}: ${key} "${task.title.slice(0, 80)}". ${example}; anything else goes to the agent that started you.`);
+  if (!input.id || !matches(input.id)) throw new Error(`You can update only ${yours}: ${key} "${clipText(task.title, 80)}". ${example}; anything else goes to the agent that started you.`);
   if (input.workingAgentId !== undefined && input.workingAgentId !== task.workingAgentId) throw new Error(`You can't reassign task ${key}: leave workingAgentId out. ${example}; a new owner is the root agent's call.`);
   if (input.status === "waived") throw new Error(`You can't waive task ${key}: only the root agent or the developer drops a task. Use status "waiting" with evidence, and send the decision to the agent that started you.`);
   // Blocked waits on the developer and puts an item in Needs you; only the root agent decides what goes there.
@@ -146,7 +147,7 @@ export function writerRefusal(state: Pick<State, "workspaces">, agentId: string,
   const task = named[0];
   const key = task.id.slice(0, TASK_ID_PREFIX_MIN);
   const mineRef = openLink(state, agentId) ?? (() => { for (const w of state.workspaces) if (live(w)) for (const o of w.obligations) if (open(o) && !!o.workingAgentId && owners.includes(o.workingAgentId)) return { workspaceId: w.id, taskId: o.id }; return null; })();
-  const why = `You can't update task ${key} "${task.title.slice(0, 80)}": only its working agent${task.workingAgentId ? ` (${task.workingAgentId})` : ""} or the workspace's root agent updates it.`;
+  const why = `You can't update task ${key} "${clipText(task.title, 80)}": only its working agent${task.workingAgentId ? ` (${task.workingAgentId})` : ""} or the workspace's root agent updates it.`;
   if (mineRef) return `${why} Update your own task instead: update_obligation {id: "${mineRef.taskId.slice(0, TASK_ID_PREFIX_MIN)}", status: "working", evidence: "<what changed>"}, and report the rest to the agent that started you.`;
   const parent = owners[1] ?? null;
   return `${why} Report what changed to the agent that started you${parent ? ` (${parent})` : ""}: paseo send ${parent ?? "<its id>"} "<task ${key}: what changed>".`;

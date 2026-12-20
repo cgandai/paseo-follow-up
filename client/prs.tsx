@@ -47,8 +47,8 @@ import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
 import { useViewChoice } from "./view-choice";
-import { GroupToggle, RailMark, StackCardView, StackPlace } from "./prs-stacks";
-import { GROUP_STACK, STACKS_FOCUS, groupByStack, isStackSection, railLinks, stackCounts, stackLabel } from "../shared/pr-stacks";
+import { GroupToggle, RailMark, StackCaption, StackPlace } from "./prs-stacks";
+import { GROUP_STACK, connectStacks, railLinks, stackCounts, stackElsewhere, stackLabel } from "../shared/pr-stacks";
 import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, PrHeadline, GLYPH_ICON, MONO, PrDetailBody, PaneRerun, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
 import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
 import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type PrLinkTarget } from "../shared/pr-link";
@@ -211,9 +211,9 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   // Group by stack (docs/prs.md#group-by-stack), kept per developer like the page's other view choices (invariant 500).
   const [groupChoice, setGroupChoice] = useViewChoice<string | null>("prs_group", null);
   const grouped = groupChoice === GROUP_STACK;
-  const trGroup = useText();
-  const inbox = useMemo(() => { const found = searchInbox(read, search); return grouped ? { ...found, sections: groupByStack(found, trGroup) } : found; }, [read, search, grouped, trGroup]);
-  const setGrouped = (on: boolean) => { setGroupChoice(on ? GROUP_STACK : null); if (focus === STACKS_FOCUS || (focus && isStackSection(focus))) setFocus(null); };
+  // Grouped (invariant 1101): the same sections, each stack's PRs together inside them.
+  const inbox = useMemo(() => { const found = searchInbox(read, search); return grouped ? { ...found, sections: connectStacks(found) } : found; }, [read, search, grouped]);
+  const setGrouped = (on: boolean) => setGroupChoice(on ? GROUP_STACK : null);
   /** The review box open on a PR, with its first verdict (invariant 384; the row's Submit review · N opens it too). */
   const [reviewing, setReviewing] = useState<{ key: string; event: ReviewEvent } | null>(null);
   const quoting = useQuoting();
@@ -343,7 +343,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   const keyMerge = keyBatch("merge", targets, inbox, running);
   const keyApprove = keyBatch("approve", targets, inbox, running);
   const ctx: RowCtx = {
-    theme, compact, now, inbox, navSections, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref, guard: moves.guard,
+    theme, compact, now, inbox, grouped, navSections, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref, guard: moves.guard,
     openGear: (id, anchor, returnTo) => setGear({ id, anchor: compact ? null : anchor, returnTo }), gearId: gear?.id ?? null,
     addSection: canAddSection(inbox, v?.sections) ? () => setForm({ field: "name" }) : null,
     editFilter: id => setForm({ id, field: "filter" }),
@@ -512,7 +512,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   // Custom sections follow the built-in ones as cards of their own, even empty (their card says why), unless hidden.
   const shownSections = steady.sections;
   const bar = selected.length > 0 ? <BatchBar ctx={ctx} onClear={() => { clearSelection(); if (compact) setSelecting(false); }} /> : null;
-  const focusLine = focus ? <FocusLine theme={theme} compact={compact} name={focus === STACKS_FOCUS ? tr("prs.stack.groupShort") : inbox.sections.find(s => s.id === focus)?.name ?? ""} onClear={() => setFocus(null)} /> : null;
+  const focusLine = focus ? <FocusLine theme={theme} compact={compact} name={inbox.sections.find(s => s.id === focus)?.name ?? ""} onClear={() => setFocus(null)} /> : null;
 
   if (compact) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     <ScrollView {...moves.props} style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ paddingBottom: bar ? 168 : 48 }}>
@@ -558,7 +558,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   </View>;
 }
 
-const builtIn = (s: Section) => s.id !== "all" && !s.custom && !s.stack;
+const builtIn = (s: Section) => s.id !== "all" && !s.custom;
 
 /** When the list last read GitHub, or why it can't; null while its first read is out (the header shows a skeleton bar). */
 function metaLine(v: PrInboxView | undefined, now: number): string | null {
@@ -572,6 +572,7 @@ function metaLine(v: PrInboxView | undefined, now: number): string | null {
 
 type RowCtx = {
   theme: Theme; compact: boolean; now: number; inbox: Inbox;
+  /** Group by stack (invariant 1101): a stack's block in a section opens with its quiet line (`StackCaption`). */ grouped: boolean;
   /** The sections with the counts to show: held with the list while the pointer holds it (invariant 489). */ navSections: Inbox["sections"];
   selected: string[]; outcomes: Record<string, Outcome>; open: string | null;
   selecting: boolean; toggle: (key: string) => void; openRow: (key: string) => void; act: (action: BatchKind, keys: string[]) => void;
@@ -697,14 +698,10 @@ function SectionsColumn({ ctx, focus, onFocus }: { ctx: RowCtx; focus: string | 
         : <Tally theme={theme} tally={tally} size={12} />}
     </Pressable>;
   };
-  // Grouped: one item stands for every stack card (a press shows them alone); its count is the PRs they hold.
-  const stackCards = ctx.navSections.filter(s => s.stack);
-  const stacksItem: Section | null = stackCards.length ? { id: STACKS_FOCUS as Section["id"], name: tr("prs.stack.groupShort"), nav: tr("prs.stack.groupShort"), rows: [], count: stackCards.reduce((n, s) => n + s.count, 0), folded: false, hidden: false, sort: "updated" } : null;
   return <View accessibilityLabel="Sections" style={{ width: COLUMN_W, borderRightWidth: 1, borderRightColor: c.border, paddingHorizontal: 8, paddingTop: 20, gap: 1 }}>
-    {stacksItem && item(stacksItem)}
     {ctx.navSections.filter(builtIn).map(item)}
     <View style={{ height: 1, backgroundColor: c.border, marginVertical: 8, marginHorizontal: 10 }} />
-    {ctx.navSections.filter(s => !builtIn(s) && !s.stack).map(item)}
+    {ctx.navSections.filter(s => !builtIn(s)).map(item)}
     {ctx.addSection && <Pressable accessibilityRole="button" accessibilityLabel="Add section" onPress={ctx.addSection}
       style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 6, minHeight: 30, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
       <Icon name="Plus" size={13} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>Add section</Text>
@@ -734,7 +731,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add,
     {header}
     {search}
     {counts && !empty && <View accessibilityLabel="Sections" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 2, paddingHorizontal: 20, paddingBottom: 8 }}>
-      {countLine(ctx.navSections, tr("prs.stack.groupShort")).map((x, i, all) => <Text key={x.id} accessibilityLabel={`${x.name}, ${x.text.split(" ").pop()}`} style={{ color: i === 0 ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>{x.text}{i < all.length - 1 ? " ·" : ""}</Text>)}
+      {countLine(ctx.navSections).map((x, i, all) => <Text key={x.id} accessibilityLabel={`${x.name}, ${x.text.split(" ").pop()}`} style={{ color: i === 0 ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>{x.text}{i < all.length - 1 ? " ·" : ""}</Text>)}
     </View>}
     {focusLine}
     {bar && <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>{bar}</View>}
@@ -752,7 +749,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add,
 
 /** Every row the list draws, in the page's order, with what its button does (invariant 489's press guard). */
 function placedRows(sections: readonly Section[], shownAll: ReadonlySet<string>): Placed[] {
-  return sections.filter(s => !s.folded).flatMap(s => s.rows.slice(0, s.stack || shownAll.has(s.id) ? PAGE.size : PAGE.preview).map(r => ({ key: r.key, section: s.id, action: r.primary?.label ?? null })));
+  return sections.filter(s => !s.folded).flatMap(s => s.rows.slice(0, shownAll.has(s.id) ? PAGE.size : PAGE.preview).map(r => ({ key: r.key, section: s.id, action: r.primary?.label ?? null })));
 }
 
 /** How long a refused press's hint stays. */
@@ -854,19 +851,9 @@ const tallyWords = (s: Section) => { const t = sectionTally(s); return t === "re
 /** The row a card keeps on its page (invariant 445): the open PR's, else the keyboard's; -1 when neither is on it. */
 const followed = (ctx: RowCtx, section: Section) => { const k = ctx.open ?? ctx.cursor; return k ? section.rows.findIndex(r => r.key === k) : -1; };
 
-/** A stack card (grouped by stack): the page's own rows on one rail, drawn by `StackCardView`. */
-function StackSection({ ctx, section, wide, grid }: { ctx: RowCtx; section: Section; wide: boolean; grid?: Grid }) {
-  const card = section.stack!;
-  const busy = !!card.merge && ctx.outcomes[card.merge.key]?.phase === "running";
-  return <StackCardView theme={ctx.theme} compact={ctx.compact} section={section} card={card} mixed={!ctx.inbox.oneRepo} now={ctx.now} mergeBusy={busy}
-    onOpen={key => ctx.openRow(key)} onMerge={key => ctx.guard(key, () => ctx.act("merge", [key]))}
-    row={(r, first, rail) => wide && grid ? <WideRow key={r.key} ctx={ctx} row={r} first={first} grid={grid} section={section.id} rail={rail} inCard /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={first} section={section.id} rail={rail} inCard />} />;
-}
-
 function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Section; wide: boolean; grid: Grid }) {
   const { theme } = ctx; const c = theme.colors;
   const rails = useMemo(() => railLinks(section.rows), [section.rows]);
-  if (section.stack) return <StackSection ctx={ctx} section={section} wide={wide} grid={grid} />;
   const all = ctx.shownAll.has(section.id); const setAll = (on: boolean) => ctx.showAll(section.id, on);
   const folded = section.folded;
   const muted = section.id === "merging";
@@ -878,14 +865,15 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
         <Tally theme={theme} tally={sectionTally(section)} size={12} />
         {section.custom && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, fontFamily: MONO, marginLeft: 4 }}>{section.custom.filter}</Text>}
       </Pressable>
-      {!folded && section.sort !== "updated" && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{SORTS[section.sort]}</Text>}
+      {!folded && <SortLabel ctx={ctx} section={section} />}
       {section.id === "noreviewers" && <AskAll ctx={ctx} section={section} />}
       <GearButton ctx={ctx} section={section} />
     </View>
     {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
     {!folded && section.count > 0 && <>
       <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} follow={followed(ctx, section)} theme={theme} compact={false} icon="GitPullRequest" noun={ctx.inbox.noun.many}
-        row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} grid={grid} section={section.id} rail={rails.get(r.key)} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} rail={rails.get(r.key)} />} />
+        row={(r, i) => <StackedRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section} rail={rails.get(r.key)} left={wide ? ROW_PAD_L + LEAD_W + CELL_GAP : 36}
+          draw={(first, rail) => wide ? <WideRow ctx={ctx} row={r} first={first} grid={grid} section={section.id} rail={rail} /> : <NarrowRow ctx={ctx} row={r} first={first} section={section.id} rail={rail} />} />} />
     </>}
   </View>;
 }
@@ -1074,9 +1062,43 @@ function MoreButton({ ctx, row, shown, always = false }: { ctx: RowCtx; row: Row
   </View>;
 }
 
-function WideRow({ ctx, row, first, grid, section, rail, inCard = false }: { ctx: RowCtx; row: Row; first: boolean; grid: Grid; section: string;
-  /** Its place on its stack's rail (shared/pr-stacks.ts `railLinks`, or a stack card's), when it is in a stack. */ rail?: { up: boolean; down: boolean };
-  /** Drawn in a stack card, whose rail already says its place: the "2/3" is left out. */ inCard?: boolean }) {
+/** Where a stacked row's other PRs sit outside the section it is drawn in (invariant 1101), for its place's tip. */
+function elsewhereOf(ctx: RowCtx, row: Row, section: string) {
+  return row.stack ? stackElsewhere(ctx.inbox.sections, section, row.stack.id) : [];
+}
+
+/**
+ * A row as its section draws it; grouped by stack (invariant 1101), the first row of a stack's block opens with the
+ * stack's quiet line (`StackCaption`), the rail running from it down through the block.
+ */
+function StackedRow({ ctx, row, first, section, rail, left, draw }: { ctx: RowCtx; row: Row; first: boolean; section: Section; rail?: { up: boolean; down: boolean }; left: number;
+  draw: (first: boolean, rail?: { up: boolean; down: boolean }) => ReactNode }) {
+  const opens = ctx.grouped && !!row.stack && !!rail && !rail.up && rail.down;
+  if (!opens) return <>{draw(first, rail)}</>;
+  const stack = ctx.inbox.stacks.get(row.key)?.prs ?? [row.pr];
+  return <>
+    <StackCaption theme={ctx.theme} compact={ctx.compact} stack={stack} elsewhere={stackElsewhere(ctx.inbox.sections, section.id, row.stack!.id)} left={left} first={first} />
+    {draw(true, { up: true, down: true })}
+  </>;
+}
+
+/** A section's sort, always shown in its header (invariant 1101): a press opens the section's settings, where it changes. */
+function SortLabel({ ctx, section }: { ctx: RowCtx; section: Section }) {
+  const { theme } = ctx; const c = theme.colors; const tr = useText();
+  const ref = useRef<View>(null);
+  const tip = tr("prs.stack.sortedBy", { sort: SORTS[section.sort] });
+  const at = (): MenuAnchor => { const b = (ref.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: (b.right ?? b.left) - 220, y: b.bottom + 4 } : null; };
+  return <View ref={ref} collapsable={false}>
+    <Pressable {...hoverTitle(tip)} accessibilityRole="button" accessibilityLabel={tip} onPress={() => ctx.openGear(section.id, at(), ref.current as unknown as DomNode | null)}
+      style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", gap: 4, minHeight: ctx.compact ? 44 : 26, paddingHorizontal: 6, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+      <Icon name="ArrowDownWideNarrow" size={12} color={c.foregroundMuted} />
+      <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12 }}>{SORTS[section.sort]}</Text>
+    </Pressable>
+  </View>;
+}
+
+function WideRow({ ctx, row, first, grid, section, rail, }: { ctx: RowCtx; row: Row; first: boolean; grid: Grid; section: string;
+  /** Its place on its stack's rail (shared/pr-stacks.ts `railLinks`), when it is in a stack. */ rail?: { up: boolean; down: boolean } }) {
   const { cols, widths, hoverAction } = grid;
   // Invariant 287: the checkbox and the hover-only action are drawn while the pointer is anywhere in the row, its own
   // controls included (a nested Pressable would end the row's own hover).
@@ -1132,15 +1154,14 @@ function WideRow({ ctx, row, first, grid, section, rail, inCard = false }: { ctx
           {/* Invariant 819: an action in flight turns beside its word, never a static "Approving…". */}
           {draft && <DraftMark muted={c.foregroundMuted} lineHeight={16} />}
           {!!word.text && <MetaPart theme={theme} lead={draft}>{o?.phase === "running" && <View style={{ marginRight: 4 }}><Spinner color={toneInk(c, word.tone)} size={11} /></View>}<Text numberOfLines={1} style={{ flexShrink: 0, color: toneInk(c, word.tone), fontSize: 12, lineHeight: 16, fontWeight: o && !failed ? "600" : "400" }}>{word.text}</Text></MetaPart>}
-          {row.stack && !inCard && <MetaPart theme={theme} lead={draft || !!word.text}><StackPlace theme={theme} row={row} stack={inbox.stacks.get(row.key)?.prs} /></MetaPart>}
-          {p.threads.total > 0 && <MetaPart theme={theme} lead={draft || !!word.text || !!row.stack && !inCard} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}
-          {(draft || !!word.text || !!row.stack && !inCard || p.threads.total > 0) && <MetaDot theme={theme} />}
-          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{rowSubLine(row, inbox.oneRepo || grid.repo || inCard, inbox.matchedBy?.get(row.key))}</Text>
+          {row.stack && <MetaPart theme={theme} lead={draft || !!word.text}><StackPlace theme={theme} row={row} stack={inbox.stacks.get(row.key)?.prs} elsewhere={elsewhereOf(ctx, row, section)} /></MetaPart>}
+          {p.threads.total > 0 && <MetaPart theme={theme} lead={draft || !!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}
+          {(draft || !!word.text || !!row.stack || p.threads.total > 0) && <MetaDot theme={theme} />}
+          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{rowSubLine(row, inbox.oneRepo || grid.repo, inbox.matchedBy?.get(row.key))}</Text>
         </View>
         {failed && <FailLine ctx={ctx} row={row} />}
       </View>
-      {/* In a stack card the header names the repository: the column keeps its width, so the columns still line up. */}
-      {grid.repo && <Text numberOfLines={1} style={{ width: REPO_W, color: c.foregroundMuted, fontSize: 12 }}>{inCard ? "" : p.repo}</Text>}
+      {grid.repo && <Text numberOfLines={1} style={{ width: REPO_W, color: c.foregroundMuted, fontSize: 12 }}>{p.repo}</Text>}
       {cols.map(k => k === "action" ? <Fragment key={k}><Spacer grid={grid} />{cell(k, state)}</Fragment> : cell(k, state))}
       {slackBefore(cols) === "end" && <Spacer grid={grid} />}
       <MoreButton ctx={ctx} row={row} shown={hw.shown} />
@@ -1155,7 +1176,7 @@ function WideRow({ ctx, row, first, grid, section, rail, inCard = false }: { ctx
  * part is whole: one that doesn't fit wraps onto a second line the box clips, so the line drops parts from the end
  * (changes first) and never draws half a number.
  */
-function MetaLine({ ctx, row, inCard = false }: { ctx: RowCtx; row: Row; inCard?: boolean }) {
+function MetaLine({ ctx, row, section }: { ctx: RowCtx; row: Row; section: string }) {
   const { theme, now, compact } = ctx; const c = theme.colors;
   const p = row.pr; const fs = compact ? 13 : 12; const lh = compact ? 18 : 17; const ic = 12;
   const word = rowWord(ctx, row);
@@ -1163,10 +1184,10 @@ function MetaLine({ ctx, row, inCard = false }: { ctx: RowCtx; row: Row; inCard?
   const num = { fontSize: fs, lineHeight: lh, fontVariant: ["tabular-nums"] as ("tabular-nums")[] };
   const parts: ReactNode[] = [
     isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} size={ic} fontSize={fs} lineHeight={lh} />,
-    <Text style={[num, { color: c.foregroundMuted }]}>{compactRef(p, ctx.inbox.oneRepo || inCard)}</Text>,
+    <Text style={[num, { color: c.foregroundMuted }]}>{compactRef(p, ctx.inbox.oneRepo)}</Text>,
     !!ctx.inbox.matchedBy?.get(row.key) && <Text numberOfLines={1} style={{ maxWidth: compact ? 190 : 180, color: c.foregroundMuted, fontSize: fs, lineHeight: lh }}>{ctx.inbox.matchedBy.get(row.key)}</Text>,
     !!word.text && (o || narrowWord(row, false)) && <>{o?.phase === "running" && <Spinner color={toneInk(c, word.tone)} size={ic} />}<Text numberOfLines={1} style={{ maxWidth: compact ? 240 : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text></>,
-    row.stack && !inCard && <StackPlace theme={theme} row={row} stack={ctx.inbox.stacks.get(row.key)?.prs} size={ic} fontSize={fs} lineHeight={lh} />,
+    row.stack && <StackPlace theme={theme} row={row} stack={ctx.inbox.stacks.get(row.key)?.prs} elsewhere={elsewhereOf(ctx, row, section)} size={ic} fontSize={fs} lineHeight={lh} />,
     p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{threadsShort(p)}</Text></>,
     <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p, row.me).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} p={p} me={row.me} touch={compact} size={ic} />)}</View>,
     <Text style={[num, { color: c.foregroundMuted }]}>{age(p, now)}</Text>,
@@ -1179,7 +1200,7 @@ function MetaLine({ ctx, row, inCard = false }: { ctx: RowCtx; row: Row; inCard?
   </View>;
 }
 
-function NarrowRow({ ctx, row, first, section, rail, inCard = false }: { ctx: RowCtx; row: Row; first: boolean; section: string; rail?: { up: boolean; down: boolean }; inCard?: boolean }) {
+function NarrowRow({ ctx, row, first, section, rail }: { ctx: RowCtx; row: Row; first: boolean; section: string; rail?: { up: boolean; down: boolean } }) {
   const { theme, compact, open, selected } = ctx; const c = theme.colors;
   const hw = useHoverWithin(!compact);
   const p = row.pr; const on = selected.includes(row.key);
@@ -1195,7 +1216,7 @@ function NarrowRow({ ctx, row, first, section, rail, inCard = false }: { ctx: Ro
       <Lead ctx={{ ...ctx, selecting: ctx.selecting || (!compact && hw.shown) }} row={row} size={compact ? 24 : 22} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text numberOfLines={compact ? 2 : 1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
-        <MetaLine ctx={ctx} row={row} inCard={inCard} />
+        <MetaLine ctx={ctx} row={row} section={section} />
         {ctx.outcomes[row.key]?.phase === "failed" && <FailLine ctx={ctx} row={row} />}
       </View>
       {/* The same primary at rest on every size (docs/prs.md › Actions): a phone has no hover, so a hover-only one is
@@ -1209,7 +1230,6 @@ function NarrowRow({ ctx, row, first, section, rail, inCard = false }: { ctx: Ro
 function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
   const { theme } = ctx; const c = theme.colors;
   const rails = useMemo(() => railLinks(section.rows), [section.rows]);
-  if (section.stack) return <StackSection ctx={ctx} section={section} wide={false} />;
   const all = ctx.shownAll.has(section.id); const setAll = (on: boolean) => ctx.showAll(section.id, on);
   const folded = section.folded;
   // Named like the desktop card (SectionCard), so a section is found by its name at any size.
@@ -1220,12 +1240,14 @@ function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
         <Text accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1, color: section.id === "merging" ? c.foregroundMuted : c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{section.name}</Text>
         <Tally theme={theme} tally={sectionTally(section)} size={13} />
       </Pressable>
+      {!folded && section.count > 1 && <SortLabel ctx={ctx} section={section} />}
       <GearButton ctx={ctx} section={section} />
     </View>
     {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
     {!folded && section.count > 0 && <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
       <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} follow={followed(ctx, section)} theme={theme} compact icon="GitPullRequest" noun={ctx.inbox.noun.many}
-        row={(r, i) => <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} rail={rails.get(r.key)} />} />
+        row={(r, i) => <StackedRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section} rail={rails.get(r.key)} left={40}
+          draw={(first, rail) => <NarrowRow ctx={ctx} row={r} first={first} section={section.id} rail={rail} />} />} />
     </View>}
   </View>;
 }
