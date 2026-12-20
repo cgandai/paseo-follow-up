@@ -19,6 +19,7 @@ import { promisify } from "node:util";
 import { oggOpus } from "../tests/support/ogg.ts";
 import { fakeEngine } from "../tests/support/fake-dictation.ts";
 import { fakeRegistry } from "./fake-registry.mjs";
+import { harnessEnv } from "./harness-env.mjs";
 
 const exec = promisify(execFile);
 const NAME = "paseo-follow-up";
@@ -35,16 +36,16 @@ const entry = bytes => ({
 
 /**
  * `npm install` in a fresh installation folder with Paseo's flags (@getpaseo/server 0.21, managed-source/npm.js), with
- * its own npm cache: a tarball already in a cache is reused without checking a pin's integrity against it.
+ * its own npm cache: a tarball already in a cache is reused without checking a pin's integrity against it. The env is
+ * the harness's (HOME in the temp root), so the developer's own .npmrc (a min-release-age, another registry) never
+ * decides this check.
  */
 async function paseoInstall(dir, version) {
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "package.json"), JSON.stringify({ name: "paseo-plugin-installation", version: "1.0.0", private: true, dependencies: { [NAME]: version } }));
-  // An empty user config: the developer's own .npmrc (a min-release-age, another registry) never decides this check.
-  await writeFile(join(root, "npmrc"), "");
   await exec("npm", ["install", "--ignore-scripts", "--legacy-peer-deps", "--no-audit", "--no-fund", "--package-lock=true", "--lockfile-version=3",
     "--omit-lockfile-registry-resolved=false", "--include=prod", "--omit=dev", "--global=false", "--workspaces=false", `--registry=${registryUrl}`,
-    `--cache=${join(dir, ".npm-cache")}`], { cwd: dir, timeout: 180_000, maxBuffer: 8 << 20, env: { ...process.env, npm_config_userconfig: join(root, "npmrc") } });
+    `--cache=${join(dir, ".npm-cache")}`], { cwd: dir, timeout: 180_000, maxBuffer: 8 << 20, env: harnessEnv(root) });
 }
 
 try {
