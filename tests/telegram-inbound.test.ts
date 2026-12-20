@@ -11,7 +11,7 @@ import { channelReplyInstruction } from "../shared/agent-text.mjs";
 import { fakeEngine } from "./support/fake-dictation";
 import { fakeTelegram, type FakeTelegram } from "./support/fake-telegram";
 import { oggOpus } from "./support/ogg";
-import { tempDir } from "./support/store-temp-dir";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { until } from "./support/until";
 
 const DANA = 7001;
@@ -230,7 +230,7 @@ const SENDER: ChannelTarget = { kind: "agent", agentId: "agent-icons", label: "P
 test("pictures (1077, #1076): one image is one sendPhoto, the text its caption; an album is one sendMediaGroup; replies route back", async t => {
   const { fake, inbound, delivered } = await line(t);
   const texts = fake.sent.length;
-  const one = await inbound.reply(DANA, "<b>Icon</b> option A", "agent:agent-icons:one", SENDER, [pic(1)]);
+  const one = await inbound.reply(DANA, "<b>Icon</b> option A", "agent:agent-icons:one", SENDER, null, [], [pic(1)]);
   assert.equal(one.sent, true);
   assert.equal(one.pictures, 1);
   assert.equal(fake.sent.length, texts, "no text message: the text rode as the caption");
@@ -242,14 +242,14 @@ test("pictures (1077, #1076): one image is one sendPhoto, the text its caption; 
   assert.equal(fake.pictures[0].items[0].parse_mode, "HTML");
   assert.equal(one.messageId, fake.pictures[0].messageIds[0]);
 
-  const album = await inbound.reply(DANA, "Three icon options. Which one?", "agent:agent-icons:album", SENDER, [pic(2, "A: round"), pic(3, "B: square"), pic(4, "C: outline")]);
+  const album = await inbound.reply(DANA, "Three icon options. Which one?", "agent:agent-icons:album", SENDER, null, [], [pic(2, "A: round"), pic(3, "B: square"), pic(4, "C: outline")]);
   assert.equal(album.pictures, 3);
   assert.equal(fake.sent.at(-1)?.text, "Three icon options. Which one?", "pictures with their own captions: the text goes first, on its own");
   assert.equal(fake.pictures[1].method, "sendMediaGroup");
   assert.deepEqual(fake.pictures[1].items.map(i => i.caption), ["A: round", "B: square", "C: outline"]);
   assert.deepEqual(fake.pictures[1].items.map(i => i.name), ["option-2.png", "option-3.png", "option-4.png"]);
 
-  const again = await inbound.reply(DANA, "Three icon options. Which one?", "agent:agent-icons:album", SENDER, [pic(2, "A: round"), pic(3, "B: square"), pic(4, "C: outline")]);
+  const again = await inbound.reply(DANA, "Three icon options. Which one?", "agent:agent-icons:album", SENDER, null, [], [pic(2, "A: round"), pic(3, "B: square"), pic(4, "C: outline")]);
   assert.equal(again.duplicate, true);
   assert.equal(fake.pictures.length, 2, "a repeated key uploads nothing new");
 
@@ -263,13 +263,13 @@ test("pictures (1077, #1076): a caption over 1024 characters never gets cut; the
   const { fake, inbound } = await line(t);
   const long = `Why these options: ${"the acme icon reads at small sizes. ".repeat(40)}`.trim();
   assert.ok(long.length > 1024 && long.length < 4096);
-  const r = await inbound.reply(DANA, long, "k-long", SENDER, [pic(5)]);
+  const r = await inbound.reply(DANA, long, "k-long", SENDER, null, [], [pic(5)]);
   assert.equal(r.sent, true);
   assert.equal(fake.pictures[0].items[0].caption, undefined);
   assert.equal(fake.sent.at(-1)?.text, long, "the whole text, as a message after the picture");
 
   const own = `C: ${"x".repeat(1100)}`;
-  await inbound.reply(DANA, "", "k-long-own", SENDER, [pic(6, "A: round"), pic(7, own)]);
+  await inbound.reply(DANA, "", "k-long-own", SENDER, null, [], [pic(6, "A: round"), pic(7, own)]);
   assert.deepEqual(fake.pictures[1].items.map(i => i.caption), ["A: round", undefined]);
   assert.equal(fake.sent.at(-1)?.text, own);
 });
@@ -277,7 +277,7 @@ test("pictures (1077, #1076): a caption over 1024 characters never gets cut; the
 test("pictures (1077, #1076): a refused upload falls back to the text with a note; a missing picture is named; a network failure retries once", async t => {
   const { fake, inbound } = await line(t);
   fake.fail("sendMediaGroup", 400, "Bad Request: IMAGE_PROCESS_FAILED");
-  const r = await inbound.reply(DANA, "Two layouts for the acme dashboard", "k-refused", SENDER, [pic(8, "Grid"), pic(9, "List")]);
+  const r = await inbound.reply(DANA, "Two layouts for the acme dashboard", "k-refused", SENDER, null, [], [pic(8, "Grid"), pic(9, "List")]);
   assert.equal(r.sent, true);
   assert.equal(r.fallback, true);
   assert.equal(r.pictures, 0);
@@ -287,19 +287,19 @@ test("pictures (1077, #1076): a refused upload falls back to the text with a not
   assert.match(note, /2 pictures couldn't be sent/);
   assert.match(note, /IMAGE_PROCESS_FAILED/);
   fake.fail("sendPhoto", 400, "Bad Request: PHOTO_INVALID_DIMENSIONS");
-  const alone = await inbound.reply(DANA, "The acme banner", "k-refused-one", SENDER, [pic(15)]);
+  const alone = await inbound.reply(DANA, "The acme banner", "k-refused-one", SENDER, null, [], [pic(15)]);
   assert.equal(alone.fallback, true);
   assert.match(fake.sent.at(-1)!.text, /^The acme banner\n\n.*1 picture couldn't be sent: Bad Request: PHOTO_INVALID_DIMENSIONS/s, "the caption that rode on it comes back as the text");
 
-  const missing = await inbound.reply(DANA, "The new acme logo", "k-missing", SENDER, [pic(10), { missing: "logo-old.png: no such file", name: "logo-old.png" }]);
+  const missing = await inbound.reply(DANA, "The new acme logo", "k-missing", SENDER, null, [], [pic(10), { missing: "logo-old.png: no such file", name: "logo-old.png" }]);
   assert.equal(missing.pictures, 1);
   assert.equal(fake.pictures.at(-1)!.method, "sendPhoto");
   assert.match(fake.sent.at(-1)!.text, /1 picture couldn't be sent: logo-old\.png: no such file/);
 
   fake.fail("sendPhoto", 502, "Bad Gateway");
   const sentBefore = fake.sent.length;
-  await assert.rejects(inbound.reply(DANA, "Retry me", "k-net", SENDER, [pic(11, "only one")]));
-  const r2 = await inbound.reply(DANA, "Retry me", "k-net", SENDER, [pic(11, "only one")]);
+  await assert.rejects(inbound.reply(DANA, "Retry me", "k-net", SENDER, null, [], [pic(11, "only one")]));
+  const r2 = await inbound.reply(DANA, "Retry me", "k-net", SENDER, null, [], [pic(11, "only one")]);
   assert.equal(r2.pictures, 1);
   assert.equal(fake.sent.length - sentBefore, 1, "the text went once, before the failed upload, and not again on the retry");
   assert.equal(fake.pictures.at(-1)!.items[0].caption, "only one");
@@ -307,10 +307,10 @@ test("pictures (1077, #1076): a refused upload falls back to the text with a not
 
 test("pictures (1077, #1076): captions pass the filter like text: rewritten, or the whole send dropped", async t => {
   const { fake, inbound } = await line(t, { filter: body => body.includes("drop me") ? null : body.replace(/ACME-\d+/g, "[issue]") });
-  await inbound.reply(DANA, "Screens for ACME-12", "k-cap", SENDER, [pic(12, "ACME-12 before"), pic(13, "ACME-12 after")]);
+  await inbound.reply(DANA, "Screens for ACME-12", "k-cap", SENDER, null, [], [pic(12, "ACME-12 before"), pic(13, "ACME-12 after")]);
   assert.equal(fake.sent.at(-1)?.text, "Screens for [issue]");
   assert.deepEqual(fake.pictures[0].items.map(i => i.caption), ["[issue] before", "[issue] after"]);
-  const dropped = await inbound.reply(DANA, "fine", "k-cap-drop", SENDER, [pic(14, "please drop me")]);
+  const dropped = await inbound.reply(DANA, "fine", "k-cap-drop", SENDER, null, [], [pic(14, "please drop me")]);
   assert.deepEqual(dropped, { sent: false, messageId: null, filtered: true });
   assert.equal(fake.pictures.length, 1);
 });
@@ -543,4 +543,117 @@ test("inbound: reactions turned off while a 👀 waits to retry: the retry never
   await until(() => delivered.length === 1, "delivered");
   await until(() => fake.calls.filter(c => c.method === "setMessageReaction").length >= 2, "a retry (none, once fixed)", 3_000).catch(() => {});
   assert.deepEqual(fake.reactions.filter(r => r.messageId === m.message!.message_id), [], "no reaction after the setting went off");
+});
+
+// ---------- a-request-ends-where-it-started: end to end, Telegram -> Assistant relay -> agent -> Telegram ----------
+
+import { ContextRequests } from "../server/context-requests";
+import { RelayReturn } from "../server/relay-return";
+import { channelOf } from "../shared/channel";
+import { parseRelay, relayPrompt } from "../shared/relay";
+
+test("inbound: a question asked on Telegram and relayed to an agent gets the agent's context_reply back in the same chat", async t => {
+  const { fake, channel, inbound, delivered, root } = await line(t);
+  // Wired as the worker wires it (index.server.ts): every change to the requests goes to the Telegram return.
+  const requests = trackPersistence(root, new ContextRequests(join(root, "requests")));
+  const relay = new RelayReturn({
+    directory: join(root, "telegram"),
+    route: async () => { const bot = await channel.botId(); const last = await inbound.lastMessage(); return bot && last ? { chatId: last.chatId, bot, replyTo: last.messageId } : null; },
+    send: async (route, body, key, agentId) => { const r = await inbound.reply(route.chatId, body, key, agentId ? { kind: "agent", agentId, label: "acme checkout" } : { kind: "assistant" }, route.replyTo ?? null); return r.sent || "filtered" in r; },
+    name: async () => "acme checkout",
+  });
+  t.after(() => relay.stop());
+  const swept: Promise<void>[] = [];
+  requests.onChange = () => { swept.push(requests.list().then(list => relay.changed(list))); };
+
+  const question = fake.push(text("ask the checkout agent if the rounding fix is ready"));
+  await until(() => delivered.length === 1, "the message reaches the Assistant");
+  assert.equal(delivered[0].target.kind, "assistant");
+
+  // The Assistant relays it (send_to_agent): the request's origin comes from the prompt it is answering.
+  const channelId = channelOf(delivered[0].text);
+  assert.equal(channelId, "telegram");
+  const { request } = await requests.ask({ workspaceId: "ws-checkout", agentId: "agent-checkout", cardKey: null, card: "", target: "agent", ask: "Is the rounding fix ready to ship?", via: "assistant", origin: { channel: channelId! } }, "developer", "agent-checkout");
+  const toAgent = relayPrompt({ id: request.id, ask: request.ask, origin: request.origin });
+  await requests.delivered(request.id, new Date().toISOString());
+
+  // The agent reads the id from its message and answers with context_reply.
+  const asked = parseRelay(toAgent)!;
+  await requests.reply(asked.requestId, "agent-checkout", "Yes: the last check passed a minute ago.");
+  await until(async () => { await Promise.all(swept); return fake.sent.some(m => m.text.includes("the last check passed")); }, "the answer on Telegram");
+  const answers = fake.sent.filter(m => m.text.includes("the last check passed"));
+  assert.equal(answers.length, 1, "once");
+  assert.equal(answers[0].chat.id, DANA, "in the chat that asked");
+  assert.equal(answers[0].text, "<b>acme checkout</b> answered:\n\nYes: the last check passed a minute ago.");
+  assert.equal((answers[0].options as { parse_mode?: string }).parse_mode, "HTML");
+  // It quotes the question it answers, and still goes if that message was deleted.
+  assert.deepEqual((answers[0].options as { reply_parameters?: unknown }).reply_parameters, { message_id: question.message!.message_id, allow_sending_without_reply: true });
+  await requests.flush();
+});
+
+// ---------- a-decision-asked-on-telegram-is-answered-there: end to end on the fake Bot API ----------
+
+import { TelegramDecisions } from "../server/telegram-decisions";
+
+test("inbound: a decision sent here is answered by a button or a typed letter, and one answered in Paseo updates", async t => {
+  let decisions: TelegramDecisions | null = null;
+  const { fake, channel, inbound, delivered, root } = await line(t, { decide: {
+    press: (chatId, data) => decisions!.press(chatId, data),
+    claims: (chatId, replyTo, body) => decisions!.claims(chatId, replyTo, body),
+    typed: (chatId, replyTo, body) => decisions!.typed(chatId, replyTo, body),
+  } });
+  const answers: string[] = [];
+  let token = 0;
+  decisions = new TelegramDecisions({
+    directory: join(root, "telegram"), bot: () => channel.botId(), token: () => `t${++token}`,
+    send: async (route, body, key, agentId, buttons) => { const r = await inbound.reply(route.chatId, body, key, { kind: "agent", agentId, label: "acme uploads" }, route.replyTo ?? null, buttons); return r.sent ? r.messageId : null; },
+    edit: (chatId, messageId, body) => inbound.edit(chatId, messageId, body),
+    answer: async (ws, q, letter, words) => { answers.push(`${ws}/${q}/${letter}${words ? `/${words}` : ""}`); },
+    name: async () => "acme uploads",
+  });
+  const route = { chatId: DANA, bot: (await channel.botId())! };
+  const q = { id: "Q7", title: "Which retry policy?", question: "The flaky upload job needs a policy before the rc.", options: [{ letter: "A", label: "Retry twice" }, { letter: "B", label: "Fail fast" }] };
+
+  assert.equal(await decisions.forward(route, "agent-uploads", "ws-uploads", q), true);
+  const card = fake.sent.at(-1)!;
+  assert.equal(card.chat.id, DANA);
+  const options = card.options as { parse_mode: string; reply_markup: { inline_keyboard: { text: string; callback_data: string }[][] } };
+  assert.equal(options.parse_mode, "HTML");
+  assert.deepEqual(options.reply_markup.inline_keyboard, [[{ text: "A. Retry twice", callback_data: "qa:t1:A" }], [{ text: "B. Fail fast", callback_data: "qa:t1:B" }]]);
+
+  // Someone not paired can't answer it; the developer's press does, once.
+  fake.push({ callback_query: { id: "c1", from: { id: 6666, is_bot: false, first_name: "Mallory" }, message: card, data: "qa:t1:A" } });
+  fake.push({ callback_query: { id: "c2", from, message: card, data: "qa:t1:B" } });
+  await until(() => fake.edits.length === 1, "the message updates");
+  assert.deepEqual(answers, ["ws-uploads/Q7/B"]);
+  assert.match(fake.edits[0].text, /You chose <b>B\. Fail fast<\/b>\.$/);
+  assert.deepEqual((fake.edits[0].options as { reply_markup: unknown }).reply_markup, { inline_keyboard: [] }, "its buttons go");
+  await until(() => fake.calls.some(c => c.method === "answerCallbackQuery" && c.body.callback_query_id === "c2"), "the press's toast");
+  assert.equal(fake.calls.find(c => c.method === "answerCallbackQuery" && c.body.callback_query_id === "c2")!.body.text, "Sent: B. Fail fast");
+
+  // A typed letter answers the next one; it never reaches an agent as a message.
+  await decisions.forward(route, "agent-uploads", "ws-uploads", { ...q, id: "Q8" });
+  fake.push(text("a"));
+  await until(() => answers.length === 2, "the letter answers it");
+  assert.deepEqual(answers, ["ws-uploads/Q7/B", "ws-uploads/Q8/A"]);
+  fake.push(text("thanks"));
+  await until(() => delivered.length === 1);
+  assert.equal(delivered[0].text.includes("thanks") && !delivered[0].text.includes("\na\n"), true, "only the real message is delivered");
+
+  // Two open: a bare letter answers neither and the bot asks which; a reply in own words answers that one (Something else).
+  await decisions.forward(route, "agent-uploads", "ws-uploads", { ...q, id: "Q10" });
+  await decisions.forward(route, "agent-uploads", "ws-uploads", { ...q, id: "Q11" });
+  const q11 = fake.sent.at(-1)!;
+  fake.push(text("b"));
+  await until(() => fake.sent.some(m => m.text === "Two decisions are open here. Reply to the one you're answering."), "the bot asks which");
+  assert.equal(answers.length, 2, "neither answered");
+  fake.push(text("only on timeouts, please", { reply_to_message: { message_id: q11.message_id, date: 1_700_000_000, chat: { id: DANA, type: "private" } } }));
+  await until(() => answers.length === 3, "the reply answers Q11");
+  assert.equal(answers[2], "ws-uploads/Q11/other/only on timeouts, please");
+  assert.equal(delivered.length, 1, "none of it reached an agent as a message");
+
+  // Answered in Paseo: the message says so.
+  await decisions.forward(route, "agent-uploads", "ws-uploads", { ...q, id: "Q9" });
+  await decisions.questionsChanged([{ id: "ws-uploads", questions: [{ ...q, id: "Q9", answer: { choice: "A" } }] }]);
+  assert.match(fake.edits.at(-1)!.text, /Answered in Paseo: <b>A\. Retry twice<\/b>\.$/);
 });

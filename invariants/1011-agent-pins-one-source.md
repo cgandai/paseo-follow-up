@@ -3,7 +3,7 @@
    workflow installs them through `node scripts/pins.mjs --npm`, and harness-slot runs only what
    `install-agent-clis.mjs scripts/agent-pins.json` installed: it refuses to run (exit 97) when that differs from the
    checkout's pins. Each install step runs `set -euo pipefail`, resolves `specs=$(node …pins.mjs --npm …)` in its own
-   assignment and then runs `npm install --global $specs`, so a refused pin fails the step instead of a bare npm
+   assignment and then runs `scripts/global-install.sh $specs` (invariant 1069, the age gate), so a refused pin fails the step instead of a bare npm
    install. A workflow that checks out another revision (a probe's or a planted run's sha) reads the pins from the
    workflow's own revision, since that tree can predate them; a publish retry installs the tag's own pins, which its
    `test:install` compares with PATH, and says when an older tag without them falls back to the workflow's (CodeRabbit

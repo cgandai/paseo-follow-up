@@ -20,6 +20,8 @@ export type FakeTelegram = {
   sent: (TgMessage & { text: string; options?: Record<string, unknown> })[];
   /** Every sendPhoto and sendMediaGroup, in order: the uploaded files' bytes and their captions (multipart, as Telegram takes them). */
   pictures: { method: "sendPhoto" | "sendMediaGroup"; chatId: number; items: FakePicture[]; options: Record<string, unknown>; messageIds: number[] }[];
+  /** Every editMessageText, in order: the message it rewrote and its new text and options. */
+  edits: { chatId: number; messageId: number; text: string; options?: Record<string, unknown> }[];
   /** Every setMessageReaction, in order (`emoji` null when cleared). */
   reactions: { chatId: number; messageId: number; emoji: string | null }[];
   /** Queue an update; an open getUpdates answers at once. */
@@ -45,6 +47,7 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
   const files = new Map<string, { bytes: Uint8Array; piece: number }>();
   const reactions: { chatId: number; messageId: number; emoji: string | null }[] = [];
   const pictures: FakeTelegram["pictures"] = [];
+  const edits: { chatId: number; messageId: number; text: string; options?: Record<string, unknown> }[] = [];
 
   /** JSON, or multipart/form-data (an upload): its text fields as strings, its files under `files`. */
   const body = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
@@ -141,6 +144,15 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
         return send(200, { ok: true, result: true });
       }
       case "answerCallbackQuery": return send(200, { ok: true, result: true });
+      case "editMessageText": {
+        const { chat_id, message_id, text, ...options } = args;
+        const was = sent.find(m => m.chat.id === Number(chat_id) && m.message_id === Number(message_id));
+        if (!was) return send(400, { ok: false, error_code: 400, description: "Bad Request: message to edit not found" });
+        if (!String(text ?? "").trim()) return send(400, { ok: false, error_code: 400, description: "Bad Request: message text is empty" });
+        edits.push({ chatId: Number(chat_id), messageId: Number(message_id), text: String(text), options });
+        was.text = String(text); was.options = { ...was.options, reply_markup: undefined, ...options };
+        return send(200, { ok: true, result: was });
+      }
       case "getFile": {
         const path = `voice/${String(args.file_id)}.oga`;
         const served = files.get(path);
@@ -154,7 +166,7 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
   const { port } = server.address() as AddressInfo;
 
   return {
-    base: `http://127.0.0.1:${port}`, token, bot, calls, sent, reactions, pictures,
+    base: `http://127.0.0.1:${port}`, token, bot, calls, sent, edits, reactions, pictures,
     push(update) {
       const full = { ...update, update_id: update.update_id ?? nextUpdate++ } as TgUpdate;
       updates.push(full);

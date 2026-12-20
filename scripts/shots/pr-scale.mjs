@@ -1,5 +1,5 @@
 // --only pr-scale: moved from scripts/screenshots.mjs (one file per scene, AGENTS.md "Screenshots and the gallery").
-import { openHomeRow } from "../ui-home.mjs";
+import { openHomeRow, prRowName } from "../ui-home.mjs";
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
@@ -21,7 +21,7 @@ async function prScaleShots({ shoot }) {
     if (bad) throw new Error(`pr-scale: the page shows "${bad[0]}"`);
     if (vp?.width === PHONE.width && await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("pr-scale: the phone page scrolls sideways");
   };
-  const row = (page, n) => page.getByRole("button", { name: new RegExp(`^Pull request ${n}: `) }).filter({ visible: true }).first();
+  const row = (page, n) => page.getByRole("button", { name: prRowName(n) }).filter({ visible: true }).first();
   const panel = async page => {
     await page.setViewportSize(TALL); await openChat(page, spec.title, spec.prompt);
     await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
@@ -38,7 +38,7 @@ async function prScaleShots({ shoot }) {
     await shoot(`ps-panel-end-${theme}`, TALL, theme, async page => {
       await panel(page);
       const r = row(page, PR_SCALE.bottom); await r.evaluate(el => el.scrollIntoView({ block: "center" }));
-      const web = page.getByRole("button", { name: /^Pull request 1221: / }).filter({ visible: true }).first();
+      const web = page.getByRole("button", { name: prRowName(1221) }).filter({ visible: true }).first();
       if (await web.isVisible().catch(() => false)) await web.evaluate(el => el.scrollIntoView({ block: "end" }));
       await healthy(page);
     });

@@ -28,7 +28,7 @@ export default {
 };
 
 async function shots({ shoot: shootAny, call, seeded }) {
-  const { DESKTOP, PHONE, failures, log, openHome, openChat } = kit;
+  const { BASE_DESKTOP, DESKTOP, PHONE, failures, log, openHome, openChat } = kit;
   const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
   const ws = seeded.workspaces.find(w => w.key === "sg-rotate");
   // The agent made the value in a shell, in a file of its own in the temp folder.
@@ -57,13 +57,13 @@ async function shots({ shoot: shootAny, call, seeded }) {
   // Every icon explained on hover: Copy's title, drawn as the browser draws a tooltip (headless Chromium draws none,
   // as prs-drafts does), and the button's own "Copied" right after a press.
   const openPanel = async page => {
-    await page.setViewportSize({ ...DESKTOP, height: 900 }); await openHome(page); await openChat(page, TITLE, PROMPT);
+    await page.setViewportSize({ ...DESKTOP, height: BASE_DESKTOP.height }); await openHome(page); await openChat(page, TITLE, PROMPT);
     await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
     await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
     await name(page).waitFor({ timeout: 60_000 });
   };
   const copy = page => page.getByRole("button", { name: `Copy ${NAME}` }).filter({ visible: true }).first();
-  await shoot("sg-copy-tip-1440-light", { ...DESKTOP, height: 900 }, "light", async page => {
+  await shoot("sg-copy-tip-1440-light", { ...DESKTOP, height: BASE_DESKTOP.height }, "light", async page => {
     await openPanel(page); await settle(page, "sg-copy-tip-1440-light"); await copy(page).hover();
     const tip = await copy(page).evaluate(button => {
       const host = button.closest("[title]"); const tip = host?.getAttribute("title");
@@ -77,7 +77,7 @@ async function shots({ shoot: shootAny, call, seeded }) {
     log(`secret-gives: Copy's tooltip ${JSON.stringify(tip)}`);
     if (tip !== "Copy value") failures.push(`secret-gives: Copy's tooltip is ${JSON.stringify(tip)}, not "Copy value"`);
   });
-  await shoot("sg-copied-1440-light", { ...DESKTOP, height: 900 }, "light", async page => {
+  await shoot("sg-copied-1440-light", { ...DESKTOP, height: BASE_DESKTOP.height }, "light", async page => {
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined);
     await openPanel(page); await settle(page, "sg-copied-1440-light");
     await copy(page).click();
@@ -87,8 +87,8 @@ async function shots({ shoot: shootAny, call, seeded }) {
   for (const theme of ["light", "dark"]) {
     for (const shown of [false, true]) {
       const panel = `sg-panel-1440-${theme}-${shown ? "shown" : "hidden"}`;
-      await shoot(panel, { ...DESKTOP, height: 900 }, theme, async page => {
-        await page.setViewportSize({ ...DESKTOP, height: 900 }); await openHome(page); await openChat(page, TITLE, PROMPT);
+      await shoot(panel, { ...DESKTOP, height: BASE_DESKTOP.height }, theme, async page => {
+        await page.setViewportSize({ ...DESKTOP, height: BASE_DESKTOP.height }); await openHome(page); await openChat(page, TITLE, PROMPT);
         await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
         await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
         await name(page).waitFor({ timeout: 60_000 });

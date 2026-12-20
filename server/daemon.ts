@@ -6,6 +6,7 @@ import { daemonAuth, daemonFailure, daemonSocketFactory, daemonUrl, socketBeside
 import { imageSupport, imagesLeftOff } from "./image-support";
 import { taskAgentStates, waitedAgent } from "../shared/task-status";
 import { moverAgentIds } from "../shared/task-movers";
+import { wakeLadderIds } from "../shared/task-wakes";
 import type { EndedJobs } from "./task-movers";
 import { settleWithin, type Deadline } from "./teardown";
 import { isRecovery, RECOVERY_LABEL, RECOVERY_BATCH_LABEL, RECOVERY_TITLE, MCP_SERVER, MCP_SERVERS } from "../shared/legacy";
@@ -599,6 +600,12 @@ export class PaseoGateway implements Gateway {
   /** Settings → Agents → What moves a task (index.server.ts sets it). Unset or unreadable: on (Unknown is not off). */
   taskMovers?: () => Promise<boolean>;
   private async taskMoversOn(): Promise<boolean> { try { return (await this.taskMovers?.()) ?? true; } catch { return true; } }
+  /** Parked work names its wake (shared/parked.ts; index.server.ts sets it). Unset or unreadable: on (Unknown is not off). */
+  parkedWakes?: () => Promise<boolean>;
+  private async parkedWakesOn(): Promise<boolean> { try { return (await this.parkedWakes?.()) ?? true; } catch { return true; } }
+  /** A stopped task wakes its owner (server/task-wakes.ts): read the agents above each owner too. Unset or unreadable: off. */
+  taskWakeLadder?: () => Promise<boolean>;
+  private async ladderOn(): Promise<boolean> { try { return (await this.taskWakeLadder?.()) ?? false; } catch { return false; } }
   /** waiting-is-working-only-while-the-wait-is-alive (server/task-movers.ts); index.server.ts sets it with the timeline reader. */
   endedJobs?: EndedJobs;
   /**
@@ -623,19 +630,23 @@ export class PaseoGateway implements Gateway {
     // the agents that registered their PRs, from the same snapshot (index.byParent), plus a Guard pause and a job that
     // ended unheard (EndedJobs: a few bounded reads of loaded agents, never awaited here).
     const taskMovers = await this.taskMoversOn();
+    const parkedWakes = await this.parkedWakesOn();
     const named = w.obligations.flatMap(o => o.status === "working" && o.workingAgentId ? [o.workingAgentId] : waitedAgent(o, w.mainAgentId) ?? []);
-    const taskIds = [...new Set(taskMovers ? [...named, ...moverAgentIds(w, id => index.byParent.get(id) ?? [])] : named)];
+    const movers = taskMovers ? moverAgentIds(w, id => index.byParent.get(id) ?? []) : [];
+    // a-stopped-task-wakes-its-owner: the wake's ladder climbs Paseo's parentAgentId from the owners to the main agent.
+    const ladder = taskMovers && movers.length && await this.ladderOn() ? wakeLadderIds(movers, w.mainAgentId, id => index.byId.get(id)?.parentAgentId ?? index.byId.get(id)?.labels?.["paseo.parent-agent-id"] ?? null) : [];
+    const taskIds = [...new Set([...named, ...movers, ...ladder])];
     if (taskIds.length) this.directory.lookup(taskIds);
     const taskRows = taskIds.length ? this.directory.withArchived(taskIds, taskIds.flatMap(id => index.byId.get(id) ?? [])) : [];
     const moverFacts = taskMovers ? { ended: this.endedJobs?.ended(taskRows) ?? new Set<string>(), paused: new Set(taskIds.filter(id => this.guard.waiting(pauses, { agentIds: [id] }))) } : undefined;
     const taskAgents = taskIds.length ? taskAgentStates(taskIds, taskRows, moverFacts) : {};
     const workspace = workspaces.find(row => row.id === w.id);
-    if (workspace?.archivingAt) return { taskAgents, taskMovers, busy: false, reason: "Workspace is archived", archived: true };
+    if (workspace?.archivingAt) return { taskAgents, taskMovers, parkedWakes, busy: false, reason: "Workspace is archived", archived: true };
     // An archived workspace record whose main agent Paseo unarchived (the developer prompted it) is live again
     // (paseoShowsLive, invariant 111); only Paseo's list of unarchived agents is read for it.
-    if (!workspace && !paseoShowsLive(w.id, workspace, index.byId.get(w.mainAgentId))) return { taskAgents, taskMovers, busy: false, reason: "Workspace is archived", archived: true };
+    if (!workspace && !paseoShowsLive(w.id, workspace, index.byId.get(w.mainAgentId))) return { taskAgents, taskMovers, parkedWakes, busy: false, reason: "Workspace is archived", archived: true };
     const a = index.byId.get(w.mainAgentId) ?? await this.connect(client => this.directory.live(client, w.mainAgentId));
-    if (!a || a.archivedAt || a.workspaceId !== w.id) return { taskAgents, taskMovers, busy: false, reason: MAIN_UNAVAILABLE, archived: false };
+    if (!a || a.archivedAt || a.workspaceId !== w.id) return { taskAgents, taskMovers, parkedWakes, busy: false, reason: MAIN_UNAVAILABLE, archived: false };
     const recoveryIds = new Set(w.batches.filter(b => b.tasks.every(t => t.kind === "inventory")).flatMap(b => [b.recipientAgentId, ...b.recoveryHandoffs.map(h => h.fromAgentId)]));
     for (const id of index.recoveryLabeled) recoveryIds.add(id);
     const here = index.byWorkspace.get(w.id) ?? [];
@@ -646,11 +657,11 @@ export class PaseoGateway implements Gateway {
     const childPausedAtWork = !!this.guard.waiting(pauses, { agentIds: scoped.filter(agent => agent.id !== w.mainAgentId && !isRecovery(agent.labels)).map(agent => agent.id), workingOnly: true });
     const guardedInterruptionId = this.guard.ownsInterruption(pauses, w.mainAgentId, w.interruption)?.id;
     const context = { guardedInterruptionId, mainTurnId: turnIdOf(a.activeTurn), mainTitle: a.title?.trim() || null };
-    if (guarded || !pauses && workspace?.labels?.some(label => /^(Paused|Paused by Session Guard)$/i.test(label))) return { taskAgents, taskMovers, ...context, guarded: true, busy: false, mainBusy: "guard", reason: "Waiting for Session Guard to resume this workspace", archived: false };
-    if (compacting) return { taskAgents, taskMovers, busy: true, mainBusy: "compacting", reason: "Smart Session is compacting the main agent", archived: false };
+    if (guarded || !pauses && workspace?.labels?.some(label => /^(Paused|Paused by Session Guard)$/i.test(label))) return { taskAgents, taskMovers, parkedWakes, ...context, guarded: true, busy: false, mainBusy: "guard", reason: "Waiting for Session Guard to resume this workspace", archived: false };
+    if (compacting) return { taskAgents, taskMovers, parkedWakes, busy: true, mainBusy: "compacting", reason: "Smart Session is compacting the main agent", archived: false };
     const mainLoaded = isLoaded(a), mainRecent = recentlyUsed(a, this.windowMs, this.now(), w.mainUseAt);
-    if (conversationGone(a.lastError)) return { taskAgents, taskMovers, busy: false, reason: a.lastError ?? "Conversation not found", archived: false, gone: a.lastError ?? "Conversation not found", mainLoaded, mainRecent };
-    if (a.pendingPermissions.length || a.status === "error") return { taskAgents, taskMovers, busy: false, ...(a.status === "error" ? {} : { mainBusy: "permission" as const }), reason: a.status === "error" ? "Main agent needs recovery" : "Main agent is waiting for a permission or answer", archived: false };
+    if (conversationGone(a.lastError)) return { taskAgents, taskMovers, parkedWakes, busy: false, reason: a.lastError ?? "Conversation not found", archived: false, gone: a.lastError ?? "Conversation not found", mainLoaded, mainRecent };
+    if (a.pendingPermissions.length || a.status === "error") return { taskAgents, taskMovers, parkedWakes, busy: false, ...(a.status === "error" ? {} : { mainBusy: "permission" as const }), reason: a.status === "error" ? "Main agent needs recovery" : "Main agent is waiting for a permission or answer", archived: false };
     // One busy computation, two scopes (Q96 = A, a-repair-goes-to-a-free-main-agent). `busy` and `backgroundBusy` are the
     // whole workspace: Done, a sent message's turn, "all work finished". `mainBusy` is the main agent's own work, and only
     // it holds a repair: its turn, and its own background job while Wait for background jobs is on. Another agent in the
@@ -678,7 +689,7 @@ export class PaseoGateway implements Gateway {
         if (await subagentsRunning(client, listed, "Subagent observation unavailable", this.directory)) { busy = true; backgroundBusy = true; break; }
       }
     });
-    return { taskAgents, taskMovers, ...context, busy, reason: null, archived: false, backgroundBusy, mainBusy, mainLoaded, mainRecent };
+    return { taskAgents, taskMovers, parkedWakes, ...context, busy, reason: null, archived: false, backgroundBusy, mainBusy, mainLoaded, mainRecent };
   }
   async recoveryRuntime(w: Workspace, batch: Batch): Promise<{ busy: boolean; reason: string | null }> {
     return this.connect(async client => {

@@ -1,5 +1,6 @@
 import { fullRefOf } from "./forge";
 import { finishedTask } from "./finished";
+import { mergeQueued } from "./pr-status";
 import type { Obligation, Workspace } from "./model";
 import { BAND_NOTES, handoffLine, ownerLine, rollupLine, routedVerdictLine } from "./agent-text.mjs";
 
@@ -67,11 +68,16 @@ export function ownedByAgent(workspaces: readonly Workspace[]): Record<string, O
  * ahead) is parked until a PR merges or closes, or the date passes. An owner idle meanwhile is the plan, not a stall.
  */
 export function parkedHandoff(w: Pick<Workspace, "prs">, o: Obligation, now: number): boolean {
+  // A PR queued to merge (a merge queue, or merge when ready) is the wait, past any re-check date.
+  if (o.afterPrs.some(key => { const p = w.prs.find(p => p.key === key); return !!p && p.snapshot?.state === "OPEN" && queuedToMerge(p); })) return true;
   const recheck = o.recheckAt ? Date.parse(o.recheckAt) : NaN;
   if (recheck <= now) return false;
   if (!o.afterPrs.length) return o.status === "waiting" && recheck > now;
   return !o.afterPrs.some(key => { const state = w.prs.find(p => p.key === key)?.snapshot?.state; return state === "MERGED" || state === "CLOSED"; });
 }
+
+/** Queued to merge: in a merge queue, or merge when ready is on (it merges by itself once it may). */
+export const queuedToMerge = (p: Workspace["prs"][number]): boolean => mergeQueued(p) || p.snapshot?.mergeWhenReady === "on";
 
 /**
  * The main agent's quiet hand-off entries, in the due list's shape (shared/task-due.ts DueEntry), so the Stop hook's
@@ -194,7 +200,8 @@ export function prRoutes(workspaces: readonly Workspace[]): Map<string, Record<s
 /** `prs`: each green or failing PR's state by PR key (running ones aren't news). The Stop hook says the line when one differs
  * from what the agent last heard, by the roll-up or by its own watch (`hook-state/rollup-<agent>.json` `prs`). */
 export type RollupState = "green" | "failing";
-export type Rollup = { line: string; prs: Record<string, RollupState> };
+/** `done` (876.2): the tasks the main agent's coordinators finished lately, `<id8>@<finishedAt>` to finishedAt (`coordinatorsDone`); the hook counts the keys it hasn't said (receipt `done`). `line` is "" when no PR is green or failing. */
+export type Rollup = { line: string; prs: Record<string, RollupState>; done?: Record<string, string> };
 /**
  * The main agent's one roll-up line (pr-events-go-to-the-pr-owner): its coordinators' open PRs, green, failing (with
  * whom) and running, said at its turn end when the green or failing set changed. Null when none is green or failing.
@@ -216,6 +223,26 @@ export function rollupOf(coordinators: readonly Workspace[]): Rollup | null {
   if (!green.length && !failing.length) return null;
   const who = [...new Set(failing.map(f => f.who))].join(", ");
   return { line: rollupLine(green, failing.length, who, running), prs };
+}
+
+/** How far back the roll-up's finished tasks reach, and how many it keeps (876.2). */
+export const DONE_ROLLUP = { hours: 72, max: 30 } as const;
+/**
+ * 876.2: the workspace's tasks an agent other than its main agent owned and finished (status done, not waived or moved)
+ * in the last DONE_ROLLUP.hours, newest first: a coordinator's own done and Follow-up's landed-work close alike. A
+ * dry-run close changes no task, so it never shows here. A task done again after a reopen has a new key. `since`: when
+ * the count first ran (`rollup-done-since.json`); nothing finished before it counts, so turning it on says no backlog.
+ */
+export function coordinatorsDone(w: Pick<Workspace, "mainAgentId" | "obligations">, now: number, since: string | null = null): Record<string, string> {
+  const from = since ? Date.parse(since) : NaN;
+  const found: [string, string][] = [];
+  for (const o of w.obligations) {
+    if (o.status !== "done" || o.movedTo || !o.finishedAt || !o.workingAgentId || o.workingAgentId === w.mainAgentId) continue;
+    const at = Date.parse(o.finishedAt);
+    if (!(now - at <= DONE_ROLLUP.hours * 3_600_000) || at < from) continue;
+    found.push([`${o.id.slice(0, 8)}@${o.finishedAt}`, o.finishedAt]);
+  }
+  return Object.fromEntries(found.sort((a, b) => b[1].localeCompare(a[1])).slice(0, DONE_ROLLUP.max));
 }
 
 /** What a watch verdict tells the roll-up: passed is green, a failure or a conflict failing; anything else nothing. */
