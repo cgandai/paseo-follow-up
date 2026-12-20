@@ -2022,14 +2022,23 @@ export default function contribute(server: PluginServerContext) {
   const telegramDecisions = (): Promise<import("./server/telegram-decisions").TelegramDecisions> => decisionsMade ??= import("./server/telegram-decisions").then(({ TelegramDecisions }) => new TelegramDecisions({
     directory: join(directory, "telegram"), log: telegramLog,
     bot: () => telegram.botId(),
-    send: async (route, text, key, agentId, buttons) => {
-      const r = await (await telegramInbound()).reply(route.chatId, text, key, { kind: "agent", agentId, label: await agentLabel(agentId) }, route.replyTo ?? null, buttons); // a decision goes only to a chat someone is paired in
+    send: async (route, text, key, agentId, buttons, pictures) => {
+      const r = await (await telegramInbound()).reply(route.chatId, text, key, { kind: "agent", agentId, label: await agentLabel(agentId) }, route.replyTo ?? null, buttons, pictures); // a decision goes only to a chat someone is paired in
       return r.sent ? r.messageId : null;
     },
     edit: async (chatId, messageId, text) => (await telegramInbound()).edit(chatId, messageId, text), // a sent decision: someone is paired
     // Exactly as the card's send: the developer's answer, through the message queue to the agent that asked.
     answer: async (workspaceId, questionId, choice, words) => { await engine.answer(workspaceId, questionId, choice, words, "send", DEVELOPER); },
     name: workspaceName,
+    // Invariant 1077: the pictures on the cards the question points at (in its workspace), one album at most.
+    pictures: async (workspaceId, q) => {
+      const ids = (q.links ?? []).flatMap(l => l.card ? [l.card] : []);
+      if (!ids.length) return [];
+      const shown = (await cards.list(workspaceId)).cards;
+      const { cardAlbum, loadPictures } = await import("./server/telegram-pictures");
+      const items = ids.flatMap(id => { const card = shown.find(c => c.id === id); return card ? cardAlbum(card, rpc.TELEGRAM_ALBUM_MAX).pictures : []; }).slice(0, rpc.TELEGRAM_ALBUM_MAX);
+      return items.length ? loadPictures(items, { root: null, cardFile: hash => cards.pictureFile(hash) }) : [];
+    },
   }));
   const questionsBefore = store.onChanged;
   store.onChanged = async state => { await questionsBefore(state); if (decisionsMade) void decisionsMade.then(d => d.questionsChanged(state.workspaces)).catch(error => telegramLog(`telegram: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };

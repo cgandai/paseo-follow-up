@@ -657,3 +657,36 @@ test("inbound: a decision sent here is answered by a button or a typed letter, a
   await decisions.questionsChanged([{ id: "ws-uploads", questions: [{ ...q, id: "Q9", answer: { choice: "A" } }] }]);
   assert.match(fake.edits.at(-1)!.text, /Answered in Paseo: <b>A\. Retry twice<\/b>\.$/);
 });
+
+test("pictures (1077, #1076): a decision with pictures goes as the album, then the question with its buttons; a press settles the question", async t => {
+  let decisions: TelegramDecisions | null = null;
+  const { fake, inbound, channel, root } = await line(t, { decide: {
+    press: (chatId, data) => decisions!.press(chatId, data),
+    claims: (chatId, replyTo, body) => decisions!.claims(chatId, replyTo, body),
+    typed: (chatId, replyTo, body) => decisions!.typed(chatId, replyTo, body),
+  } });
+  const answers: string[] = [];
+  decisions = new TelegramDecisions({
+    directory: join(root, "telegram"), bot: () => channel.botId(), token: () => "p1",
+    send: async (route, body, key, agentId, buttons, pictures) => { const r = await inbound.reply(route.chatId, body, key, { kind: "agent", agentId, label: "acme icons" }, route.replyTo ?? null, buttons, pictures); return r.sent ? r.messageId : null; },
+    edit: (chatId, messageId, body) => inbound.edit(chatId, messageId, body),
+    answer: async (ws, q, letter) => { answers.push(`${ws}/${q}/${letter}`); },
+    name: async () => "acme icons",
+    pictures: async () => [pic(21, "<b>Round</b>"), pic(22, "<b>Square</b>")],
+  });
+  const texts = fake.sent.length;
+  const q = { id: "Q3", title: "Which app icon?", question: "Two shapes for the acme app icon.", options: [{ letter: "A", label: "Round" }, { letter: "B", label: "Square" }] };
+  assert.equal(await decisions.forward({ chatId: DANA, bot: (await channel.botId())! }, "agent-icons", "ws-icons", q), true);
+  assert.equal(fake.pictures.length, 1);
+  assert.equal(fake.pictures[0].method, "sendMediaGroup", "the card's pictures as one album");
+  assert.deepEqual(fake.pictures[0].items.map(i => i.caption), ["<b>Round</b>", "<b>Square</b>"]);
+  assert.equal(fake.sent.length, texts + 1, "then the question, as its own message");
+  const card = fake.sent.at(-1)!;
+  assert.match(card.text, /Which app icon\?/);
+  assert.deepEqual((card.options as { reply_markup: { inline_keyboard: { callback_data: string }[][] } }).reply_markup.inline_keyboard.flat().map(b => b.callback_data), ["qa:p1:A", "qa:p1:B"], "its buttons under the question, not the album");
+
+  fake.push({ callback_query: { id: "c9", from, message: card, data: "qa:p1:B" } });
+  await until(() => fake.edits.length === 1, "the question updates");
+  assert.equal(fake.edits[0].messageId, card.message_id, "the question's message is the one rewritten");
+  assert.deepEqual(answers, ["ws-icons/Q3/B"]);
+});

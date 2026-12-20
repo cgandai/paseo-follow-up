@@ -240,6 +240,11 @@ A decision asked while the developer is on Telegram is answered there (`a-decisi
   "(Recommended)" as on the card, through `TelegramInbound.reply` (the filter, once per key
   `decision:<workspace>:<question>`, quoting the developer's message when it answers a request); every button label
   passes the filter too. A button carries a short handle (`qa:<token>:<letter>`), never ids.
+- **The card's pictures with it** (invariant 1077). A question that points at a card (`links: [{ card }]`) with
+  images sends them first, as one photo or one album (at most 10, by hash, as `telegram_send`'s card pictures are, each
+  captioned with its label and caption; a before/after pair is two), then the question as its own message: an album
+  can't carry buttons, and a press settles that message. Videos stay on the card. A picture that can't be read or
+  that Telegram refuses is named in a note before the question, never dropped silently.
 - **Answered like the card.** A press, a reply with an option's letter, or a reply in the developer's own words (the
   card's Something else, `other` with those words) calls `Engine.answer` as the developer: recorded and sent through
   the message queue exactly as Paseo's card sends it. Only a paired person's press counts. The message keeps the

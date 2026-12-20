@@ -291,12 +291,15 @@ export class TelegramInbound {
         const missing = pictures.filter((p): p is Extract<OutPicture, { missing: string }> => "missing" in p);
         const fits = (c?: string) => !!c && untag(c).length <= CAPTION_MAX;
         const own = ready.some(r => r.caption);
-        const ride = !own && !!kept && fits(kept) && ready.length > 0;
+        // A question with buttons (a decision) goes last, as its own message: an album can't carry buttons, and the
+        // answer quotes and settles that message.
+        const asks = rows.length > 0 || replyTo !== null;
+        const ride = !asks && !own && !!kept && fits(kept) && ready.length > 0;
         const upload = ready.map((r, i) => ({ bytes: r.p.bytes, name: r.p.name, mime: r.p.mime, caption: ride && i === 0 ? kept : fits(r.caption) ? r.caption : undefined }));
         const after: string[] = [];
-        if (kept && !ride && !own) after.push(kept);
+        if (kept && !ride && !own && !asks) after.push(kept);
         after.push(...ready.flatMap(r => r.caption && !fits(r.caption) ? [r.caption] : []));
-        if (kept && !ride && own) await part("text", () => sendText(kept));
+        if (kept && !ride && own && !asks) await part("text", () => sendText(kept));
         let refused: string | null = null;
         let sent = 0;
         if (upload.length) {
@@ -327,12 +330,14 @@ export class TelegramInbound {
         for (const n of notes) { const k = await filter(n); if (k !== null) after.push(escape(k)); }
         const chunks = chunk(after.filter(Boolean), TEXT_MAX);
         for (const [i, c] of chunks.entries()) await part(`after${i}`, () => sendText(c));
+        let first = ids[0];
+        if (kept && asks) { await part("text", () => sendText(kept, { ...quote, ...markup })); first = ids[ids.length - 1]; }
         if (!ids.length) throw new Error("Nothing to send.");
-        s.sent = [...s.sent, { key, chatId, messageId: ids[0] }].slice(-SENT_KEPT);
+        s.sent = [...s.sent, { key, chatId, messageId: first }].slice(-SENT_KEPT);
         for (const id of ids) s.threads = [...s.threads.filter(t => !(t.chatId === chatId && t.messageId === id)), { chatId, messageId: id, target }];
         s.threads = s.threads.slice(-THREADS_KEPT);
         await this.save();
-        return { sent: true, messageId: ids[0], pictures: sent, ...(refused !== null || missing.length ? { fallback: true as const } : {}), ...(plain ? { plain: true as const } : {}) };
+        return { sent: true, messageId: first, pictures: sent, ...(refused !== null || missing.length ? { fallback: true as const } : {}), ...(plain ? { plain: true as const } : {}) };
       }
       const messageId = ids[0];
       s.sent = [...s.sent, { key, chatId, messageId }].slice(-SENT_KEPT);
