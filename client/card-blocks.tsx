@@ -6,6 +6,7 @@ import { Icon, ScrollView, copyText } from "@getpaseo/plugin/client/ui";
 import { useRoutedRpc as useRpc } from "./fleet";
 import { openLink } from "./open-link";
 import { Pressable, Text } from "./text";
+import { TextRole } from "./type-scale";
 import { Spinner } from "./motion";
 import { EdgeFade, text, type Theme } from "./kit";
 import { isLight, readable, runningColor, tint, withAlpha, type Colors } from "./theme";
@@ -411,7 +412,7 @@ function Ref({ value, ctx }: { value: string; ctx: BlockCtx }) {
   const shown = url ? shownAddress(url) : value;
   const node = useRef<unknown>(null);
   const pr = usePrLinkSeam(url, node, () => url && open(url, ctx));
-  return <><Pressable ref={node as never} accessibilityRole={url ? "link" : "button"} accessibilityLabel={url ? `Open ${shown}` : `Copy ${value}`} accessibilityHint={pr ? "Opens it in Pull requests; hover to preview" : url ? "Opens in your browser" : "Copies it, to open in your editor"} hitSlop={ctx.compact ? 6 : 3}
+  return <><Pressable ref={node as never} hintTitle={false} accessibilityRole={url ? "link" : "button"} accessibilityLabel={url ? `Open ${shown}` : `Copy ${value}`} accessibilityHint={pr ? "Opens it in Pull requests; hover to preview" : url ? "Opens in your browser" : "Copies it, to open in your editor"} hitSlop={ctx.compact ? 6 : 3}
     onLongPress={pr?.onLongPress}
     onPress={e => { if (pr) pr.onPress(e); else if (url) open(url, ctx); else void copyText(value).then(() => notice(`Copied ${value}`), () => undefined); }}
     style={s => ({ paddingHorizontal: 5, paddingVertical: ctx.compact ? 4 : 1, borderRadius: 4, backgroundColor: s.pressed ? c.surface2 : (s as { hovered?: boolean }).hovered ? withAlpha(c.foreground, 0.12) : c.surface2, maxWidth: "100%" })}>
@@ -575,7 +576,8 @@ function CodeBlock({ block, ctx }: { block: { text: string; ref?: string; lang?:
   const shown = all ? lines : lines.slice(0, CARD_VIEW.codeLines);
   const digits = String(lines.at(-1)?.n ?? 1).length;
   const font = { fontFamily: mono, fontSize: ctx.compact ? 12 : 11.5, lineHeight: 17 };
-  return <View style={{ gap: 4 }}>
+  // Code follows Paseo's Code size (Settings > Appearance), as Paseo's own code views do.
+  return <TextRole role="code"><View style={{ gap: 4 }}>
     <View style={{ borderRadius: 7, borderWidth: 1, borderColor: c.border, overflow: "hidden", backgroundColor: c.surface0 }}>
       {(block.ref || block.lang) && <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: c.border }}>
         <Icon name="FileCode" size={11} color={c.foregroundMuted} />
@@ -596,7 +598,7 @@ function CodeBlock({ block, ctx }: { block: { text: string; ref?: string; lang?:
       </View>
     </View>
     {lines.length > CARD_VIEW.codeLines && <ShowAll ctx={ctx} open={all} total={lines.length} noun="lines" onPress={() => setAll(!all)} />}
-  </View>;
+  </View></TextRole>;
 }
 
 /** The first image a card holds, for the question row's thumbnail. */

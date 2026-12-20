@@ -7,6 +7,7 @@ import { Pressable, Text } from "./text";
 import { Spinner } from "./motion";
 import { text } from "./kit";
 import { readable } from "./theme";
+import { hoverTitle } from "./hover-title";
 import { secretRevealRpc } from "../shared/contracts";
 import type { SecretBlock } from "../shared/cards";
 import type { BlockCtx } from "./card-blocks";
@@ -65,21 +66,16 @@ export function SecretBlockView({ block, ctx }: { block: SecretBlock; ctx: Block
   };
 
   const shown = value !== null;
-  // Every icon says what it does on hover: the repo's hover title (IconButton's and Catch up's Tip), set on a wrapping
-  // web View through its ref, since react-native-web drops `title` on a Pressable. The accessible names stay the buttons'.
+  // Every icon says what it does on hover: the repo's hover title (client/hover-title.ts, invariant 1009) on the
+  // control itself. The accessible names stay the buttons'.
   const eyeTip = tr(shown ? "cards.secret.hideTip" : "cards.secret.showTip"), copyTip = tr("cards.secret.copyTip");
-  const eyeHost = useRef<View>(null), copyHost = useRef<View>(null);
-  useEffect(() => {
-    if (Platform.OS !== "web") return;
-    for (const [host, tip] of [[eyeHost, eyeTip], [copyHost, copyTip]] as const) (host.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", tip);
-  });
-  const button = (icon: string, label: string, host: typeof eyeHost, onPress: () => void, word?: string, spinning?: boolean) => {
-    const pressable = <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={!!busy} hitSlop={ctx.compact ? 0 : 4}
+  const button = (icon: string, label: string, tip: string, onPress: () => void, word?: string, spinning?: boolean) => {
+    const pressable = <Pressable {...hoverTitle(tip)} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={!!busy} hitSlop={ctx.compact ? 0 : 4}
       style={(s: Hover) => ({ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, minWidth: ctx.compact ? 44 : 28, minHeight: ctx.compact ? 44 : 28, paddingHorizontal: word ? 9 : 0, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: s.pressed ? c.surface2 : s.hovered ? c.surface1 : "transparent", opacity: busy && !spinning ? 0.6 : 1 })}>
       {spinning ? <Spinner color={c.foregroundMuted} size={13} label={tr("cards.secret.reading", { name: block.name })} /> : <Icon name={icon as never} size={14} color={icon === "Check" ? readable(c.statusSuccess, c) : c.foreground} />}
       {!!word && <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>{word}</Text>}
     </Pressable>;
-    return <View ref={host}>{pressable}</View>;
+    return pressable;
   };
 
   return <View ref={node} style={{ gap: 6 }}>
@@ -94,8 +90,8 @@ export function SecretBlockView({ block, ctx }: { block: SecretBlock; ctx: Block
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: expired ? undefined : ctx.compact ? 44 : 28 }}>
           <Text style={[t.small, { flexShrink: 1 }, expired ? { color: readable(c.statusWarning, c), fontWeight: "600" } : null]}>{expired ? tr("cards.secret.expired") : shown ? "" : tr("cards.secret.hidden")}</Text>
           {!expired && <View style={{ flexDirection: "row", gap: 6, flexShrink: 0 }}>
-            {button(shown ? "EyeOff" : "Eye", tr(shown ? "cards.secret.hide" : "cards.secret.reveal", { name: block.name }), eyeHost, () => shown ? setValue(null) : void read("show"), undefined, busy === "show")}
-            <View accessibilityLiveRegion="polite">{button(copied ? "Check" : "Copy", copied ? tr("cards.secret.copied") : tr("cards.secret.copyLabel", { name: block.name }), copyHost, () => void read("copy"), tr(copied ? "cards.secret.copied" : "cards.secret.copy"), busy === "copy")}</View>
+            {button(shown ? "EyeOff" : "Eye", tr(shown ? "cards.secret.hide" : "cards.secret.reveal", { name: block.name }), eyeTip, () => shown ? setValue(null) : void read("show"), undefined, busy === "show")}
+            <View accessibilityLiveRegion="polite">{button(copied ? "Check" : "Copy", copied ? tr("cards.secret.copied") : tr("cards.secret.copyLabel", { name: block.name }), copyTip, () => void read("copy"), tr(copied ? "cards.secret.copied" : "cards.secret.copy"), busy === "copy")}</View>
           </View>}
         </View>
       </View>
