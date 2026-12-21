@@ -61,3 +61,28 @@ test("1160: a question that says more than its title keeps every word", () => {
   assert.ok(repeatsTitle("Which cache?", "which cache"), "case and a closing mark don't make it different");
   assert.ok(repeatsTitle("Ship  it\u2026", "ship it"), "nor spacing or a closing ellipsis");
 });
+
+test("1160: the pill draws a title that is the whole question unclamped, so a long one's end stays on screen", async () => {
+  const { QuestionStepper } = await import("../client/questions");
+  const q = made(SHORT);
+  const w = workspace({ questions: [q] });
+  let r!: { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
+  const orig = console.error; console.error = () => {};
+  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(QuestionStepper, { workspace: w as never, theme, compact: false }))); });
+    await until(() => r.root.findAll(n => typeof n.type === "string" && (n.children ?? []).includes("Today")).length > 0, "the pill's options drawn"); }
+  finally { console.error = orig; }
+  const clamps = r.root.findAll(n => typeof n.type === "string" && n.props.accessibilityRole === "header").map(h => h.props.numberOfLines);
+  act(() => r.unmount());
+  assert.ok(clamps.length > 0, "the pill draws its title");
+  assert.ok(clamps.every(n => !n), "no clamp on a title the body leaves out");
+});
+
+test("1160: the status invariant judges a repeat on its own rule, not on repeatsTitle", async () => {
+  const { INVARIANTS } = await import("../shared/status-invariants");
+  const inv = INVARIANTS.find(i => i.id === "a-question-never-repeats-its-title")!;
+  const ok = made(SHORT);
+  assert.equal(inv.check(workspace({ questions: [ok] }) as never, clock), null);
+  // A title in other case and spacing is still the same words: the expectation doesn't come from the helper under test.
+  const shouty = { ...ok, title: `  ${SHORT.toUpperCase()}  ` };
+  assert.equal(inv.check(workspace({ questions: [shouty] }) as never, clock), null);
+});

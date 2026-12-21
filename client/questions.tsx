@@ -644,7 +644,8 @@ export function QuestionStepper({ workspace: w, theme, compact, openAgent, onAns
   return <View style={{ gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 40 : 26 }}>
       <Icon name={questionState(q) === "stopped" ? "CirclePause" : "MessageCircleQuestion"} size={14} color={c.statusWarning} />
-      <QuestionTitle accessibilityRole="header" numberOfLines={2} question={q} colors={c} style={[t.label, { flex: 1 }]} />
+      {/* A title that is the whole question (invariant 1160: no body under it) is never clamped, so its end stays on screen. */}
+      <QuestionTitle accessibilityRole="header" numberOfLines={repeatsTitle(q.question, q.title) ? undefined : 2} question={q} colors={c} style={[t.label, { flex: 1 }]} />
       {open.length > 1 && <>
         <Text accessibilityLabel={`Question ${at + 1} of ${open.length}`} style={[t.small, { marginLeft: 4 }]}>{at + 1} of {open.length}</Text>
         {arrow("ChevronLeft", "Previous question", -1)}{arrow("ChevronRight", "Next question", 1)}
