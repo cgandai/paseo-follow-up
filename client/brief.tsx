@@ -44,6 +44,7 @@ import { useMergeButtons } from "./merge-button";
 import { useReviewerButtons } from "./reviewers-button";
 import { prLinksByNumber } from "../shared/presentation";
 import { clearDraft, getDraft, setDraft, useDraft, useDrafts } from "./question-draft";
+import { keptImages, setImages as setDraftImages } from "./reply-draft";
 import { cardReplyKey, decisionDraftKey, draftsToDrop, questionDraftKey } from "../shared/question-draft";
 import { PrSheet } from "./pr-sheet";
 import { disabledPrimary, isLight, withAlpha, type Colors } from "./theme";
@@ -489,6 +490,15 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   // brief's agent, kept under the same key as the words they go with, so a re-sent ask keeps both.
   const img = useImageAttachments({ target: { kind: "agent", agentId }, draft: b.decisions.length === 1 ? draftKeyOf(b, { workspaceId: row.workspaceId, agentId }, b.decisions[0].id) : !b.decisions.length ? replyKey : `brief:${row.workspaceId ?? agentId}:${b.id}` });
   const withImages = () => { const images = img.uploads(); return images ? { images } : {}; };
+  // an-answered-question-leaves-the-card: a card reduced to its last question draws the question block, which keeps its
+  // images under that question's draft. What was pasted on the whole card goes with it (once, when that draft has none),
+  // and the block mounts again to read it, so a pasted image is never dropped from the answer.
+  const lastQ = open !== b && open.decisions.length === 1 && b.questionIds.includes(open.decisions[0].id) && workspace ? questionDraftKey(workspace.id, open.decisions[0].id) : null;
+  const [carried, setCarried] = useState(0);
+  useEffect(() => {
+    if (!lastQ || !img.images.length || keptImages(lastQ)?.length) return;
+    setDraftImages(lastQ, img.uploads() ?? []); img.clear(); setCarried(n => n + 1);
+  }, [lastQ, img.images.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const browserRead = useRpc(browserStatusRpc);
   const [sending, setBusy] = useState<string | null>(null);
   // Until the server confirms this brief is the open one, every control waits ("checking" matches no button's key).
@@ -764,7 +774,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
 
       {/* one-question-block (invariant 206): a card about one open question draws the question block itself, the same
           component as the workspace view's Needs you, so the two look and behave the same and share one draft. */}
-      {asked ? <QuestionBody workspace={workspace!} question={asked} theme={theme} compact={compact} inline dismissAt="host" openAgent={deps.openAgent} />
+      {asked ? <QuestionBody key={`carried-${carried}`} workspace={workspace!} question={asked} theme={theme} compact={compact} inline dismissAt="host" openAgent={deps.openAgent} />
         : <BriefBody b={open} c={c} compact={compact} tight={tight} embedded={embedded} height={height} mode={multi ? "select" : "send"} picks={picks}
         onPick={(decisionId, letter) => { if (!busy) pick(decisionId, letter); }} busy={busy} onSend={sendOne}
         words={words} onWords={(decisionId, t) => setCardDraft(decisionId, { words: t })} onSendOther={sendOther}

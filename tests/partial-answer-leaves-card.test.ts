@@ -87,3 +87,13 @@ test("the reduced card draws exactly as a card asked with that one question from
   assert.match(source, /const titled = open !== b && workspace \? \{ \.\.\.b, ask: foldedAsk\(b\.ask, b\.questionIds, workspace\.questions\) \} : b;/);
   assert.match(source, /const askText = briefCardAsk\(titled,/);
 });
+
+test("an image pasted on the two-question card stays with the last question when the card reduces to it", () => {
+  // Review on #1140: the reduced card draws the question block, which keeps its images under the question's draft,
+  // not the card's; without the carry an image pasted before question 1 was answered elsewhere left the answer.
+  const source = readFileSync(new URL("../client/brief.tsx", import.meta.url), "utf8");
+  assert.match(source, /const lastQ = open !== b && open\.decisions\.length === 1 && b\.questionIds\.includes\(open\.decisions\[0\]\.id\) && workspace \? questionDraftKey\(workspace\.id, open\.decisions\[0\]\.id\) : null;/);
+  assert.match(source, /if \(!lastQ \|\| !img\.images\.length \|\| keptImages\(lastQ\)\?\.length\) return;\n\s+setDraftImages\(lastQ, img\.uploads\(\) \?\? \[\]\); img\.clear\(\); setCarried/);
+  // The block mounts again after a carry, so it reads the images it was given.
+  assert.match(source, /<QuestionBody key=\{`carried-\$\{carried\}`\}/);
+});

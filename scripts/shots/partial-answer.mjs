@@ -38,6 +38,14 @@ async function shots({ shoot, seeded, call }) {
   const card = page => visible(page.locator(`[aria-label^="Needs you: ${ASK}"], [aria-label^="Needs you: ${Q2}"]`));
   const sideways = async (page, n) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${n} scrolls sideways`); };
   const answered = async () => { const w = (await call("follow.get", { workspaceId: ws.workspaceId })).workspace; return (w.questions ?? []).find(q => q.question === Q1)?.answer ?? null; };
+  // The after-send shots answer question 1 themselves when "sent-light" didn't run first (a --shot filter skips it), the
+  // same answer the card sends ("On disk", B), so each renders the answered card on its own.
+  const answerQ1 = async () => {
+    if (await answered()) return;
+    const q = ((await call("follow.get", { workspaceId: ws.workspaceId })).workspace.questions ?? []).find(x => x.question === Q1);
+    await call("follow.answer-question", { workspaceId: ws.workspaceId, questionId: q.id, choice: "B", action: "send" });
+    await until("question 1 answered", async () => !!(await answered()));
+  };
   const chat = async page => {
     await openChat(page, TITLE, PROMPT);
     await card(page).waitFor({ timeout: 60_000 });
@@ -63,10 +71,10 @@ async function shots({ shoot, seeded, call }) {
     await sideways(page, "chat");
   }, { noWide: true });
   // 3. After the send, on the other surfaces and themes: the chat dark, Home's pane on a phone.
-  await shoot(name("sent-dark"), TALL, "dark", async page => { await chat(page); });
+  await shoot(name("sent-dark"), TALL, "dark", async page => { await answerQ1(); await chat(page); });
   for (const theme of ["light", "dark"]) {
     await shoot(name(`sent-phone-${theme}`), { ...PHONE, height: 1100 }, theme, async page => {
-      await openHome(page); await page.setViewportSize({ ...PHONE, height: 1100 }); await openHomeRow(page, TITLE);
+      await answerQ1(); await openHome(page); await page.setViewportSize({ ...PHONE, height: 1100 }); await openHomeRow(page, TITLE);
       await visible(page.getByText(Q2)).waitFor({ timeout: 60_000 });
       await visible(page.getByText(Q2)).evaluate(el => el.scrollIntoView({ block: "center" }));
       await page.waitForTimeout(1500); await sideways(page, "phone");
