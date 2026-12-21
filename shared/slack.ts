@@ -75,3 +75,21 @@ export function slackSenderIs(sender: SlackSender, line: { user: string | null; 
   if (!line.user || !line.team || sender.bot || !sender.im) return "other";
   return sender.user === line.user && sender.team === line.team ? "developer" : "other";
 }
+
+/** The backoff reasons Settings says in plain words; any other code shows Slack's own words (`lastError`). */
+export type SlackBackoffReason = "ratelimited" | "unavailable" | "network" | "closed" | "noHello";
+
+/**
+ * Which plain sentence a backoff `reason` (server/slack-socket.ts) gets, or null for a code Follow-up doesn't know,
+ * which then shows as Slack answered it.
+ */
+export function slackBackoffReason(reason: string | null | undefined): SlackBackoffReason | null {
+  switch (reason) {
+    case "ratelimited": return "ratelimited";
+    case "internal_error": case "fatal_error": case "service_unavailable": case "request_timeout": case "server_error": return "unavailable";
+    case "network": return "network";
+    case "closed": return "closed";
+    case "no_hello": return "noHello";
+    default: return null;
+  }
+}

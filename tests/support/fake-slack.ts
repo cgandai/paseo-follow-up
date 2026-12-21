@@ -67,7 +67,8 @@ function parse(buffer: Buffer, on: (opcode: number, data: Buffer) => void): Buff
   }
 }
 
-export async function fakeSlack(): Promise<FakeSlack> {
+/** `port`: the port to take (a harness daemon is pointed at it before this starts); 0, the default, picks a free one. */
+export async function fakeSlack({ port: wanted = 0 }: { port?: number } = {}): Promise<FakeSlack> {
   const appToken = `xapp-1-${FAKE_APP}-1111111111-${"f".repeat(40)}`;
   const botToken = `xoxb-1111111111-2222222222-${"a".repeat(24)}`;
   const calls: Call[] = [];
@@ -134,7 +135,7 @@ export async function fakeSlack(): Promise<FakeSlack> {
     if (!hold) s.send({ type: "hello", num_connections: 1, debug_info: { host: "fake-slack" }, connection_info: { app_id: FAKE_APP } });
   });
 
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>(resolve => server.listen(wanted, "127.0.0.1", resolve));
   const port = (server.address() as AddressInfo).port;
   const live = () => sockets.filter(s => !s.closed);
   return {

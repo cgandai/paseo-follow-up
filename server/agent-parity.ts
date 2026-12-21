@@ -361,6 +361,9 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   // Turn on Paseo's tools (tools-turn-on-waits-for-a-person): the agent's confirm only files an Approve in Needs you.
   "follow.turn-on-tools": { tools: ["turn_on_paseo_tools"] },
   "follow.recover": { tools: ["run_recovery"] },
+  // Settings -> Agents -> Slack: the status line and Connect/member/Disconnect are the same tools the Assistant uses.
+  "follow.slack-status": { tools: ["slack_status"] },
+  "follow.slack-act": { tools: ["slack_act"] },
   "follow.refresh": { tools: ["refresh"] },
   "follow.request-reviewers": { tools: ["add_reviewers"] },
   "follow.rerun-checks": { tools: ["rerun_checks"] },

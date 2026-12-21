@@ -100,7 +100,9 @@ export const telegramStatusSchema = lazySchema(() => z.object({
 /**
  * The Slack channel as Settings and agents see it (docs/channels.md#slack): never a token. `team` and `app` are the
  * workspace and app ids Slack reported, `user` the one member the line answers, `dmLink` the "open this DM" link
- * (filled in once both ids are known), `dropped` how many messages from anyone else were counted and ignored.
+ * (filled in once both ids are known), `dropped` how many messages from anyone else were counted and ignored. `setup`,
+ * while the line isn't connected (or Slack refused its tokens): the app manifest to create the app from and what
+ * Settings' Connect with the Assistant asks it; served here so neither ships in the client.
  */
 export const slackStatusSchema = lazySchema(() => z.object({
   connected: z.boolean(),
@@ -109,7 +111,8 @@ export const slackStatusSchema = lazySchema(() => z.object({
   user: z.string().nullable(),
   dmLink: z.string().nullable(),
   dropped: z.number(),
-  transport: z.object({ state: z.enum(["off", "connected", "backoff", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable() }),
+  setup: z.object({ manifest: z.string(), ask: z.string() }).nullable(),
+  transport: z.object({ state: z.enum(["off", "connected", "backoff", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable(), reason: z.string().nullable().optional() }),
 }));
 export type SlackStatus = {
   connected: boolean;
@@ -118,7 +121,12 @@ export type SlackStatus = {
   user: string | null;
   dmLink: string | null;
   dropped: number;
-  transport: TransportStatus & { state: "off" | "connected" | "backoff" | "unauthorized" };
+  setup: { manifest: string; ask: string } | null;
+  /**
+   * `reason`: why the last attempt failed, as the key of its plain sentence (`slackBackoffReason` in shared/slack.ts
+   * maps Slack's code), or null for a code Follow-up doesn't know: then `lastError` holds Slack's own words.
+   */
+  transport: TransportStatus & { state: "off" | "connected" | "backoff" | "unauthorized"; reason?: string | null };
 };
 
 /** Where a channel's messages go: the Assistant, or one agent (a workspace's main agent, picked with `/to`). */

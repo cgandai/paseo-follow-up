@@ -324,8 +324,8 @@ Telegram is untouched, and both lines can run at once.
 
 The line is a feature switch, `slack` (Display `enable_slack`, off), per machine: the tokens are kept on the host that
 connected, so the switch is never copied to another host. While it is off (invariant 1110,
-`slack-off-means-zero`) there is no Slack section in Settings, agents are not offered `slack_status` or `slack_act` (a
-call by name gets the switch's words), and the worker never loads `server/slack*.ts`, reads `slack/` or calls Slack.
+`slack-off-means-zero`) Settings' Slack section is only its switch and reads nothing, agents are not offered
+`slack_status`, `slack_act` or `slack_send` (a call by name gets the switch's words), and the worker never loads `server/slack*.ts`, reads `slack/` or calls Slack.
 Turning it on starts the connection when the tokens are there; turning it off closes it. The kept tokens and the
 member stay while off.
 
@@ -339,6 +339,10 @@ member stay while off.
   with jitter, Slack's Retry-After when longer), `unauthorized` when Slack refuses the token (nothing runs until it
   changes), `off` with no token. Slack's `disconnect` (it refreshes connections every few hours) reconnects at once
   and isn't a failure. A socket that doesn't say hello within 15 s counts as failed.
+- **Why it reconnects.** A backoff carries `reason`, a short code: Slack's error code, `server_error` for a 5xx,
+  `network` for no answer, `closed` or `no_hello` for the socket. `slackBackoffReason` (`shared/slack.ts`) names the
+  ones Settings says in plain words ("Slack is limiting requests; retrying in 30 s"); any other code shows Slack's own
+  words.
 - **Nothing lost, nothing twice.** Each envelope goes to a journal, `slack/inbox.json`, before it is acked. A retry of
   the same event (Slack sends a new envelope with the same `event_id` when an ack is late) is recognised and handled
   once; a press by its `trigger_id`. A handler that throws leaves its envelope pending for another try with backoff;
@@ -366,7 +370,8 @@ member is set, nobody is answered. The app's own messages echo back as events an
 
 ### The app
 
-Settings shows a generic manifest (`slackManifest`): Socket Mode and interactivity on, the App Home's Messages tab on
+Settings shows a generic manifest (`slackManifest`, served in the status's `setup` while the line isn't connected, so
+agents read it from `slack_status` too and it never ships in the client): Socket Mode and interactivity on, the App Home's Messages tab on
 and writable, the bot subscribed to `message.im`, and two bot scopes, `chat:write` and `im:history`. No channel,
 user, file or search scope: the app reads nothing but the DMs sent to it. The app id comes from Socket Mode's hello
 and the workspace id from `auth.test`, so the "open this DM" link, `slack://app?team=<team>&id=<app>&tab=messages`
@@ -376,6 +381,17 @@ shortcut app takes this link.
 **Voice.** Not yet: Slack's clips are webm or AAC (Follow-up decodes only Ogg/Opus today) and reading them needs the
 `files:read` scope. A follow-up for 2.10.0 adds both and sends clips through the same transcription path as
 Telegram's voice notes.
+
+### Settings
+
+Settings → Agents → Slack (`client/slack-settings.tsx`, text in `shared/text/slack.ts`): the switch, then, while on, the
+line's status (connected to the workspace, reconnecting with the reason, or tokens refused; who it answers; how many
+messages from others were ignored), the setup steps with the manifest and a Copy button, **Connect with the
+Assistant** (it sends the Assistant `slackConnectAsk` from `shared/agent-text.mjs`, which comes with the status's
+`setup`: request both tokens with
+`request_secrets`, then `slack_act connect` with the paths, so a token is never typed into Settings or a chat), the
+member id field (`slack_act user`), and once connected the DM link with Copy and Disconnect. The status is read on open
+and on focus, and every 5 s only while the line reconnects or for 10 minutes after Connect was asked.
 
 ### Slack conversation
 

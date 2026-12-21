@@ -140,12 +140,14 @@ export class SlackSocket {
       this.abort = new AbortController();
       let url: string | null = null;
       let failure: SlackError | null = null;
+      let reason: string | null = null;
       try {
         url = await api.connectionsOpen(this.abort.signal);
       } catch (error) {
         if (!this.running) break;
         if (this.abort.signal.aborted) { this.abort = null; continue; }
         failure = error instanceof SlackError ? error : new SlackError(0, String((error as Error)?.message ?? error));
+        reason = failure.status === 0 ? "network" : failure.status >= 500 ? "server_error" : failure.code;
       }
       this.abort = null;
       let refresh = false;
@@ -154,19 +156,19 @@ export class SlackSocket {
         if (!this.running) break;
         if (ended.woken) continue;
         refresh = ended.refresh && ended.hello;
-        if (!refresh) failure = new SlackError(0, ended.hello ? "The Slack connection closed." : "Slack didn't open the connection.");
+        if (!refresh) { failure = new SlackError(0, ended.hello ? "The Slack connection closed." : "Slack didn't open the connection."); reason = ended.hello ? "closed" : "no_hello"; }
       }
       if (refresh) continue; // Slack asked for a fresh connection: reconnect at once
       if (!failure) continue;
       const lastError = redactAll(failure.message, [token, url]);
       const failures = this.status_.failures + 1;
       if (failure.unauthorized) {
-        this.status_ = { ...this.status_, state: "unauthorized", failures, lastError, retryInMs: null };
+        this.status_ = { ...this.status_, state: "unauthorized", failures, lastError, retryInMs: null, reason };
         this.o.log?.(`slack: ${lastError}; the connection stops until the token changes`);
         continue;
       }
       const wait = Math.max(backoffMs(failures, { ...this.backoff, random: this.o.random }), (failure.retryAfterS ?? 0) * 1000);
-      this.status_ = { ...this.status_, state: "backoff", failures, lastError, retryInMs: wait };
+      this.status_ = { ...this.status_, state: "backoff", failures, lastError, retryInMs: wait, reason };
       this.o.log?.(`slack: ${lastError}; reconnecting in ${Math.round(wait / 1000)} s`);
       await this.idle(wait);
     }

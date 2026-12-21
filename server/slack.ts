@@ -4,7 +4,8 @@ import { writeFileAtomic } from "./atomic-write";
 import { appKey, SlackSocket, type Envelope, type SocketLike } from "./slack-socket";
 import { redactAll, SlackError, slackApi, SLACK_API, type SlackApi } from "./slack-api";
 import { TRANSPORT_OFF, type SlackStatus } from "../shared/channel";
-import { APP_ID, APP_TOKEN_SHAPE, BOT_TOKEN_SHAPE, MEMBER_ID, SLACK_APP_TOKEN, SLACK_BOT_TOKEN, TEAM_ID, slackDmLink, slackSenderIs } from "../shared/slack";
+import { APP_ID, APP_TOKEN_SHAPE, BOT_TOKEN_SHAPE, MEMBER_ID, SLACK_APP_TOKEN, SLACK_BOT_TOKEN, TEAM_ID, slackBackoffReason, slackDmLink, slackManifest, slackSenderIs } from "../shared/slack";
+import { slackConnectAsk } from "../shared/agent-text.mjs";
 
 /**
  * The Slack channel (docs/channels.md#slack): the two tokens Follow-up keeps, the one member it answers, and which
@@ -110,7 +111,9 @@ export class SlackChannel {
     return {
       connected, team: connected ? l.team : null, app: connected ? l.app : null, user: l.user,
       dmLink: connected ? slackDmLink(l.team?.id, l.app) : null, dropped: l.dropped.count,
-      transport: connected ? transport : { ...TRANSPORT_OFF, state: "off" },
+      setup: !connected || transport.state === "unauthorized" ? { manifest: slackManifest(), ask: slackConnectAsk } : null,
+      // The reason as the plain-words key Settings says (slackBackoffReason), or null: Slack's own words stay in lastError.
+      transport: connected ? { ...transport, reason: slackBackoffReason(transport.reason) } : { ...TRANSPORT_OFF, state: "off" },
     };
   }
 

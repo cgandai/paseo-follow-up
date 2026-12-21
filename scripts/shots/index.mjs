@@ -13,7 +13,7 @@
 //             preflight refuses an older CLI instead of letting its shots time out
 //   states()  optional: the scene's own workspaces, added to the seed when it runs (instead of joining seed()'s list)
 //   pulls()   optional: the scene's own PRs for the fake GitHub, by number (`files`: the paths it changes)
-//   init(kit) receives the script's helpers and run state before anything runs (keep it in a module `let kit`)
+//   init(kit) receives the script's helpers and run state before anything runs (keep it in a module `let kit`); it may be async (awaited before the daemon starts)
 //   run(ctx)  shoots: ctx is { shoot, seeded, plugin, home, cli, call, billing, out }
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
