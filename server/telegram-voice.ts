@@ -101,25 +101,37 @@ async function defaultDecoder(channels: number): Promise<OpusDecoder> {
 
 /** The engine ops a voice note uses: one recording, its parts, then its text. */
 export type Transcriber = {
-  start(): Promise<string>;
+  /** `id`: the recording's id, made by the caller up front so it can cancel a start that never answered. */
+  start(id?: string): Promise<string>;
   chunk(id: string, seq: number, pcm: Uint8Array): Promise<void>;
   finish(id: string, total: number): Promise<void>;
   result(id: string): Promise<EngineRecording | null>;
   cancel(id: string): Promise<void>;
 };
 
-/** The paseo-dictation engine socket as a Transcriber (the contract is that plugin's docs/socket.md). */
-export function engineTranscriber(link: EngineLink, source = "follow-up-telegram"): Transcriber {
+/**
+ * The paseo-dictation engine socket as a Transcriber (the contract is that plugin's docs/socket.md). With `signal` (a
+ * Slack clip's deadline), every request is dropped from the link when it aborts, and each cancel is dropped after
+ * `cancelMs`, so a silent engine keeps nothing pending. Without it (Telegram), requests wait as long as the engine takes.
+ */
+export function engineTranscriber(link: EngineLink, source = "follow-up-telegram", o: { signal?: AbortSignal; cancelMs?: number } = {}): Transcriber {
+  const { signal } = o;
   return {
-    async start() {
-      const recording = engineRecording(await link.call("start", { recording: randomUUID(), source }));
+    async start(id = randomUUID()) {
+      const recording = engineRecording(await link.call("start", { recording: id, source }, undefined, signal));
       if (!recording) throw new Error("The dictation engine didn't start a recording.");
       return recording.id;
     },
-    async chunk(id, seq, pcm) { await link.call("chunk", { recording: id, seq, pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64") }); },
-    async finish(id, total) { await link.call("finish", { recording: id, total }); },
-    async result(id) { return engineRecording(await link.call("get", { recording: id })); },
-    async cancel(id) { await link.call("cancel", { recording: id }).catch(() => undefined); },
+    async chunk(id, seq, pcm) { await link.call("chunk", { recording: id, seq, pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64") }, undefined, signal); },
+    async finish(id, total) { await link.call("finish", { recording: id, total }, undefined, signal); },
+    async result(id) { return engineRecording(await link.call("get", { recording: id }, undefined, signal)); },
+    async cancel(id) {
+      if (!signal) { await link.call("cancel", { recording: id }).catch(() => undefined); return; }
+      const bound = new AbortController();
+      const timer = setTimeout(() => bound.abort(), o.cancelMs ?? 5_000);
+      (timer as { unref?: () => void }).unref?.();
+      try { await link.call("cancel", { recording: id }, undefined, bound.signal).catch(() => undefined); } finally { clearTimeout(timer); }
+    },
   };
 }
 

@@ -453,14 +453,17 @@ waits while it transcribes). The clip goes to text through the same dictation en
   only that track's CodecPrivate is read.
 - **A clip never holds the batches.** Its whole run (download, decode, the engine) is bounded at 10 minutes
   (`TRANSCRIBE_MAX_MS`): past that its download is aborted, every engine call it still waits on fails at once
-  (`abortableEngine`, so it lets go of the decoder pool and the next clip runs), its recordings are cancelled (each
-  cancel bounded), and it fails like an unreadable clip. Settling it is saved
+  (`abortableEngine`, so it lets go of the decoder pool and the next clip runs), and its requests are dropped from the
+  engine link (`EngineLink.call` takes the clip's signal; only Slack passes one, so Telegram and the dictation boxes keep
+  the engine's no-timeouts rule). Its recordings are cancelled by the id given up front, a start that never answered
+  too, each cancel bounded, and it fails like an unreadable clip. Settling it is saved
   with retries, and a clip saved as transcribing with nothing running (a restart, a failed save) starts again when the
   state loads.
 - **What the developer sees.** A clip that can't be transcribed gets one line in its thread: AAC with no ffmpeg ("AAC
   clips need ffmpeg on the host"), no `files:read` scope, a damaged or empty file, or too slow. The line goes only to
   the member the clip came from, in their DM, while they're still the line's member on that app. Every send from
-  the line (notes, answers) asks for the member again just before it goes, so a change made meanwhile is honoured. `slack_status` reports
+  the line (notes, answers) is checked against its member under the line's own lock, the one `setUser` takes, right
+  as the request goes (`SlackChannel.withApi(fn, member)`): a member changed at any point before that gets nothing. `slack_status` reports
   `aacVoice` (ready, or needs ffmpeg) once connected, null while the check runs: a status reply never waits on it, and
   Settings asks again until it's known. Settings shows a warning only when ffmpeg is missing, so it shows before the
   first clip fails.

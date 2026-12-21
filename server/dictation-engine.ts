@@ -80,14 +80,34 @@ export class EngineLink {
     (this.idle as { unref?: () => void }).unref?.();
   }
 
-  /** One request. `timeoutMs` only for `hello`; everything else waits as long as the engine takes. */
-  async call(op: string, args: Record<string, unknown> = {}, timeoutMs?: number): Promise<unknown> {
+  /** Requests still waiting on the engine (an idle connection closes only at none). */
+  get inFlight(): number { return this.pending.size; }
+
+  /**
+   * One request. `timeoutMs` only for `hello`; everything else waits as long as the engine takes, unless the caller's
+   * own `signal` aborts (a Slack clip past its deadline): then the request is dropped here, so a silent engine keeps
+   * nothing pending and the idle connection can close. Telegram and the dictation boxes pass no signal.
+   */
+  async call(op: string, args: Record<string, unknown> = {}, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> {
+    const dropped = () => Object.assign(new Error("The request to the dictation engine was dropped."), { code: "ABORT_ERR" });
+    if (signal?.aborted) throw dropped();
     const socket = await this.open();
+    if (signal?.aborted) throw dropped();
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      const p: Pending = { resolve, reject };
-      if (timeoutMs) p.timer = setTimeout(() => { this.pending.delete(id); reject(Object.assign(new Error("The dictation engine didn't answer."), { code: "ETIMEDOUT" })); }, timeoutMs);
+      const onAbort = () => {
+        const p = this.pending.get(id);
+        if (!p) return;
+        this.pending.delete(id);
+        if (p.timer) clearTimeout(p.timer);
+        reject(dropped());
+        this.armIdle();
+      };
+      const done = () => signal?.removeEventListener("abort", onAbort);
+      const p: Pending = { resolve: value => { done(); resolve(value); }, reject: error => { done(); reject(error); } };
+      if (timeoutMs) p.timer = setTimeout(() => { this.pending.delete(id); p.reject(Object.assign(new Error("The dictation engine didn't answer."), { code: "ETIMEDOUT" })); }, timeoutMs);
       this.pending.set(id, p);
+      signal?.addEventListener("abort", onAbort, { once: true });
       socket.write(`${JSON.stringify({ ...args, id, op })}\n`);
     });
   }

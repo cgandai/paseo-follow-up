@@ -33,7 +33,8 @@ export type SlackInboundOptions = {
    */
   member?: () => Promise<string | null>;
   /** The Web API with the kept bot token, or null when not connected. */
-  withApi: <T>(fn: (api: SlackApi) => Promise<T>) => Promise<T | null>;
+  /** `member`: who a send is for, checked by the line under its own lock right before the request goes. */
+  withApi: <T>(fn: (api: SlackApi) => Promise<T>, member?: string | null) => Promise<T | null>;
   /** One batch to its target, idempotent by `key`. */
   deliver: (target: ChannelTarget, text: string, key: string) => Promise<void>;
   /** The hook every outgoing text passes through (the tokens always cut out). Null drops it. */
@@ -235,6 +236,8 @@ export class SlackInbound {
    * Whether `member` is still the line's member, asked right before a send (the member can change on another lock while
    * a save or the filter runs). Without the member rule (no `member` option) it always is.
    */
+  /** The member a send is checked against by the line (none without the member rule). */
+  private sendFor(member: string | null): string | null | undefined { return this.o.member ? member : undefined; }
   private async stillMember(member: string | null): Promise<boolean> {
     if (!this.o.member) return true;
     const now = await this.o.member().catch(() => null);
@@ -266,7 +269,7 @@ export class SlackInbound {
       const labels = await Promise.all(buttons.map(async b => ({ ...b, text: this.o.filter ? await this.o.filter(b.text) : b.text })));
       const thread = root === undefined ? s.last?.root ?? null : root;
       if (!await this.stillMember(s.member ?? null)) throw new Error("The line's member changed: nothing goes out until the new member writes to the Slack app.");
-      const posted = await this.o.withApi(api => api.postMessage({ channel: s.dm!, text: kept, ...(thread ? { thread_ts: thread } : {}), blocks: messageBlocks(kept, labels.filter((b): b is SlackButton => b.text !== null)) }));
+      const posted = await this.o.withApi(api => api.postMessage({ channel: s.dm!, text: kept, ...(thread ? { thread_ts: thread } : {}), blocks: messageBlocks(kept, labels.filter((b): b is SlackButton => b.text !== null)) }), this.sendFor(s.member ?? null));
       if (!posted) throw new Error("Slack isn't connected.");
       s.sent = [...s.sent, { key, ts: posted.ts }].slice(-SENT_KEPT);
       const at = thread ?? posted.ts;
@@ -436,7 +439,7 @@ export class SlackInbound {
   private async post(dm: string, text: string, root: string, member: string | null): Promise<void> {
     const kept = this.o.filter ? await this.o.filter(text) : text;
     if (kept === null || !await this.stillMember(member)) return;
-    try { await this.o.withApi(api => api.postMessage({ channel: dm, text: kept, thread_ts: root })); }
+    try { await this.o.withApi(api => api.postMessage({ channel: dm, text: kept, thread_ts: root }), this.sendFor(member)); }
     catch (error) { this.o.log?.(`slack: sending failed: ${String((error as Error)?.message ?? error)}`); }
   }
 

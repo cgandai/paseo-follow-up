@@ -13,6 +13,7 @@
  * Only the line's one member's clips get here: the one-user rule runs before anything is downloaded (invariant 1110.2).
  */
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -91,10 +92,12 @@ export function abortableEngine(engine: Transcriber, signal: AbortSignal, cancel
   signal.addEventListener("abort", () => { for (const id of started) void bounded(engine.cancel(id)); }, { once: true });
   const guard = <T>(call: () => Promise<T>): Promise<T> => signal.aborted ? Promise.reject(stopped()) : Promise.race([call(), gone]);
   return {
-    start: () => guard(() => {
-      const p = engine.start();
-      // A recording that starts after the deadline is cancelled as soon as its id is known.
-      p.then(id => { started.add(id); if (signal.aborted) void bounded(engine.cancel(id)); }, () => undefined);
+    start: (id = randomUUID()) => guard(() => {
+      // The id is known before the engine answers: a start that never answers is still cancelled at the deadline.
+      started.add(id);
+      const p = engine.start(id);
+      // An engine that names its own recording, or one that starts after the deadline: cancelled as soon as it's known.
+      p.then(got => { if (got !== id) started.add(got); if (signal.aborted) void bounded(engine.cancel(got)); }, () => undefined);
       return p;
     }),
     chunk: (id, seq, pcm) => guard(() => engine.chunk(id, seq, pcm)),

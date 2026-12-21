@@ -26,6 +26,10 @@ export const APP_TOKEN_FILE = "app-token";
 export const BOT_TOKEN_FILE = "bot-token";
 const LINE_FILE = "line.json";
 const JOURNAL_FILE = "inbox.json";
+/** A send for a member who is no longer the line's: it never goes. */
+export class MemberChanged extends Error {
+  constructor() { super("The line's member changed: nothing meant for the member before is sent."); this.name = "MemberChanged"; }
+}
 /** The local fake Slack's host (tests): the one place a clip may come over plain HTTP. */
 const LOOPBACK = /^(127\.0\.0\.1|localhost|\[::1\])$/;
 
@@ -106,12 +110,24 @@ export class SlackChannel {
   async appToken(): Promise<string | null> { return this.kept(APP_TOKEN_FILE, APP_TOKEN_SHAPE); }
   async botToken(): Promise<string | null> { return this.kept(BOT_TOKEN_FILE, BOT_TOKEN_SHAPE); }
 
-  /** Run `fn` with the bot token's API; null when not connected. Errors come back with every token cut out. */
-  async withApi<T>(fn: (api: SlackApi) => Promise<T>): Promise<T | null> {
+  /**
+   * Run `fn` with the bot token's API; null when not connected. Errors come back with every token cut out. With
+   * `member` (who a send is for), `fn` is started under the lock setUser takes, only while that is still the line's
+   * member (invariant 1110.2): a member changed at any point before the request goes means it never goes.
+   */
+  async withApi<T>(fn: (api: SlackApi) => Promise<T>, member?: string | null): Promise<T | null> {
     const bot = await this.botToken();
     if (!bot) return null;
     const app = await this.appToken();
-    try { return await fn(this.api(bot)); } catch (error) {
+    try {
+      if (member === undefined) return await fn(this.api(bot));
+      // The request is dispatched (not awaited) under the lock: setUser waits for the dispatch, never for Slack.
+      const sent = await this.locked(async () => {
+        if ((await this.read()).user !== member) throw new MemberChanged();
+        return { request: fn(this.api(bot)) };
+      });
+      return await sent.request;
+    } catch (error) {
       if (error instanceof Error) { error.message = redactAll(error.message, [bot, app]); if (error.stack) error.stack = redactAll(error.stack, [bot, app]); throw error; }
       throw new Error(redactAll(String(error), [bot, app]));
     }

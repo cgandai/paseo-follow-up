@@ -114,3 +114,22 @@ test("a recording reads the same from the engine's record or an event", () => {
   assert.equal(engineRecording({ id: "a1b2c3", state: "melted" }), null);
   assert.equal(engineRecording(null), null);
 });
+
+// CR #1114: a caller's signal (a Slack clip's deadline) drops its request from a silent engine; no signal waits as before.
+test("an aborted request leaves nothing pending on a silent engine; a request with no signal still waits (the engine's no-timeouts rule)", async t => {
+  const dir = await tempDir(t as never, "engine-");
+  const engine = await fakeEngine(join(dir, "engine.sock"), () => null, { silent: true });
+  const link = new EngineLink(join(dir, "engine.sock"));
+  t.after(async () => { link.close(); await engine.close(); }); // the link first: the server waits for its socket
+  const abort = new AbortController();
+  const dropped = link.call("start", { recording: "rec-acme-1" }, undefined, abort.signal);
+  const waiting = link.call("get", { recording: "rec-acme-2" }); // as Telegram calls it
+  waiting.catch(() => undefined);
+  await new Promise<void>(resolve => { const check = () => engine.got.length === 2 ? resolve() : setImmediate(check); check(); });
+  assert.equal(link.inFlight, 2);
+  abort.abort();
+  await assert.rejects(dropped, /dropped/);
+  assert.equal(link.inFlight, 1, "only the request with no signal is still pending");
+  await assert.rejects(link.call("finish", { recording: "rec-acme-1" }, undefined, abort.signal), /dropped/, "an already aborted signal sends nothing");
+  assert.equal(engine.got.length, 2);
+});

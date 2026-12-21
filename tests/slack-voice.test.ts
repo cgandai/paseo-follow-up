@@ -8,12 +8,15 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { SlackChannel, clipOf, MissingFilesScope, type SlackMessage } from "../server/slack";
+import { SlackChannel, clipOf, MemberChanged, MissingFilesScope, type SlackMessage } from "../server/slack";
 import { SlackInbound } from "../server/slack-inbound";
 import { slackApi } from "../server/slack-api";
 import { slackText } from "../server/slack-text";
 import { abortableEngine, ffmpegRunner, NeedsFfmpeg, transcribeClip, writeCapped, type Ffmpeg } from "../server/slack-voice";
-import { DecoderPool, UnreadableVoice } from "../server/telegram-voice";
+import { DecoderPool, engineTranscriber, UnreadableVoice } from "../server/telegram-voice";
+import { EngineLink } from "../server/dictation-engine";
+import { createServer } from "node:net";
+import { createInterface } from "node:readline";
 import { FAKE_DEVELOPER, dmEvent, fakeSlack, type FakeSlack } from "./support/fake-slack";
 import { fakeEngine } from "./support/fake-dictation";
 import { webmOpus } from "./support/webm";
@@ -338,4 +341,42 @@ test("slack voice: a member changed while a clip's settlement is being saved get
   pause!();
   await until(() => logs.some(l => /member changed/.test(l)), "the notice held back");
   assert.equal(fake.posts().length, 0, "nothing to the member before");
+});
+
+test("slack voice: a silent engine socket keeps nothing pending after a clip's deadline, and the recording it started is cancelled by its id", async t => {
+  const fake = await fakeSlack(); t.after(() => fake.close());
+  const dir = await tempDir(t as never, "slack-in-");
+  const got: { op: string; recording?: string }[] = [];
+  // The engine takes every request and never answers (its socket stays open).
+  const server = createServer(socket => { socket.on("error", () => undefined); createInterface({ input: socket }).on("line", raw => { got.push(JSON.parse(raw)); }); });
+  const sock = join(dir, "engine.sock");
+  await new Promise<void>(resolve => server.listen(sock, resolve));
+  const link = new EngineLink(sock);
+  t.after(async () => { link.close(); await new Promise<void>(resolve => server.close(() => resolve())); }); // the link first
+  const api = slackApi({ token: fake.botToken, base: fake.base });
+  const pool = new DecoderPool(); t.after(() => pool.close?.());
+  const missing: Ffmpeg = { available: async () => false, decode: () => { throw new Error("never"); } };
+  const inbound = new SlackInbound({
+    directory: join(dir, "slack"), app: async () => "appkey1", withApi: fn => fn(api), quietMs: 50, firstMs: 10, transcribeMs: 200,
+    deliver: async () => {},
+    transcribe: (_clip, signal) => transcribeClip(bytesOf(webmOpus(2)), { pool, engine: abortableEngine(engineTranscriber(link, "follow-up-slack", { signal, cancelMs: 100 }), signal, 100), ffmpeg: missing, directory: dir, sleep: async () => {} }),
+  });
+  t.after(() => inbound.stop());
+  await inbound.message(clipMsg("1700000900.000100"));
+  await until(() => got.some(l => l.op === "cancel"), "the stalled start cancelled");
+  const start = got.find(l => l.op === "start")!;
+  assert.equal(got.find(l => l.op === "cancel")!.recording, start.recording, "cancelled by the id given up front, though start never answered");
+  await until(() => link.inFlight === 0, "nothing pending on the link (the cancel is bounded too)");
+});
+
+test("slack: a member changed while a send waits on its tokens stops the send under the line's lock (setUser)", async t => {
+  const fake = await fakeSlack(); t.after(() => fake.close());
+  const { channel } = await connected(t, fake, []);
+  const send = channel.withApi(api => api.postMessage({ channel: "D0ACMEDM01", text: "for the member before" }), FAKE_DEVELOPER);
+  const changed = channel.setUser("U0OTHER0042"); // lands while the send is still reading its tokens
+  await assert.rejects(send, MemberChanged);
+  await changed;
+  assert.equal(fake.posts().length, 0, "nothing reached Slack");
+  await channel.withApi(api => api.postMessage({ channel: "D0OTHERDM2", text: "for the member now" }), "U0OTHER0042");
+  assert.equal(fake.posts().length, 1, "a send for the current member goes");
 });
