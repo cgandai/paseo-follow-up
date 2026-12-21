@@ -73,7 +73,7 @@ test("the row draws the title's floor and the \"+N\" through them, at the surfac
   assert.match(src, /minWidth: Platform\.OS === "web" \? titleFloorCss\(titleText, parts, scale\) as unknown as number : titleFloor\(titleText, scale\)/, "the title's floor gives way on the web");
   assert.match(src, /const parts: RowParts = \{ word: [^}]*holds: railHolds\(rail, scale\) \};/, "one set of parts, the red chips' hold in it");
   assert.match(src, /maxWidth: Platform\.OS === "web" \? wordMaxCss\(s\.word, titleText, parts, scale\)/, "the kind word gives way with an ellipsis");
-  assert.match(src, /<ChipRail s=\{rail\} c=\{c\} dim=\{older\} reserve=\{holdReserve\(titleText, parts, scale\)\} \/>/, "the red chips give way to the readable title and the least word only");
+  assert.match(src, /<ChipRail s=\{rail\} c=\{c\} dim=\{older\} words=\{[^{}]*\} reserve=\{holdReserve\(titleText, parts, scale\)\} \/>/, "the red chips give way to the readable title and the least word only");
   assert.match(src, /titleMaxCss\(titleText, titleRoom\(\{[^}]*\}, scale\), scale, parts\)/, "its max-width never holds it above the room either");
   assert.match(src, /morePx\(hidden\.size, ratio\)/, "\"+N\" keeps its width at the surface's Interface size");
   assert.doesNotMatch(src, /const morePx =/, "one morePx, in shared/home.ts");

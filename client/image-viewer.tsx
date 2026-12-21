@@ -78,7 +78,8 @@ export type DrawTarget = { box: FracBox | null; id: string | null };
 export type DrawMode = { boxes: readonly DrawnBox[]; composer: (t: DrawTarget & { docked: boolean; done: () => void }) => ReactNode; color: string };
 
 /** Who opens a description image in drawing mode: the PR pane gives each source its boxes and its opener. */
-export const ImageCommentsContext = createContext<((src: string) => { boxes: readonly DrawnBox[]; color: string; open: (image: ViewedImage, from: unknown) => void } | null) | null>(null);
+export const ImageCommentsContext = createContext<((src: string) => { boxes: readonly DrawnBox[]; color: string; open: (image: ViewedImage, from: unknown) => void;
+  /** The comment the developer landed on is on this image: a ring in `color` (its area is among `boxes`). */ focus?: { color: string } | null } | null) | null>(null);
 
 const COMPOSER = { width: 340, height: 220 };
 type KeyEv = { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean; preventDefault(): void; stopImmediatePropagation(): void };

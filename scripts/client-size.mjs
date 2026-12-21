@@ -3,7 +3,9 @@
 // A PR is judged on its own growth: the client it ships against the client its base ships, both built on the same
 // runner. 2026-12-17: the check was one absolute cap every PR measured against a moving main, so #1006 and #1009 each
 // failed by about 1 KB once other PRs merged, though neither grew much, and the cap was a file 10+ open PRs edited.
-// The absolute cap stays, but it is main's: judged on a push (main, release/**) and at publish, never on a PR.
+// The absolute cap stays, but it is main's: judged on a push (main, release/**), at publish, and on a PR's merged tree
+// too (2026-12-20: wave 1's train PR passed on growth alone and main went over the gzip cap, 758,653 against 755,356;
+// the v2.10.0-beta.0 publish failed and burned its tag). A PR that changes CLIENT_BUDGET is judged against its own cap.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, symlinkSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -132,6 +134,20 @@ export function parseReason(name, text) {
   return { raw, gzip, reason };
 }
 
+/** The file that holds main's cap, `CLIENT_BUDGET`. */
+export const CAP_FILE = "tests/client-bundle-size.test.ts";
+
+/** A `CLIENT_BUDGET = { raw, gzip }` read from the cap file's text, or null when it has none. */
+export function parseCap(text) {
+  const m = /CLIENT_BUDGET\s*=\s*\{\s*raw:\s*([\d_]+),\s*gzip:\s*([\d_]+)\s*\}/.exec(text);
+  return m ? { raw: Number(m[1].replace(/_/g, "")), gzip: Number(m[2].replace(/_/g, "")) } : null;
+}
+
+/** Main's cap as the base commit has it (so a PR that changes CLIENT_BUDGET is seen to), or null when it has none. */
+export function capAt(root, commit) {
+  try { return parseCap(git(root, ["show", `${commit}:${CAP_FILE}`])); } catch { return null; }
+}
+
 /** Reason files this PR adds (present in HEAD, absent in the base). */
 export function addedReasons(root, base) {
   const names = git(root, ["diff", "--name-only", "--diff-filter=A", base, "HEAD", "--", REASONS_DIR]).split("\n").filter(n => n.endsWith(".md") && !n.endsWith("/README.md"));
@@ -141,11 +157,12 @@ export function addedReasons(root, base) {
 const kb = n => `${n >= 0 ? "+" : ""}${n.toLocaleString("en-US")}`;
 
 /**
- * The verdict. With a base: the PR's growth against GROWTH_ALLOWANCE plus what its own reason files cover; main's cap
- * is reported, not judged (another PR can move main past it, and that is main's failure, on main). Without a base:
- * the size against main's cap.
+ * The verdict. With a base: the PR's growth against GROWTH_ALLOWANCE plus what its own reason files cover, and the
+ * merged tree (`head`, the merge ref on a PR run) against main's cap. `cap` is the cap the merged tree carries: main's,
+ * or the PR's own when it changes CLIENT_BUDGET (`baseCap`, the base's, tells which); a cap the PR raises may sit at most
+ * CAP_HEADROOM over main. Without a base: the size against the cap.
  */
-export function judgeClientSize({ head, base = null, baseBroken = null, cap, allowance = GROWTH_ALLOWANCE, reasons = [] }) {
+export function judgeClientSize({ head, base = null, baseBroken = null, cap, baseCap = null, allowance = GROWTH_ALLOWANCE, reasons = [] }) {
   const bad = reasons.filter(r => r.error);
   if (bad.length) return { ok: false, lines: bad.map(r => r.error) };
   if (!base) {
@@ -162,6 +179,21 @@ export function judgeClientSize({ head, base = null, baseBroken = null, cap, all
   const over = ["raw", "gzip"].filter(k => growth[k] > allowed[k]);
   const lines = [`This PR grows the compiled client ${kb(growth.raw)} raw / ${kb(growth.gzip)} gzip bytes against its base (${base.raw} / ${base.gzip}), allowed ${allowed.raw} / ${allowed.gzip}${reasons.length ? ` (${reasons.map(r => r.name).join(", ")})` : ""}: ${over.length ? "over" : "within"}.`];
   if (over.length) lines.push(`Shrink the change, or add ${REASONS_DIR}/<this-change>.md with "raw: ${Math.max(0, growth.raw - allowance.raw)}", "gzip: ${Math.max(0, growth.gzip - allowance.gzip)}" and why the client needs it.`);
-  if (["raw", "gzip"].some(k => head[k] > cap[k])) lines.push(`Note: main + this PR is past main's cap (${cap.raw} / ${cap.gzip}); the push to main fails there until one PR raises CLIENT_BUDGET.`);
-  return { ok: over.length === 0, lines, growth };
+  // Main's cap, on the merged tree (2026-12-20). A PR that changes CLIENT_BUDGET is judged against its own new cap, which
+  // may sit at most CAP_HEADROOM over main (the base, or the merged tree when it is larger).
+  const raised = baseCap && (baseCap.raw !== cap.raw || baseCap.gzip !== cap.gzip);
+  const overCap = ["raw", "gzip"].filter(k => head[k] > cap[k]);
+  // Only a dimension the PR raises answers to the headroom: an unchanged raw cap is never judged as a raise.
+  const tooHigh = raised ? ["raw", "gzip"].filter(k => cap[k] > baseCap[k] && cap[k] > Math.max(base[k], head[k]) + CAP_HEADROOM[k]) : [];
+  const raise = `raise CLIENT_BUDGET (${CAP_FILE}) in one PR to main + CAP_HEADROOM (${CAP_HEADROOM.raw} / ${CAP_HEADROOM.gzip}), with the reason in that PR`;
+  if (overCap.length) {
+    const mainOver = ["raw", "gzip"].some(k => base[k] > (baseCap ?? cap)[k]);
+    lines.push(`Main + this PR is ${head.raw} raw / ${head.gzip} gzip bytes, over ${raised ? "this PR's new" : "main's"} cap (${cap.raw} / ${cap.gzip}): over (${overCap.join(", ")}).`);
+    lines.push(raised ? `Set CLIENT_BUDGET to at least the merged size, at most main + CAP_HEADROOM.`
+      : mainOver ? `Main itself (${base.raw} / ${base.gzip}) is already over its cap, so trimming this PR alone won't pass: a PR that brings main back under it lands first, or one PR ${raise.replace("raise", "raises").replace(" in one PR", "")}; then rerun this check.`
+      : `Trim the change, or ${raise}.`);
+  }
+  if (tooHigh.length) lines.push(`This PR raises CLIENT_BUDGET to ${cap.raw} / ${cap.gzip}, more than main + CAP_HEADROOM (${Math.max(base.raw, head.raw) + CAP_HEADROOM.raw} / ${Math.max(base.gzip, head.gzip) + CAP_HEADROOM.gzip}): over (${tooHigh.join(", ")}). Set it to main + CAP_HEADROOM.`);
+  else if (raised && !overCap.length) lines.push(`This PR raises CLIENT_BUDGET from ${baseCap.raw} / ${baseCap.gzip} to ${cap.raw} / ${cap.gzip}: within main + CAP_HEADROOM. Say why in the PR.`);
+  return { ok: over.length === 0 && overCap.length === 0 && tooHigh.length === 0, lines, growth };
 }
