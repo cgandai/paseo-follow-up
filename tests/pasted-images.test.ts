@@ -193,3 +193,22 @@ test("an agent tool takes image paths: the plan names them by name and size, con
   assert.deepEqual(calls[0]!.input.images, [{ name: "acme-chart.png", mimeType: "image/png", data: PNG }]);
   await assert.rejects(agent.run("a1", "answer_question", { workspaceId: "w1", questionId: "Q1", choice: "A", images: [join(root, "readme.txt")] }), /answer_question: readme\.txt: Only PNG/);
 });
+
+test("only a tool whose images are paths has them read: telegram_send's own image objects reach its RPC as given (1077)", async t => {
+  const { AgentActions } = await import("../server/agent-actions");
+  const { RPC_TOOLS, imagePaths } = await import("../server/agent-parity");
+  const calls: { method: string; input: any }[] = [];
+  const rpc = { validate: async (_m: string, i: unknown) => i, call: async (method: string, input: any) => { calls.push({ method, input }); return { sent: true }; } };
+  const agent = new AgentActions({ store: { snapshot: async () => ({ version: 1, workspaces: [] }), mutate: async () => undefined }, inbox: { noteAction: async () => undefined }, rpc } as never);
+  const images = [{ path: "icons/round.png", caption: "<b>A</b>" }, { hash: "ab".repeat(32) }];
+  await agent.run("a1", "telegram_send", { key: "icons", text: "Which one?", images });
+  assert.equal(calls[0]?.method, "follow.telegram-send");
+  assert.deepEqual(calls[0]!.input.images, images, "never read as local paths here: the Telegram handler loads them");
+  // The class: every tool with an images argument either takes the shared path list or is one that loads its own.
+  const own = new Set(["telegram_send"]);
+  for (const tool of RPC_TOOLS) {
+    const shape = (tool.input as unknown as { shape?: Record<string, unknown> }).shape;
+    if (!shape?.images) continue;
+    assert.ok(shape.images === imagePaths || own.has(tool.name), `${tool.name}: images is neither imagePaths nor a tool that loads its own`);
+  }
+});

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TelegramDecisions, type DecisionQuestion, type DecisionRoute } from "../server/telegram-decisions";
+import type { OutPicture } from "../server/telegram-pictures";
 import { tempDir } from "./support/store-temp-dir";
 
 // a-decision-asked-on-telegram-is-answered-there: a decision sent to Telegram has a button per option; a press or a
@@ -10,15 +11,16 @@ const CHAT = 5150, BOT = "4242";
 const ROUTE: DecisionRoute = { chatId: CHAT, bot: BOT };
 const Q: DecisionQuestion = { id: "Q7", title: "Which retry policy?", question: "The flaky upload job needs a policy before the rc.", options: [{ letter: "A", label: "Retry twice" }, { letter: "B", label: "Fail fast" }], recommend: "B" };
 
-async function setup(t: { after(fn: () => unknown): void }, over: { bot?: string | null; answer?: (ws: string, q: string, l: string, words?: string) => Promise<void> } = {}) {
+async function setup(t: { after(fn: () => unknown): void }, over: { bot?: string | null; answer?: (ws: string, q: string, l: string, words?: string) => Promise<void>; pictures?: (ws: string, q: DecisionQuestion) => Promise<readonly OutPicture[]> } = {}) {
   const directory = await tempDir(t, "decisions-");
-  const sent: { route: DecisionRoute; text: string; key: string; agentId: string; buttons: { text: string; data: string }[][] }[] = [];
+  const sent: { route: DecisionRoute; text: string; key: string; agentId: string; buttons: { text: string; data: string }[][]; pictures: readonly unknown[] }[] = [];
   const edits: { chatId: number; messageId: number; text: string }[] = [];
   const answers: [string, string, string, string | undefined][] = [];
   let tokens = 0;
   const make = () => new TelegramDecisions({
     directory, bot: async () => over.bot === undefined ? BOT : over.bot,
-    send: async (route, text, key, agentId, buttons) => { sent.push({ route, text, key, agentId, buttons }); return 31000 + sent.length; },
+    send: async (route, text, key, agentId, buttons, pictures) => { sent.push({ route, text, key, agentId, buttons, pictures }); return 31000 + sent.length; },
+    ...(over.pictures ? { pictures: over.pictures } : {}),
     edit: async (chatId, messageId, text) => { edits.push({ chatId, messageId, text }); },
     answer: over.answer ?? (async (ws, q, l, words) => { answers.push([ws, q, l, words]); }),
     name: async () => "acme uploads", token: () => `tok${++tokens}`,
@@ -117,4 +119,34 @@ test("decisions: a restart keeps what was sent, so a press after it still answer
   await d.forward(ROUTE, "agent-uploads", "ws-uploads", Q);
   assert.equal(await make().press(CHAT, "qa:tok1:A"), "Sent: A. Retry twice");
   assert.deepEqual(answers, [["ws-uploads", "Q7", "A", undefined]]);
+});
+
+test("decisions (1077, #1076): a decision whose card has pictures sends them with the question; none, none asked for", async t => {
+  const asked: [string, string][] = [];
+  const album: OutPicture[] = [{ bytes: new Uint8Array([1, 2, 3]), name: "round.png", mime: "image/png", caption: "<b>A</b>" }, { bytes: new Uint8Array([4, 5, 6]), name: "square.png", mime: "image/png", caption: "<b>B</b>" }];
+  const { d, sent } = await setup(t, { pictures: async (ws, q) => { asked.push([ws, q.id]); return q.id === "Q7" ? album : []; } });
+  await d.forward(ROUTE, "agent-uploads", "ws-uploads", Q);
+  await d.forward(ROUTE, "agent-uploads", "ws-uploads", { ...Q, id: "Q9" });
+  assert.deepEqual(asked, [["ws-uploads", "Q7"], ["ws-uploads", "Q9"]]);
+  assert.deepEqual(sent[0].pictures, album, "the card's pictures go with the question");
+  assert.equal(sent[0].text, DECISION, "the question's words are the same");
+  assert.deepEqual(sent[1].pictures, []);
+  const { d: bare, sent: plain } = await setup(t);
+  await bare.forward(ROUTE, "agent-uploads", "ws-uploads", Q);
+  assert.deepEqual(plain[0].pictures, [], "no pictures hook: text only, as before");
+});
+
+test("decisions (1077, #1076): when the album can't go (a retryable failure), the question still goes, alone, under the same key", async t => {
+  const album: OutPicture[] = [{ bytes: new Uint8Array([1]), name: "a.png", mime: "image/png" }];
+  const directory = await tempDir(t, "decisions-album-");
+  const tries: { key: string; pictures: number }[] = [];
+  const d = new TelegramDecisions({
+    directory, bot: async () => BOT, token: () => "toka",
+    send: async (_route, _text, key, _agentId, _buttons, pictures) => { tries.push({ key, pictures: pictures.length }); if (pictures.length) throw new Error("Telegram: 502 Bad Gateway"); return 41000; },
+    edit: async () => undefined, answer: async () => undefined, name: async () => "acme uploads",
+    pictures: async () => album,
+  });
+  assert.equal(await d.forward(ROUTE, "agent-uploads", "ws-uploads", Q), true, "the question is on Telegram");
+  assert.deepEqual(tries, [{ key: "decision:ws-uploads:Q7", pictures: 1 }, { key: "decision:ws-uploads:Q7", pictures: 0 }]);
+  assert.equal(await d.press(CHAT, "qa:toka:A"), "Sent: A. Retry twice", "and it answers like any other");
 });

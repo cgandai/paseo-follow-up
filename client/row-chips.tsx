@@ -33,10 +33,10 @@ import { openLinkQuietly } from "./open-link";
 import { errorText, focusRing, type Theme } from "./kit";
 import { withAlpha } from "./theme";
 import { useLineHover } from "./line-hover";
-import { RichText } from "./rich-text";
 import type { InboxStore } from "./inbox-store";
 import { useSendBatch } from "./send-control";
 import { gestureNow } from "./gesture-clock";
+import { OptionLabel, optionWords } from "./option-label";
 
 /** A row whose pick is waiting out its Undo window (or the moment after it went). */
 export type HeldChip = { what: string; state: "holding" | "sent" | "failed"; undo: () => void; retry?: () => void;
@@ -67,7 +67,7 @@ export const useHeldChip = (key: string) => useSyncExternalStore(subscribe, () =
 /** For the harness and the tests: a row shown as holding without a click. */
 export const holdForReview = (key: string, what: string) => setHeld(key, { what, state: "holding", undo: () => setHeld(key, null) });
 
-const pickWords = (c: Extract<RowChip, { kind: "pick" }>) => `${c.letter} · ${c.label}`;
+const pickWords = (c: Extract<RowChip, { kind: "pick" }>) => `${c.letter} · ${optionWords(c.label)}`;
 
 /**
  * What a chip does, for Home, the sidebar view and the new view alike. `open` opens the row: Read's way where no peek
@@ -155,7 +155,7 @@ const lineWidth: Record<Layout, number> = { wide: 0, touch: 0, dense: 0 };
 /** A cut option's hover card: its whole label, Recommended, then what picking it means (the same card as a cut ask line). */
 function ChipCard({ chip, els, beside, theme }: { chip: Extract<RowChip, { kind: "pick" }>; els: { row: { current: unknown }; text: { current: unknown } }; beside?: { current: unknown }; theme: Theme }) {
   const closePeek = usePeekClose();
-  useLineHover({ on: true, onOpen: closePeek ?? undefined, row: els.row, text: els.text, beside, word: chip.letter, line: chip.label, note: chip.consequence, recommended: chip.recommended, color: theme.colors.foreground, theme });
+  useLineHover({ on: true, onOpen: closePeek ?? undefined, row: els.row, text: els.text, beside, word: chip.letter, line: optionWords(chip.label), note: optionWords(chip.consequence) || null, recommended: chip.recommended, color: theme.colors.foreground, theme });
   return null;
 }
 
@@ -276,10 +276,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
               a cut label must never squeeze the disc (a Text shrinks where a View didn't). */}
           <Text style={{ flexShrink: 0, width: disc, height: disc, lineHeight: discLine, borderRadius: disc / 2, overflow: "hidden", textAlign: "center",
             backgroundColor: chip.recommended ? withAlpha(c.foreground, 0.14) : c.surface2, color: c.foreground, fontSize: size - 1, fontWeight: "600" }}>{chip.letter}</Text>
-          {/* An agent wrote the label: RichText plain draws its marks (`30_000` as code), never raw backticks (invariant
-              187), as the one <Text> the hover card measures the cut on (textRef: no wrapper view per chip). */}
-          <RichText plain numberOfLines={1} markdown={c} textRef={((n: unknown) => { own!.text.current = n; }) as never}
-            style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</RichText>
+          <OptionLabel plain markdown={c} textRef={(n: unknown) => { own!.text.current = n; }} numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</OptionLabel>
           {/* The card's own mark (a thumb, as in "Recommended"): one vocabulary on both, never a colour. */}
           {/* flexShrink 0: a cut label must not squeeze the thumb. */}
           {chip.recommended && <View style={{ flexShrink: 0 }}><Icon name="ThumbsUp" size={size - 1} color={c.foregroundMuted} /></View>}
