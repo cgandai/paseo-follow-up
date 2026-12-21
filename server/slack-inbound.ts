@@ -187,10 +187,10 @@ export class SlackInbound {
     if (!fresh) return;
     if (fresh.kind === "letter") {
       // Handled once (as Telegram's commands, invariant 1021): a throw unmarks it so the socket's retry runs it again.
-      await this.once(m.key, async () => { const say = await this.o.decide!.typed(m.dm, m.threadTs, text); if (say) await this.post(m.dm, say, m.threadTs ?? m.ts); });
+      await this.once(m.key, async () => { const say = await this.o.decide!.typed(m.dm, m.threadTs, text); if (say) await this.post(m.dm, say, m.threadTs ?? m.ts, m.user); });
       return;
     }
-    if (fresh.kind === "unsupported") { if (m.files) await this.post(m.dm, slackText.textOnly, fresh.root); return; }
+    if (fresh.kind === "unsupported") { if (m.files) await this.post(m.dm, slackText.textOnly, fresh.root, m.user); return; }
     if (fresh.kind === "clip") this.clip(m.key);
     this.schedule();
   }
@@ -212,7 +212,7 @@ export class SlackInbound {
     await this.once(p.key, async () => {
       const say = await this.o.decide!.press(p.dm, p.value);
       // Slack shows no toast for a press: a refusal ("Already answered.") goes in the decision's thread.
-      if (say && !say.startsWith("Sent:")) await this.post(p.dm, say, p.ts);
+      if (say && !say.startsWith("Sent:")) await this.post(p.dm, say, p.ts, p.user);
     });
   }
 
@@ -231,6 +231,17 @@ export class SlackInbound {
   }
   private begin(s: State, key: string): void { s.acting = [...(s.acting ?? []).filter(k => k !== key), key].slice(-SEEN_KEPT); this.running.add(key); }
   private unfinished(s: State, key: string): boolean { return !!s.acting?.includes(key) && !this.running.has(key); }
+  /**
+   * Whether `member` is still the line's member, asked right before a send (the member can change on another lock while
+   * a save or the filter runs). Without the member rule (no `member` option) it always is.
+   */
+  private async stillMember(member: string | null): Promise<boolean> {
+    if (!this.o.member) return true;
+    const now = await this.o.member().catch(() => null);
+    if (now !== null && now === member) return true;
+    this.o.log?.("slack: the line's member changed: a message meant for the member before wasn't sent");
+    return false;
+  }
   private async isMember(user: string): Promise<boolean> {
     if (!this.o.member) return true;
     const member = await this.o.member().catch(() => null);
@@ -254,6 +265,7 @@ export class SlackInbound {
       if (kept === null) return { sent: false, ts: null, filtered: true as const };
       const labels = await Promise.all(buttons.map(async b => ({ ...b, text: this.o.filter ? await this.o.filter(b.text) : b.text })));
       const thread = root === undefined ? s.last?.root ?? null : root;
+      if (!await this.stillMember(s.member ?? null)) throw new Error("The line's member changed: nothing goes out until the new member writes to the Slack app.");
       const posted = await this.o.withApi(api => api.postMessage({ channel: s.dm!, text: kept, ...(thread ? { thread_ts: thread } : {}), blocks: messageBlocks(kept, labels.filter((b): b is SlackButton => b.text !== null)) }));
       if (!posted) throw new Error("Slack isn't connected.");
       s.sent = [...s.sent, { key, ts: posted.ts }].slice(-SENT_KEPT);
@@ -315,9 +327,9 @@ export class SlackInbound {
           await this.save();
           // Only to the member the clip came from, in its own DM and thread, while they're still the line's member on this
           // app: after a change of member (current() forgets the DM) or of app, the notice goes nowhere.
-          return why && mine.dm && s.dm === mine.dm && (mine.app ?? null) === (s.app ?? null) ? { dm: mine.dm, root: mine.root } : null;
+          return why && mine.dm && s.dm === mine.dm && (mine.app ?? null) === (s.app ?? null) ? { dm: mine.dm, root: mine.root, member: s.member ?? null } : null;
         });
-        if (notice) await this.post(notice.dm, why!, notice.root);
+        if (notice) await this.post(notice.dm, why!, notice.root, notice.member);
         break;
       } catch (error) {
         // Not saved: the result is kept here and saving goes again, so the saved clip never waits on nothing.
@@ -416,10 +428,14 @@ export class SlackInbound {
     (this.retryTimer as { unref?: () => void }).unref?.();
   }
 
-  /** The line's own short note (text only, a refusal): through the filter, never twice for the same words in a thread. */
-  private async post(dm: string, text: string, root: string): Promise<void> {
+  /**
+   * The line's own short note (text only, a refusal): through the filter, never twice for the same words in a thread.
+   * `member` is who it's for: checked again just before it goes (invariant 1110.2), so a member changed meanwhile gets
+   * nothing meant for the one before.
+   */
+  private async post(dm: string, text: string, root: string, member: string | null): Promise<void> {
     const kept = this.o.filter ? await this.o.filter(text) : text;
-    if (kept === null) return;
+    if (kept === null || !await this.stillMember(member)) return;
     try { await this.o.withApi(api => api.postMessage({ channel: dm, text: kept, thread_ts: root })); }
     catch (error) { this.o.log?.(`slack: sending failed: ${String((error as Error)?.message ?? error)}`); }
   }

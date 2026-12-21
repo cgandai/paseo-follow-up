@@ -312,3 +312,30 @@ test("slack voice: an engine request that never answers lets go of the decoder p
   assert.ok([...stalled.recordings.values()].every(r => r.cancelled), "the stalled recording is cancelled");
   assert.match(String(fake.posts().at(-1)!.body.text), /took longer than/);
 });
+
+test("slack voice: a member changed while a clip's settlement is being saved gets no notice meant for the one before", async t => {
+  const fake = await fakeSlack(); t.after(() => fake.close());
+  const dir = await tempDir(t as never, "slack-in-");
+  const api = slackApi({ token: fake.botToken, base: fake.base });
+  let member = FAKE_DEVELOPER;
+  let pause: (() => void) | null = null, paused!: () => void;
+  const saving = new Promise<void>(r => { paused = r; });
+  let fail!: () => void; const failed = new Promise<never>((_, reject) => { fail = () => reject(new UnreadableVoice("no audio in it")); });
+  failed.catch(() => undefined);
+  const logs: string[] = [];
+  const inbound = new SlackInbound({
+    directory: join(dir, "slack"), app: async () => "appkey1", member: async () => member, withApi: fn => fn(api), quietMs: 50, firstMs: 10,
+    deliver: async () => {}, transcribe: () => failed, log: line => logs.push(line),
+    // The settlement's save (the clip gone from the items) waits here until the test lets it go.
+    write: async (path, text) => { if (pause === null && !text.includes('"transcribing"') && text.includes('"items":[]')) await new Promise<void>(r => { pause = r; paused(); }); await writeFile(path, text); },
+  });
+  t.after(() => inbound.stop());
+  await mkdir(join(dir, "slack"), { recursive: true });
+  await inbound.message(clipMsg("1700000800.000100"));
+  fail();
+  await saving;
+  member = "U0OTHER0042"; // set on the line's own lock while the settlement is saving
+  pause!();
+  await until(() => logs.some(l => /member changed/.test(l)), "the notice held back");
+  assert.equal(fake.posts().length, 0, "nothing to the member before");
+});
