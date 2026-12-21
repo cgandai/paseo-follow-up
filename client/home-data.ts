@@ -64,10 +64,11 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
   const map = new Map<string, PaseoWorkspaceLite>();
   /**
    * background-only-workspaces-never-list: workspaces that only ever held helper agents (the worker's memo, on the
-   * home feed). Kept in the map (Paseo's updates still land) but never handed out: every list, count and search that
-   * reads `all` or `get` leaves them out.
+   * home feed). Every row `all` and `get` hand out for one is a background workspace, so it lists only with Show
+   * background on (arrangeHome), like Paseo's own background workspaces.
    */
-  let hidden: ReadonlySet<string> = new Set();
+  let helpers: ReadonlySet<string> = new Set();
+  const dressed = (w: PaseoWorkspaceLite | undefined) => w && helpers.has(w.id) && !w.background ? { ...w, background: true } : w;
   let version = 0;
   let stopped = false;
   let release: (() => Promise<void>) | null = null;
@@ -173,13 +174,13 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
   return {
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     version: () => version,
-    all: () => hidden.size ? [...map.values()].filter(w => !hidden.has(w.id)) : [...map.values()],
+    all: () => helpers.size ? [...map.values()].map(w => dressed(w)!) : [...map.values()],
     listed: () => listedAll,
-    get: (id: string) => hidden.has(id) ? undefined : map.get(id),
-    /** The workspaces never listed (the home feed's `helperOnly`); a change redraws every list. */
-    hide(ids: readonly string[]) {
-      if (ids.length === hidden.size && ids.every(id => hidden.has(id))) return;
-      hidden = new Set(ids); emit();
+    get: (id: string) => dressed(map.get(id)),
+    /** The helper-only workspaces (the home feed's `helperOnly`), drawn as background workspaces; a change redraws every list. */
+    markHelpers(ids: readonly string[]) {
+      if (ids.length === helpers.size && ids.every(id => helpers.has(id))) return;
+      helpers = new Set(ids); emit();
     },
     adopt,
     /** A row's archive facts, read now if the host's state drew it alone (the row menu, before its Archive confirm). */

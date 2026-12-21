@@ -40,7 +40,7 @@ export class HelperWorkspaces {
     void this.save();
     this.onChange();
   }
-  /** The workspaces never listed, given the directory's live agents and the workspaces Follow-up tracks. */
+  /** The helper-only workspaces (background rows), given the directory's live agents and the workspaces Follow-up tracks. */
   hidden(live: Parameters<typeof helperOnlyWorkspaces>[1] = [], tracked: Iterable<string> = []): string[] { return helperOnlyWorkspaces(this.memo, live, tracked); }
   snapshot(): HelperMemo { return this.memo; }
   private save(): Promise<void> {

@@ -2,7 +2,7 @@ import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { HELPER_LABEL, helperOnlyWorkspaces, isHelperAgent, seeAgent, type HelperMemo } from "../shared/helper-workspaces";
+import { helperOnlyWorkspaces, isHelperAgent, isHelperLabel, seeAgent, type HelperAgentFacts, type HelperMemo } from "../shared/helper-workspaces";
 import { HelperWorkspaces } from "../server/helper-workspaces";
 import { DaemonDirectory } from "../server/directory";
 import { isWorkspaceRoot } from "../server/workspace-agent";
@@ -16,19 +16,26 @@ import { clock, workspace } from "./fixtures";
 /**
  * background-only-workspaces-never-list (invariant 1164): a workspace whose agents, live or remembered archived, were all
  * helpers (Paseo's background flag, or the helper label with any value) is never listed anywhere, and never Finished.
- * A workspace with one real agent is listed. Fixtures: invented ids and titles only.
+ * A workspace with one real agent is listed. A helper-only workspace is a background workspace: Show background on lists
+ * it. Any `<plugin>.helper` label counts; no plugin name is built in. Fixtures: invented ids and titles only.
  */
+
+/** Smart Session's label, as one example of `<plugin>.helper`. */
+const HELPER_LABEL = "smart-session.helper";
 
 const snapshot = (id: string, patch: Partial<Agent> = {}): Agent => ({ id, workspaceId: "w-shared", provider: "claude", cwd: "/fixture", createdAt: "2026-12-21T00:00:00Z", status: "idle", labels: {}, lastUserMessageAt: null, pendingPermissions: [], ...patch });
 const helper = (id: string, workspaceId: string, patch: Partial<Agent> = {}) => snapshot(id, { workspaceId, background: true, labels: { [HELPER_LABEL]: "publish-as", "paseo.parent-agent-id": "caller" }, ...patch });
 const real = (id: string, workspaceId: string, patch: Partial<Agent> = {}) => snapshot(id, { workspaceId, ...patch });
 
-test("a helper is the background flag, or the helper label with any value", () => {
+test("a helper is the background flag, or any <plugin>.helper label with any value", () => {
   assert.equal(isHelperAgent({ background: true }), true);
   assert.equal(isHelperAgent({ labels: { [HELPER_LABEL]: "publish-as" } }), true);
   assert.equal(isHelperAgent({ labels: { [HELPER_LABEL]: "" } }), true, "any value");
   assert.equal(isHelperAgent({ labels: { [HELPER_LABEL]: "x" }, background: false }), true, "the label alone");
-  for (const a of [{}, { background: false }, { labels: { "paseo.parent-agent-id": "caller" } }, null, undefined]) assert.equal(isHelperAgent(a), false, JSON.stringify(a));
+  assert.equal(isHelperAgent({ labels: { "acme-tools.helper": "lint" } }), true, "another plugin's helper label");
+  for (const key of ["smart-session.helper", "acme.helper", "a.b.helper"]) assert.equal(isHelperLabel(key), true, key);
+  for (const key of [".helper", "helper", "acme.helpers", "acme.helper.kind", "acme-helper"]) assert.equal(isHelperLabel(key), false, key);
+  for (const a of <HelperAgentFacts[]>[{}, { background: false }, { labels: { "paseo.parent-agent-id": "caller" } }, { labels: { "acme.helpers": "x" } }, null, undefined]) assert.equal(isHelperAgent(a), false, JSON.stringify(a));
 });
 
 test("background-only-workspaces-never-list: the grid (live helper, archived helper, mixed, tracked, unseen)", () => {
@@ -40,6 +47,7 @@ test("background-only-workspaces-never-list: the grid (live helper, archived hel
     { name: "archived helper", seen: [helper("h1", "w-shared", { archivedAt: "2026-12-21T09:00:00Z" })], hidden: true },
     { name: "many helpers, all archived", seen: [1, 2, 3].map(i => helper(`h${i}`, "w-shared", { archivedAt: "2026-12-21T09:00:00Z" })), hidden: true },
     { name: "label only, not background", seen: [snapshot("h1", { workspaceId: "w-shared", labels: { [HELPER_LABEL]: "publish-as" } })], hidden: true },
+    { name: "another plugin's <plugin>.helper label", seen: [snapshot("h1", { workspaceId: "w-shared", labels: { "acme-tools.helper": "lint" } })], hidden: true },
     // Old shape: one workspace per helper, the agent gone.
     { name: "old shape, helper gone", seen: [helper("h9", "w-shared", { archivedAt: "2026-12-20T09:00:00Z" })], live: [], hidden: true },
     { name: "mixed: one real agent live", seen: [helper("h1", "w-shared")], live: [real("r1", "w-shared")], hidden: false },
@@ -106,19 +114,20 @@ test("a helper-only workspace is never Finished: Follow-up doesn't track it, so 
   const paseo = [{ id: "w-real", name: "Billing retries", project: null, labels: [] }, { id: "w-shared", name: "Publish helpers", project: null, labels: [] }];
   const memo = testStore(HelperWorkspaces, await tempDir(t, "follow-helper-ws-fin-"));
   memo.see([helper("h1", "w-shared", { archivedAt: new Date(clock).toISOString() })]);
-  const hidden = memo.hidden([], tracked.map(w => w.id));
-  assert.deepEqual(hidden, ["w-shared"]);
-  // The worker's lists (finishModel, the Assistant's) drop it before Home's model, as the client's Paseo list does.
-  const model = buildHome({ rows: [], tracked, paseo: paseo.filter(w => !hidden.includes(w.id)) as never, now: clock });
-  const all = [...model.byKey.values()];
-  assert.ok(!all.some(s => s.workspaceId === "w-shared"), "no row, so no Quiet row, count or search hit");
-  assert.ok(!all.some(s => s.workspaceId === "w-shared" && s.readyToArchive), "never ready to archive");
-  // Show background on: still hidden (helper-only isn't the background filter).
-  const shown = arrangeHome(model, { ...DEFAULT_HOME_VIEW, show_background: true }, () => undefined);
-  assert.ok(!shown.sections.some(s => s.items.some(i => i.workspaceId === "w-shared")));
+  const helpers = memo.hidden([], tracked.map(w => w.id));
+  assert.deepEqual(helpers, ["w-shared"]);
+  // The Paseo list draws it as a background workspace (client/home-data.ts markHelpers; the worker's lists do the same).
+  const facts = new Map(paseo.map(w => [w.id, { labels: [], background: helpers.includes(w.id) }]));
+  const model = buildHome({ rows: [], tracked, paseo: paseo as never, now: clock });
+  const listed = (show_background: boolean) => arrangeHome(model, { ...DEFAULT_HOME_VIEW, show_background }, id => facts.get(id) as never).sections.flatMap(s => s.items.map(i => i.workspaceId));
+  assert.ok(!listed(false).includes("w-shared"), "Show background off (the default): not listed");
+  assert.ok(listed(false).includes("w-real"));
+  assert.ok(listed(true).includes("w-shared"), "Show background on: listed, the only way to see it");
+  // Listed or not, it is never Finished: Follow-up doesn't track it, so no row is ever ready to archive.
+  assert.ok(![...model.byKey.values()].some(s => s.workspaceId === "w-shared" && s.readyToArchive), "never ready to archive");
 });
 
-test("the client's Paseo list leaves out what the home feed names, and a Paseo background workspace still shows", { timeout: 60_000 }, async () => {
+test("the client's Paseo list draws what the home feed names as background workspaces", { timeout: 60_000 }, async () => {
   const stores = await bundleStores();
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: clock });
   try {
@@ -132,14 +141,16 @@ test("the client's Paseo list leaves out what the home feed names, and a Paseo b
     workspaces.adopt({ subscribe: () => () => undefined, getSnapshot: () => ({ workspaces: rows.map(r => ({ ...r, name: r.title })) }) });
     mock.timers.tick(100); await settle();
     assert.deepEqual(workspaces.all().map(w => w.id).sort(), ["w-bg", "w-real", "w-shared"]);
-    workspaces.hide(["w-shared"]);
+    const bg = () => workspaces.all().filter(w => w.background).map(w => w.id).sort();
+    assert.deepEqual(bg(), ["w-bg"]);
+    workspaces.markHelpers(["w-shared"]);
     mock.timers.tick(100); await settle();
-    assert.deepEqual(workspaces.all().map(w => w.id).sort(), ["w-bg", "w-real"], "the helper-only workspace leaves every list");
-    assert.equal(workspaces.get("w-shared"), undefined);
-    assert.equal(workspaces.all().find(w => w.id === "w-bg")?.background, true, "a background workspace stays for Show background");
-    workspaces.hide([]);
+    assert.equal(workspaces.all().length, 3, "still there, for Show background");
+    assert.deepEqual(bg(), ["w-bg", "w-shared"], "the helper-only workspace is a background row on every list");
+    assert.equal(workspaces.get("w-shared")?.background, true);
+    workspaces.markHelpers([]);
     mock.timers.tick(100); await settle();
-    assert.equal(workspaces.all().length, 3, "an older worker (no list) hides nothing");
+    assert.deepEqual(bg(), ["w-bg"], "an older worker (no list) marks nothing");
     await workspaces.stop(); end();
   } finally { mock.timers.reset(); }
 });

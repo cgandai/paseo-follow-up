@@ -9,7 +9,7 @@ import { isHelperAgent, type HelperAgentFacts } from "../shared/helper-workspace
  * no needs_you or Stop-hook nudge, no inbox rows and no directory row. Paseo sends the flag only in the agent
  * snapshot (fetch_agent / agents.ref(id).refresh()), not in lifecycle events or session_open, so callers read it from
  * a snapshot they already have or from one refresh. On Paseo 0.15 the field is absent and nothing changes.
- * An agent with the helper label (any value, shared/helper-workspaces.ts) counts too, background flag or not.
+ * An agent with a `<plugin>.helper` label (any value, shared/helper-workspaces.ts) counts too, background flag or not.
  */
 export const isBackgroundAgent = (agent: HelperAgentFacts): boolean => isHelperAgent(agent);
 

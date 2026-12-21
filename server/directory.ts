@@ -31,7 +31,7 @@ export const LOOKUP_MAX = 40;
  * agent (a timeline or subagent read) re-checks that one agent first: see `live`.
  */
 /**
- * The rows without helper agents (background, or the helper label: shared/helper-workspaces.ts), after `seen` heard
+ * The rows without helper agents (background, or a `<plugin>.helper` label: shared/helper-workspaces.ts), after `seen` heard
  * every agent. Paseo's list already leaves background agents out; a helper-labelled one that isn't background leaves
  * here, so no surface lists it (background-only-workspaces-never-list).
  */

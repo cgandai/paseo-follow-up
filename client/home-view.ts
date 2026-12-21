@@ -98,7 +98,7 @@ export function createHomeExtras(client: PluginClientContext) {
   let queue: QueueNeeds = NO_QUEUE;
   /** Each workspace's first live Compass note as one line (Home rows, Catch up), from the worker with the priorities. */
   let compass: Record<string, string> = {};
-  /** Workspaces that only ever held helper agents (background-only-workspaces-never-list), from the home feed. */
+  /** Workspaces that only ever held helper agents (background-only-workspaces-never-list): background rows. From the home feed. */
   let helperOnly: readonly string[] = [];
   const setCompass = (next: Record<string, string> | undefined) => { if (!next || JSON.stringify(next) === JSON.stringify(compass)) return false; compass = next; return true; };
   const setQueue = (next: QueueNeeds | undefined) => {
@@ -435,7 +435,7 @@ export function createHomeExtras(client: PluginClientContext) {
     alerts: readAlerts,
     /** Each workspace's first live Compass note as one line. */
     compass: () => compass,
-    /** Workspaces never listed (background-only-workspaces-never-list); the Paseo list leaves them out (client/home-data.ts). */
+    /** Helper-only workspaces (background-only-workspaces-never-list); the Paseo list draws them as background rows (client/home-data.ts). */
     helperOnly: () => helperOnly,
     /** A dismissal on a 0.15 host (or with the feed down): read the answer once now; the feed pushes it itself. */
     refreshQueue: (force = false) => { if (home && !homePolls && !force) return; void client.rpc(prioritiesRpc, {}).then(a => { if (stopped) return; const q = setQueue(a.queue ?? NO_QUEUE), al = setAlerts(a.alerts); if (q || al) emit(); }).catch(() => undefined); },

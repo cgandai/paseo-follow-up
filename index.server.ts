@@ -658,10 +658,10 @@ export default function contribute(server: PluginServerContext) {
   });
   gateway.directory.onAgentsChanged = () => { void briefTimeline.changed(); void dayTimeline.changed(); void toolsOffCards.changed(); };
   // background-only-workspaces-never-list: every agent the directory sees (helpers too) tells the memo its workspace's
-  // kind; a helper-only workspace leaves Home, the sidebar, counts, search and the Assistant's lists (Home's feed).
+  // kind; a helper-only workspace is a background workspace everywhere (Home's feed), listed only with Show background on.
   const helperWorkspaces = new HelperWorkspaces(directory, () => feeds.home());
   gateway.directory.onAgentsSeen = agents => helperWorkspaces.see(agents);
-  /** The workspaces never listed now: from the memo, the directory's live agents and the workspaces Follow-up tracks. */
+  /** The helper-only workspaces now: from the memo, the directory's live agents and the workspaces Follow-up tracks. */
   const helperOnlyNow = async (): Promise<string[]> => {
     const rows = gateway.directory.snapshot();
     const tracked = (await store.snapshot()).workspaces.filter(w => !w.archived).map(w => w.id);
@@ -2666,11 +2666,15 @@ export default function contribute(server: PluginServerContext) {
     // The shared directory: the Overseer's own tool calls may ask for a fresh read, at most every 10 s.
     if (fresh && Date.now() - lastFreshDescriptors > 10_000) { lastFreshDescriptors = Date.now(); gateway.directory.markDirty(); }
     const rows = (await gateway.directory.read()).workspaces as Descriptor[];
-    const helperOnly = new Set(await helperOnlyNow());
-    return rows.filter(w => !w.archivingAt && !helperOnly.has(w.id)).map(w => ({ id: w.id, name: w.title || w.name || "Workspace", project: w.projectCustomName || w.projectDisplayName || null, projectId: w.projectId ?? null, activityAt: w.activityAt ?? null,
+    // background-only-workspaces-never-list: a helper-only workspace is a background workspace here as on the client,
+    // left out of the Assistant's lists unless the developer's Show background is on.
+    const [helperIds, settings] = await Promise.all([helperOnlyNow(), inboxSettings()]);
+    const helperOnly = new Set(helperIds);
+    const showBackground = parseHomeView((settings as { home_view?: unknown }).home_view).show_background;
+    return rows.filter(w => !w.archivingAt && (showBackground || !helperOnly.has(w.id))).map(w => ({ id: w.id, name: w.title || w.name || "Workspace", project: w.projectCustomName || w.projectDisplayName || null, projectId: w.projectId ?? null, activityAt: w.activityAt ?? null,
       branch: w.gitRuntime?.currentBranch ?? null, pr: w.githubRuntime?.pullRequest?.title ? { number: w.githubRuntime.pullRequest.number ?? null, title: w.githubRuntime.pullRequest.title } : null,
       // Display's filters and Show background read these (shared/filters.ts, arrangeHome), as the client's lists do.
-      labels: w.labels ?? [], background: !!w.background }));
+      labels: w.labels ?? [], background: !!w.background || helperOnly.has(w.id) }));
   };
   // Display's filters as the worker reads them: the saved home_view and each workspace's facts, from the directory's cached list.
   const filtersNow = async () => {
@@ -4217,7 +4221,7 @@ export default function contribute(server: PluginServerContext) {
       // The worker's live resources change every tick: the client reads those once when Home opens (follow.usage).
       const meters = governor.allowsExtras() ? await withOwn(await usage.read()) : NO_USAGE;
       return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts, ...(meters.own ? { own: meters.own } : {}), activity: await activityDot() }, usageLive: !!usageWatch, context: await contextRequests.list(), notes: await contextRequests.notes(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines(), day: await daySignalNow(),
-        // background-only-workspaces-never-list: the client's Paseo list leaves these out (client/home-data.ts).
+        // background-only-workspaces-never-list: the client's Paseo list draws these as background rows (client/home-data.ts).
         helperOnly: await helperOnlyNow(),
         // The installed version: a reconnected or reloaded app learns of an update from the first value (invariant 198).
         version: await selfInstall().then(s => s.version, () => undefined) };

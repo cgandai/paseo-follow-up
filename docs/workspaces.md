@@ -56,15 +56,17 @@
   refused (`isWorkspaceRoot`), and later session opens skip tools and Wait. `BackgroundAgents` remembers only
   "yes": the flag is fixed at creation, and an early "no" must not stick. A failed read counts as not background.
   On 0.15 the field is absent and nothing changes. Guarded by `tests/background-agents.test.ts`.
-- **Helper workspaces never list** (`shared/helper-workspaces.ts`, `server/helper-workspaces.ts`, invariant 1164).
-  An agent with the `smart-session.helper` label (any value) counts as a background agent too (`isBackgroundAgent`),
-  so the directory drops it from its rows. A workspace whose agents, live or remembered archived, were all helpers is
-  never listed: the directory tells `HelperWorkspaces` about every agent it sees (`onAgentsSeen`: full lists, single
-  fetches, creations) and session open's snapshot does too; it keeps per workspace whether a helper and whether a real
-  agent was seen (`helper-workspaces.json`, newest 5,000). Home's feed carries `helperOnly` (a helper seen, no real
-  agent seen or live, not tracked); the client's Paseo list (`client/home-data.ts` `hide`) leaves those out of every
-  list, count and search, and the worker's own lists (the Assistant's, `finishModel`) do the same. Such a workspace
-  is never tracked, so it is never Finished or archived by Follow-up. Guarded by `tests/helper-workspaces.test.ts`.
+- **Helper workspaces are background workspaces** (`shared/helper-workspaces.ts`, `server/helper-workspaces.ts`,
+  invariant 1164). An agent with any `<plugin>.helper` label (any value; Smart Session's `smart-session.helper` is one)
+  counts as a background agent too (`isBackgroundAgent`), so the directory drops it from its rows. No plugin name is
+  built in. A workspace whose agents, live or remembered archived, were all helpers is a background workspace: the
+  directory tells `HelperWorkspaces` about every agent it sees (`onAgentsSeen`: full lists, single fetches, creations)
+  and session open's snapshot does too; it keeps per workspace whether a helper and whether a real agent was seen
+  (`helper-workspaces.json`, newest 5,000). Home's feed carries `helperOnly` (a helper seen, no real agent seen or
+  live, not tracked); the client's Paseo list (`client/home-data.ts` `markHelpers`) draws those rows as background
+  workspaces, so they list only with Show background on, and the Assistant's lists leave them out unless it is on.
+  Such a workspace is never tracked, so it is never Finished or archived by Follow-up. Guarded by
+  `tests/helper-workspaces.test.ts`.
 - **Roles:**
   - **Main agent:** owns goal, tasks, questions, the spec and Done.
   - **Contributors** (other root agents): get PR status, registration and sync only.
