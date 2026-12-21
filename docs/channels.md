@@ -452,7 +452,9 @@ waits while it transcribes). The clip goes to text through the same dictation en
   killed. Ogg/Opus goes as a Telegram note does. WebM with another audio track (Vorbis) follows its first Opus track;
   only that track's CodecPrivate is read.
 - **A clip never holds the batches.** Its whole run (download, decode, the engine) is bounded at 10 minutes
-  (`TRANSCRIBE_MAX_MS`): past that its download is aborted and it fails like an unreadable clip. Settling it is saved
+  (`TRANSCRIBE_MAX_MS`): past that its download is aborted, every engine call it still waits on fails at once
+  (`abortableEngine`, so it lets go of the decoder pool and the next clip runs), its recordings are cancelled (each
+  cancel bounded), and it fails like an unreadable clip. Settling it is saved
   with retries, and a clip saved as transcribing with nothing running (a restart, a failed save) starts again when the
   state loads.
 - **What the developer sees.** A clip that can't be transcribed gets one line in its thread: AAC with no ffmpeg ("AAC

@@ -302,7 +302,7 @@ export class SlackInbound {
       why = error instanceof NeedsFfmpeg ? slackText.clipNeedsFfmpeg : error instanceof MissingFilesScope ? slackText.clipNeedsScope
         : error instanceof UnreadableVoice ? slackText.clipUnreadable(/\((.*)\)\.$/.exec(message)?.[1] ?? message) : slackText.clipFailed(message);
       this.o.log?.(`slack: a clip couldn't be transcribed: ${message.slice(0, 200)}`);
-    } finally { clearTimeout(timer); abort.abort(); }
+    } finally { clearTimeout(timer); } // the signal aborts only at the deadline: a finished clip's recording stays
     for (let attempt = 1; !this.stopped; attempt++) {
       try {
         const notice = await this.locked(async () => {

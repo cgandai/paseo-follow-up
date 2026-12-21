@@ -74,6 +74,36 @@ export function ffmpegRunner({ bin = "ffmpeg", timeoutMs = FFMPEG_TIMEOUT_MS, sp
   };
 }
 
+/** How long cancelling one recording may take once a clip is past its deadline. */
+const CANCEL_MS = 5_000;
+
+/**
+ * The engine bound to a clip's deadline. Once `signal` aborts, every call still waiting and every later one rejects at
+ * once, so the clip lets go of the decoder pool (one clip at a time) instead of holding it for the next clips. Each
+ * recording it started is cancelled, and each cancel is bounded too.
+ */
+export function abortableEngine(engine: Transcriber, signal: AbortSignal, cancelMs = CANCEL_MS): Transcriber {
+  const started = new Set<string>();
+  const stopped = () => new Error("The clip ran past its deadline.");
+  const gone = new Promise<never>((_, reject) => { if (signal.aborted) reject(stopped()); else signal.addEventListener("abort", () => reject(stopped()), { once: true }); });
+  gone.catch(() => undefined);
+  const bounded = (p: Promise<unknown>): Promise<void> => Promise.race([p.then(() => undefined, () => undefined), new Promise<void>(resolve => { const t = setTimeout(resolve, cancelMs); t.unref?.(); })]);
+  signal.addEventListener("abort", () => { for (const id of started) void bounded(engine.cancel(id)); }, { once: true });
+  const guard = <T>(call: () => Promise<T>): Promise<T> => signal.aborted ? Promise.reject(stopped()) : Promise.race([call(), gone]);
+  return {
+    start: () => guard(() => {
+      const p = engine.start();
+      // A recording that starts after the deadline is cancelled as soon as its id is known.
+      p.then(id => { started.add(id); if (signal.aborted) void bounded(engine.cancel(id)); }, () => undefined);
+      return p;
+    }),
+    chunk: (id, seq, pcm) => guard(() => engine.chunk(id, seq, pcm)),
+    finish: (id, total) => guard(() => engine.finish(id, total)),
+    result: id => guard(() => engine.result(id)),
+    cancel: id => bounded(engine.cancel(id)),
+  };
+}
+
 /** Transcribe 16 kHz mono PCM16 as it streams: cut at pauses into the engine's parts, as a voice note is. */
 export async function transcribePcm(pcm: AsyncIterable<Uint8Array>, deps: { engine: Transcriber; sleep?: (ms: number) => Promise<void> }): Promise<VoiceResult> {
   const sleep = deps.sleep ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)));

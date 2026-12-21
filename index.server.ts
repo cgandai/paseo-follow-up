@@ -2183,9 +2183,9 @@ export default function contribute(server: PluginServerContext) {
       filter: text => line.outgoing(text),
       // Only the developer's clips reach here (the one-user rule runs in SlackChannel.handle, before onMessage).
       transcribe: async (clip, signal) => {
-        const [{ transcribeClip, CLIP_MAX_BYTES }, voice] = await Promise.all([import("./server/slack-voice"), import("./server/telegram-voice")]);
+        const [{ abortableEngine, transcribeClip, CLIP_MAX_BYTES }, voice] = await Promise.all([import("./server/slack-voice"), import("./server/telegram-voice")]);
         const pool = slackVoicePool ??= new voice.DecoderPool();
-        return transcribeClip(line.download(clip, CLIP_MAX_BYTES, signal), { pool, engine: voice.engineTranscriber(engineLink, "follow-up-slack"), ffmpeg: await slackFfmpeg(), directory: join(directory, "slack") });
+        return transcribeClip(line.download(clip, CLIP_MAX_BYTES, signal), { pool, engine: abortableEngine(voice.engineTranscriber(engineLink, "follow-up-slack"), signal), ffmpeg: await slackFfmpeg(), directory: join(directory, "slack") });
       },
       deliver: async (target, text, key) => {
         let agentId: string;

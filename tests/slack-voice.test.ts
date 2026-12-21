@@ -12,7 +12,7 @@ import { SlackChannel, clipOf, MissingFilesScope, type SlackMessage } from "../s
 import { SlackInbound } from "../server/slack-inbound";
 import { slackApi } from "../server/slack-api";
 import { slackText } from "../server/slack-text";
-import { ffmpegRunner, NeedsFfmpeg, transcribeClip, writeCapped, type Ffmpeg } from "../server/slack-voice";
+import { abortableEngine, ffmpegRunner, NeedsFfmpeg, transcribeClip, writeCapped, type Ffmpeg } from "../server/slack-voice";
 import { DecoderPool, UnreadableVoice } from "../server/telegram-voice";
 import { FAKE_DEVELOPER, dmEvent, fakeSlack, type FakeSlack } from "./support/fake-slack";
 import { fakeEngine } from "./support/fake-dictation";
@@ -202,7 +202,7 @@ test("slack voice: a status reply never waits on the ffmpeg check (unknown reads
 });
 
 // CR #1114: a clip never holds the batches: its whole run is bounded, and settling it is saved with retries.
-const clipMsg = (ts: string, dm = "D0ACMEDM01", user = FAKE_DEVELOPER): SlackMessage => ({ channel: "slack", key: `ev:${ts}`, dm, ts, threadTs: null, user, text: "", at: Date.now(), files: true, clip: clipOf([clipFile("F1", "http://127.0.0.1:1/api/files/F1", 10)]) });
+const clipMsg = (ts: string, dm = "D0ACMEDM01", user = FAKE_DEVELOPER, file = "F1"): SlackMessage => ({ channel: "slack", key: `ev:${ts}`, dm, ts, threadTs: null, user, text: "", at: Date.now(), files: true, clip: clipOf([clipFile(file, `http://127.0.0.1:1/api/files/${file}`, 10)]) });
 const textMsg = (ts: string, text: string, dm = "D0ACMEDM01", user = FAKE_DEVELOPER): SlackMessage => ({ ...clipMsg(ts, dm, user), files: false, clip: null, text });
 
 test("slack voice: a clip whose engine never answers fails at its deadline, aborts its download, and the batch goes on", async t => {
@@ -287,4 +287,28 @@ test("slack voice: a late clip notice goes nowhere once the member changed (neve
   await until(() => delivered.length === 1, "the clip settled and the new member's text went");
   assert.match(delivered[0], /hello from the new member/);
   assert.equal(fake.posts().length, 0, "no notice to the member before, nor in the new member's DM");
+});
+
+test("slack voice: an engine request that never answers lets go of the decoder pool at the deadline, so the next clip transcribes", async t => {
+  const fake = await fakeSlack(); t.after(() => fake.close());
+  const dir = await tempDir(t as never, "slack-in-");
+  const api = slackApi({ token: fake.botToken, base: fake.base });
+  const pool = new DecoderPool(); t.after(() => pool.close?.());
+  const missing: Ffmpeg = { available: async () => false, decode: () => { throw new Error("never"); } };
+  const stalled = fakeEngine();
+  const stuck: typeof stalled = { ...stalled, chunk: () => new Promise<void>(() => {}) }; // the engine took the request and never answered
+  const working = fakeEngine({ words: () => "merge the acme branch" });
+  const delivered: string[] = [];
+  const inbound = new SlackInbound({
+    directory: join(dir, "slack"), app: async () => "appkey1", withApi: fn => fn(api), quietMs: 50, firstMs: 10, transcribeMs: 300,
+    deliver: async (_t, text) => { delivered.push(text); },
+    transcribe: (clip, signal) => transcribeClip(bytesOf(webmOpus(2)), { pool, engine: abortableEngine(clip.id === "Fstuck" ? stuck : working, signal, 100), ffmpeg: missing, directory: dir, sleep: async () => {} }),
+  });
+  t.after(() => inbound.stop());
+  await inbound.message(clipMsg("1700000700.000100", undefined, undefined, "Fstuck"));
+  await inbound.message(clipMsg("1700000700.000200", undefined, undefined, "Fworks"));
+  await until(() => delivered.length === 1, "the second clip, after the first one's deadline");
+  assert.match(delivered[0], /merge the acme branch/);
+  assert.ok([...stalled.recordings.values()].every(r => r.cancelled), "the stalled recording is cancelled");
+  assert.match(String(fake.posts().at(-1)!.body.text), /took longer than/);
 });
