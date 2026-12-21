@@ -1,0 +1,1 @@
+- Follow-up now tracks pull requests in local workspaces started by an agent on another Paseo host.
