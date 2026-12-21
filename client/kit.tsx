@@ -1,5 +1,5 @@
 import { useText } from "./i18n";
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type Ref } from "react";
 import { useOpenLink } from "./open-link";
 import { Platform, View, type StyleProp, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
@@ -195,12 +195,8 @@ export function Button({ title, shortTitle, onPress, theme, kind = "secondary", 
   };
   const fit = buttonFit(room, widths, { icon: !!icon || loading, short: !!shortTitle });
   const label = accessibilityLabel ?? title;
-  const slotRef = useRef<View>(null);
-  useEffect(() => {
-    if (Platform.OS !== "web") return;
-    const node = slotRef.current as unknown as { setAttribute?: (k: string, v: string) => void; removeAttribute?: (k: string) => void } | null;
-    if (fit === "icon" || fit === "short") node?.setAttribute?.("title", label); else node?.removeAttribute?.("title");
-  }, [fit, label]);
+  // Its whole label on hover only when the face is cut to an icon or the short title (hoverTitle, invariant 1009).
+  const slotRef = useMemo(() => hoverTitle(fit === "icon" || fit === "short" ? label : null).ref as never as Ref<View>, [fit, label]);
   const chrome = ({ pressed, hovered }: { pressed: boolean; hovered: boolean }): ViewStyle => ({
     minHeight: compact ? 44 : 32, paddingHorizontal: compact ? 14 : 11, borderRadius: compact ? 8 : 6, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
     opacity: disabled && !off ? 0.45 : 1,
@@ -271,8 +267,8 @@ export function PrLinkButton({ link, theme, compact = false }: { link: { url: st
   const open = useOpenLink();
   // Hover previews the PR, a press opens its page in Pull requests (invariants 461, 462); the title would cover the preview.
   const pr = usePrLinkSeam(link.url, tip, () => open(link.url));
-  useEffect(() => { if (Platform.OS === "web" && !pr) (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", tr("app.kit.openPr", { reference: link.ref })); }, [link.number, !pr, tr]);
-  return <View ref={tip}><PressScale hintTitle={false} accessibilityRole="link" accessibilityLabel={link.label} accessibilityHint={pr ? tr("app.kit.opensItInPullRequestsHoverTo") : tr("app.kit.opensInYourBrowser")} hitSlop={compact ? 0 : 6}
+  const tipRef = useMemo(() => hoverTitle(pr ? null : tr("app.kit.openPr", { reference: link.ref }), tip).ref as never as Ref<View>, [link.ref, !pr, tr]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <View ref={tipRef}><PressScale hintTitle={false} accessibilityRole="link" accessibilityLabel={link.label} accessibilityHint={pr ? tr("app.kit.opensItInPullRequestsHoverTo") : tr("app.kit.opensInYourBrowser")} hitSlop={compact ? 0 : 6}
     {...(Platform.OS === "web" ? { href: link.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } as object : {})}
     onLongPress={pr?.onLongPress}
     onPress={(e: { preventDefault?: () => void }) => { e?.preventDefault?.(); if (pr) pr.onPress(e); else open(link.url); }}

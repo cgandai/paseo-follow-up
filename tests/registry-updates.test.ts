@@ -133,7 +133,8 @@ test("469: Settings → General and setup render the controls disabled for an in
   const source = await readFile(new URL("../client/updates.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(source, /managed by your checkout/, "the old wrong text is gone");
   assert.doesNotMatch(source, /installKind === "npm" && <>/, "the mode and channel selects aren't hidden behind npm");
-  assert.match(source, /disabled=\{!updatable \|\|/, "they are disabled instead");
+  // Disabled by the install alone: a save in flight never disables them (a-click-draws-in-its-frame).
+  assert.equal(source.match(/disabled=\{!updatable\}/g)?.length, 4, "the mode and channel selects and the setup cards are disabled instead");
 });
 
 // ── The installer's switch from the registry to npm ────────────────────────────────────────────────────────────────

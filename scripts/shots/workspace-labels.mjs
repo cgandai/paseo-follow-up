@@ -30,22 +30,23 @@ export default {
   run: ctx => workspaceLabelShots(ctx),
 };
 
-/** The browser draws a `title` outside the page, so the shot reads the hovered label's DOM title and draws it beside it. */
+/** Rests the pointer on a control and reads back the hover label Follow-up draws for it (invariant 1009). */
 async function drawTitle(page, locator) {
+  // Follow-up draws the hover label itself (invariant 1009; Paseo's desktop window draws no native title), so the shot
+  // shows the real label: the pointer rests on the control, and the words must be the ones the control under it carries.
   const box = await locator.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.waitForTimeout(400);
-  const title = await locator.evaluate(n => n.closest("[title]")?.getAttribute("title") ?? n.querySelector("[title]")?.getAttribute("title") ?? null);
-  if (!title) return null;
-  await page.evaluate(({ title, x, y }) => {
-    const tip = document.createElement("div");
-    tip.setAttribute("data-harness", "drawn-title");
-    tip.textContent = title;
-    Object.assign(tip.style, { position: "fixed", left: `${Math.max(8, Math.min(x, innerWidth - 340))}px`, top: `${y}px`, maxWidth: "330px", padding: "4px 8px", font: "12px system-ui, sans-serif",
-      color: "#1f1f1f", background: "#f7f7f7", border: "1px solid #a0a0a0", borderRadius: "3px", boxShadow: "0 2px 6px rgba(0,0,0,0.25)", zIndex: 99999, pointerEvents: "none" });
-    document.body.appendChild(tip);
-  }, { title, x: box.x + 4, y: box.y + box.height + 8 });
-  return title;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  page.keepPointer = true; // the capture leaves the pointer resting here, so the label stays up
+  await page.mouse.move(x, y);
+  const shown = await page.waitForFunction(() => { const el = document.getElementById("follow-up-label-tip"); return el && el.style.opacity === "1" ? el.textContent : null; }, null, { timeout: 5_000 })
+    .then(h => h.jsonValue()).catch(() => null);
+  const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("[data-hover-label]")?.getAttribute("data-hover-label") ?? null, { x, y });
+  if (!shown || shown !== under) {
+    const why = `hover shows ${JSON.stringify(shown)}, the control under the pointer says ${JSON.stringify(under)}`;
+    return null;
+  }
+  await page.waitForTimeout(200);
+  return shown;
 }
 
 async function workspaceLabelShots({ shoot: shootAny, call, seeded }) {

@@ -1,0 +1,1 @@
+- Icons and short buttons show their name when you rest the pointer on them, in the desktop app too.
