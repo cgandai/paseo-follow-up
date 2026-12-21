@@ -1017,6 +1017,14 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   saved list is shown only for the accounts and custom filters it was read with. Every account is searched at once.
   The sidebar row's count reads the worker's copy (`follow.pr-inbox-badge`). Off, nothing is read or saved. Under
   GitHub's reserve it waits and says until when.
+- **The first frame** (invariant 1143, `a-click-draws-in-its-frame`): the client keeps the page's last read through the
+  last-known seam (`client/prs-kept.ts`, `client/last-known.ts`, invariants 213 and 873), so opening the page draws
+  that list in its first frame while the read runs, not after it (it took 203 ms at 0 ms RTT, 452 ms at 300 ms). The
+  copy holds what the rows and header draw, never the actions' state (outcomes, the worker's boot) or a past error or
+  limit line, so the header says only how old it is ("Updated 5m ago"). With several hosts it is kept under this
+  copy's own host with the hosts it merged, and drawn only for the same set. It never acts (invariant 489): while it is
+  on screen every row, batch, section and read-mark action is refused with a hint in the list's own slot, until the
+  server's read replaces it.
 - **The open PR first** (invariant 807, `prs-open-pr-first`): opening a PR never waits on the list. Its pane reads
   the PR itself (`follow.pr-detail`) and draws at once; on desktop the list's side of the split shows its skeleton and
   fills in when the list lands, and a PR the list doesn't hold stays in the split's pane (`LinkedPane`) instead of

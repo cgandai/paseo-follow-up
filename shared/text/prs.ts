@@ -107,6 +107,8 @@ export default texts(() => ({
     steady: {
       "movedHint": ["The list just changed under the pointer. Nothing was done: click again.",
         "Pull requests page. Warning toast when a click landed on a row that had just moved (another PR may have been under the pointer), so the click was ignored."],
+      "keptHint": ["This is the list from your last visit. Nothing was done: try again once it updates.",
+        "Pull requests page. Warning in the same place when a click landed while the page still showed the list kept from the last visit (its fresh read is still out), so the click was ignored."],
       "oneUpdate": ["1 update",
         "Pull requests page. Small pill over the top of the list while the pointer holds the list still: one PR's place changed in the latest read. Pressing it shows the new order."],
       "updates": ["{{count}} updates",

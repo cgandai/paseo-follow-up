@@ -73,6 +73,7 @@ import {
 import { STABLE_GUTTER } from "./scroll-gutter";
 import { IssuesView } from "./issue-triage";
 import { PrsFleetRouter, prsPageKey, usePrsFleet, type PrsCopy, type PrsFleet } from "./prs-fleet";
+import { isKeptPrs, keptPrs, notePrsRead, onKeptPrs } from "./prs-kept";
 import { hoverTitle } from "./hover-title";
 
 /**
@@ -132,8 +133,15 @@ export function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outc
 function useInboxRead(on: boolean, fleet: PrsFleet | null = null) {
   const own = useRpc(prInboxRpc);
   const read = fleet ? fleet.read : own;
+  // The first frame draws the list kept from the last visit while the read runs (a-click-draws-in-its-frame, F6).
+  const hosts = fleet?.hosts ?? null;
+  const [, late] = useState(0);
+  useEffect(() => onKeptPrs(() => late(n => n + 1)), []);
+  const kept = on ? keptPrs(hosts) : null;
   // The worker never waits on GitHub: while its search runs (`reading`) the page reads again shortly.
-  return useQuery({ queryKey: prsPageKey(PRS_KEY, fleet), queryFn: () => read({}), enabled: on, refetchInterval: q => prsRefetchMs(q.state.data), refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
+  const q = useQuery({ queryKey: prsPageKey(PRS_KEY, fleet), queryFn: () => read({}), enabled: on, refetchInterval: q => prsRefetchMs(q.state.data), refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev ?? kept ?? undefined });
+  useEffect(() => { if (q.data && !q.isPlaceholderData) notePrsRead(hosts, q.data); }, [q.data, q.isPlaceholderData, hosts]);
+  return q;
 }
 
 type PrsPageProps = { theme: Theme; compact: boolean; params: PrsParams; deps: PrsDeps;
@@ -244,7 +252,12 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   // page title and the List/Stats tabs (invariant 489).
   const [movedAt, setMovedAt] = useState(0);
   useEffect(() => { if (!movedAt) return; const t = setTimeout(() => setMovedAt(0), HINT_MS); return () => clearTimeout(t); }, [movedAt]);
-  const moves = useMoveGuard(placedRows(steady.sections, shownAll), () => setMovedAt(n => n + 1));
+  const moves = useMoveGuard(placedRows(steady.sections, shownAll), () => { setRefusedKept(false); setMovedAt(n => n + 1); });
+  // The list kept from the last visit is drawn, never acted on (invariant 489): every action waits for the server's read.
+  const kept = query.isPlaceholderData && isKeptPrs(v);
+  const [refusedKept, setRefusedKept] = useState(false);
+  const refuseKept = () => { setRefusedKept(true); setMovedAt(n => n + 1); };
+  const guard = (key: string, run: () => void) => kept ? refuseKept() : moves.guard(key, run);
   const setView = (next: PrInboxView) => cache.setQueryData(pageKey, next);
   const refresh = () => { setRefreshing(true); readFresh({ fresh: true }).then(setView, e => toast.error(errorText(e))).finally(() => setRefreshing(false)); };
   /** Runs one action on some PRs through follow.pr-batch: the rows read "Approving…" at once, then the server's outcome. */
@@ -262,6 +275,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
     }
   }, [v]);
   const act = (action: BatchKind, keys: string[], reviewers?: string[], undoing = false) => {
+    if (kept) return refuseKept();
     if (action === "add_reviewers") for (const k of keys) { if (reviewers?.length) pickedLogins.current[k] = reviewers; else delete pickedLogins.current[k]; }
     const shown = OUTCOME_ACTION[action];
     if (shown) setPending(p => ({ ...p, ...Object.fromEntries(keys.map(k => [k, { action: shown, phase: "running" } as Outcome])) }));
@@ -306,7 +320,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   };
   const markSeen = (key: string) => {
     const row = inbox.rows.get(key);
-    if (!row || !row.unread || !v) return;
+    if (!row || !row.unread || !v || kept) return;
     setView({ ...v, seen: { ...v.seen, [key]: row.pr.updatedAt } });
     seenRpc({ key, updatedAt: row.pr.updatedAt }).catch(() => undefined);
   };
@@ -316,6 +330,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
    */
   const editSections = (op: SectionOp) => {
     if (!v) return;
+    if (kept) return refuseKept();
     let next: PrSections;
     try { next = applySectionOp(v.sections, op); } catch (e) { toast.error(errorText(e)); return; }
     setView({ ...v, sections: next });
@@ -353,7 +368,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   const keyMerge = keyBatch("merge", targets, inbox, running);
   const keyApprove = keyBatch("approve", targets, inbox, running);
   const ctx: RowCtx = {
-    theme, compact, now, inbox, grouped, navSections, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref, guard: moves.guard,
+    theme, compact, now, inbox, grouped, navSections, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref, guard,
     openGear: (id, anchor, returnTo) => setGear({ id, anchor: compact ? null : anchor, returnTo }), gearId: gear?.id ?? null,
     addSection: canAddSection(inbox, v?.sections) ? () => setForm({ field: "name" }) : null,
     editFilter: id => setForm({ id, field: "filter" }),
@@ -546,9 +561,9 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
       {empty ? <EmptyPage theme={theme} compact repos={inbox.repos} noun={inbox.noun} /> : shownSections.map(s => <PhoneSection key={s.id} ctx={ctx} section={s} />)}
       {!empty && !focus && !typed && <AddSectionButton ctx={ctx} />}
     </ScrollView>
-    {!bar && <SteadyFloat theme={theme} hint={movedAt > 0} waiting={0} apply={steady.apply} />}
+    {!bar && <SteadyFloat theme={theme} hint={movedAt > 0} kept={refusedKept} waiting={0} apply={steady.apply} />}
     {bar && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0, paddingHorizontal: 16, paddingTop: 10, ...bottomInset(true) }}>
-      <SteadyFloat theme={theme} hint={movedAt > 0} waiting={0} apply={steady.apply} />{bar}
+      <SteadyFloat theme={theme} hint={movedAt > 0} kept={refusedKept} waiting={0} apply={steady.apply} />{bar}
     </View>}
     {rowMenu}
     {formDialog}
@@ -561,7 +576,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
     ? listError ? <View style={{ flex: 1 }}>{header}{listError}</View> : <ListSkeleton theme={theme} header={header} column={false} wide={width - paneW - 2 * LIST_PAD >= WIDE_LIST} label={loadingLabel} />
     : v && !pageOffered(v) ? <View style={{ flex: 1 }}>{header}<NothingToList theme={theme} compact={compact} noun={inbox.noun} /></View>
     : <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine}
-      add={narrowCounts && !focus && !typed} search={searchLine} noMatch={noMatch} hold={{ props: { ...steady.props, ...moves.props }, waiting: steady.waiting, apply: steady.apply, hint: movedAt > 0 }} />;
+      add={narrowCounts && !focus && !typed} search={searchLine} noMatch={noMatch} hold={{ props: { ...steady.props, ...moves.props }, waiting: steady.waiting, apply: steady.apply, hint: movedAt > 0, kept: refusedKept }} />;
   const fromLink = (key: string) => params.from === PR_FROM_LINK && params.item === key;
   const side = paneRow
     ? <PrPane ctx={ctx} row={paneRow} width={paneW} copyPulse={copyPulse} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)}
@@ -743,7 +758,7 @@ function FocusLine({ theme, compact, name, onClear }: { theme: Theme; compact: b
 }
 
 function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add, search, noMatch, hold }: { ctx: RowCtx; header: ReactNode; bar: ReactNode; empty: boolean; counts: boolean; sections: Section[]; focusLine: ReactNode;
-  /** Invariant 489: the list's pointer handlers (hold, pointerdown), what the held layout keeps back, and a refused press's hint. */ hold: { props: object; waiting: number; apply: () => void; hint: boolean };
+  /** Invariant 489: the list's pointer handlers (hold, pointerdown), what the held layout keeps back, and a refused press's hint. */ hold: { props: object; waiting: number; apply: () => void; hint: boolean; kept?: boolean };
   /** The search field under the header, and its "No PR matches" line (invariant 379). */ search: ReactNode; noMatch: ReactNode;
   /** Add section ends the cards (the sections column, which has it, isn't drawn: a PR is open). */ add: boolean }) {
   const { theme, inbox } = ctx; const c = theme.colors; const tr = useText();
@@ -767,7 +782,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add,
         {empty ? <EmptyPage theme={theme} compact={false} repos={inbox.repos} noun={inbox.noun} /> : sections.map(s => <SectionCard key={s.id} ctx={ctx} section={s} wide={wide} grid={grid} />)}
         {!empty && add && <AddSectionButton ctx={ctx} />}
       </ScrollView>
-      <SteadyFloat theme={theme} hint={hold.hint} waiting={hold.waiting} apply={hold.apply} />
+      <SteadyFloat theme={theme} hint={hold.hint} kept={hold.kept} waiting={hold.waiting} apply={hold.apply} />
     </View>
   </View>;
 }
@@ -787,7 +802,7 @@ const HINT_MS = 4000;
  * buttons or icons ever sit under it (an overlay at 1440 read as a cell of the row beneath), and it grows from the
  * bottom, so its showing never moves a row. Never at the top, where the title, the tabs and the column heads are.
  */
-function SteadyFloat({ theme, hint, waiting, apply }: { theme: Theme; hint: boolean; waiting: number; apply: () => void }) {
+function SteadyFloat({ theme, hint, kept, waiting, apply }: { theme: Theme; hint: boolean; kept?: boolean; waiting: number; apply: () => void }) {
   const c = theme.colors; const tr = useText();
   if (!hint && waiting <= 0) return null;
   const words = waiting === 1 ? tr("prs.steady.oneUpdate") : tr("prs.steady.updates", { count: waiting });
@@ -796,7 +811,7 @@ function SteadyFloat({ theme, hint, waiting, apply }: { theme: Theme; hint: bool
     {hint && <View accessibilityRole="alert" testID="follow-up-prs-moved-hint" style={{ ...lift, flexDirection: "row", alignItems: "flex-start", gap: 8, maxWidth: 420, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8,
       borderWidth: 1, borderColor: c.statusWarning, backgroundColor: c.surface1 }}>
       <View style={{ marginTop: 2 }}><Icon name="TriangleAlert" size={14} color={c.statusWarning} /></View>
-      <Text style={{ flexShrink: 1, color: c.foreground, fontSize: 13, lineHeight: 18 }}>{tr("prs.steady.movedHint")}</Text>
+      <Text style={{ flexShrink: 1, color: c.foreground, fontSize: 13, lineHeight: 18 }}>{kept ? tr("prs.steady.keptHint") : tr("prs.steady.movedHint")}</Text>
     </View>}
     {waiting > 0 && <Pressable accessibilityRole="button" accessibilityLabel={tr("prs.steady.showUpdates", { updates: words })} testID="follow-up-prs-updates" onPress={apply}
       style={state => ({ ...focusRing(focused(state), c, false), ...lift, flexDirection: "row", alignItems: "center", gap: 6, height: 30, paddingHorizontal: 14, borderRadius: 15,

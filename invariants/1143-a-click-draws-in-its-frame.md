@@ -7,3 +7,8 @@
    190 to 250 ms; after, 27 to 61 ms. Later PRs of the same audit bring writes under it (optimistic or pending before the
    request). Guarded by `tests/a-click-draws-in-its-frame.test.ts` (the first frame commits before the whole renders;
    Home's detail pane mounts only through `InItsFrame`).
+   F6 of the same audit: Home → Pull requests drew its rows only after the page's read (203 ms at 0 ms RTT, 452 ms at
+   300 ms). The page's last read is kept through the last-known seam (`client/prs-kept.ts`: only what the rows and
+   header draw, per host with several) and drawn in the first frame while the read runs, with its age on the "Updated
+   … ago" line. A kept copy never acts (invariant 489): every row, batch, section and read-mark action is refused with
+   a hint until the server's read lands. Guarded by `tests/prs-last-known.test.ts`.
