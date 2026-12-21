@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import * as b from "../scripts/scale-budget.mjs";
 import { fileTempDir } from "./support/store-temp-dir";
 
-// a-release-probe-goes-first (invariant 1150, 2026-12-21): v2.10.0-beta.4's probe sat 40 min behind two others in the
+// a-release-probe-goes-first (invariant 1176, 2026-12-21): v2.10.0-beta.4's probe sat 40 min behind two others in the
 // shared probe runner slots (follow-up-leaves-runner-headroom), never finished inside the release's wait, and the beta
 // went out on SKIP_DRIFT_OK. A release's --release-check now cancels every run ahead of its probe that has no leg
 // started, drops the ones a newer probe covers, and starts the rest again behind it. Fictional shas and run ids.

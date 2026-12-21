@@ -1,4 +1,4 @@
-1150. **A release's probe goes first in the probe slots** (`a-release-probe-goes-first`).
+1176. **A release's probe goes first in the probe slots** (`a-release-probe-goes-first`).
 
 A release's scale-drift probe (`scripts/scale-probe.mjs --release-check`) never waits behind other runs that have not
 started. Right before its probe queues (or, on a rerun, while it still has legs waiting), every `scale-probe.yml` and

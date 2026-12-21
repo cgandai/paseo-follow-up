@@ -99,7 +99,7 @@ async function start(base, head, ref = "main", after = 0) {
 }
 
 /**
- * a-release-probe-goes-first (invariant 1150): scale-probe.yml and scale-planted.yml legs share two FIFO runner slots
+ * a-release-probe-goes-first (invariant 1176): scale-probe.yml and scale-planted.yml legs share two FIFO runner slots
  * (follow-up-leaves-runner-headroom), so a release's probe queued behind others waited 40 min and never finished inside
  * the release's wait (v2.10.0-beta.4, 2026-12-21). Before the release's probe queues (or while it still waits), every
  * run of either workflow that is ahead of it and has not started a single leg is cancelled: a run with a leg started is

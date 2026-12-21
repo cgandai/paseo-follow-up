@@ -616,7 +616,7 @@ export const PROBE_PAIRS = 4;
 export const PROBE_MIN_PAIRS = 3;
 /**
  * How long a release waits for the probe (scale-probe.mjs --release-check --wait-min, default this) before refusing.
- * a-release-probe-goes-first (invariant 1150, 2026-12-21): the release's probe goes first in the two probe slots, so
+ * a-release-probe-goes-first (invariant 1176, 2026-12-21): the release's probe goes first in the two probe slots, so
  * it waits only for legs already running, then runs its four pairs two at a time. Read on 12-16..12-21's probes: a leg
  * takes 27 min (median; p90 41), a probe on free slots 57 min (median; p75 62, p90 92), and the slots were free at a
  * random moment 62 % of the time. 60 min covers a probe on free slots about two times in three; over all moments
