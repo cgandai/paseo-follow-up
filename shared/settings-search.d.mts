@@ -5,7 +5,7 @@ export type SettingKind = "section" | "switch" | "select" | "action" | "input" |
  * the text layer (shared/text/, with its placeholders' values), a big feature's `does` (shared/features.mjs), or a
  * field of a table row (TABLES in scripts/settings-index.mjs: ROLE_INFO's `does`).
  */
-export type HintRef = { t: string; vars?: Record<string, string> } | { feature: string } | { table: string; row: string; field: string };
+export type HintRef = { t: string; vars?: Record<string, string | HintRef> } | { feature: string } | { table: string; row: string; field: string };
 /** An entry as the generated index holds it: its hint by reference. */
 export type IndexEntry = Omit<SettingEntry, "hint"> & { hintRef: HintRef | null };
 export type SettingEntry = {

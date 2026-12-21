@@ -15,7 +15,11 @@ import type { TextKey, Tr } from "../shared/i18n";
 const TABLES: Record<string, Record<string, Record<string, unknown>>> = { ROLE_INFO };
 
 export function hintText(ref: HintRef, tr: Tr): string | null {
-  if ("t" in ref) return tr(ref.t as TextKey, ref.vars) || null;
+  if ("t" in ref) {
+    // A placeholder holds its literal value, or a reference to a translated one (read in the same language).
+    const vars = ref.vars && Object.fromEntries(Object.entries(ref.vars).map(([name, v]) => [name, typeof v === "string" ? v : hintText(v, tr) ?? ""]));
+    return tr(ref.t as TextKey, vars) || null;
+  }
   if ("feature" in ref) return featureById(ref.feature)?.does ?? null;
   const value = TABLES[ref.table]?.[ref.row]?.[ref.field];
   return typeof value === "string" ? value : null;

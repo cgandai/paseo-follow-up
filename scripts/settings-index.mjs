@@ -205,7 +205,7 @@ export function buildSettingsIndex(root = ROOT) {
   };
   /**
    * Where a hint's words live, as the one copy the client already ships (invariant 1130, `settings-help-text-ships-once`):
-   * a `t("key")` lookup into the text layer is `{ t: key }` (with its placeholders' static values), anything else
+   * a `t("key")` lookup into the text layer is `{ t: key }` (with its placeholders' static values, a translated one by its own ref), anything else
    * (a literal in a screen, a constant) is `{ loose: "file:line" }`, which the build's test refuses. It follows the
    * same branches `strings` reads, so the ref names the text `strings(...)[0]` is.
    */
@@ -238,7 +238,10 @@ export function buildSettingsIndex(root = ROOT) {
         const prop = vars && ts.isObjectLiteralExpression(vars) ? propOf({ file, node: vars, env }, name) : null;
         const values = prop ? strings(file, prop, env, depth + 1) : null;
         if (!values || values.length !== 1) return null;
-        out[name] = values[0];
+        // A translated value (a paragraph read with t()) stays a reference, so the index never carries its English;
+        // a literal (a number, a name) is the value itself.
+        const ref = refOf(file, prop, env, depth + 1);
+        out[name] = ref && !("loose" in ref) ? ref : values[0];
       }
       return Object.keys(out).length ? { t: key, vars: out } : { t: key };
     }

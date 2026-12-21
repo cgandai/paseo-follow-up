@@ -1,6 +1,8 @@
 // --only settings-help-once: every settings category with every fold open, tall enough to show it whole, and its
 // words saved beside the shot (settings-help-once-<category>.txt), so a run on the base and one on the PR prove the
-// screens read the same after their help texts moved to shared/text/settings.ts (invariant 1130).
+// screens read the same after their help texts moved to shared/text/settings.ts (invariant 1130). Each shot opens a
+// fresh browser context, so its folds start from their defaults (the device document is that context's storage): a
+// wide copy opens them again, with no state to restore.
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
 
@@ -36,9 +38,12 @@ async function settingsHelpShots({ shoot, out }) {
       }
       await page.waitForTimeout(800);
       const words = await root.evaluate(el => el.innerText);
-      await fs.writeFile(join(out, `settings-help-once-${category}-${size}.txt`), words);
+      const wide = page.viewportSize()?.width !== vp.width ? `-w${page.viewportSize()?.width}` : "";
+      await fs.writeFile(join(out, `settings-help-once-${category}-${size}${wide}.txt`), words);
+      // The page's own size: a wide copy (invariant 301) widens the drive's 1440.
+      const drawn = page.viewportSize() ?? vp;
       const box = await root.boundingBox();
-      return box ? { x: Math.max(0, Math.floor(box.x) - 8), y: Math.max(0, Math.floor(box.y) - 8), width: Math.min(vp.width - Math.max(0, Math.floor(box.x) - 8), Math.ceil(box.width) + 16), height: Math.min(vp.height - Math.max(0, Math.floor(box.y) - 8), Math.ceil(box.height) + 16) } : undefined;
-    }, { noWide: "a review pair (base and PR) at one width; the words file is the proof" });
+      return box ? { x: Math.max(0, Math.floor(box.x) - 8), y: Math.max(0, Math.floor(box.y) - 8), width: Math.min(drawn.width - Math.max(0, Math.floor(box.x) - 8), Math.ceil(box.width) + 16), height: Math.min(drawn.height - Math.max(0, Math.floor(box.y) - 8), Math.ceil(box.height) + 16) } : undefined;
+    });
   }
 }
