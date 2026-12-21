@@ -15,6 +15,7 @@ import { needsYouBlock } from "../shared/needs-block";
 import { secretRow } from "../shared/secret-requests";
 import { clock, workspace } from "./fixtures";
 import { act, colors, create, createElement } from "./support/render";
+import { until } from "./support/until";
 
 type Node = { type: unknown; props: Record<string, any> };
 const { contributeBrief } = await import("../client/brief");
@@ -38,10 +39,11 @@ async function chat(brief: typeof action, agentId = "main-agent") {
     { signOff() {}, openNext() {}, openAgent() {}, openPanel() {}, workspace: () => w } as never);
   let r!: { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
   const orig = console.error; console.error = () => {};
-  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(Component as never, { item: { data: brief }, theme: { colors }, layout: { compact: false }, agentId } as never))); await new Promise(res => setTimeout(res, 20)); }); }
+  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(Component as never, { item: { data: brief }, theme: { colors }, layout: { compact: false }, agentId } as never))); }); }
   finally { console.error = orig; }
-  // The live brief lands after the first frame: one more pass draws what it decides.
-  await act(async () => { await new Promise(res => setTimeout(res, 20)); });
+  const fields = () => r.root.findAll(n => typeof n.type === "string" && typeof n.props.onChangeText === "function" && n.props.secureTextEntry === true);
+  // An open ask draws the block once its live brief lands (the read the card makes): wait for that, never a fixed time.
+  if (brief.state === "open") await until(async () => { await act(async () => {}); return fields().length > 0; }, "the chat's Needs you block");
   const masked = r.root.findAll(n => typeof n.type === "string" && typeof n.props.onChangeText === "function" && n.props.secureTextEntry === true).map(n => String(n.props.accessibilityLabel ?? n.props.placeholder));
   const write = r.root.findAll(n => typeof n.props.onPress === "function" && /Write/.test(String(n.props.accessibilityLabel ?? "")));
   const text = JSON.stringify(r.root.findAll(n => typeof n.type === "string").map(n => n.props.children).filter(c => typeof c === "string"));
