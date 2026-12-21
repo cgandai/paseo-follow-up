@@ -1,0 +1,4 @@
+- Finished work leaves Needs you on its own: once every PR merged or closed, no agent is working, nothing is waiting on you and git holds nothing unsaved, the workspace reads Finished and moves to Ready to archive.
+- Ready to archive has Archive N: one confirm archives them all through Paseo, without waking any agent, and skips any with unsaved work.
+- Every other idle workspace says in one line what keeps it, like an open pull request or "3 changed files".
+- Questions about pull requests that have since merged or closed stop asking.

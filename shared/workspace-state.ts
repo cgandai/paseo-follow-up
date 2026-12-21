@@ -43,7 +43,7 @@ export function rowState(s: Pick<Workstream, "group" | "word" | "tone" | "readyT
     case "sending": return state(GROUP_TITLE.sending, "accent");
     case "waiting": return state(GROUP_TITLE.waiting, "muted");
     case "later": return state(GROUP_TITLE.later, "muted");
-    case "quiet": return s.readyToArchive ? state("Done", "success") : null;
+    case "quiet": return s.readyToArchive ? state("Finished", "success") : null;
     case "running": return null;
   }
 }

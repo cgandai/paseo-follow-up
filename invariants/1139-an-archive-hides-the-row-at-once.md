@@ -10,9 +10,13 @@
    Home's one model (invariant 141) reads its inputs through `withoutArchiving` (`shared/optimistic-removals.ts`); an
    archive entry never reads as a removed item inside the workspace (`withPendingRemovals` skips it). A refusal brings
    the row back with the existing failure toast; Paseo's Undo keeps the workspace. The entry settles once Paseo
-   confirmed and both copies dropped the workspace (`settledArchives`), at most `CONFIRMED_KEEP_MS` after the confirm.
+   confirmed and every copy the model's sources hold dropped the workspace: Paseo's list, Follow-up's list and the inbox
+   feed's agent rows (`settledArchives`), at most `CONFIRMED_KEEP_MS` after the confirm; only sources that had the
+   workspace settle it (`ownedArchives`), so one host's model never releases the fleet's hide. The removal store is the
+   page's, not a module's (every host's copy of Follow-up is its own module): an archive one host's copy saw start hides
+   the row in the merged fleet lists too.
    2026-12-21, the developer: "When archiving a workspace, it takes a while to disappear from the workspace list, make
    it instant and optimistic": Follow-up's Archive waited for Paseo's whole archive and the worker's next push, and
    Follow-up read Paseo's client state only once, at open. Guarded by `tests/instant-archive.test.ts`, `INVARIANTS`
    (`an-archive-hides-the-row-at-once`) and `scripts/screenshots.mjs --only archive-instant` (click to gone, for both
-   ways to archive; writes `archive-instant.json`).
+   ways to archive, and a refusal's click to back; writes `archive-instant.json`).

@@ -61,7 +61,7 @@ export function browserWorkspaceState(w: Workspace, agent: BrowserAgent | null, 
   if (group === "needs") return { group, state: `${GROUP_TITLE.needs} · ${row!.word ?? row!.badges[0]?.text ?? "Action"}`, tone: TONE[row!.word ? row!.tone : row!.badges[0]?.tone ?? row!.tone] };
   if (!agent) {
     // The main agent is closed. Done work has nothing left to do; anything else needs the developer to pick an agent.
-    return row?.readyToArchive ? { group, state: "Done · ready to archive", tone: "success" } : { group: "needs", state: `${GROUP_TITLE.needs} · Agent closed`, tone: "attention" };
+    return row?.readyToArchive ? { group, state: "Finished · ready to archive", tone: "success" } : { group: "needs", state: `${GROUP_TITLE.needs} · Agent closed`, tone: "attention" };
   }
   if (agent.pendingPermissions?.length || agent.attentionReason === "permission") return { group: "needs", state: `${GROUP_TITLE.needs} · Permission`, tone: TONE.warning };
   // Paseo's attention reason outlives the turn it describes: a running agent's "error" is the last turn's, not now's.
@@ -72,7 +72,7 @@ export function browserWorkspaceState(w: Workspace, agent: BrowserAgent | null, 
   if (group === "running" || running) return { group: "running", state: GROUP_TITLE.running, tone: TONE.running };
   if (agent.requiresAttention) return { group: "needs", state: `${GROUP_TITLE.needs} · Finished`, tone: TONE.accent };
   if (group === "waiting") return { group, state: row!.line ? `${GROUP_TITLE.waiting} · ${row!.line}` : GROUP_TITLE.waiting, tone: TONE.muted };
-  return row?.readyToArchive ? { group, state: "Done · ready to archive", tone: TONE.success } : { group, state: GROUP_TITLE.quiet, tone: TONE.muted };
+  return row?.readyToArchive ? { group, state: "Finished · ready to archive", tone: TONE.success } : { group, state: GROUP_TITLE.quiet, tone: TONE.muted };
 }
 
 /**
