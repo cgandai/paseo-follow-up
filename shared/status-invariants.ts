@@ -235,7 +235,7 @@ export const INVARIANTS: Invariant[] = [
         for (const r of rows) {
           const parts = { word: r.word, mark: r.mark, rail: true, sendNow: false, read: r.read, holds: r.holds };
           const fixed = rowFixed(parts, k), readable = titleReadable(r.title, k), whole = wordPx(r.word, k), least = wordMinPx(r.word, k);
-          const word0 = r.word ? Math.ceil(r.word.length * 5.75 * k) : 0, more = morePx(3, k), spinner = r.mark ? 8 + 4 + size : 0;
+          const word0 = r.word ? Math.ceil(r.word.length * 6.7 * k) : 0, more = morePx(3, k), spinner = r.mark ? 8 + 4 + size : 0;
           const gaps = 10 * (2 + (r.mark ? 1 : 0) + (r.read ? 1 : 0)) - (r.mark ? 6 : 0), pill = r.read ? 67 : 0;
           for (let w = Math.ceil(spinner + more + pill + gaps + least); w <= 480; w += 2) {
             const title = Math.min(titleFloor(r.title, k), Math.max(Math.min(readable, Math.max(0, w - fixed - least)), w - titleLeaves(parts, k)));

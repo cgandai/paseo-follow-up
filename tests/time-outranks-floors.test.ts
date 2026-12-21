@@ -62,7 +62,7 @@ for (const base of [14, 18, 21]) test(`at Interface size ${base} a row's floors 
     }
     // With room, nothing changes: the title keeps its whole floor, the word is whole, the red chips whole.
     assert.equal(resolve(h.titleFloorCss(r.title, parts, k), 2000), h.titleFloor(r.title, k));
-    if (r.word) assert.equal(resolve(h.wordMaxCss(r.word, r.title, parts, k), 2000), whole);
+    if (r.word) assert.ok(resolve(h.wordMaxCss(r.word, r.title, parts, k), 2000) >= whole, "with room the word is uncapped: its text sets its width");
   }
   assert.equal(h.titleReadable("Search filters", k), Math.ceil(7 * 7 * k), "\"Search\" and the ellipsis");
   assert.equal(h.titleReadable("acme-order-export-to-the-warehouse", k), Math.ceil(9 * 7 * k), "a long first word: 8 characters");
@@ -97,4 +97,14 @@ test("a chip's width follows the Interface size: the rail starts at it and a red
   assert.match(src, /const holds = railHolds\(s, ratio\);/, "the rail holds its red chips at the surface's size");
   assert.match(src, /flexBasis: railKeeps\(s, ratio\)/, "and starts at its first chip's width at that size");
   assert.doesNotMatch(src, /railHolds\(rail\)|railKeeps\(s\)/, "every reserve reads the hold at the row's ratio");
+});
+
+test("a kind word is counted at the width it draws: never narrower (it would be cut beside a line with words), barely wider (the title would pay)", () => {
+  // Measured at 12 px, the widest of system-ui, Inter, Arial and the Linux sans (2026-12-21). A flat 6 px a character
+  // cut "Review" (39.3) at 36 and "Send" (28) at 24 while their lines still showed words; 7 cost "Search filters" 10 px.
+  const drawn: Record<string, number> = { Permission: 59.3, Decision: 46, Review: 39.3, Send: 28, Question: 48, Conflict: 40, Approval: 47.4, Blocked: 42.7, Waiting: 39.6, Error: 26.7, Failed: 32.7, Merged: 40.7, Checking: 50, Plan: 24 };
+  for (const [word, px] of Object.entries(drawn)) {
+    assert.ok(h.wordPx(word) >= px, `${word}: counted ${h.wordPx(word)} for the ${px} it draws`);
+    assert.ok(h.wordPx(word) <= px + 5, `${word}: counted ${h.wordPx(word)}, over the ${px} it draws by more than 5`);
+  }
 });

@@ -60,6 +60,15 @@ async function rowChipShots({ shoot, out }) {
         return cut(title) && !cut(word) && title.clientWidth < readable ? [{ title: title.textContent.slice(0, 24), width: title.clientWidth, readable: Math.round(readable), word: word.textContent }] : [];
       }));
       check(`list ${list} px${at}: a title keeps its first word while its kind word is whole`, backwards.length === 0, { backwards });
+      // The line gives way before the kind word: a cut "Rev…" beside a line still showing "Read the s…" is the wrong way
+      // round (2026-12-21, default size, list 360: the word was counted narrower than it draws).
+      const wordFirst = await page.evaluate(() => [...document.querySelectorAll('[data-testid="follow-up-row-line"]')].flatMap(line => {
+        const title = line.parentElement.firstElementChild, word = title.nextElementSibling, text = line.lastElementChild;
+        if (!word || word === line || !text) return [];
+        const shown = text.getBoundingClientRect().width > 0.5 && text.getBoundingClientRect().top < line.getBoundingClientRect().bottom - 1;
+        return word.scrollWidth > word.clientWidth + 1 && shown ? [{ word: word.textContent, width: word.clientWidth, line: text.textContent.slice(0, 24), lineWidth: Math.round(text.getBoundingClientRect().width) }] : [];
+      }));
+      check(`list ${list} px${at}: a kind word is whole while its line shows words`, wordFirst.length === 0, { wordFirst });
       // A squeezed line shows words or nothing (never a lone "·" or "· …"), and the running mark's "N running" shows
       // whole or not at all ("· ◌ 1." read as a typo, 2026-12-04).
       const words = await page.evaluate(() => [...document.querySelectorAll('[id^="follow-up-row-"]')].flatMap(row => {

@@ -397,10 +397,20 @@ export function rowFixed(r: RowParts, ratio = 1): number {
   // A rail holding red chips adds its 6 px gap before "+N" once more (`ChipRail`'s least: the hold, 6, `morePx`).
   return gaps + (r.mark ? 8 + 4 + size - 6 : 0) + (r.rail ? morePx(9, ratio) + (r.holds ? 6 : 0) : 0) + (r.sendNow ? Math.ceil(100 * grow) : 0) + (r.read ? Math.ceil(READ_PX * grow) : 0);
 }
-/** A kind word (Permission, Decision, Review…) as drawn at 12 px: 5.75 px a character measured, 6 here. */
-export const wordPx = (word: string | null, ratio = 1): number => word ? Math.ceil(word.length * 6 * ratio) : 0;
-/** The least a kind word keeps once it gives way: about three characters and the ellipsis. */
-export const wordMinPx = (word: string | null, ratio = 1): number => Math.min(wordPx(word, ratio), Math.ceil(4 * 6 * ratio));
+/**
+ * Each glyph's width at 12 px in the Arial-metric sans (Arial, Helvetica, the Linux sans): word by word the widest of
+ * the fonts a row may get (system-ui, Inter, SF draw narrower), measured 2026-12-21. A flat rate either cut a short word
+ * ("Send" draws 7 px a character, "Rev…" at 6) or over-counted a long one ("Permission" 5.9), and the title paid for it.
+ * Anything else (accents, other scripts) counts a whole em.
+ */
+const GLYPH_12: readonly (readonly [string, number])[] = [["'", 2.3], ["ijl", 2.67], ["ftI. ", 3.34], ["r-", 4], ["cksvxyzJ", 6],
+  ["abdeghnopquL0123456789", 6.67], ["FTZ", 7.34], ["ABEKPSVXY", 8], ["wCDHNRU", 8.67], ["GOQ", 9.34], ["mM", 10], ["W", 11.34]];
+const glyph12 = (ch: string): number => GLYPH_12.find(([set]) => set.includes(ch))?.[1] ?? 12;
+const glyphs12 = (text: string): number => [...text].reduce((sum, ch) => sum + glyph12(ch), 0);
+/** A kind word (Permission, Decision, Review…) at its widest, drawn at 12 px times the ratio: never counted narrower than it draws. */
+export const wordPx = (word: string | null, ratio = 1): number => word ? Math.ceil(glyphs12(word) * ratio) : 0;
+/** The least a kind word keeps once it gives way: its first three characters and the ellipsis. */
+export const wordMinPx = (word: string | null, ratio = 1): number => Math.min(wordPx(word, ratio), Math.ceil((glyphs12([...(word ?? "")].slice(0, 3).join("")) + 9) * ratio));
 /**
  * A title's readable floor: its first word, at least 4 and at most 8 characters, and the ellipsis, at 7 px a character
  * at 13 px; never more than its `titleFloor`. 2026-12-21, Interface size 18, list 320: "S…" beside a whole
@@ -423,7 +433,7 @@ export const titleFloorCss = (title: string, r: RowParts, ratio = 1): string =>
  * floor and the red chips beside it, then down to `wordMinPx` with an ellipsis, and below that only for the time.
  */
 export const wordMaxCss = (word: string, title: string, r: RowParts, ratio = 1): string =>
-  `min(${wordPx(word, ratio)}px, max(min(${wordMinPx(word, ratio)}px, max(0px, 100% - ${rowFixed(r, ratio)}px)), 100% - ${rowFixed(r, ratio) + titleReadable(title, ratio) + (r.holds ?? 0)}px))`;
+  `max(min(${wordMinPx(word, ratio)}px, max(0px, 100% - ${rowFixed(r, ratio)}px)), 100% - ${rowFixed(r, ratio) + titleReadable(title, ratio) + (r.holds ?? 0)}px)`;
 /** The red chips' hold gives way to what outranks it (`holdsCss`): what never gives way, the title's readable floor, the word at its least. */
 export const holdReserve = (title: string, r: RowParts, ratio = 1): number => rowFixed(r, ratio) + titleReadable(title, ratio) + wordMinPx(r.word, ratio);
 /**
