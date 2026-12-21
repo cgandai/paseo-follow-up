@@ -19,6 +19,7 @@ export default {
 
 const DECISION = {
   title: "Ship acme-billing's retry change today or wait for Monday?",
+  context: "acme-billing's retry change is green and reviewed. Shipping today puts it out before the weekend with only two people on call; Monday gives the full team.",
   options: [
     { label: "Ship today, behind the flag", consequence: "Out today with retries off; turn them on Monday." },
     { label: "Ship today, retries on", consequence: "Out today with retries live over the weekend." },
@@ -29,7 +30,7 @@ const ACTION = { ask: "Approve acme-web's staging login in your browser", contex
 const TURNS = [
   { prompt: "Is acme-billing ready to go out?", minutesBefore: 40, wait: DECISION.title, steps: [
     { item: { type: "assistant_message", text: "acme-billing's retry change is green and reviewed, so it can ship. Today or Monday is your call." } },
-    { rpc: "follow.needs-you", input: { kind: "decision", ask: DECISION.title, decisions: [{ question: DECISION.title, options: DECISION.options, recommend: 0 }] } },
+    { rpc: "follow.needs-you", input: { kind: "decision", ask: DECISION.title, context: DECISION.context, decisions: [{ question: DECISION.title, options: DECISION.options, recommend: 0 }] } },
   ] },
   { prompt: "Can acme-web's checkout test run?", minutesBefore: 25, wait: ACTION.ask, steps: [
     { item: { type: "assistant_message", text: "Its staging needs one sign-in from you first; the agent runs the test right after." } },
