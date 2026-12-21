@@ -129,7 +129,8 @@ test("scale paired: only PR CI's verify pairs; test:scale is capped and test:sca
   assert.match(ci, /node scripts\/scale-paired\.mjs "\$READING"/);
   assert.doesNotMatch(await readFile(".github/workflows/publish-npm.yml", "utf8"), /SCALE_PAIRED_FALLBACK/, "a release's gate is the plain budget");
   const check = await readFile("scripts/scale-check.mjs", "utf8");
-  assert.match(check, /process\.env\.SCALE_PAIRED_FALLBACK && !REPORT_ONLY/);
+  assert.match(check, /process\.env\.SCALE_PAIRED_FALLBACK && !reportOnly\(leg\)/);
+  assert.doesNotMatch(await readFile(".github/workflows/scale-live.yml", "utf8"), /SCALE_PAIRED_FALLBACK/, "the live gate judges its own budget on one run, no round");
   const pkg = JSON.parse(await readFile("package.json", "utf8"));
   assert.match(pkg.scripts["test:scale"], new RegExp(`--young-cap ${b.CI_YOUNG_CAP_MB}\\b`));
   assert.doesNotMatch(pkg.scripts["test:scale:live"], /--young-cap/, "the users' path stays uncapped");
