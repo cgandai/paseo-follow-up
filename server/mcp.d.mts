@@ -7,6 +7,7 @@ export const tools: ToolTuple[];
 export const actionTools: ToolTuple[];
 export const overseerTools: ToolTuple[];
 export function overseerList(list?: ToolTuple[], off?: string[]): ToolTuple[];
+export function withOverseer(list: ToolTuple[], overseer: boolean, acting: boolean, off?: string[]): ToolTuple[];
 export const SETUP_ACTIONS: string[];
 export const OVERSEER_ACTIONS: string[];
 export function toolList(recovery?: boolean, contributor?: boolean, brief?: boolean, briefOnly?: boolean, actions?: boolean, off?: string[]): ToolTuple[];

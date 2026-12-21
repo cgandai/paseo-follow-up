@@ -150,3 +150,25 @@ test("decisions (1077, #1076): when the album can't go (a retryable failure), th
   assert.deepEqual(tries, [{ key: "decision:ws-uploads:Q7", pictures: 1 }, { key: "decision:ws-uploads:Q7", pictures: 0 }]);
   assert.equal(await d.press(CHAT, "qa:toka:A"), "Sent: A. Retry twice", "and it answers like any other");
 });
+
+test("decisions on a threaded line (Slack): a letter in the request's thread answers it; other words there stay a message", async t => {
+  const directory = await tempDir(t, "decisions-");
+  const answers: string[] = [];
+  let n = 0;
+  const ROOT = "1700000100.000100";
+  const d = new TelegramDecisions<string>({
+    directory, bot: async () => "appkey1", send: async () => `1700000200.00010${++n}`, edit: async () => undefined,
+    answer: async (_ws, q, l) => { answers.push(`${q}:${l}`); }, name: async () => "acme uploads", token: () => `tok${n + 1}`,
+    threadOf: (route, ts) => route.replyTo ?? ts,
+  });
+  const route = { chatId: "D0ACMEDM01", bot: "appkey1", replyTo: ROOT };
+  await d.forward(route, "agent-uploads", "ws-uploads", Q);
+  assert.equal(await d.claims("D0ACMEDM01", ROOT, "b"), true, "a letter in the thread is the answer");
+  assert.equal(await d.claims("D0ACMEDM01", ROOT, "also check the staging logs"), false, "other words in the thread go to the agent");
+  assert.equal(await d.typed("D0ACMEDM01", ROOT, "b"), null);
+  assert.deepEqual(answers, ["Q7:B"]);
+  await d.forward(route, "agent-uploads", "ws-uploads", { ...Q, id: "Q8" });
+  await d.forward(route, "agent-uploads", "ws-uploads", { ...Q, id: "Q9" });
+  assert.match(await d.typed("D0ACMEDM01", ROOT, "a") ?? "", /Two decisions/, "two in one thread: the line asks which");
+  assert.deepEqual(answers, ["Q7:B"]);
+});
