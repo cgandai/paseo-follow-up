@@ -134,6 +134,8 @@ try {
       const plan = await claim({}), planId = plan.planId ?? plan.result?.planId; assert.ok(planId, JSON.stringify(plan));
       await claim({ confirm: true, planId }); assert.equal((await record(later.id)).mainAgentId, main.id);
     });
+    const helper = await managed("Helper space"); await helper.agents.create({ config, title: "Helper", background: true });
+    await step("another plugin's background helper: its workspace is not followed", async () => { for (let i = 0; i < 3; i++) { await sleep(1500); assert.ok(!(await record(helper.id))?.enable_tracking, "followed"); } });
     if (out) await step("renders", () => renders({ api, call, config, agentId: main.id }));
     if (failed.length) { console.log((await fs.readFile(join(root, "daemon.log"), "utf8")).split("\n").filter(l => /follow-up/i.test(l)).slice(-15).join("\n")); throw new Error(`${failed.length} failed on Paseo ${version}: ${failed.join("; ")}`); }
     console.log(`PASS: workspaces with no project are followed and their tools work (Paseo ${version}).`);

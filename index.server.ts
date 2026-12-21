@@ -4531,8 +4531,10 @@ export default function contribute(host: PluginServerContext) {
     const missing = /^[\w-]+$/.test(agentId) ? await restartNotice(agentId, true) : null;
     return [text ? `${CHANGED_INSTRUCTIONS_HEADER}\n\n${text}` : null, missing, run].filter(Boolean).join("\n\n") || null;
   };
+  const opensBackground = (request: Parameters<BackgroundAgents["checkOpen"]>[0], paseo: PluginHandlerContext["paseo"]) =>
+    background.checkOpen(request, async id => (await paseo.agents.ref(id).refresh())?.agent as { background?: unknown } | undefined);
   const withWait = (handler: SessionOpen): SessionOpen => async (input, context) => {
-    const background = await isBackground(input.request.agentId, context.paseo);
+    const background = await opensBackground(input.request, context.paseo);
     const request = (await handler(input, context)) ?? input.request;
     // The job register's Wait jobs row: each session Wait sets up, and why one failed.
     const opened = await wait.open(request, { background }).then(r => { jobRuns().ok("waits"); return r; }, error => { jobRuns().fail("waits", error); throw error; });
@@ -4646,7 +4648,7 @@ export default function contribute(host: PluginServerContext) {
       // A background agent gets no Follow-up treatment, except Follow-up's own recovery agent: exempt by Follow-up's
       // record (a recovery batch names it as recipient), never by labels, which any plugin can write. Without this, a
       // background recovery agent loses its tools on its second session (resume, reload, plugin update).
-      if (await isBackground(request.agentId, paseo) && !recordedRecoveryAgent(await store.snapshot(), request.agentId)) return request;
+      if (await opensBackground(request, paseo) && !recordedRecoveryAgent(await store.snapshot(), request.agentId)) return request;
       // The Overseer: needs_you (no Stop-hook nudge), the action tools and its routing tools. Never tracked.
       if (request.labels[OVERSEER_LABEL] === "1") {
         const env = { ...request.env, FOLLOW_UP_OVERSEER: "1", FOLLOW_UP_BRIEF: request.provider };
