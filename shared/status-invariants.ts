@@ -60,7 +60,7 @@ import { ARCHIVED, ISSUES, archivingIds, cardRemoval, withPendingIssues, withPen
 import { cardReplyKey, decisionDraftKey, draftsToDrop, emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
-import { questionText } from "./questions";
+import { questionText, repeatsTitle } from "./questions";
 import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout, questionColumns, MEASURE_PX, PANE_PX, WIDE_MIN, WIDE_READERS } from "./question-layout";
 import { refOf, prRef, refsIn } from "./forge";
 import { lazySchema } from "./lazy-schema";
@@ -340,6 +340,23 @@ export const INVARIANTS: Invariant[] = [
         if (!state.includes("3 subagents")) return `the main agent ${status ?? "with no inbox row"}: the Agents section reads "${state}"`;
       }
       if (subagentsOf(counts, w.mainAgentId).all !== 5) return "Show all doesn't count every live subagent";
+      return null;
+    },
+  },
+  {
+    id: "a-question-never-repeats-its-title",
+    why: "2026-12-21 (invariant 1160): a short needs_you decision's title is its question, so every card drew the same words twice, the title and then the body. The body leaves out a question that only says its title again; a question with more to say keeps every word.",
+    check(w) {
+      for (const q of w.questions) {
+        // The expectation is its own rule, not repeatsTitle: the same words up to spacing, a closing mark and case,
+        // compared with Intl's case-blind collation (no toLowerCase, so the check stays linear).
+        const bare = (x: string) => x.trim().replace(/[.!?\u2026:;,\s]+$/u, "").replace(/\s+/g, " ");
+        const said = bare(q.question);
+        const expected = !!said && said.localeCompare(bare(q.title), "en", { sensitivity: "accent" }) === 0;
+        const body = questionText(q.question, q.links ?? [], repeatsTitle(q.question, q.title)).text;
+        if (expected && body) return `${q.id}: its body repeats its title`;
+        if (!expected && !body.trim() && said) return `${q.id}: its body lost words its title doesn't say`;
+      }
       return null;
     },
   },
