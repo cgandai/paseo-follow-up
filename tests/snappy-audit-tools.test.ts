@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { tempDir } from "./support/store-temp-dir";
 import { probe } from "../scripts/snappy/probe.mjs";
 import { restoreWorkspaces, snapshotWorkspaces } from "../scripts/snappy/keep.mjs";
 import { delayPrelude, ghEntered, ghLeft, slowGh } from "../scripts/snappy/gh-delay.mjs";
@@ -22,7 +22,7 @@ test("snappy probe: a final state that never shows is an error on the result, no
 });
 
 test("snappy slow GitHub: a step waits for a gh call to enter the delay and for the tick to leave it", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "snappy-gh-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "snappy-gh-");
   const file = join(dir, "gh-fixture.json"); await writeFile(file, "{}");
   const script = join(dir, "gh.cjs"); await writeFile(script, `${delayPrelude(file)}\nprocess.exit(0);\n`);
   await slowGh(file, 400);
