@@ -21,4 +21,6 @@ export function trainGrowth(root: string, members: TrainMember[], sizeAt?: (comm
 export function parseReason(name: string, text: string): { raw: number; gzip: number; reason: string; error?: undefined } | { error: string; raw?: undefined; gzip?: undefined; reason?: undefined };
 export function addedReasons(root: string, base: string, head?: string): Reason[];
 export function judgeClientSize(o: { head: Size; base?: Size | null; baseBroken?: string | null; cap: Size; baseCap?: Size | null; allowance?: Size; reasons?: Reason[]; train?: MemberGrowth[] | null }): { ok: boolean; lines: string[]; growth?: Size; overGrowth?: boolean };
+export function trainAllowed(o?: { env?: Record<string, string | undefined>; readEvent?: (path: string) => any }): { ok: boolean; why?: string };
+export function judgeMaybeTrain(o: { root: string; env?: Record<string, string | undefined>; readEvent?: (path: string) => any; found: { base: string | null; tip?: string } | null; head: Size; base: Size | null; baseBroken?: string | null; cap: Size; baseCap?: Size | null; reasons?: Reason[]; sizeAt?: (commit: string) => Promise<{ size: Size; broken?: undefined } | { broken: string; size?: undefined }> }): Promise<{ ok: boolean; lines: string[]; growth?: Size; overGrowth?: boolean; note: string[] }>;
 export function assertNotMissingGenerated(broken: string): void;

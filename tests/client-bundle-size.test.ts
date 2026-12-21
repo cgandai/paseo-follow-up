@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { build } from "esbuild";
 // @ts-expect-error: a plain .mjs build script, no types
 import { buildClientEntry, CLIENT_EXTERNALS, stripTranslatorNotes, textKeyIds, shortenTextKeys } from "../scripts/build-client.mjs";
-import { paseoCompile, sizeOf, growthBase, baseSizeAt, assertNotMissingGenerated, addedReasons, judgeClientSize, parseReason, parseCap, capAt, trainMembers, trainGrowth, GROWTH_ALLOWANCE, CAP_HEADROOM } from "../scripts/client-size.mjs";
+import { paseoCompile, sizeOf, growthBase, baseSizeAt, assertNotMissingGenerated, addedReasons, judgeClientSize, parseReason, parseCap, capAt, trainMembers, trainGrowth, trainAllowed, judgeMaybeTrain, GROWTH_ALLOWANCE, CAP_HEADROOM } from "../scripts/client-size.mjs";
 import * as babel from "@babel/core";
 import { english, englishText, flatKeys, textNotes } from "../shared/i18n";
 import { readFileSync, readdirSync } from "node:fs";
@@ -43,18 +43,9 @@ test("the compiled client fits its budget: a PR its own growth and main's cap, m
   const at = found?.base ? await baseSizeAt(root, found.base) : null;
   const base = at?.size ?? null;
   const reasons = base ? addedReasons(root, found!.base!) : [];
-  const judge = (more = {}) => judgeClientSize({ head, base, baseBroken: at?.broken ?? null, cap: CLIENT_BUDGET, baseCap: base ? capAt(root, found!.base!) : null, reasons, ...more });
-  let verdict = judge(), note: string[] = [];
-  // Over the allowance as one sum: a merge train is judged per member instead (2026-12-21). Main's cap is unchanged.
-  const members = verdict.overGrowth && found?.tip ? trainMembers(root, found.base!, found.tip) : null;
-  if (members) {
-    const split = await trainGrowth(root, members);
-    if (split.broken) note = [`A merge train, judged as one sum: ${split.broken}.`];
-    else {
-      const theirs = new Set(split.members!.flatMap(m => m.reasons.map(r => r.name)));
-      verdict = judgeClientSize({ head, base, cap: CLIENT_BUDGET, baseCap: capAt(root, found!.base!), reasons: reasons.filter(r => !theirs.has(r.name)), train: split.members });
-    }
-  }
+  // Over the allowance as one sum: a merge train from this repo's train/ branch is judged per member (2026-12-21).
+  const verdict = await judgeMaybeTrain({ root, found, head, base, baseBroken: at?.broken ?? null, cap: CLIENT_BUDGET, baseCap: base ? capAt(root, found!.base!) : null, reasons });
+  const note = verdict.note;
   console.log([found ? `Base: ${found.from}, ${found.base}.` : "No base (not a PR): main's cap.", ...note, ...verdict.lines].join("\n"));
   assert.ok(verdict.ok, [...note, ...verdict.lines].join("\n"));
 });
@@ -181,6 +172,41 @@ test("trainMembers reads a train's member merges from git, and trainGrowth measu
   // One merged PR is not a train; a step that doesn't build falls back to the sum.
   assert.equal(trainMembers(dir, base, g("rev-parse", "HEAD~2")), null);
   assert.match((await trainGrowth(dir, members!, async () => ({ broken: "made-up error" }))).broken!, /#71's step .* does not build/);
+});
+
+test("only a same-repo train/ branch is judged per member: a fork's made-up merges are one sum (2026-12-21 review)", async t => {
+  // A made-up repo whose branch merges three branches under "Merge #N" subjects, each +3,000 / +1,000: inside one
+  // allowance each, 9,000 / 3,000 together. Any branch can write those subjects, and each member gets a full allowance.
+  const { execFileSync } = await import("node:child_process");
+  const dir = await tempDir(t, "follow-up-fake-train-");
+  const g = (...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.com" } }).trim();
+  const put = async (raw: number, gzip: number, msg: string) => { await writeFile(join(dir, "size.json"), JSON.stringify({ raw, gzip })); g("add", "-A"); g("commit", "-qm", msg); };
+  g("init", "-q", "-b", "main"); await put(1_000, 30, "main");
+  const baseCommit = g("rev-parse", "HEAD");
+  g("checkout", "-qb", "acme"); let raw = 1_000, gzip = 30;
+  for (const n of [81, 82, 83]) {
+    g("checkout", "-qb", `part-${n}`); raw += 3_000; gzip += 1_000; await put(raw, gzip, `part ${n}`);
+    g("checkout", "-q", "acme"); g("merge", "-q", "--no-ff", `part-${n}`, "-m", `Merge #${n} into acme`);
+  }
+  const found = { base: baseCommit, tip: g("rev-parse", "HEAD") };
+  const sizeAt = async (c: string) => ({ size: JSON.parse(g("show", `${c}:size.json`)) as { raw: number; gzip: number } });
+  const judge = (env: Record<string, string>, event?: object) => judgeMaybeTrain({ root: dir, env, readEvent: () => event, found, sizeAt,
+    head: { raw, gzip }, base: { raw: 1_000, gzip: 30 }, cap: { raw: 99_999, gzip: 99_999 } });
+  const pr = (headRepo: string, ref: string) => ({ pull_request: { head: { ref, repo: { full_name: headRepo } }, base: { repo: { full_name: "acme/app" } } } });
+  const run = { GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: "/made-up/event.json" };
+  const fork = await judge(run, pr("someone/app", "train/acme"));
+  assert.equal(fork.ok, false, "a fork's made-up merges never earn one allowance each");
+  assert.match(fork.note.join("\n"), /Merges of 3 PRs, judged as one sum: the PR comes from a fork/);
+  const plain = await judge(run, pr("acme/app", "fix/acme"));
+  assert.equal(plain.ok, false, "a same-repo branch outside train/ is one sum");
+  assert.match(plain.note.join("\n"), /fix\/acme is not a train\/ branch/);
+  assert.equal((await judge(run, undefined)).ok, false, "no readable event: one sum");
+  assert.equal((await judge({ GITHUB_EVENT_NAME: "push" })).ok, false);
+  const train = await judge(run, pr("acme/app", "train/acme"));
+  assert.equal(train.ok, true, train.lines.join("\n"));
+  assert.match(train.lines.join("\n"), /A merge train of 3 PRs/);
+  assert.equal((await judge({ CLIENT_SIZE_BASE: "main" })).ok, true, "a local CLIENT_SIZE_BASE run keeps the train path");
+  assert.deepEqual(trainAllowed({ env: run, readEvent: () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); } }), { ok: false, why: "the event can't be read (ENOENT)" });
 });
 
 test("a PR that raises CLIENT_BUDGET is judged against its own cap, at most main + CAP_HEADROOM", () => {

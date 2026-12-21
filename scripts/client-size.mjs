@@ -79,6 +79,40 @@ export function trainMembers(root, base, tip) {
 }
 
 /**
+ * Whether this run may judge the PR as a merge train, and why not. Only a PR from this repository (head repo == base
+ * repo, read from the event at GITHUB_EVENT_PATH) whose head branch starts with `train/` may: any branch can carry
+ * "Merge #N" subjects, and each member gets a full allowance, so a fork with five made-up merges would grow the client
+ * five times over (review of the train rule, 2026-12-21). A local CLIENT_SIZE_BASE run may. Anything else: one sum.
+ */
+export function trainAllowed({ env = process.env, readEvent = path => JSON.parse(readFileSync(path, "utf8")) } = {}) {
+  if (env.CLIENT_SIZE_BASE) return { ok: true };
+  if (env.GITHUB_EVENT_NAME !== "pull_request" || !env.GITHUB_EVENT_PATH) return { ok: false, why: "not a pull_request run" };
+  let pr;
+  try { pr = readEvent(env.GITHUB_EVENT_PATH)?.pull_request; } catch (e) { return { ok: false, why: `the event can't be read (${e?.code ?? e?.message ?? e})` }; }
+  const head = pr?.head?.repo?.full_name, baseRepo = pr?.base?.repo?.full_name, ref = pr?.head?.ref ?? "";
+  if (!head || head !== baseRepo) return { ok: false, why: "the PR comes from a fork" };
+  if (!ref.startsWith("train/")) return { ok: false, why: `its branch ${ref} is not a train/ branch` };
+  return { ok: true };
+}
+
+/**
+ * The verdict for a PR that may be a merge train: the one-sum verdict, judged again per member when it is over the
+ * allowance and trainAllowed lets it. `sizeAt` is baseSizeAt's shape. Returns judgeClientSize's verdict, plus `note`.
+ */
+export async function judgeMaybeTrain({ root, env = process.env, readEvent, found, head, base, baseBroken = null, cap, baseCap = null, reasons = [], sizeAt }) {
+  const verdict = judgeClientSize({ head, base, baseBroken, cap, baseCap, reasons });
+  if (!verdict.overGrowth || !found?.tip || !found.base) return { ...verdict, note: [] };
+  const members = trainMembers(root, found.base, found.tip);
+  if (!members) return { ...verdict, note: [] };
+  const allowed = trainAllowed({ env, ...(readEvent ? { readEvent } : {}) });
+  if (!allowed.ok) return { ...verdict, note: [`Merges of ${members.length} PRs, judged as one sum: ${allowed.why}.`] };
+  const split = await trainGrowth(root, members, sizeAt);
+  if (split.broken) return { ...verdict, note: [`A merge train, judged as one sum: ${split.broken}.`] };
+  const theirs = new Set(split.members.flatMap(m => m.reasons.map(r => r.name)));
+  return { ...judgeClientSize({ head, base, cap, baseCap, reasons: reasons.filter(r => !theirs.has(r.name)), train: split.members }), note: [] };
+}
+
+/**
  * Each train member's own growth and the reason files its merge added: `{ members: [{ name, growth, reasons }] }`, or
  * `{ broken }` when a step's client doesn't build (the train is then judged as one sum, as before). `sizeAt(commit)` is
  * baseSizeAt's shape; each commit is built once.
