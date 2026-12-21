@@ -1,4 +1,6 @@
 // Audit steps: [label, act(page, h), done(page, cap, h)?]. Each surface opens once; steps run in order on that page.
+// A surface whose steps change the server lists the workspaces they change in `keep` (put back before every surface
+// pass), or says in `once` why it can't be put back (measured in the first latency pass only).
 const clickTopish = async (page, loc) => { for (const el of await loc.all()) if (await el.isVisible()) { try { await el.click({ timeout: 3000 }); return; } catch {} } throw new Error("no clickable copy"); };
 const v = l => l.filter({ visible: true }).first();
 const btn = (page, name) => v(page.getByRole("button", { name }));
@@ -15,24 +17,30 @@ const flipped = idx => async (page, cap) => {
 };
 const clickSwitch = idx => async page => { const s = page.getByRole("switch").filter({ visible: true }).nth(idx); await page.evaluate(w => { window.__was = w; }, await s.getAttribute("aria-checked")); const name = (await s.getAttribute("aria-label")) ?? (await s.evaluate(e => e.closest("[class]")?.parentElement?.innerText?.slice(0, 60) ?? "")); await s.click(); return name; };
 
-import { writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-/** A slow GitHub (every fake gh call waits `ms`) and a tick on `key`'s workspace, running while the click happens. */
+import { fastGh as ghFast, ghEntered, ghLeft, slowGh } from "./gh-delay.mjs";
+const ghFile = home => join(home, "gh-fixture.json");
+/**
+ * A slow GitHub (every fake gh call waits `ms`) and a tick on `key`'s workspace, inside a GitHub read when the click
+ * happens: follow.refresh answers before its tick runs, so this waits for a fake gh call to enter the delay.
+ */
 const slowTick = async ({ call, home, seeded }, key, ms = 4000) => {
-  await writeFile(join(home, "gh-fixture.json.delay"), String(ms));
+  await slowGh(ghFile(home), ms);
   void call("follow.refresh", { workspaceId: seeded.workspaces.find(w => w.key === key).workspaceId }).catch(() => undefined);
-  await new Promise(r => setTimeout(r, 400));
+  await ghEntered(ghFile(home));
 };
-const fastGh = ({ home }) => rm(join(home, "gh-fixture.json.delay"), { force: true });
+const fastGh = ({ home }) => ghFast(ghFile(home));
 
 export default [
   {
     surface: "tick",
+    // Its steps stop following Onboarding email; every pass starts with it followed again (scripts/snappy/keep.mjs).
+    keep: ["email", "invoices"],
     open: async (page, { openHome, homeRow }) => { await openHome(page); await homeRow(page, "Invoice PDFs"); },
     steps: [
       ["Mark important while a tick reads GitHub", async (page, h) => { await rowMenu(page, "Invoice PDFs"); await v(item(page, "Mark important")).waitFor(); await slowTick(h, "invoices"); await item(page, "Mark important").click(); },
         (p, cap) => v(starOf(p, "Invoice PDFs")).waitFor({ timeout: cap })],
-      ["Not important while a tick reads GitHub", async (page, h) => { await new Promise(r => setTimeout(r, 6000)); await rowMenu(page, "Invoice PDFs"); await v(item(page, /^Not important/)).waitFor(); await slowTick(h, "invoices"); await item(page, /^Not important/).click(); },
+      ["Not important while a tick reads GitHub", async (page, h) => { await ghLeft(ghFile(h.home)); await rowMenu(page, "Invoice PDFs"); await v(item(page, /^Not important/)).waitFor(); await slowTick(h, "invoices"); await item(page, /^Not important/).click(); },
         (p, cap) => starOf(p, "Invoice PDFs").first().waitFor({ state: "detached", timeout: cap })],
       ["(fast GitHub again)", async (page, h) => { await fastGh(h); }],
       ["Stop following… then the row after 3 s", async page => { await page.keyboard.press("Escape"); await rowMenu(page, "Onboarding email"); await item(page, /^Stop following/).click(); const d = v(page.getByRole("dialog")); await v(d.getByRole("button").filter({ hasText: /Stop following/ })).click(); await page.waitForTimeout(3000);
@@ -41,6 +49,8 @@ export default [
   },
   {
     surface: "home",
+    // Rename and Stop following change Invoice PDFs and Onboarding email; every pass starts from their seeded state.
+    keep: ["email", "invoices"],
     open: async (page, { openHome, homeRow }) => { await openHome(page); await homeRow(page, "Billing retries"); },
     steps: [
       ["select row (pane opens)", async page => { await rowEl(page, "Billing retries").click({ position: { x: 60, y: 12 } }); },
@@ -66,6 +76,8 @@ export default [
   },
   {
     surface: "panel",
+    // The header Auto-send switch flips Billing retries; every pass starts from its seeded value.
+    keep: ["billing"],
     open: async (page, { openChat, billing }) => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
@@ -100,6 +112,9 @@ export default [
   },
   {
     surface: "prs",
+    // Auto-merge leaves an outcome on the PR's row that the worker keeps for 10 minutes, and nothing clears it: the row
+    // then offers Retry, not Auto-merge. Measured in the first pass only; run SNAPPY_LATENCY=<ms> alone for another.
+    once: "the worker keeps a PR's Auto-merge outcome for 10 minutes",
     open: async (page, { openHome, kit }) => { await openHome(page); await page.goto(prsUrl(kit)); await v(page.getByText("Rename the billing contact field")).waitFor({ timeout: 60000 }); },
     steps: [
       ["select a PR row (pane)", async page => page.locator('[data-pr-key="example/app#2207"]').first().click({ position: { x: 200, y: 14 } })],
