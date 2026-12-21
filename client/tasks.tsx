@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { confirmRemoval, dropRemoval, hideNow } from "./pending-removals";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
@@ -247,10 +248,13 @@ function NotNeededBody({ o, w, theme, compact, onClose }: { o: Obligation; w: Wo
     if (!valid) return;
     const words = reason.trim();
     onClose();
+    // an-ask-action-shows-at-the-click: the task's open asks leave Needs you on every surface now (the shared removals
+    // layer, client/pending-removals.ts), before the server answers; a refusal brings them back and the toast says why.
+    const asks = w.questions.filter(q => q.taskId === o.id && !q.answer && !q.closed).map(q => `question:${q.id}`);
     // Quick action: the sheet closes at once; a toast confirms it, or says what failed with Retry.
     void runAction({
-      label: "Not needed", toast, run: () => rpc({ workspaceId: w.id, obligationId: o.id, expectedRevision: o.revision, reason: words }),
-      success: () => ({ message: "Marked not needed" }), onSuccess: () => { void cache.invalidateQueries(); }, onError: () => { void cache.invalidateQueries(); },
+      label: "Not needed", toast, run: () => { for (const k of asks) hideNow(w.id, k); return rpc({ workspaceId: w.id, obligationId: o.id, expectedRevision: o.revision, reason: words }); },
+      success: () => ({ message: "Marked not needed" }), onSuccess: () => { for (const k of asks) confirmRemoval(w.id, k); void cache.invalidateQueries(); }, onError: () => { for (const k of asks) dropRemoval(w.id, k); void cache.invalidateQueries(); },
       failure: `${o.title} not marked`,
     });
   };

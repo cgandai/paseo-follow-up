@@ -106,3 +106,13 @@ test("IconButton and SmallButton's icon-only form carry the hover title", () => 
   assert.match(kit, /function IconButton[\s\S]*?\{\.\.\.hoverTitle\(label\)\}/);
   assert.match(readFileSync("client/pr-detail.tsx", "utf8"), /function SmallButton[\s\S]*?\{\.\.\.hoverTitle\(iconOnly \? title : null\)\}/);
 });
+
+// 2026-12-21, the developer on 2.10.0-beta.3: hovering the Assistant's source icons "shows nothing". A native `title`
+// never draws in Paseo's desktop window, so the hover words go through hoverTitle, which draws Follow-up's own label;
+// no client code sets a DOM title itself (the PR status glyphs, the stack rail and the stats page's cells did).
+test("no client code sets a native title: hover words go through hoverTitle", () => {
+  const raw = /setAttribute\??\.?\(\s*["'`]title["'`]/;
+  const offenders = files("client").filter(f => raw.test(readFileSync(f, "utf8").replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "")));
+  const ts = readdirSync("client").filter(f => /\.ts$/.test(f)).map(f => join("client", f)).filter(f => raw.test(readFileSync(f, "utf8")));
+  assert.deepEqual([...offenders, ...ts], []);
+});

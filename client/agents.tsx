@@ -7,6 +7,7 @@ import { OUTSIDE_RUNS_GUIDE, runsSettingsCopy } from "../shared/outside-run";
 import { outsideRunsKey, useOutsideRuns } from "./updates";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRoutedRpc as useRpc } from "./fleet";
+import { useOptimisticSetting } from "./optimistic-setting";
 import { openLink } from "./open-link";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -80,10 +81,11 @@ export function WaitSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const read = useRpc(agentSettingsRpc); const write = useRpc(setFeatureRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: key, queryFn: () => read({ catalog: true }), staleTime: 5 * 60_000 });
   // The feature's one switch (follow.set-feature, invariant 242), then the card re-reads its own view.
-  const change = useMutation({
-    mutationFn: (on: boolean) => write({ id: "wait", on }),
-    onSuccess: async (_value, on) => { await cache.invalidateQueries({ queryKey: key }); void cache.invalidateQueries({ queryKey: featuresKey }); toast.show(`${waitSwitchCopy(query.data?.wait).title}: ${on ? "on" : "off"}`, { variant: "success" }); },
-    onError: error => toast.error(errorText(error)),
+  // a-click-draws-in-its-frame (invariant 1143): the switch flips in the click's frame; the card re-reads its view after.
+  const change = useOptimisticSetting({
+    queryKey: key, write: (on: boolean) => write({ id: "wait", on }), reply: false,
+    apply: (data: Awaited<ReturnType<typeof read>>, on: boolean) => data.wait ? { ...data, wait: { ...data.wait, enable_wait: on } } : data,
+    onSuccess: (_value, on) => { void cache.invalidateQueries({ queryKey: featuresKey }); toast.show(`${waitSwitchCopy(query.data?.wait).title}: ${on ? "on" : "off"}`, { variant: "success" }); },
   });
   const wait = query.data?.wait;
   const note = wait ? waitNote(wait) : null;
@@ -98,7 +100,7 @@ export function WaitSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
           information, not a problem, so no alert. */}
       {/* A note, not a setting (P3-21): muted meta text, the card's switch below is the setting. */}
       {wait.host && <Text style={[t.meta, { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }]}>{WAIT_HOST_NOTE}</Text>}
-      <SettingsSwitch label={copy.title} hint={copy.hint} value={wait.enable_wait} disabled={change.isPending} onValueChange={value => change.mutate(value)} />
+      <SettingsSwitch label={copy.title} hint={copy.hint} value={wait.enable_wait} onValueChange={value => change.mutate(value)} />
       {note && wait.enable_wait && wait.reason !== "host" && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusWarning, paddingHorizontal: 16, paddingBottom: 12 }]}>{`${WAIT_NOT_ATTACHED} ${note}`}</Text>}
     </SettingsCard>}
   </>;

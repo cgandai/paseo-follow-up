@@ -61,6 +61,8 @@ test("the stress case: the chat's card points at Needs you instead of No ask sta
 
 test("the chat's brief card takes its words from briefCardAsk, never its own check", async () => {
   const card = await readFile(join(import.meta.dirname, "..", "client", "brief.tsx"), "utf8");
-  assert.match(card, /const askText = briefCardAsk\(b, /);
+  // A card reduced to one question is titled by it (foldedAsk), as one asked alone is (an-answered-question-leaves-the-card).
+  assert.match(card, /const askText = briefCardAsk\(titled, /);
+  assert.match(card, /const titled = open !== b && workspace \? \{ \.\.\.b, ask: foldedAsk\(b\.ask, /);
   assert.doesNotMatch(card, /Waiting on your answer to/, "the question fallback lives in briefCardAsk");
 });
