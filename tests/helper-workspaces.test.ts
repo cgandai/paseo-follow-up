@@ -9,7 +9,7 @@ import { isWorkspaceRoot } from "../server/workspace-agent";
 import { buildHome } from "../shared/home";
 import { arrangeHome, DEFAULT_HOME_VIEW } from "../shared/home-arrange";
 import type { Agent, Daemon, withDaemon } from "../server/daemon";
-import { tempDir } from "./support/store-temp-dir";
+import { tempDir, testStore } from "./support/store-temp-dir";
 import { bundleStores, fakeHost, settle } from "./client-stores";
 import { clock, workspace } from "./fixtures";
 
@@ -66,17 +66,17 @@ test("the memo learns only what's new: the same object back when nothing moved, 
 test("the worker's memo survives a restart and tells Home's feed only on a change", async t => {
   const dir = await tempDir(t, "follow-helper-ws-");
   let changes = 0;
-  const memo = new HelperWorkspaces(dir, () => { changes++; });
+  const memo = testStore(HelperWorkspaces, dir, () => { changes++; });
   memo.see([helper("h1", "w-shared"), real("r1", "w-real")]);
   memo.see([helper("h2", "w-shared", { archivedAt: "2026-12-21T09:00:00Z" })]);
   assert.equal(changes, 1, "the second helper changed nothing");
   await memo.flush();
   const file = JSON.parse(await readFile(join(dir, "helper-workspaces.json"), "utf8"));
   assert.deepEqual(file.workspaces["w-shared"], { helper: true, real: false });
-  const again = new HelperWorkspaces(dir);
+  const again = testStore(HelperWorkspaces, dir);
   assert.deepEqual(again.hidden([], []), ["w-shared"], "after a restart, with every helper archived and none listed");
   assert.deepEqual(again.hidden([real("r2", "w-shared")], []), [], "a real agent there now lists it");
-  const bounded = new HelperWorkspaces(null, () => undefined, 2);
+  const bounded = testStore(HelperWorkspaces, await tempDir(t, "follow-helper-ws-cap-"), () => undefined, 2);
   bounded.see([helper("a", "w-1"), helper("b", "w-2"), helper("c", "w-3")]);
   assert.deepEqual(Object.keys(bounded.snapshot()), ["w-2", "w-3"], "oldest first out");
 });
@@ -101,10 +101,10 @@ test("the directory hears every agent, then drops helpers (background or labelle
   assert.equal(await isWorkspaceRoot(snapshot("labelled", { workspaceId: "w-shared", labels: { [HELPER_LABEL]: "publish-as" } }), async () => null), false, "never a root");
 });
 
-test("a helper-only workspace is never Finished: Follow-up doesn't track it, so Home has no row to archive", () => {
+test("a helper-only workspace is never Finished: Follow-up doesn't track it, so Home has no row to archive", async t => {
   const tracked = [workspace({ id: "w-real", title: "Billing retries" })];
   const paseo = [{ id: "w-real", name: "Billing retries", project: null, labels: [] }, { id: "w-shared", name: "Publish helpers", project: null, labels: [] }];
-  const memo = new HelperWorkspaces(null);
+  const memo = testStore(HelperWorkspaces, await tempDir(t, "follow-helper-ws-fin-"));
   memo.see([helper("h1", "w-shared", { archivedAt: new Date(clock).toISOString() })]);
   const hidden = memo.hidden([], tracked.map(w => w.id));
   assert.deepEqual(hidden, ["w-shared"]);
