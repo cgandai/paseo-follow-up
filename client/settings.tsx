@@ -1,4 +1,4 @@
-import { STILL_NEEDED_CHOICES, stillNeededOf, type StillNeededAfter } from "../shared/still-needed";
+import { STILL_NEEDED_CHOICES, stillNeededOf, type StillNeededAfter } from "../shared/still-needed-setting";
 import { english, type Tr } from "../shared/i18n";
 import { SettingsSkeleton } from "./settings-skeleton";
 import { useText } from "./i18n";

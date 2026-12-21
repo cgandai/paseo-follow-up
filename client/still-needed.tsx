@@ -1,13 +1,13 @@
 import { useText } from "./i18n";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useRoutedRpc as useRpc } from "./fleet";
 import { answerStillNeededRpc } from "../shared/contracts";
-import { quietAge } from "../shared/still-needed";
+import { quietAge } from "../shared/still-needed-setting";
 import { age } from "../shared/inbox";
 import type { Alert } from "../shared/alerts";
-import { Text } from "./text";
+import { Pressable, Text } from "./text";
 import { BarBtn } from "./action-row";
 import { RevealScope } from "./dismiss";
 import { runAction } from "./toast-store";

@@ -19,7 +19,7 @@ import { DismissX, RevealScope, useDismiss } from "./dismiss";
 import { runAction } from "./toast-store";
 import type { Theme } from "./kit";
 import { withAlpha } from "./theme";
-import { isStillNeeded } from "../shared/still-needed";
+import { isStillNeeded } from "../shared/still-needed-setting";
 import { StillNeededRow } from "./still-needed";
 
 /**

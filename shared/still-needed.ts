@@ -2,6 +2,7 @@ import type { Alert } from "./alerts";
 import type { Obligation, Workspace } from "./model";
 import { finishedPr, finishedTask, prState } from "./finished";
 import { closable } from "./landed-closes";
+import { STILL_NEEDED_KEY, STILL_NEEDED_MAX, STILL_NEEDED_SOURCE } from "./still-needed-setting";
 
 /**
  * Old tasks ask "Still needed?" (docs/workspaces.md "Old tasks ask Still needed?"; invariants
@@ -25,17 +26,7 @@ import { closable } from "./landed-closes";
  * Pure: the worker (index.server.ts) adds the row to Home's alerts and runs Keep and Drop (server/obligations.ts).
  */
 
-export const STILL_NEEDED_CHOICES = ["7d", "14d", "30d", "60d"] as const;
-export type StillNeededAfter = (typeof STILL_NEEDED_CHOICES)[number];
-export const DEFAULT_STILL_NEEDED: StillNeededAfter = "14d";
-export const stillNeededOf = (v: unknown): StillNeededAfter => (STILL_NEEDED_CHOICES as readonly string[]).includes(v as string) ? v as StillNeededAfter : DEFAULT_STILL_NEEDED;
-export const stillNeededDays = (v: StillNeededAfter): number => Number(v.slice(0, -1));
-
-/** The Home-level row's alert key (source `follow-up`). One row, whatever the number of tasks. */
-export const STILL_NEEDED_KEY = "still-needed";
-export const STILL_NEEDED_SOURCE = "follow-up";
-/** The most tasks the row carries; the rest are counted in its title and come up as those are answered. */
-export const STILL_NEEDED_MAX = 50;
+export { STILL_NEEDED_CHOICES, DEFAULT_STILL_NEEDED, stillNeededOf, stillNeededDays, STILL_NEEDED_KEY, STILL_NEEDED_SOURCE, STILL_NEEDED_MAX, isStillNeeded, quietAge, type StillNeededAfter } from "./still-needed-setting";
 const DAY = 86_400_000;
 
 export type StillNeededTask = {
@@ -104,17 +95,6 @@ export function stillNeededAlert(tasks: readonly StillNeededTask[], opts: { days
     since: new Date(Math.min(sinceMs, opts.now)).toISOString(), expiresAt: new Date(opts.now + DAY).toISOString(), failed: null,
     tasks: tasks.slice(0, STILL_NEEDED_MAX).map(t => ({ workspaceId: t.workspaceId, workspaceTitle: t.workspaceTitle, obligationId: t.obligationId, revision: t.revision, title: t.title, quietDays: t.quietDays })),
   };
-}
-
-/** Whether an alert is the Still needed? row. */
-export const isStillNeeded = (a: Pick<Alert, "source" | "key">) => a.source === STILL_NEEDED_SOURCE && a.key === STILL_NEEDED_KEY;
-
-/** "2 weeks", "16 days", "1 month": how long a task has been quiet, in the row's words. */
-export function quietAge(days: number): string {
-  if (days >= 60) return `${Math.floor(days / 30)} months`;
-  if (days >= 30) return "1 month";
-  if (days >= 14 && days % 7 === 0) return `${days / 7} weeks`;
-  return `${days} ${days === 1 ? "day" : "days"}`;
 }
 
 /** The evidence a Drop keeps (the task's reason in Activity): the note, or the default words. */

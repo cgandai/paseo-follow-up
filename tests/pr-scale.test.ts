@@ -211,6 +211,7 @@ const FIXED_CAPS: Record<string, string> = {
   "shared/model.ts:labels:100": "one PR's labels (GitHub's read asks for its first 30): a PR's own list, it doesn't grow with a workspace",
   "shared/model.ts:files:100": "one open PR's changed paths (GitHub's full read asks for its first 100, coordination's hot files): a PR's own list, it doesn't grow with a workspace",
   "shared/landed-closes.ts:release_sources:50": "the release sources the developer names in agents.json, one per repository and kind: settings, it doesn't grow with a workspace",
+  "shared/alerts.ts:tasks:50": "the Still needed? row's tasks (STILL_NEEDED_MAX): one Home-level row carries at most 50, the rest are counted in its title and come up as those are answered",
   "shared/model.ts:touches:50": "the paths or globs one task declares it edits (update_obligation touches): one task's own list, it doesn't grow with a workspace",
   "shared/contracts.ts:prs:20": "one exclude_stack call's PR keys (the PRs registered by mistake it takes out at once): a call's own input, nothing stored grows with it; a whole stack goes without prs",
   "shared/model.ts:turns:10": "the developer turns one task records (update_obligation fromTurn keeps the last 10): one task's own list, it doesn't grow with a workspace",

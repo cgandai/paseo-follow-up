@@ -1,6 +1,6 @@
 import { clipText } from "./clip-text";
 import { DEFAULT_SECRET_LIFETIME, SECRET_LIFETIMES } from "./secret-requests";
-import { DEFAULT_STILL_NEEDED, STILL_NEEDED_CHOICES } from "./still-needed";
+import { DEFAULT_STILL_NEEDED, STILL_NEEDED_CHOICES } from "./still-needed-setting";
 import { agentActor, onBehalfLine } from "./actor";
 import { REF_SOURCE } from "./forge";
 // Questions agents ask the developer. The question modes, their rules and the
