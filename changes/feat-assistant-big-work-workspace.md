@@ -1,0 +1,1 @@
+- Big jobs you give the Assistant now run in their own workspace, with a sidebar, tasks and cards. It tells you where the work went, and again with a link when it finishes or needs you, wherever you asked.

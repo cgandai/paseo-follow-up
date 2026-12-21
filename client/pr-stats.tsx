@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useRoutedRpc } from "./fleet";
 import { useKept } from "./kept";
+import { hoverTitle } from "./hover-title";
 import { useViewChoice } from "./view-choice";
 import { PagedRows } from "./paged-list";
-import { Platform, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { AfterDelay, Skeleton, SkeletonText, Spinner, skeletonColor } from "./motion";
 import * as PluginClient from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
@@ -236,10 +237,9 @@ function Bar({ theme, value, max, width }: { theme: Theme; value: number | null;
   </View>;
 }
 
-/** The desktop hover title (React Native Web drops `title` on a Pressable, so it goes on a wrapper's node). */
+/** The desktop hover label on a wrapper (hoverTitle, invariant 1009: drawn by Follow-up, never a native title). */
 export function Hover({ text: tip, children, style }: { text?: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const ref = useRef<View | null>(null);
-  useEffect(() => { if (tip && Platform.OS === "web") (ref.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", tip); }, [tip]);
+  const ref = useMemo(() => hoverTitle(tip).ref as never as Ref<View>, [tip]);
   return <View ref={ref} style={style}>{children}</View>;
 }
 
