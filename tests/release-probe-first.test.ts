@@ -6,35 +6,52 @@ import { spawnSync } from "node:child_process";
 import * as b from "../scripts/scale-budget.mjs";
 import { fileTempDir } from "./support/store-temp-dir";
 
-// a-release-probe-goes-first (invariant 1176, 2026-12-21): v2.10.0-beta.4's probe sat 40 min behind two others in the
-// shared probe runner slots (follow-up-leaves-runner-headroom), never finished inside the release's wait, and the beta
-// went out on SKIP_DRIFT_OK. A release's --release-check now cancels every run ahead of its probe that has no leg
-// started, drops the ones a newer probe covers, and starts the rest again behind it. Fictional shas and run ids.
+// a-release-probe-goes-first (invariant 1176, 2026-12-21): a release's probe sat 40 min behind two others in the shared
+// probe runner slots (follow-up-leaves-runner-headroom), never finished inside the release's wait, and the beta went out
+// on SKIP_DRIFT_OK. A release's --release-check now cancels every run ahead of its probe that has no leg started, drops
+// the ones a newer probe covers, starts the rest again behind it, and shares one probe per head with main's push
+// (--ensure). Fictional shas, tags and run ids throughout.
 const BASE = b.SCALE_PROBE_BASE;
+const BASE_SHA = "ba5e000000000000000000000000000000000000"; // the commit BASE tags
 const OLD = "c0ffee0000000000000000000000000000000001"; // an earlier commit of main
 const MID = "c0ffee0000000000000000000000000000000002"; // a later earlier commit of main
 const HEAD = "c0ffee0000000000000000000000000000000003"; // main's head, the release's
 const OFF = "decaf00000000000000000000000000000000004"; // a commit off main (someone's branch)
-const ANCESTORS = [OLD, MID]; // of HEAD
+// What `a...b` compares say: OLD < MID < HEAD on main, OFF elsewhere.
+const ORDER = [OLD, MID, HEAD];
 
 const diag = (peakMb: number, idleMb: number) => `scale-diag ${JSON.stringify({ judgedPeakMb: peakMb, idleMedianMb: idleMb, idleInPhase: true })}`;
 const noise = [-4, 3, 0, 5].map((l, i) => `PROBE-TREE base\n${diag(b.CI_PEAK_P50_MB + l, 240 + l)}\nPROBE-TREE head\n${diag(b.CI_PEAK_P50_MB + l + [1, -1, 2, 0][i]!, 240 + l)}`);
 
 type Leg = "queued" | "in_progress" | "completed";
-type Run = { id: number; wf: string; title: string; status: string; conclusion?: string | null; legs: Leg[]; head_branch?: string; /** what a re-read right before the cancel finds (a leg started meanwhile) */ reread?: { status: string; legs: Leg[] } };
-const probe = (id: number, base: string, head: string, legs: Leg[] = ["queued", "queued", "queued", "queued"], extra: Partial<Run> = {}): Run =>
-  ({ id, wf: "scale-probe.yml", title: `scale probe ${base} vs ${head}`, status: legs.some(l => l !== "queued") ? "in_progress" : "queued", legs, ...extra });
-const planted = (id: number, sha: string): Run => ({ id, wf: "scale-planted.yml", title: `scale planted ${sha}`, status: "queued", legs: ["queued", "queued", "queued", "queued"] });
+type Run = {
+  id: number; wf: string; title: string; status: string; conclusion?: string | null; legs: Leg[]; head_branch?: string;
+  /** what a re-read right before the cancel finds (a leg started meanwhile) */ reread?: { status: string; legs: Leg[] };
+  /** listed only from this many run-list reads on (dispatched, not listed yet) */ hiddenFor?: number;
+};
+const QUEUED: Leg[] = ["queued", "queued", "queued", "queued"];
+const DONE: Leg[] = ["completed", "completed", "completed", "completed"];
+const probe = (id: number, base: string, head: string, legs: Leg[] = QUEUED, extra: Partial<Run> = {}): Run =>
+  ({ id, wf: "scale-probe.yml", title: `scale probe ${base} vs ${head}`, status: legs.every(l => l === "completed") ? "completed" : legs.some(l => l !== "queued") ? "in_progress" : "queued", conclusion: legs.every(l => l === "completed") ? "success" : null, legs, ...extra });
+const planted = (id: number, sha: string): Run => ({ id, wf: "scale-planted.yml", title: `scale planted ${sha}`, status: "queued", legs: QUEUED });
+
+type Opts = {
+  cancelFails?: boolean;
+  /** the release's own dispatch fails (after the queue ahead was cancelled) */ releaseDispatchFails?: boolean;
+  /** main's push job for HEAD (scale-drift-probe): status and when it finished */ ensureCheck?: { status: string; conclusion?: string; ageMin?: number };
+  /** a probe of HEAD someone else dispatched just before ours, listed only after ours */ raceRun?: Partial<Run>;
+  /** a dispatch of HEAD's probe leaves it running (the wait times out) instead of finished */ dispatchedRuns?: "running";
+};
 
 /**
  * A stateful fake gh: scale-probe.yml and scale-planted.yml runs with per-leg states. A cancel finishes a run as
- * cancelled; a dispatch adds a run (the release's probe of HEAD finishes at once with `logs`); every write is logged in
- * order. `cancelFails` answers 403 to every cancel (a token without actions: write).
+ * cancelled; a dispatch adds a run (a probe of HEAD finishes at once with `noise` logs unless dispatchedRuns says
+ * otherwise); every write is logged in order.
  */
-async function slotsGh(runs: Run[], opts: { cancelFails?: boolean } = {}) {
+async function slotsGh(runs: Run[], o: Opts = {}) {
   const dir = fileTempDir("probe-first-");
   const state = join(dir, "state.json"), writes = join(dir, "writes"), path = join(dir, "gh");
-  await writeFile(state, JSON.stringify({ runs, logs: noise, head: HEAD, ancestors: ANCESTORS, base: BASE, cancelFails: !!opts.cancelFails }));
+  await writeFile(state, JSON.stringify({ runs, logs: noise, head: HEAD, order: ORDER, base: BASE, refs: { [BASE]: BASE_SHA, [HEAD.slice(0, 7)]: HEAD, [HEAD.slice(0, 12)]: HEAD }, lists: 0, o, now: Date.now() }));
   await writeFile(writes, "");
   await writeFile(path, `#!/usr/bin/env node
 const fs = require("fs"); const a = process.argv.slice(2); const out = x => process.stdout.write(typeof x === "string" ? x : JSON.stringify(x));
@@ -42,43 +59,58 @@ const S = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, "utf8")); const s
 const log = l => fs.appendFileSync(${JSON.stringify(writes)}, l + "\\n");
 const at = id => new Date(Date.UTC(2026, 0, 5, 6) + id * 60_000).toISOString();
 const view = r => ({ id: r.id, status: r.status, conclusion: r.conclusion ?? null, display_title: r.title, created_at: at(r.id), head_branch: r.head_branch ?? "main", html_url: "https://github.com/acme/app/actions/runs/" + r.id });
+const sha = ref => S.refs[ref] ?? (/^[0-9a-f]{40}$/.test(ref) ? ref : null);
 if (a[0] === "workflow" && a[1] === "run") {
   const wf = a[2]; const f = {}; for (let i = 0; i < a.length; i++) if (a[i] === "-f") { const [k, v] = a[i + 1].split("="); f[k] = v; }
-  const id = Math.max(...S.runs.map(r => r.id)) + 1; const ref = a[a.indexOf("--ref") + 1];
-  const title = wf === "scale-probe.yml" ? "scale probe " + f.base + " vs " + f.head : "scale planted " + f.sha;
+  const ref = a[a.indexOf("--ref") + 1]; const title = wf === "scale-probe.yml" ? "scale probe " + f.base + " vs " + f.head : "scale planted " + f.sha;
   const mine = wf === "scale-probe.yml" && f.head === S.head && f.base === S.base;
-  S.runs.push({ id, wf, title, status: mine ? "completed" : "queued", conclusion: mine ? "success" : null, legs: Array(4).fill(mine ? "completed" : "queued"), head_branch: ref });
+  if (mine && S.o.releaseDispatchFails) { process.stderr.write("HTTP 500: dispatch failed"); process.exit(1); }
+  let id = Math.max(...S.runs.map(r => r.id), 0) + 1;
+  if (mine && S.o.raceRun) { S.runs.push({ id, wf, title, status: "completed", conclusion: "success", legs: Array(4).fill("completed"), head_branch: "main", ...S.o.raceRun }); id++; }
+  const running = mine && S.o.dispatchedRuns === "running";
+  S.runs.push({ id, wf, title, status: mine && !running ? "completed" : "queued", conclusion: mine && !running ? "success" : null, legs: Array(4).fill(mine && !running ? "completed" : "queued"), head_branch: ref });
   save(); log("dispatch " + id + " " + title + " --ref " + ref); process.exit(0);
 }
 const p = a[a.length - 1];
 let m;
 if (a.includes("-X") && (m = /actions\\/runs\\/(\\d+)\\/cancel$/.exec(p))) {
-  if (S.cancelFails) { process.stderr.write("HTTP 403: Resource not accessible by personal access token"); process.exit(1); }
+  if (S.o.cancelFails) { process.stderr.write("HTTP 403: Resource not accessible by personal access token"); process.exit(1); }
   const r = S.runs.find(r => r.id === Number(m[1])); r.status = "completed"; r.conclusion = "cancelled"; save(); log("cancel " + r.id); out("{}"); process.exit(0);
 }
 if (/commits\\?sha=main/.test(p)) out([{ sha: S.head }]);
-else if (/check-runs\\?check_name=scale-drift-probe$/.test(p)) out({ check_runs: [] });
+else if ((m = /commits\\/(\\w+)\\/check-runs\\?check_name=scale-drift-probe$/.exec(p))) {
+  const c = S.o.ensureCheck; out({ check_runs: c && m[1] === S.head ? [{ status: c.status, conclusion: c.conclusion ?? null, completed_at: c.status === "completed" ? new Date(S.now - (c.ageMin ?? 1) * 60_000).toISOString() : null }] : [] });
+}
 else if (/check-runs\\?check_name=scale-drift$/.test(p)) out({ check_runs: [{ status: "completed", conclusion: "failure" }] });
 else if (/commits\\/main$/.test(p)) out({ sha: S.head });
-else if ((m = /compare\\/(\\w+)\\.\\.\\.(\\w+)$/.exec(p))) out({ status: m[1] === m[2] ? "identical" : m[2] === S.head && S.ancestors.includes(m[1]) ? "ahead" : (m[1] === S.ancestors[0] && m[2] === S.ancestors[1]) ? "ahead" : "diverged" });
-else if ((m = /workflows\\/([\\w.-]+)\\/runs/.exec(p))) out({ workflow_runs: S.runs.filter(r => r.wf === m[1]).sort((x, y) => y.id - x.id).map(view) });
+else if ((m = /compare\\/(\\w+)\\.\\.\\.(\\w+)$/.exec(p))) { const [x, y] = [S.order.indexOf(m[1]), S.order.indexOf(m[2])]; out({ status: m[1] === m[2] ? "identical" : x >= 0 && y >= 0 && x < y ? "ahead" : "diverged" }); }
+else if ((m = /repos\\/acme\\/app\\/commits\\/([^/?]+)$/.exec(p))) { const s = sha(decodeURIComponent(m[1])); if (!s) { process.stderr.write("HTTP 404: No commit found"); process.exit(1); } out({ sha: s }); }
+else if ((m = /workflows\\/([\\w.-]+)\\/runs/.exec(p))) {
+  S.lists++; save();
+  out({ workflow_runs: S.runs.filter(r => r.wf === m[1] && !(r.hiddenFor && S.lists <= r.hiddenFor)).sort((x, y) => y.id - x.id).map(view) });
+}
 else if ((m = /actions\\/runs\\/(\\d+)\\/jobs/.exec(p))) {
-  const r = S.runs.find(r => r.id === Number(m[1])); const legs = r.reread && r.readOnce ? r.reread.legs : r.legs;
-  out({ jobs: legs.map((st, i) => ({ id: r.id * 10 + i, name: (r.wf === "scale-probe.yml" ? "pair (" : "planted (") + (i + 1) + ")", status: st })) });
+  const r = S.runs.find(r => r.id === Number(m[1]));
+  out({ jobs: r.legs.map((st, i) => ({ id: r.id * 10 + i, name: (r.wf === "scale-probe.yml" ? "pair (" : "planted (") + (i + 1) + ")", status: st })) });
 }
 else if ((m = /actions\\/runs\\/(\\d+)$/.exec(p))) {
   const r = S.runs.find(r => r.id === Number(m[1]));
-  if (r.reread) { r.readOnce = true; r.status = r.reread.status; r.legs = r.reread.legs; save(); }
+  if (r.reread) { r.status = r.reread.status; r.legs = r.reread.legs; delete r.reread; save(); }
   out(view(r));
 }
 else if ((m = /actions\\/jobs\\/(\\d+)\\/logs$/.exec(p))) out(S.logs[Number(m[1]) % 10]);
 else { process.stderr.write("fake gh: unexpected " + a.join(" ")); process.exit(1); }
 `);
   await chmod(path, 0o755);
-  const run = (...args: string[]) => spawnSync(process.execPath, ["scripts/scale-probe.mjs", "--release-check", ...args], { encoding: "utf8", timeout: 60_000, env: { ...process.env, GH_TOKEN: "", GITHUB_REPOSITORY: "acme/app", SCALE_PROBE_GH: path, SCALE_PROBE_POLL_MS: "10" } });
+  // One --wait-min minute is a millisecond here, so --wait-min 5 (release-fu's) runs the whole flow in moments.
+  const env = { ...process.env, GH_TOKEN: "", GITHUB_REPOSITORY: "acme/app", SCALE_PROBE_GH: path, SCALE_PROBE_POLL_MS: "5", SCALE_PROBE_MINUTE_MS: "1" };
+  const run = (...args: string[]) => spawnSync(process.execPath, ["scripts/scale-probe.mjs", ...(args.length ? args : ["--release-check", "--wait-min", "5"])], { encoding: "utf8", timeout: 60_000, env });
   const written = async () => (await readFile(writes, "utf8")).trim().split("\n").filter(Boolean);
-  return { run, written };
+  const dispatched = async () => (await written()).filter(l => l.startsWith("dispatch ")).map(l => l.replace(/^dispatch \d+ /, ""));
+  const cancelled = async () => (await written()).filter(l => l.startsWith("cancel ")).map(l => Number(l.split(" ")[1])).sort((x, y) => x - y);
+  return { run, written, dispatched, cancelled };
 }
+const OURS = `scale probe ${BASE} vs ${HEAD} --ref main`;
 
 test("a-release-probe-goes-first: unstarted runs ahead are cancelled; covered ones dropped, the rest started again behind it", async () => {
   const g = await slotsGh([
@@ -92,29 +124,39 @@ test("a-release-probe-goes-first: unstarted runs ahead are cancelled; covered on
   const r = g.run();
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const w = await g.written();
-  const cancels = w.filter(l => l.startsWith("cancel ")).map(l => Number(l.split(" ")[1]));
-  assert.deepEqual(cancels.sort(), [11, 12, 13, 14], "only runs with no leg started, re-read right before each cancel");
-  const dispatches = w.filter(l => l.startsWith("dispatch "));
-  assert.match(dispatches[0]!, new RegExp(`^dispatch \\d+ scale probe ${BASE.replace(/\./g, "\\.")} vs ${HEAD} --ref main$`), "the release's probe is started first");
-  assert.ok(w.indexOf(dispatches[0]!) > Math.max(...cancels.map(c => w.indexOf(`cancel ${c}`))), "after the queue ahead is cleared");
-  assert.deepEqual(dispatches.slice(1).map(l => l.replace(/^dispatch \d+ /, "")), [`scale probe v0.0.1 vs ${MID} --ref main`, `scale planted ${OLD} --ref main`, `scale probe ${BASE} vs ${OFF} --ref probe-tools`], "the rest start again behind it, same inputs and ref, oldest first");
+  assert.deepEqual(await g.cancelled(), [11, 12, 13, 14], "only runs with no leg started, re-read right before each cancel");
+  const d = await g.dispatched();
+  assert.equal(d[0], OURS, "the release's probe is started first");
+  assert.ok(w.findIndex(l => l.startsWith("dispatch ")) > Math.max(...w.map((l, i) => (l.startsWith("cancel ") ? i : -1))), "after the queue ahead is cleared");
+  assert.deepEqual(d.slice(1), [`scale probe v0.0.1 vs ${MID} --ref main`, `scale planted ${OLD} --ref main`, `scale probe ${BASE} vs ${OFF} --ref probe-tools`], "the rest start again behind it, same inputs and ref, oldest first");
   assert.match(r.stdout, /dropped .*runs\/11 .* covers it/);
+  // Each cancel says how to start the run again at that moment, so a hard kill still leaves the way back in the log.
+  assert.match(r.stdout, new RegExp(`cancelled .*runs/14 .*: gh workflow run scale-probe\\.yml --repo acme/app --ref probe-tools -f base=${BASE.replace(/\./g, "\\.")} -f head=${OFF}`));
   for (const old of [12, 13, 14]) assert.match(r.stdout, new RegExp(`re-queued .*: run ${old} -> \\d+ \\(https://github\\.com/acme/app/actions/runs/\\d+\\)`), `run ${old}'s waiter can follow it`);
   assert.match(r.stdout, /left .*runs\/15 .*a leg has started/);
-  assert.doesNotMatch(w.join("\n"), /cancel 10\b|cancel 15\b/, "never a run with a leg started");
   assert.match(r.stdout, /cross-runner level, not a step/);
 });
 
-test("a-release-probe-goes-first: a rerun reuses the release's probe, starts no second one and moves nothing behind it", async () => {
-  const g = await slotsGh([
-    probe(20, BASE, HEAD, ["in_progress", "in_progress", "queued", "queued"]), // the release's, from the first try
-    probe(21, "v0.0.1", MID), // re-queued behind it by the first try
-  ]);
-  const r = g.run("--wait-min", "0.002");
+test("a-release-probe-goes-first: a release's own failed start still starts the cancelled runs again", async () => {
+  const g = await slotsGh([probe(30, "v0.0.1", MID), planted(31, OLD)], { releaseDispatchFails: true });
+  const r = g.run();
   assert.equal(r.status, 3, r.stdout + r.stderr);
-  assert.match(r.stdout, /reusing the probe .*runs\/20/);
-  assert.match(r.stdout, /didn't finish within .*rerunning the release reuses it/);
-  assert.deepEqual(await g.written(), [], "no cancel, no dispatch");
+  assert.deepEqual(await g.cancelled(), [30, 31]);
+  assert.deepEqual(await g.dispatched(), [`scale probe v0.0.1 vs ${MID} --ref main`, `scale planted ${OLD} --ref main`], "both back in the queue");
+  assert.match(r.stdout, /couldn't start or be read/);
+});
+
+test("a-release-probe-goes-first: only a newer probe that may still decide covers a run (a timed-out one covers nothing)", async () => {
+  for (const conclusion of ["timed_out", "cancelled", "failure", "startup_failure", "stale", "skipped", "action_required"]) {
+    const g = await slotsGh([probe(40, "v0.0.1", OLD), probe(41, "v0.0.1", MID, DONE, { conclusion })]);
+    const r = g.run();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(await g.cancelled(), [40]);
+    assert.deepEqual((await g.dispatched()).slice(1), [`scale probe v0.0.1 vs ${OLD} --ref main`], `${conclusion}: started again, not dropped`);
+  }
+  const ok = await slotsGh([probe(40, "v0.0.1", OLD), probe(41, "v0.0.1", MID, DONE)]);
+  assert.equal(ok.run().status, 0);
+  assert.deepEqual((await ok.dispatched()).slice(1), [], "a successful newer probe of a later head covers it: dropped");
 });
 
 test("a-release-probe-goes-first: a cancel that fails starts nothing again, and the release still gets its probe", async () => {
@@ -122,15 +164,85 @@ test("a-release-probe-goes-first: a cancel that fails starts nothing again, and 
   const r = g.run();
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /left .*runs\/30 .*its cancel failed \(HTTP 403/);
-  const w = await g.written();
-  assert.equal(w.length, 1, w.join("\n"));
-  assert.match(w[0]!, new RegExp(`dispatch \\d+ scale probe .* vs ${HEAD}`));
+  assert.deepEqual(await g.dispatched(), [OURS]);
 });
 
-test("a-release-probe-goes-first: a release waits PROBE_WAIT_MIN, and nothing in a workflow may cancel runs", async () => {
-  assert.equal(b.PROBE_WAIT_MIN, 60);
+test("a-release-probe-goes-first: SKIP_DRIFT_OK's short wait moves nobody's runs; the queue moves before the wait's clock starts", async () => {
+  const skip = await slotsGh([probe(50, "v0.0.1", MID), planted(51, OLD)]);
+  const s = skip.run("--release-check", "--wait-min", "1");
+  assert.equal(s.status, 0, s.stdout + s.stderr);
+  assert.deepEqual(await skip.cancelled(), [], "--wait-min below 5 never cancels");
+  assert.deepEqual(await skip.dispatched(), [OURS], "it still starts the release's probe");
+  // At release-fu's --wait-min 5 the probe can't finish in time, yet the cancelled runs are already back in the queue.
+  const wait = await slotsGh([probe(52, "v0.0.1", MID)], { dispatchedRuns: "running" });
+  const r = wait.run();
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.deepEqual(await wait.dispatched(), [OURS, `scale probe v0.0.1 vs ${MID} --ref main`]);
+  assert.match(r.stdout, /re-queued [\s\S]*didn't finish within 5 min: https:\/\/github\.com\/acme\/app\/actions\/runs\/\d+ is still running; rerun the release when it's done/);
+});
+
+test("one probe per head: a release reuses main's push probe in every state, and starts a new one only after it failed", async () => {
+  // Queued: reused, and it goes first.
+  const queued = await slotsGh([probe(60, "v0.0.1", MID), probe(61, BASE, HEAD)]);
+  let r = queued.run();
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stdout, /reusing the probe .*runs\/61/);
+  assert.deepEqual(await queued.cancelled(), [60], "the run ahead of it moves behind it");
+  assert.deepEqual(await queued.dispatched(), [`scale probe v0.0.1 vs ${MID} --ref main`], "no second probe of HEAD");
+  assert.match(r.stdout, /runs\/61 is still running; rerun the release when it's done/);
+
+  // Partly running, named by a short sha: reused; nothing ahead of it is moved (only runs created before it count).
+  const partly = await slotsGh([probe(62, BASE, HEAD.slice(0, 7), ["in_progress", "in_progress", "queued", "queued"]), probe(63, "v0.0.1", MID)]);
+  r = partly.run();
+  assert.match(r.stdout, /reusing the probe .*runs\/62/, r.stdout + r.stderr);
+  assert.deepEqual(await partly.written(), []);
+
+  // Finished with a verdict, its base named by the tag's sha: read, nothing moved.
+  const done = await slotsGh([probe(64, BASE_SHA, HEAD, DONE), probe(65, "v0.0.1", MID)]);
+  r = done.run();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /reusing the probe .*runs\/64[\s\S]*cross-runner level, not a step/);
+  assert.deepEqual(await done.written(), [], "a finished verdict decides without cancelling anything");
+
+  // Cancelled or failed: a new one is right.
+  for (const conclusion of ["cancelled", "failure", "timed_out"]) {
+    const dead = await slotsGh([probe(66, BASE, HEAD, DONE, { conclusion })]);
+    r = dead.run();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(await dead.dispatched(), [OURS], `${conclusion}: a new probe`);
+  }
+});
+
+test("one probe per head: main's push dispatched it but it isn't listed yet, either way round", async () => {
+  // The release sees main's scale-drift-probe job still going and waits for its run to show instead of dispatching.
+  const early = await slotsGh([probe(70, BASE, HEAD, DONE, { hiddenFor: 3 })], { ensureCheck: { status: "in_progress" } });
+  let r = early.run();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /reusing the probe .*runs\/70/);
+  assert.deepEqual(await early.dispatched(), []);
+  // The job finished long ago and its run is gone (cancelled): no wait, a new probe.
+  const stale = await slotsGh([], { ensureCheck: { status: "completed", conclusion: "success", ageMin: 60 } });
+  assert.equal(stale.run().status, 0);
+  assert.deepEqual(await stale.dispatched(), [OURS]);
+
+  // Both dispatched at once: the release's run is the newer one, cancels itself and reads the push's.
+  const race = await slotsGh([], { raceRun: { title: `scale probe ${BASE} vs ${HEAD}` }, dispatchedRuns: "running" });
+  r = race.run();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /another probe of this head started first: using .*runs\/1, cancelled .*runs\/2/);
+  assert.deepEqual(await race.cancelled(), [2]);
+
+  // The other way: --ensure starts after the release's run was dispatched but before it was listed, and gives way.
+  const ensure = await slotsGh([], { raceRun: { title: `scale probe ${BASE} vs ${HEAD}`, status: "queued", conclusion: null, legs: QUEUED }, dispatchedRuns: "running" });
+  r = ensure.run("--ensure", "--head", HEAD);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /another probe of this head started first: using .*runs\/1, cancelled .*runs\/2/);
+  assert.deepEqual(await ensure.cancelled(), [2]);
+});
+
+test("a-release-probe-goes-first: nothing in the probe workflows may cancel runs", async () => {
   for (const f of ["scale-probe.yml", "scale-planted.yml", "scale-drift-judge.yml"]) {
-    assert.doesNotMatch(await readFile(`.github/workflows/${f}`, "utf8"), /actions: write/, `${f}: its token can't cancel a run: only a release's (the releaser's gh) does`);
+    assert.doesNotMatch(await readFile(`.github/workflows/${f}`, "utf8"), /actions: write/, `${f}: its token can't cancel a run`);
   }
   // The slots stay as invariant 963 has them: the release's probe goes first in them, it never gets more.
   const wf = await readFile(".github/workflows/scale-probe.yml", "utf8");

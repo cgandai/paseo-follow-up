@@ -31,7 +31,15 @@ const has = name => process.argv.includes(`--${name}`);
 // SCALE_PROBE_GH: another gh (tests point it at a fake); SCALE_PROBE_POLL_MS: how often a wait re-reads the run.
 const GH = process.env.SCALE_PROBE_GH || "gh";
 const POLL_MS = Number(process.env.SCALE_PROBE_POLL_MS || 60_000);
-const WAIT_MS = Number(arg("wait-min", String(PROBE_WAIT_MIN))) * 60_000;
+// SCALE_PROBE_MINUTE_MS: how long one --wait-min minute is (tests shorten it).
+const WAIT_MIN = Number(arg("wait-min", String(PROBE_WAIT_MIN)));
+const WAIT_MS = WAIT_MIN * Number(process.env.SCALE_PROBE_MINUTE_MS || 60_000);
+/**
+ * a-release-probe-goes-first: a release that will wait at least this long for its probe moves the queue ahead of it.
+ * A shorter wait is the SKIP_DRIFT_OK call (release-fu passes --wait-min 1 then: the release goes ahead whatever the
+ * probe says), so it never cancels or re-queues anyone's runs; it still reuses or starts the probe.
+ */
+const GO_FIRST_MIN_WAIT = 5;
 const WORKFLOW = "scale-probe.yml";
 
 const gh = async (...args) => (await exec(GH, args, { maxBuffer: 256 * 1024 * 1024 })).stdout;
@@ -85,16 +93,77 @@ async function probeFor(head) {
   return null;
 }
 
-/** The newest probe run for this pair that may still decide: in progress, or finished without being cancelled. */
+/** A run that may still decide: unfinished, or finished with success (cancelled, failed, timed out, stale... decided nothing). */
+const mayDecide = run => run.status !== "completed" || run.conclusion === "success";
+const FULL_SHA = /^[0-9a-f]{40}$/;
+const resolved = new Map();
+/** A ref (tag, branch, short or full sha) as its full commit sha; null when it can't be read. */
+async function shaOf(ref) {
+  if (FULL_SHA.test(ref)) return ref;
+  if (!resolved.has(ref)) resolved.set(ref, await api(`repos/${repo}/commits/${encodeURIComponent(ref)}`).then(c => c.sha ?? null, () => null));
+  return resolved.get(ref);
+}
+/** Two refs name one commit: equal, one sha a prefix of the other, or (a tag, a short sha) resolving to the same sha. */
+async function sameRef(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (/^[0-9a-f]{7,40}$/.test(a) && /^[0-9a-f]{7,40}$/.test(b) && (a.startsWith(b) || b.startsWith(a))) return true;
+  const [x, y] = [await shaOf(a), await shaOf(b)];
+  return !!x && x === y;
+}
+async function samePair(run, base, head) {
+  const [b, h] = headOf(run);
+  return !!b && await sameRef(h, head) && await sameRef(b, base);
+}
+/** The newest probe run for this pair that may still decide: unfinished, or finished with success. */
 async function findRun(base, head) {
   const runs = (await api(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`)).workflow_runs ?? [];
-  return runs.find(r => r.display_title === titleOf(base, head) && r.conclusion !== "cancelled") ?? null;
+  for (const r of runs) if (mayDecide(r) && await samePair(r, base, head)) return r;
+  return null;
+}
+/**
+ * One probe per pair, whoever started it: main's push (--ensure) and a release (--release-check) can each dispatch one
+ * for the same head seconds apart, before either shows in the list, and neither can tell which new run is its own. So
+ * after a dispatch both keep the oldest live run of the pair and cancel every other one dispatched since `before`
+ * whose legs haven't started; both sides end on the same run.
+ */
+async function keepOldest(base, head, before) {
+  const runs = (await api(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`)).workflow_runs ?? [];
+  const live = [];
+  for (const r of runs) if (mayDecide(r) && await samePair(r, base, head)) live.push(r);
+  live.sort((x, y) => x.id - y.id);
+  const [keep, ...rest] = live;
+  for (const run of rest.filter(r => r.id > before)) {
+    const now = await api(`repos/${repo}/actions/runs/${run.id}`);
+    if (!unfinished(now) || await legStarted(now)) continue;
+    try { await gh("api", "-X", "POST", `repos/${repo}/actions/runs/${run.id}/cancel`); console.log(`another probe of this head started first: using ${keep.html_url}, cancelled ${run.html_url}`); }
+    catch (e) { console.log(`two probes of one head: ${keep.html_url} and ${run.html_url}; couldn't cancel the newer (${String(e?.stderr ?? e?.message ?? e).trim().split("\n")[0]})`); }
+  }
+  return keep ?? null;
+}
+/**
+ * main's push starts a probe of this head when its scale-drift saw a step (ci.yml's scale-drift-probe, --ensure). While
+ * that job is still going, or finished in the last few minutes, its run may not be listed yet: wait for it to show
+ * (up to ~2 min) instead of dispatching a second.
+ */
+async function ensureRunFor(base, head) {
+  const checks = (await api(`repos/${repo}/commits/${head}/check-runs?check_name=scale-drift-probe`)).check_runs ?? [];
+  const fresh = checks.some(c => c.status !== "completed" || (c.conclusion === "success" && Date.now() - Date.parse(c.completed_at ?? 0) < 5 * 60_000));
+  if (!fresh) return null;
+  for (let i = 0; i < 12; i++) { const run = await findRun(base, head); if (run) return run; await sleep(Math.min(POLL_MS, 10_000)); }
+  return null;
 }
 
-async function start(base, head, ref = "main", after = 0) {
-  await gh("workflow", "run", WORKFLOW, "--repo", repo, "--ref", ref, "-f", `base=${base}`, "-f", `head=${head}`);
-  // workflow_dispatch returns no run id: find it by its title (newer than `after`, the run it replaces, if any).
-  for (let i = 0; i < 10; i++) { const run = await findRun(base, head); if (run && run.id > after) return run; await sleep(Math.min(POLL_MS, 6_000)); }
+async function start(base, head) {
+  // Runs listed before the dispatch were already there: one dispatched since is ours or a racing twin (keepOldest).
+  const before = Math.max(0, ...((await api(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`)).workflow_runs ?? []).map(r => r.id));
+  await gh("workflow", "run", WORKFLOW, "--repo", repo, "--ref", "main", "-f", `base=${base}`, "-f", `head=${head}`);
+  // workflow_dispatch returns no run id: find it by its title.
+  for (let i = 0; i < 10; i++) {
+    const runs = (await api(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`)).workflow_runs ?? [];
+    if (runs.some(r => r.id > before && mayDecide(r) && headOf(r)[0])) { const kept = await keepOldest(base, head, before); if (kept) return kept; }
+    await sleep(Math.min(POLL_MS, 6_000));
+  }
   return null;
 }
 
@@ -128,11 +197,12 @@ async function legsAllStarted(run) {
   const jobs = ((await api(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? []).filter(j => /^pair\b/.test(j.name));
   return jobs.length >= PROBE_PAIRS && jobs.every(j => j.status === "in_progress" || j.status === "completed");
 }
-/** A newer probe (or the release's own, about to start) covers `run`: same base, and run's head is its head or earlier. */
+/** A newer probe (or the release's own, about to start) covers `run` (a finished one only if it succeeded: a timed-out,
+ * cancelled, stale or failed probe decided nothing): same base, and run's head is its head or earlier. */
 async function coveredBy(run, probes, release) {
   const [base, head] = headOf(run);
   if (!base) return null;
-  const newer = [...probes.filter(p => p.id !== run.id && p.conclusion !== "cancelled" && p.conclusion !== "failure" && Date.parse(p.created_at) > Date.parse(run.created_at)).map(p => ({ id: p.id, pair: headOf(p) })), { id: release.id ?? "the release's probe", pair: [release.base, release.head] }];
+  const newer = [...probes.filter(p => p.id !== run.id && (unfinished(p) || p.conclusion === "success") && Date.parse(p.created_at) > Date.parse(run.created_at)).map(p => ({ id: p.id, pair: headOf(p) })), { id: release.id ?? "the release's probe", pair: [release.base, release.head] }];
   for (const n of newer) if (n.pair[0] === base && n.pair[1] && await isAncestor(head, n.pair[1]).catch(() => false)) return n.id;
   return null;
 }
@@ -142,7 +212,6 @@ async function goFirst(release) {
   const probes = all.filter(r => r.wf === WORKFLOW);
   // Ahead of the release's probe: everything still unfinished that was created before it (all of them while it isn't started yet).
   const ahead = all.filter(r => unfinished(r) && r.id !== release.id && (!release.created_at || Date.parse(r.created_at) < Date.parse(release.created_at)));
-  const again = [];
   for (const run of ahead.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
     const inputs = inputsOf(run);
     if (!inputs) { console.log(`left ${run.html_url} (${run.display_title}): not a probe or planted run this script can start again`); continue; }
@@ -152,14 +221,23 @@ async function goFirst(release) {
     if (!unfinished(now) || await legStarted(now)) { console.log(`left ${run.html_url} (${run.display_title}): a leg has started`); continue; }
     try { await gh("api", "-X", "POST", `repos/${repo}/actions/runs/${run.id}/cancel`); }
     catch (e) { console.log(`left ${run.html_url} (${run.display_title}): its cancel failed (${String(e?.stderr ?? e?.message ?? e).trim().split("\n")[0]})`); continue; }
-    if (cover !== null) console.log(`dropped ${run.html_url} (${run.display_title}): run ${cover} covers it`);
-    else again.push({ run, inputs });
+    if (cover !== null) { console.log(`dropped ${run.html_url} (${run.display_title}): run ${cover} covers it`); continue; }
+    // Said at the moment of the cancel, so even a hard kill before the re-queue leaves the way back in the log.
+    console.log(`cancelled ${run.html_url} (${run.display_title}) to start it again behind the release's probe: ${redispatchCommand(run, inputs)}`);
+    pending.push({ run, inputs });
   }
-  return again;
+}
+/** Cancelled runs that still decide something and aren't started again yet: requeue drains it, on any exit path. */
+const pending = [];
+const redispatchCommand = (run, inputs) => ["gh", "workflow", "run", inputs.workflow, "--repo", repo, "--ref", run.head_branch || "main", ...Object.entries(inputs.fields).flatMap(([k, v]) => ["-f", `${k}=${v}`])].join(" ");
+// The release runs under `timeout`: a TERM or INT between a cancel and its re-queue still starts the cancelled runs again.
+for (const [sig, code] of [["SIGTERM", 143], ["SIGINT", 130]]) {
+  process.once(sig, () => { console.log(`${sig}: starting the ${pending.length} cancelled run(s) again before exiting`); requeue().finally(() => process.exit(code)); });
 }
 /** Start each cancelled run again, behind the release's probe, and say which run took its place. */
-async function requeue(again) {
-  for (const { run, inputs } of again) {
+async function requeue() {
+  while (pending.length) {
+    const { run, inputs } = pending.shift();
     try {
       const f = Object.entries(inputs.fields).flatMap(([k, v]) => ["-f", `${k}=${v}`]);
       await gh("workflow", "run", inputs.workflow, "--repo", repo, "--ref", run.head_branch || "main", ...f);
@@ -171,7 +249,7 @@ async function requeue(again) {
       }
       console.log(`re-queued ${run.display_title} behind the release's probe: run ${run.id} -> ${next ? `${next.id} (${next.html_url})` : "a new run that hasn't shown yet (find it by its title)"}`);
     } catch (e) {
-      console.log(`::warning::couldn't start ${run.display_title} again after cancelling run ${run.id} (${String(e?.stderr ?? e?.message ?? e).trim().split("\n")[0]}): start it by hand`);
+      console.log(`::warning::couldn't start ${run.display_title} again after cancelling run ${run.id} (${String(e?.stderr ?? e?.message ?? e).trim().split("\n")[0]}): start it by hand: ${redispatchCommand(run, inputs)}`);
     }
   }
 }
@@ -220,18 +298,23 @@ if (has("start")) {
     try {
       // Only a probe of this very head: one of an earlier commit would pass a step that landed after it. (--ensure may
       // reuse one still running, since main's next push checks again; a release gets no next push.)
-      let run = await findRun(SCALE_PROBE_BASE, head);
+      let run = await findRun(SCALE_PROBE_BASE, head) ?? await ensureRunFor(SCALE_PROBE_BASE, head);
       if (run) console.log(`reusing the probe ${run.html_url}`);
       // a-release-probe-goes-first: clear the queue ahead of it first, then start it, then start the cleared runs behind it.
       // A release's probe with every leg running has nothing left ahead of it.
-      const waiting = !run || (run.status !== "completed" && !(await legsAllStarted(run)));
-      const again = waiting ? await goFirst({ ...(run ?? {}), base: SCALE_PROBE_BASE, head }) : [];
-      if (!run) { run = await start(SCALE_PROBE_BASE, head); if (run) console.log(`started the probe ${run.html_url}; waiting up to ${WAIT_MS / 60_000} min`); }
-      await requeue(again);
+      const waiting = WAIT_MIN >= GO_FIRST_MIN_WAIT && (!run || (run.status !== "completed" && !(await legsAllStarted(run))));
+      try {
+        if (waiting) await goFirst({ ...(run ?? {}), base: SCALE_PROBE_BASE, head });
+        if (!run) { run = await start(SCALE_PROBE_BASE, head); if (run) console.log(`started the probe ${run.html_url}; waiting up to ${WAIT_MIN} min`); }
+      } finally {
+        // Whatever happened above (a cancel half-way, a failed start), every cancelled run that still decides something starts again.
+        await requeue();
+      }
       if (!run) probe = { state: "unavailable", why: "the probe's run never showed after starting it" };
       else {
         const { run: done, timedOut } = await waitFor(run);
-        if (timedOut) probe = { state: "unavailable", why: `the probe didn't finish within ${WAIT_MS / 60_000} min (${done.html_url}; it keeps running, and rerunning the release reuses it)` };
+        // The wait's clock starts here, after the queue moved and the cancelled runs started again.
+        if (timedOut) probe = { state: "unavailable", why: `the probe didn't finish within ${WAIT_MIN} min: ${done.html_url} is still running; rerun the release when it's done (the rerun reuses it)` };
         else { probe = probeVerdict(await pairsOf(done.id)); report(probe); }
       }
     } catch (e) {

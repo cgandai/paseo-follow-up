@@ -145,14 +145,14 @@ test("scale-probe --release-check: a noise-only red starts the probe, which clea
 });
 
 test("scale-probe --release-check: a probe still running at --wait-min refuses naming SKIP_DRIFT_OK; a rerun reuses that probe", async () => {
-  assert.equal(b.PROBE_WAIT_MIN, 60, "a-release-probe-goes-first: 60 min, then a rerun reuses the probe");
+  assert.equal(b.PROBE_WAIT_MIN, 45, "a release runs under a 5300 s timeout, so it waits 45 min at most");
   const dir = fileTempDir("scale-probe-wait-");
   const gh = await fakeGh(dir, [...noiseOnly], "in_progress");
   const release = () => spawnSync(process.execPath, ["scripts/scale-probe.mjs", "--release-check", "--wait-min", "0.002"], { encoding: "utf8", timeout: 30_000, env: { ...process.env, GH_TOKEN: "", GITHUB_REPOSITORY: "acme/app", SCALE_PROBE_GH: gh.path, SCALE_PROBE_POLL_MS: "10" } });
   const first = release();
   assert.equal(first.status, 3, first.stdout + first.stderr);
   assert.match(first.stdout, /started the probe .*waiting up to 0\.002 min/);
-  assert.match(first.stdout, /didn't finish within .*it keeps running, and rerunning the release reuses it.*SKIP_DRIFT_OK/s);
+  assert.match(first.stdout, /didn't finish within .*is still running; rerun the release when it's done.*SKIP_DRIFT_OK/s);
   const second = release();
   assert.equal(second.status, 3, second.stdout + second.stderr);
   assert.match(second.stdout, /reusing the probe https:\/\/github\.com\/acme\/app\/actions\/runs\/77/);
