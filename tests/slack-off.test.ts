@@ -76,7 +76,11 @@ test("slack-off-means-zero: the line is built only behind its switch, and every 
   // The sync behind its gate and slackOn behind its gate: nothing else builds the line.
   assert.equal(uses.length, 2, uses.join("\n"));
   assert.match(src, /if \(await gate\("slack:run"\)\) \{\n\s+\(await slackChannel\(\)\)\.start\(\);/);
-  assert.match(src, /\} else if \(slackKept\) \{ slackInboundKept\?\.stop\(\);[^\n]*await slackKept\.stop\(\); \}/);
+  // Off stops everything the line built and forgets it: a build still loading never starts (the generation), the
+  // relay's timer ends, and the next on builds anew (CodeRabbit on #1111).
+  const off = src.slice(src.indexOf("} else if (slackKept) {"), src.indexOf("}).catch(error => telegramLog(`slack: ${"));
+  for (const step of ["slackGeneration++", "slackInboundKept?.stop(); slackInboundKept = null; slackInboundMade = null;", "slackRelayKept?.stop(); slackRelayKept = null; slackRelayMade = null;", "slackKept = null; slackMade = null;", "await line.stop();"]) assert.ok(off.includes(step), `off: ${step}`);
+  assert.match(src, /if \(stopped \|\| generation !== slackGeneration\) \{ inbound\.stop\(\); throw/);
   // The conversation's parts (inbound, decisions, the relay) only reuse the built line, never build it.
   assert.match(src, /const slackBuilt = \(\) => \{ if \(!slackKept\) throw/);
   assert.match(src, /const slackOn = async \(\) => \{\n\s+if \(!await gate\("slack:run"\)\) throw new Error\(featureOffMessage\("slack"\)\);/);
@@ -84,4 +88,22 @@ test("slack-off-means-zero: the line is built only behind its switch, and every 
   // A switch change starts or stops it, from Settings, set_feature or another device's Display write.
   assert.match(src, /if \(id === "slack"\) void slackSync\(\);/);
   assert.match(src, /displaySettings\.subscribe\(\(\) => \{ void displayFeed\.changed\(\); void slackSync\(\); \}\)/);
+});
+
+test("slack-off-means-zero: off, nothing of the line runs; a relayed answer keeps its thread; decisions survive a restart", async () => {
+  const src = await readFile(join(root, "index.server.ts"), "utf8");
+  // Decision updates ask the switch (and need the line built) before touching Slack.
+  assert.match(src, /store\.onChanged = async state => \{ await slackQuestionsBefore\(state\); if \(slackDecisionsMade && slackKept && !stopped\) void gate\("slack:run"\)/);
+  // A relayed answer goes to the thread its request was asked in (the saved route), not the newest DM's.
+  assert.match(src, /send: async \(route, text, key, agentId\) => \{\n\s+const r = await \(await slackInbound\(\)\)\.reply\([^\n]*route\.replyTo \?\? undefined\);/);
+  // After a restart the relay is built for a decision too (it reads its saved routes), not only on a request change.
+  const decided = src.slice(src.lastIndexOf("relayDecided = async (agentId, workspaceId, questions) => {"));
+  assert.match(decided.slice(0, 900), /await \(await slackRelay\(\)\)\.routeFor\(agentId, requests\)/);
+  assert.doesNotMatch(decided.slice(0, 900), /!slackRelayMade/);
+  // Back on, work left from before runs through the same gated path.
+  assert.match(src, /void slackRelayChanged\(\)\.catch/);
+  // The inbound side answers only the line's member.
+  assert.match(src, /member: async \(\) => \(await line\.developer\(\)\)\?\.user \?\? null,/);
+  // Decisions posted in a thread match replies by the thread's root.
+  assert.match(src, /threadOf: \(route, ts\) => route\.replyTo \?\? ts,/);
 });

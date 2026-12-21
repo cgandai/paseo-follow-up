@@ -244,6 +244,15 @@ const overseerList = (list = [], off = []) => [...overseerTools, ...tools.filter
 const SETUP_ACTIONS = ["sources_scan", "source_test", "source_connect", "source_sign_in", "set_compass"];
 /** Actions the Assistant lists directly: setup by conversation, and its answer to a Telegram or Slack message. */
 const OVERSEER_ACTIONS = [...SETUP_ACTIONS, "telegram_send", "slack_send"];
+/**
+ * What the Assistant lists, on every path (the native attach and the stdio bridge alike): `list`, its own tools and the
+ * shared ones, and the actions it lists directly (those need the actions lease, as every action does), once each.
+ */
+const withOverseer = (list, overseer, acting, off = []) => {
+  if (!overseer) return list;
+  const direct = acting ? actionTools.filter(t => OVERSEER_ACTIONS.includes(t[0]) && !off.includes(t[0]) && !list.some(a => a[0] === t[0])) : [];
+  return [...list, ...overseerList(list, off), ...direct];
+};
 const actionNames = new Set(actionTools.map(t => t[0]));
 const readOnlyTools = new Set(["question_settings", "sources_scan", "source_test", "workspace_cards", "find_action", "linear_queue", "compass", "compass_find", "why_suggested", "brief_settings", "brief_plan", "brief_chat_search", "brief_sources", "dispatch_sources", "dispatch_records", "dispatch_actions", "dispatch_settings", "catch_up_deck", "daily_brief", "daily_message", "context_requests", "queue_list", "workspace_status", "workspace_now", "list_prs", "inbox_list", "workstreams", "agent_digest", "route_candidates", "workspace_about", "link_items", "agent_settings", "display_settings", "follow_settings", "project_settings", "pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_stats", "pr_stats_settings", "triage_issues", "reviewer_settings", "reviewer_suggestions", "onboarding_status", "onboarding_checks", "priorities", "rank_status", "usage", "overseer_status", "assistant_host", "settings_hosts", "inbox_brief", "pr_controls", "browser_status", "send_to_paseo_status", "recommended_plugins", "trust_bypass_status", "release_notes", "updates_status", "usage_stats", "activity", "agent_tree", "telegram_status", "slack_status"]);
 const destructiveTools = new Set(["merge"]);
@@ -632,7 +641,7 @@ async function call(method, input) {
 
 // The worker imports this file for the same tool tables, validation and receipts (1.4.0-beta.2: Follow-up's tools
 // served natively through Paseo's own MCP). Only a direct run is the CLI / stdio bridge.
-export { linkedTools, restartLead, tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
+export { linkedTools, restartLead, tools, actionTools, overseerTools, overseerList, withOverseer, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
 function isMain() {
   // 2.0's recovery shim (shared/legacy.ts) imports this file from the old data directory and asks for a bridge run.
   if (globalThis.followUpRunAsBridge === true) return true;
@@ -646,7 +655,7 @@ if (command === "list" || command === "--help" || command === "help") {
 } else if (command === "call") {
   try {
     const base = callableTools(undefined, false, await briefEnabled(), false, await actionsEnabled(), await offTools());
-    const callable = [...base, ...(await overseerEnabled() ? overseerList(base, await offTools()) : [])];
+    const callable = withOverseer(base, await overseerEnabled(), await actionsEnabled(), await offTools());
     const tool = callable.find(t => t[0] === process.argv[3]);
     if (!tool) throw new Error(await notCallable(process.argv[3]));
     const input = JSON.parse(process.argv[4] ?? "{}");
@@ -681,8 +690,8 @@ if (command === "list" || command === "--help" || command === "help") {
         const off = await offTools();
         const args = [role === "recovery", role === "contributor", brief, !role, acting, off];
         const listed = toolList(...args);
-        const available = [...listed, ...(overseeing ? overseerList(listed, args[5] ?? []) : [])];
-        const callable = [...callableTools(...args), ...(overseeing ? overseerTools : [])];
+        const available = withOverseer(listed, overseeing, acting, off);
+        const callable = withOverseer(callableTools(...args), overseeing, acting, off);
         if (request.method === "initialize") {
           initialized = true; lastScope = `${role}:${brief}:${acting}:${overseeing}:${off}`;
           result = { protocolVersion: request.params?.protocolVersion ?? "2024-11-05", capabilities: { tools: { listChanged: true } }, serverInfo: { name: "paseo-follow-up", version: "0.3.5" }, instructions: bridgeInstructions({ role, brief, acting, overseeing, workflow, off }) };

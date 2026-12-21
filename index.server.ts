@@ -2158,11 +2158,16 @@ export default function contribute(server: PluginServerContext) {
   const slackInboundFile = join(directory, "slack", "inbound.json");
   let slackInboundKept: import("./server/slack-inbound").SlackInbound | null = null;
   let slackInboundMade: Promise<import("./server/slack-inbound").SlackInbound> | null = null;
-  const slackInbound = (): Promise<import("./server/slack-inbound").SlackInbound> => slackInboundMade ??= import("./server/slack-inbound").then(async ({ SlackInbound }) => {
+  /** Bumped each time the switch turns the line off: a build that started before never starts after. */
+  let slackGeneration = 0;
+  const slackInbound = (): Promise<import("./server/slack-inbound").SlackInbound> => slackInboundMade ??= (() => {
+    const generation = slackGeneration;
+    return import("./server/slack-inbound").then(async ({ SlackInbound }) => {
     const line = slackBuilt(); // the line exists: inbound is built only from it, or behind its switch
-    const inbound = slackInboundKept = new SlackInbound({
+    const inbound = new SlackInbound({
       directory: join(directory, "slack"), log: telegramLog,
       app: () => line.appKey(),
+      member: async () => (await line.developer())?.user ?? null,
       withApi: fn => line.withApi(fn),
       filter: text => line.outgoing(text),
       deliver: async (target, text, key) => {
@@ -2181,15 +2186,21 @@ export default function contribute(server: PluginServerContext) {
         typed: async (dm, threadTs, text) => (await slackDecisions()).typed(dm, threadTs, text),
       },
     });
-    if (stopped) inbound.stop(); else void inbound.start();
+    // Turned off (or the worker stopping) while this was loading: it never starts, so nothing goes to the Assistant.
+    if (stopped || generation !== slackGeneration) { inbound.stop(); throw new Error(featureOffMessage("slack")); }
+    slackInboundKept = inbound;
+    void inbound.start();
     return inbound;
-  });
+    });
+  })();
   // Decisions asked while handling a question from Slack go there with a button per option (decisions.json in slack/).
   const slackDecisionsFile = join(directory, "slack", "decisions.json");
   let slackDecisionsMade: Promise<import("./server/telegram-decisions").ChannelDecisions<string>> | null = null;
   const slackDecisions = (): Promise<import("./server/telegram-decisions").ChannelDecisions<string>> => slackDecisionsMade ??= Promise.all([import("./server/telegram-decisions"), import("./server/slack-text")]).then(([{ ChannelDecisions }, { slackText }]) => new ChannelDecisions<string>({
     directory: join(directory, "slack"), log: telegramLog, channel: "slack", text: slackText,
     bot: async () => slackKept ? slackKept.appKey() : null,
+    // Posted in the request's thread: a reply there carries the thread's root.
+    threadOf: (route, ts) => route.replyTo ?? ts,
     send: async (route, text, key, agentId, buttons) => {
       const r = await (await slackInbound()).reply(text, key, { kind: "agent", agentId, label: await agentLabel(agentId) }, route.replyTo ?? null, buttons.flat());
       return r.sent ? r.ts : null;
@@ -2199,7 +2210,8 @@ export default function contribute(server: PluginServerContext) {
     name: workspaceName,
   }));
   const slackQuestionsBefore = store.onChanged;
-  store.onChanged = async state => { await slackQuestionsBefore(state); if (slackDecisionsMade) void slackDecisionsMade.then(d => d.questionsChanged(state.workspaces)).catch(error => telegramLog(`slack: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
+  // Only while the line is on: off, the settled decisions stay saved and are updated when it is on again.
+  store.onChanged = async state => { await slackQuestionsBefore(state); if (slackDecisionsMade && slackKept && !stopped) void gate("slack:run").then(on => on && slackDecisionsMade ? slackDecisionsMade.then(d => d.questionsChanged(state.workspaces)) : undefined).catch(error => telegramLog(`slack: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
   // a-request-ends-where-it-started, for Slack: a question asked there gets its answer back in its thread.
   let slackRelayKept: import("./server/relay-return").RelayReturn<string> | null = null;
   let slackRelayMade: Promise<import("./server/relay-return").RelayReturn<string>> | null = null;
@@ -2208,29 +2220,35 @@ export default function contribute(server: PluginServerContext) {
     const last = app ? await (await slackInbound()).lastMessage() : null;
     return app && last ? { chatId: last.dm, bot: app, replyTo: last.root } : null;
   };
+  /** The relay (built on first need, again after a restart or a switch back on): it reads the routes it saved. */
+  const slackRelay = () => slackRelayMade ??= Promise.all([import("./server/relay-return"), import("./server/slack-text")]).then(([{ RelayReturn }, { slackText }]) => slackRelayKept = new RelayReturn<string>({
+    directory: join(directory, "slack"), log: telegramLog, channel: "slack", text: slackText,
+    route: slackRoute,
+    // The thread the request was asked in (its saved route), never just the newest DM's.
+    send: async (route, text, key, agentId) => {
+      const r = await (await slackInbound()).reply(text, key, agentId ? { kind: "agent", agentId, label: await agentLabel(agentId) } : { kind: "assistant" }, route.replyTo ?? undefined);
+      return r.sent || !!r.filtered;
+    },
+    name: workspaceName,
+  }));
+  /** Slack's part of a relay change: only with a request from Slack and the line on. */
+  const slackRelayChanged = async () => {
+    const requests = await contextRequests.list();
+    if (stopped || !requests.some(r => r.origin?.channel === "slack") || !await gate("slack:run")) return;
+    await (await slackRelay()).changed(requests);
+  };
   const telegramRelayChanged = relayChanged;
   relayChanged = async () => {
-    const [telegramDone] = await Promise.allSettled([telegramRelayChanged?.(), (async () => {
-      const requests = await contextRequests.list();
-      if (stopped || !requests.some(r => r.origin?.channel === "slack") || !await gate("slack:run")) return;
-      const relay = await (slackRelayMade ??= Promise.all([import("./server/relay-return"), import("./server/slack-text")]).then(([{ RelayReturn }, { slackText }]) => slackRelayKept = new RelayReturn<string>({
-        directory: join(directory, "slack"), log: telegramLog, channel: "slack", text: slackText,
-        route: slackRoute,
-        send: async (_route, text, key, agentId) => {
-          const r = await (await slackInbound()).reply(text, key, agentId ? { kind: "agent", agentId, label: await agentLabel(agentId) } : { kind: "assistant" });
-          return r.sent || !!r.filtered;
-        },
-        name: workspaceName,
-      })));
-      await relay.changed(requests);
-    })().catch(error => telegramLog(`slack: an answer couldn't go back: ${String((error as Error)?.message ?? error).slice(0, 200)}`))]);
+    const [telegramDone] = await Promise.allSettled([telegramRelayChanged?.(), slackRelayChanged().catch(error => telegramLog(`slack: an answer couldn't go back: ${String((error as Error)?.message ?? error).slice(0, 200)}`))]);
     if (telegramDone.status === "rejected") throw telegramDone.reason;
   };
   const telegramRelayDecided = relayDecided;
   relayDecided = async (agentId, workspaceId, questions) => {
     await telegramRelayDecided?.(agentId, workspaceId, questions);
-    if (stopped || !workspaceId || !questions.length || !slackRelayMade || !await gate("slack:run")) return;
-    const route = await (await slackRelayMade).routeFor(agentId, await contextRequests.list());
+    if (stopped || !workspaceId || !questions.length || !await gate("slack:run")) return;
+    const requests = await contextRequests.list();
+    if (!requests.some(r => r.origin?.channel === "slack")) return;
+    const route = await (await slackRelay()).routeFor(agentId, requests);
     if (!route) return;
     const decisions = await slackDecisions();
     for (const q of questions) await decisions.forward(route, agentId, workspaceId, q);
@@ -2241,9 +2259,17 @@ export default function contribute(server: PluginServerContext) {
     if (stopped || loadError) return;
     if (await gate("slack:run")) {
       (await slackChannel()).start();
-      if (existsSync(slackInboundFile)) void slackInbound();
+      if (existsSync(slackInboundFile)) void slackInbound().catch(() => undefined); // turned off meanwhile: it never started
       if (existsSync(slackDecisionsFile)) void slackDecisions();
-    } else if (slackKept) { slackInboundKept?.stop(); slackInboundKept = null; slackInboundMade = null; await slackKept.stop(); }
+      void slackRelayChanged().catch(error => telegramLog(`slack: an answer couldn't go back: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); // work left from before
+    } else if (slackKept) {
+      // Off: everything the line built stops and is forgotten (a pending build never starts, the relay's timer ends).
+      slackGeneration++;
+      slackInboundKept?.stop(); slackInboundKept = null; slackInboundMade = null;
+      slackRelayKept?.stop(); slackRelayKept = null; slackRelayMade = null;
+      const line = slackKept; slackKept = null; slackMade = null;
+      await line.stop();
+    }
   }).catch(error => telegramLog(`slack: ${String((error as Error)?.message ?? error).slice(0, 200)}`));
   void ready.then(() => slackSync(), () => undefined);
   /** The line, only while its switch is on: a call while off gets the switch's words and reads nothing. */
