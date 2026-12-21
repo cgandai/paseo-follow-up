@@ -5,7 +5,7 @@ import { taskSchedule } from "../shared/task-trigger";
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
 import { DEVELOPER, type Actor } from "../shared/actor";
 import { randomUUID } from "node:crypto";
-import { AUTO_BASELINE_MAX, AUTO_BASELINE_SETTLE_MS, completionBlockers, completionCheck, completionGate, DONE_CHECK_DECLARED, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task } from "../shared/model";
+import { AUTO_BASELINE_MAX, AUTO_BASELINE_SETTLE_MS, completionBlockers, completionCheck, completionGate, DONE_CHECK_DECLARED, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task, ASSISTANT_KEY, holderOf, questionHolders } from "../shared/model";
 import { Store } from "./store";
 import { Github } from "./github";
 import { forgeOf, sameRepo } from "../shared/forge";
@@ -674,7 +674,7 @@ export class Engine {
     const queue = this.queue;
     const inputs: QueueItemInput[] = [];
     const at = new Date(this.now()).toISOString();
-    for (const w of (await this.store.snapshot()).workspaces) for (const q of w.questions) {
+    for (const w of questionHolders(await this.store.snapshot())) for (const q of w.questions) {
       const d = q.answer?.delivery;
       if (!d?.messageId || !["sending", "queued", "unconfirmed", "retrying", "failed"].includes(d.state) || queue.get(answerItemId(w.id, q))) continue;
       const left = d.state !== "queued";
@@ -684,7 +684,7 @@ export class Engine {
     await queue.adopt("answers-v1", inputs);
   }
   private async resolveAnswer(item: QueueItem): Promise<Resolution> {
-    const w = (await this.store.snapshot()).workspaces.find(w => w.id === item.ref.workspaceId);
+    const w = holderOf(await this.store.snapshot(), item.ref.workspaceId!);
     // An outside answer: the owner's file and answers are read again right now, so one answered there isn't sent.
     if (item.ref.askedAt) return resolveOutside(w, item, w && this.gateway.outsideRun ? await this.gateway.outsideRun(w).catch(() => undefined) : undefined);
     if (!w) return { cancel: "The workspace is gone, so the answer wasn't sent." };
@@ -694,7 +694,8 @@ export class Engine {
     if (!q?.answer || q.answer.delivery.messageId !== item.messageId) return { settled: "cancelled", reason: "The answer was replaced." };
     if (["sent", "recorded", "signed-off"].includes(q.answer.delivery.state)) return { settled: "sent" };
     // Resolved now, not when queued: an asker archived or replaced since falls back to the workspace's main agent.
-    return { target: { workspaceId: w.id, recipients: answerRecipients(w, q) } };
+    // The Assistant's record has no Paseo workspace of its own to match recipients against (invariant 1150).
+    return { target: { workspaceId: w.id === ASSISTANT_KEY ? null : w.id, recipients: answerRecipients(w, q) } };
   }
   private async projectAnswer(item: QueueItem): Promise<void> {
     if (item.ref.askedAt) {
@@ -705,7 +706,7 @@ export class Engine {
       return;
     }
     const state = deliveryOf(item);
-    const snapshot = (await this.store.snapshot()).workspaces.find(w => w.id === item.ref.workspaceId);
+    const snapshot = holderOf(await this.store.snapshot(), item.ref.workspaceId!);
     const before = snapshot?.questions.find(q => q.id === item.ref.questionId)?.answer?.delivery;
     if (!before || before.messageId !== item.messageId || ["recorded", "signed-off"].includes(before.state)) return;
     const to = item.to ?? item.envelope?.to ?? before.to;
@@ -1196,7 +1197,8 @@ export function doneGuidance(gate: CompletionGate, alreadyDone = false, stored =
 }
 
 export function findWorkspace(state: State, id: string): Workspace {
-  const w = state.workspaces.find(w => w.id === id);
+  // The Assistant's asks answer through the same paths as a workspace's (invariant 1150).
+  const w = holderOf(state, id);
   if (!w) throw new Error("Workspace tracking is initializing; try again shortly.");
   return w;
 }

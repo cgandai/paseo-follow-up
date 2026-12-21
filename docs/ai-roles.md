@@ -199,6 +199,9 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
   carries a request id and how to answer, and the answer goes back to where the developer asked
   ([channels.md](channels.md#answers-come-back)). `agent_digest` lists the workspace's open tasks, so status
   questions are answered without asking the agent.
+- **Its asks are questions** (invariant 1150): a `needs_you` decision or action is a question on its own record,
+  answered from its panel, its chat, its row, Telegram or Slack ([assistant-cards.md](assistant-cards.md#its-asks-in-one-place-invariant-1150)).
+  It has no `wait_for_checks`, `make_main_agent` or Wait; those are for workspace agents.
 - **What it can't do:** merge, archive or post anywhere.
 - **Overrides.** `FOLLOW_UP_OVERSEER_PROVIDER` overrides the model, for isolated test daemons only.
 - **UI.** Home's Assistant card (`client/home.tsx`) and the Command Center item "Ask the Assistant"

@@ -37,6 +37,8 @@ import { MODE } from "./shared/catch-up";
 import { ROW_ICONS } from "./shared/sidebar-rows";
 import { FollowPanel } from "./client/panel";
 import { AssistantSide } from "./client/assistant-side";
+import { assistantAsksWorkspace } from "./client/assistant-asks";
+import { ASSISTANT_KEY } from "./shared/model";
 import { Dimensions } from "react-native";
 import { createPaseoWorkspaces, useHomeModel, HostWorkspaces, type PaseoWorkspaces } from "./client/home-data";
 import { waitingFor, waitingForPr } from "./shared/home";
@@ -227,7 +229,8 @@ export default function contribute(host: PluginClientContext) {
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,
     openAgent: agentId => client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), open: agentId } }),
-    workspace: id => store.get(id), openPanel, row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null,
+    // The Assistant's ask in its chat is the same block as in its panel (invariant 1150).
+    workspace: id => id === ASSISTANT_KEY ? assistantAsksWorkspace(sources.extras.overseer()) ?? undefined : store.get(id), openPanel, row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null,
     noteDone: (agentId, cancel) => inbox.noteDone(agentId, cancel), endDone: agentId => inbox.endDone(agentId),
     holdAnswered: agentId => inbox.holdAnswered(agentId),
   };
@@ -260,6 +263,9 @@ export default function contribute(host: PluginClientContext) {
       const off = layout.subscribe?.(() => { if (chatThere()) place(); });
       const timer = setTimeout(place, 4000);
       if (chatThere()) place();
+    } else if (status.asks?.length) {
+      // A phone with an open ask (invariant 1150): the panel opens over the chat (Explorer), its asks first.
+      setTimeout(() => openAssistantPanel(workspaceId), 1200);
     }
     return true;
   };

@@ -10,11 +10,14 @@ import type { HomeDeps } from "./home";
 import { useInbox } from "./inbox";
 import type { Theme } from "./kit";
 import { OverseerPanel } from "./overseer-panel";
+import { NeedsYouBlock } from "./needs-you";
+import { assistantAsksWorkspace } from "./assistant-asks";
 
 /**
  * The Assistant panel beside its real chat (docs/assistant-cards.md, Part 2): today's message and What's moving, with
  * Paseo's own timeline and composer as the conversation (`chat={false}`). The side pane on a desktop, the Explorer
- * overlay on a phone (`openAssistant` in index.client.tsx). Reads what Home's panel reads, nothing more.
+ * overlay on a phone (`openAssistant` in index.client.tsx). Reads what Home's panel reads, nothing more; its open asks
+ * come with the Assistant's status.
  */
 export function AssistantSide({ props, deps }: { props: PluginWorkspacePanelProps; deps: HomeDeps }) {
   const { extras, inbox } = deps.sources;
@@ -24,9 +27,12 @@ export function AssistantSide({ props, deps }: { props: PluginWorkspacePanelProp
   const day = useSyncExternalStore(extras.subscribe, extras.day, extras.day);
   const tr = useText();
   const compact = props.layout.compact;
+  // Its open asks first (invariant 1150), drawn by Home's own Needs you block and titled with its row's words.
+  const asks = assistantAsksWorkspace(status);
+  const lead = asks ? <View testID="follow-up-assistant-asks"><NeedsYouBlock workspace={asks} theme={props.theme as Theme} compact={compact} now={Date.now()} style={{ marginHorizontal: 0, marginTop: 0 }} actions={{}} /></View> : null;
   // What waits on the developer, the pill's number over every host (#884): the row's line and the headline carry it.
   return <FleetNeeds own={deps.sources}>{needs => <View style={{ flex: 1 }}>
-    <OverseerPanel theme={props.theme as Theme} compact={compact} o={overseerRowState(status, row, day?.line ? { ...day, line: withNeeds(day.line, needs, tr) } : null)} model={model} chat={false} needs={needs}
+    <OverseerPanel lead={lead} theme={props.theme as Theme} compact={compact} o={overseerRowState(status, row, day?.line ? { ...day, line: withNeeds(day.line, needs, tr) } : null)} model={model} chat={false} needs={needs}
       onRow={key => deps.openItem?.(key, { at: String(Date.now()) })}
       agentId={status?.agentId ?? null} agentModel={status?.model ?? null} restartWith={status?.restartWith ?? null} configured={status?.configured ?? null}
       deps={deps} navigation={props.navigation as never} />

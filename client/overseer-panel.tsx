@@ -8,7 +8,7 @@
 // covers it), and no workspace twice (shared/overseer-panel.ts whatsMoving).
 import { useText } from "./i18n";
 import { isInvite } from "../shared/source-setup";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRoutedRpc } from "./fleet";
@@ -45,6 +45,8 @@ type Nav = PluginScreenProps["navigation"];
 
 export type OverseerPanelProps = {
   theme: Theme; compact: boolean;
+  /** Drawn first in the panel's column: the Assistant's open asks (client/assistant-side.tsx, invariant 1150). */
+  lead?: ReactNode;
   /** Null: the Overseer is off; the panel shows the message and What's moving only. */
   o: OverseerRowState | null;
   /** Home's model: What's moving reads it. */
@@ -73,7 +75,7 @@ export type OverseerPanelProps = {
 const short = (summary: string) => summary.split(" · ").slice(1).join(" · ") || summary;
 
 export function OverseerPanel(props: OverseerPanelProps) {
-  const { theme, compact, o, model, catchUp = null, needs = 0, onRow, focus = 0, pending = null, agentId, agentModel, restartWith, configured, deps, navigation, onBack, opened = true, chat = true } = props;
+  const { theme, compact, o, model, catchUp = null, needs = 0, onRow, focus = 0, pending = null, agentId, agentModel, restartWith, configured, deps, navigation, onBack, opened = true, chat = true, lead = null } = props;
   const c = theme.colors; const t = text(c, compact);
   const toast = useToast();
   const hostLabel = useAssistantHostLabel();
@@ -210,7 +212,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
   if (side) return <View testID="follow-up-overseer-panel" onLayout={onLayout} style={{ flex: 1, backgroundColor: c.surface0 }}>
     {header}
     <View style={{ flex: 1, flexDirection: "row", minHeight: 0 }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: pad, gap: 24, maxWidth: width >= 1700 ? Math.max(760, width - Math.min(560, Math.round(width * 0.42)) - 8) : 760, paddingBottom: 32 }}>{message}{moving}</ScrollView>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: pad, gap: 24, maxWidth: width >= 1700 ? Math.max(760, width - Math.min(560, Math.round(width * 0.42)) - 8) : 760, paddingBottom: 32 }}>{lead}{message}{moving}</ScrollView>
       {o && chat && <View style={{ width: setup ? Math.round(width * 0.56) : Math.min(560, Math.round(width * 0.42)), borderLeftWidth: 1, borderLeftColor: c.border }}>
         <DockedPane compact={false} scrollRef={convoScroll} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 12, paddingBottom: 24 }}
           dock={({ typingInContent }) => reply && !typingInContent && <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>{reply}</View>}>
@@ -227,6 +229,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
         <View style={{ gap: 12 }}>{convoTitle}{conversation}</View>
         {message && <Section theme={theme} compact={compact} title="Today so far" open={false}>{message}</Section>}
       </> : <>
+        {lead}
         {message}
         {moving}
         {o && chat && <View style={{ gap: 12, borderTopWidth: message ? 1 : 0, borderTopColor: c.border, paddingTop: message ? 16 : 0 }}>{convoTitle}{conversation}</View>}
