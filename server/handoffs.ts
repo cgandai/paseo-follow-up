@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "./atomic-write";
 import { handoffReport, type HandoffEvent, type HandoffOrigin } from "../shared/handoff";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * assistant-hands-big-work-to-a-workspace (docs/ai-roles.md#big-work-goes-to-a-workspace): the workspaces the Assistant
@@ -121,7 +122,7 @@ export class Handoffs {
   }
   private async save(s: HandoffsState): Promise<void> {
     const now = this.now();
-    s.handoffs = s.handoffs.filter(h => now - h.at < HANDOFFS_KEEP_MS).slice(-HANDOFFS_KEPT);
+    s.handoffs = s.handoffs.filter(h => cacheAge(now, h.at) < HANDOFFS_KEEP_MS).slice(-HANDOFFS_KEPT);
     await writeFileAtomic(join(this.o.directory, HANDOFFS_FILE), JSON.stringify(s), { mkdir: true });
   }
 }
