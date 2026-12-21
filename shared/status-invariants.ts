@@ -58,7 +58,7 @@ import { ISSUES, cardRemoval, withPendingIssues, withPendingRemovals } from "./o
 import { cardReplyKey, decisionDraftKey, draftsToDrop, emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
-import { questionText } from "./questions";
+import { questionText, repeatsTitle } from "./questions";
 import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout, questionColumns, MEASURE_PX, PANE_PX, WIDE_MIN, WIDE_READERS } from "./question-layout";
 import { refOf, prRef, refsIn } from "./forge";
 import { lazySchema } from "./lazy-schema";
@@ -334,10 +334,10 @@ export const INVARIANTS: Invariant[] = [
     why: "2026-12-21 (invariant 1160): a short needs_you decision's title is its question, so every card drew the same words twice, the title and then the body. The body leaves out a question that only says its title again; a question with more to say keeps every word.",
     check(w) {
       for (const q of w.questions) {
-        const body = questionText(q.question, q.links ?? [], q.title).text;
-        const same = q.question.trim().replace(/[.!?…:;,\s]+$/u, "").replace(/\s+/g, " ").toLowerCase() === q.title.trim().replace(/[.!?…:;,\s]+$/u, "").replace(/\s+/g, " ").toLowerCase();
-        if (same && body) return `${q.id}: its body repeats its title`;
-        if (!same && body !== questionText(q.question, q.links ?? []).text) return `${q.id}: its body lost words its title doesn't say`;
+        const repeats = repeatsTitle(q.question, q.title);
+        const body = questionText(q.question, q.links ?? [], repeats).text;
+        if (repeats && body) return `${q.id}: its body repeats its title`;
+        if (!repeats && body !== questionText(q.question, q.links ?? []).text) return `${q.id}: its body lost words its title doesn't say`;
       }
       return null;
     },

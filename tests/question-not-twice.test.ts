@@ -6,10 +6,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
-import { questionSchema, questionText, QUESTION_ASK_TITLE_MAX, type Question } from "../shared/questions";
+import { questionSchema, questionText, repeatsTitle, QUESTION_ASK_TITLE_MAX, type Question } from "../shared/questions";
 import { needsYouQuestions } from "../server/questions";
 import { clock, workspace } from "./fixtures";
 import { act, create, createElement, theme } from "./support/render";
+import { until } from "./support/until";
 
 type Node = { type: unknown; props: Record<string, any>; children?: unknown[] };
 const { QuestionBody } = await import("../client/questions");
@@ -27,7 +28,8 @@ async function words(q: Question, props: Record<string, unknown> = {}): Promise<
   const w = workspace({ questions: [q] });
   let r!: { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
   const orig = console.error; console.error = () => {};
-  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(QuestionBody, { workspace: w, question: q, theme, now: clock, compact: false, ...props }))); await new Promise(res => setTimeout(res, 20)); }); }
+  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(QuestionBody, { workspace: w, question: q, theme, now: clock, compact: false, ...props }))); });
+    await until(() => r.root.findAll(n => typeof n.type === "string" && (n.children ?? []).includes("Today")).length > 0, "the card's options drawn"); }
   finally { console.error = orig; }
   const text = r.root.findAll(n => typeof n.type === "string").flatMap(n => (n.children ?? []).filter(x => typeof x === "string")).join("\n");
   act(() => r.unmount());
@@ -37,7 +39,7 @@ async function words(q: Question, props: Record<string, unknown> = {}): Promise<
 test("1160: a needs_you decision's short question is its title, and the body doesn't say it again", async () => {
   const q = made(SHORT);
   assert.equal(q.title, SHORT, "the root cause: the title is the question");
-  assert.equal(questionText(q.question, [], q.title).text, "", "the shared body text leaves it out");
+  assert.equal(questionText(q.question, [], repeatsTitle(q.question, q.title)).text, "", "the shared body text leaves it out");
   assert.ok(!(await words(q)).includes(SHORT), "the card under its title draws it once (the host's title)");
 });
 
@@ -49,12 +51,13 @@ test("1160: a host that draws no title keeps the question as the body", async ()
 test("1160: a long question, cut for its title, still reads whole in the body", async () => {
   const q = made(LONG);
   assert.ok(q.title.length <= QUESTION_ASK_TITLE_MAX + 1 && q.title !== q.question);
-  assert.equal(questionText(q.question, [], q.title).text, q.question);
+  assert.equal(questionText(q.question, [], repeatsTitle(q.question, q.title)).text, q.question);
   assert.ok((await words(q)).includes(LONG.slice(0, 60)));
 });
 
 test("1160: a question that says more than its title keeps every word", () => {
   const q = questionSchema.parse({ id: "Q2", title: "Which cache?", question: "Which cache should the importer use?", askedBy: "main-agent", askedAt: new Date(clock).toISOString(), mode: "stop", options: [{ letter: "A", label: "In memory" }] });
-  assert.equal(questionText(q.question, [], q.title).text, q.question);
-  assert.equal(questionText("Which cache?", [], "which cache").text, "", "case and a closing mark don't make it different");
+  assert.equal(questionText(q.question, [], repeatsTitle(q.question, q.title)).text, q.question);
+  assert.ok(repeatsTitle("Which cache?", "which cache"), "case and a closing mark don't make it different");
+  assert.ok(repeatsTitle("Ship  it\u2026", "ship it"), "nor spacing or a closing ellipsis");
 });
