@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { MutationObserver, QueryClient } from "@tanstack/react-query";
+import { MutationObserver } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 import { settingMutation } from "../client/setting-mutation";
 import { applyFollowChange, autoSendWrites, mergeFollowWrites } from "../shared/onboarding";
 import { setFollowSettingsRpc } from "../shared/contracts";
@@ -16,7 +17,7 @@ type Deferred<T> = { promise: Promise<T>; resolve: (v: T) => void; reject: (e: u
 const deferred = <T>(): Deferred<T> => { let resolve!: (v: T) => void, reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 
 function harness() {
-  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const cache = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   cache.setQueryData<View>(key, { on: false, n: 0 });
   const said: string[] = []; const writes: { input: boolean; d: Deferred<View> }[] = [];
   let reads = 0;
