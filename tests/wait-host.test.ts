@@ -11,10 +11,12 @@ import type { PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import { Wait, WAIT_TOOLS, waitStatus } from "../server/wait";
 import { hostFeature } from "../server/host-features";
 import { backgroundWorkInstruction, waitInstruction } from "../shared/agent-text.mjs";
-import { WAIT_HINT, WAIT_HOST_HINT, WAIT_HOST_NOTE, WAIT_HOST_TITLE, WAIT_TITLE, waitNote, waitSwitchCopy } from "../shared/wait";
+import { english } from "../shared/i18n";
+import { WAIT_HINT, WAIT_HOST_NOTE, WAIT_HOST_TITLE, WAIT_TITLE, waitNote, waitSwitchCopy } from "../shared/wait";
 import { shipped } from "./support/shipped";
 import { rm, fileTempDir } from "./support/store-temp-dir";
 import { hookEnv } from "./support/hook-env";
+const WAIT_HOST_HINT = english("settings.hints.waitHost");
 /** Paseo 0.16 requires `metadata` on hook agents and session requests; spread, so 0.15's types accept it too. */
 const withMetadata = { metadata: {} };
 /** Paseo 0.21 reports what each open supports; older hosts leave it out (the plugin then falls back to its provider list). */

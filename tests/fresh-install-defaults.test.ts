@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { displayPreferences, rankerEnabled } from "../shared/display";
+import { english } from "../shared/i18n";
 
 const src = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -33,10 +34,10 @@ test("every reader goes through rankerEnabled with the install kind: the ranker,
 });
 
 test("Ask agents to state what they need stays on by default, and both surfaces say what it costs since #495", async () => {
-  const { BRIEF_NUDGE_HINT } = await import("../shared/display");
+  const BRIEF_NUDGE_HINT = english("settings.hints.briefNudge");
   assert.equal(displayPreferences.schema.parse({}).enable_brief_nudge !== false, true, "on unless turned off");
-  // Settings gives the whole hint; setup one sentence with its cost (BRIEF_NUDGE_SETUP_HINT), each from shared/display.ts.
-  for (const [f, hint] of [["client/display.tsx", "BRIEF_NUDGE_HINT"], ["client/onboarding.tsx", "BRIEF_NUDGE_SETUP_HINT"]]) {
+  // Settings gives the whole hint (settings.hints.briefNudge, shared/text/settings.ts); setup one sentence with its cost (BRIEF_NUDGE_SETUP_HINT).
+  for (const [f, hint] of [["client/display.tsx", String.raw`tr\("settings\.hints\.briefNudge"\)`], ["client/onboarding.tsx", "BRIEF_NUDGE_SETUP_HINT"]]) {
     const ui = await src(f);
     const label = f === "client/display.tsx" ? String.raw`label=\{tr\("settings\.agents\.askAgentsToSayWhatTheyNeed"\)\}` : 'label="Ask agents to say what they need"';
     assert.match(ui, new RegExp(`${label}[^\\n]*\\n?[^\\n]*hint=\\{${hint}\\}`), `${f}: the one copy`);

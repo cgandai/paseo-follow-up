@@ -27,8 +27,10 @@ const settingsIndex = await import("./settings-index.mjs").catch(() => null);
 {
   let built = null;
   if (settingsIndex) try { built = settingsIndex.buildSettingsIndex(); } catch (error) { if (error?.code !== "MODULE_NOT_FOUND") throw error; }
-  if (built) writeFileAtomicSync(fileURLToPath(at(settingsIndex.OUT)), settingsIndex.renderSettingsIndex(built));
-  else needs("shared/settings-index.mjs", "the TypeScript 5 parser (a dev dependency)");
+  if (built) {
+    writeFileAtomicSync(fileURLToPath(at(settingsIndex.OUT)), settingsIndex.renderSettingsIndex(built));
+    writeFileAtomicSync(fileURLToPath(at(settingsIndex.HINTS_OUT)), settingsIndex.renderSettingsHints(built));
+  } else { needs("shared/settings-index.mjs", "the TypeScript 5 parser (a dev dependency)"); needs("shared/settings-hints.mjs", "the TypeScript 5 parser (a dev dependency)"); }
 }
 // The list schemas' fingerprint (scripts/list-fingerprint.ts, invariant 908): needs tsx, a dev dependency, so an install
 // from the npm package (which ships shared/list-fingerprint.ts already built) skips it.

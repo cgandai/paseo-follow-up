@@ -4,6 +4,7 @@
  * there is no Send to (2026-12-05: nobody needs to pick an agent for a report).
  */
 import { ABOUT_LINE, placeLine as kitPlaceLine } from "./report-issue-sheet/index";
+import { english } from "./i18n";
 
 /*
  * The sheet's words, the workspace title and the report's subject are the kit's (shared/report-issue-sheet/, vendored
@@ -24,8 +25,7 @@ export const sentLine = (to: string | null) => to
   ? `Its agent asks you anything it needs in Needs you, then sends it to ${to} as a private task. The workspace archives itself when it's done.`
   : "Its agent asks you anything it needs in Needs you, then shows you the issue there. It files only after your yes, and the workspace archives itself when it's done.";
 /** Settings → General → Help's Report an issue hint (the GitHub one first: Settings search indexes it). */
-export const REPORT_HINT = "Or an idea or feedback. An agent writes it up and shows you the issue before filing it.";
-export const reportHint = (to: string | null) => !to ? REPORT_HINT : `Or an idea or feedback. An agent writes it up and sends it to ${to} as a private task.`;
+export const reportHint = (to: string | null) => !to ? english("settings.hints.report") : english("settings.hints.reportTo", { to });
 /**
  * The subject chip's line. A GitHub issue gets only the subject's counts and states (invariant 154); a local report
  * carries its whole local view, since nothing leaves the machine.

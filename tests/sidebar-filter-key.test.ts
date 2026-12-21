@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFilterStep, createSearchFocus, type FilterStepField, type FocusField } from "../shared/search-focus";
-import { filterAgainLine, filterChipTitle, homeSearchChipTitle, searchShortcutHint } from "../shared/search-key";
+import { filterAgainLine, filterChipTitle, homeSearchChipTitle } from "../shared/search-key";
+import { english } from "../shared/i18n";
+const searchShortcutHint = english("settings.hints.searchShortcut");
 
 /**
  * the-search-key-tries-the-sidebar-filter-first (2026-12-01, the developer chose it and asked: "This should be clear to
@@ -89,5 +91,5 @@ test("wired: the key asks the filter step first, the sidebar registers its filte
   assert.match(chrome, /filterChipTitle\(/);
   assert.match(chrome, /useFilterStepField\(/);
   const display = await readFile(join(root, "client/display.tsx"), "utf8");
-  assert.match(display, /searchShortcutHint/);
+  assert.match(display, /settings\.hints\.searchShortcut/);
 });

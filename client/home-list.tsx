@@ -11,7 +11,7 @@ import { scaleSize, useTypeScale } from "./type-scale";
 import { OVERSEER_TITLE } from "../shared/overseer";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
 import { firstDrawRows } from "../shared/first-paint";
-import {type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, boxesWithin, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, titleMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, holdsCss, metaChips, railChips, railHolds, railKeeps, runningMark, type RailChip, IMPORTANT_STAR} from "../shared/home";
+import {type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, boxesWithin, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, holdReserve, morePx, type RowParts, titleFloorCss, titleMaxCss, wordMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, holdsCss, metaChips, railChips, railHolds, railKeeps, runningMark, type RailChip, IMPORTANT_STAR} from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow } from "./home-chrome";
 import { PriorityLine } from "./priority-line";
@@ -457,10 +457,10 @@ const RowTime = memo(function RowTime({ s, c, size, top = 0 }: { s: Workstream; 
  * the rail says "+N" for it (measured from the chips' laid-out boxes, `hiddenChips`). Never a sliver. Guarded by
  * `scripts/screenshots.mjs --only rowchips` and tests/row-chips.test.ts.
  */
-/** The rail's least width once it says "+N": the gap and the count whole, so it never runs onto the time. */
-const morePx = (n: number): number => 6 + 8 * (1 + String(n).length) + 2;
 const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0, words = "" }: { s: Workstream; c: Colors; /** An Older row: chips at 60 %, like its glyph. */ dim?: boolean; /** The row's reserve beside the rail (`rowReserve`, no hold): the hold never takes it. */ reserve?: number; /** What the row draws beside the rail (title, line, word, mark): a change re-measures and resets the fit latch (a-fit-never-flips). */ words?: string }) {
   chipRails++;
+  // "+N" keeps its width at the surface's Interface size (the-time-outranks-every-floor).
+  const ratio = useTypeScale();
   const chips = railChips(s);
   // Laid-out sizes live in refs: a rail re-renders only when the set of chips it hides changes (invariant 200's cost).
   const width = useRef<number | null>(null);
@@ -494,13 +494,13 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0, words 
   const hidden = new Set(hiddenKey ? hiddenKey.split(",").map(Number) : []);
   // a-red-chip-never-folds (invariant 344): the rail never yields below its red chips, whole; the line gives way first.
   // On the web the hold caps at the room the row leaves (holdsCss): the time outranks it, and a row too narrow folds.
-  const holds = railHolds(s);
-  const more = hidden.size > 0 ? morePx(hidden.size) : 0;
+  const holds = railHolds(s, ratio);
+  const more = hidden.size > 0 ? morePx(hidden.size, ratio) : 0;
   const held = holds && Platform.OS === "web" ? holdsCss(holds, reserve) : holds;
   const least = (holds && Platform.OS === "web" ? (more ? `max(${more}px, ${held} + ${6 + more}px)` : held) : holds + (more ? (holds ? 6 : 0) + more : 0)) as unknown as number;
   // the-rail-starts-at-its-first-chip: its basis is its first chip, whole; spare room goes to the line first.
-  return <View ref={railEl as never} testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps(s), minWidth: least, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
-    <View ref={wrapEl as never} onLayout={e => { width.current = e.nativeEvent.layout.width; refit(); }} style={{ flexShrink: 1, minWidth: (held && Platform.OS === "web" ? `min(${holds}px, 100%)` : held) as unknown as number, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
+  return <View ref={railEl as never} testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps(s, ratio), minWidth: least, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
+    <View ref={wrapEl as never} onLayout={e => { width.current = e.nativeEvent.layout.width; refit(); }} style={{ flexShrink: 1, minWidth: (held && Platform.OS === "web" ? `min(${holds}px, 100% - ${more ? 6 + more : 0}px)` : held) as unknown as number, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
       {chips.map((ch, i) => <View key={ch.kind === "badge" ? ch.badge.text : "pr"} ref={(el: unknown) => { chipEls.current[i] = el; }} testID={hidden.has(i) ? "follow-up-row-chip-hidden" : undefined} onLayout={e => box(i, e.nativeEvent.layout)}
         style={{ opacity: hidden.has(i) ? 0 : 1 }} aria-hidden={hidden.has(i) || undefined}>
         {ch.kind === "badge" ? <BadgeView b={ch.badge} c={c} /> : <PrChipView s={s} c={c} />}
@@ -605,6 +605,8 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   const why = s.priority?.reason ? { reason: s.priority.reason, source: s.priority.source } : s.compass ? { reason: s.compass, source: { kind: "compass" as const, label: tr("home.row.sources") } } : null;
   // Send now: outlined (filled is only for what waits on the developer), and only where the server would take it.
   const sendNow = s.sendNow && onSendNow && !dense ? <SendNowButton s={s} theme={theme} touch={touch} onSendNow={onSendNow} /> : null;
+  // What sits beside a wide row's title, for the floors that give way in turn (the-time-outranks-every-floor).
+  const parts: RowParts = { word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow, read: !!readChip, holds: railHolds(rail, scale) };
   // A Later row says when it comes back on screen; the label also keeps how long it has waited.
   const wake = s.group === "later" && s.wakeAt ? wakeLabel({ until: s.wakeAt, at: s.at ?? new Date().toISOString() }, Date.now()) : "";
   const waited = s.group === "later" && s.at ? age(s.at, Date.now()) : "";
@@ -661,9 +663,9 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           title never flex-shrinks (beside Send now it does): its max-width is the room the rest of the row leaves
           (titleMaxCss), since any shrink factor loses it a pixel and an ellipsis. The line (100000) gives way before the
           rail (10000), and the running mark keeps its whole width until the row lacks room (markFloorCss). */}
-      <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: titleFloor(titleText, scale), maxWidth: Platform.OS === "web" ? titleMaxCss(titleText, titleRoom({ word: !via && leads(s.group) ? s.word : null, line: lineText(s, hit), mark: runningMark(s), rail: railChips(rail).length > 0, holds: railHolds(rail), sendNow: !!sendNow, read: !!readChip }, scale), scale) as unknown as number : "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
+      <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: Platform.OS === "web" ? titleFloorCss(titleText, parts, scale) as unknown as number : titleFloor(titleText, scale), maxWidth: Platform.OS === "web" ? titleMaxCss(titleText, titleRoom({ word: !via && leads(s.group) ? s.word : null, line: lineText(s, hit), mark: runningMark(s), rail: railChips(rail).length > 0, holds: railHolds(rail, scale), sendNow: !!sendNow, read: !!readChip }, scale), scale, parts) as unknown as number : "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
       {/* A Needs-you row's word (Permission, Question…) is why it's there: it keeps its place, the chips yield first. */}
-      {!via && s.word && leads(s.group) ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
+      {!via && s.word && leads(s.group) ? <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: Platform.OS === "web" ? wordMaxCss(s.word, titleText, parts, scale) as unknown as number : undefined, color, fontSize: 12 }}>{s.word}</Text> : null}
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so
           "Permission · Accept…" reads as one line, and the dot goes with the line when there's no room for it. */}
       {/* the-line-wins-the-width: the line starts at its own width up to LINE_KEEPS (never flex: 1's 0); chips past the
@@ -673,15 +675,15 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           beside blank line; spare room goes to the line first (flexGrow 1000). */}
       {/* Squeezed below LINE_SHOWS, the line shows nothing rather than a lone "·" or "· …": its words sit after a
           zero-width spacer in a one-line-high wrapping box, so they wrap onto the hidden second line instead. */}
-      <View testID="follow-up-row-line" style={{ flexGrow: 1000, flexShrink: 100000, flexBasis: lineBasis(lineText(s, hit), scale), maxWidth: lineWidth(lineText(s, hit), scale), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, holds: railHolds(rail), sendNow: !!sendNow, read: !!readChip }, scale), scale) as unknown as number : lineFloor(lineText(s, hit), scale), marginLeft: !via && s.word && leads(s.group) ? -10 : 0,
+      <View testID="follow-up-row-line" style={{ flexGrow: 1000, flexShrink: 100000, flexBasis: lineBasis(lineText(s, hit), scale), maxWidth: lineWidth(lineText(s, hit), scale), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, holds: railHolds(rail, scale), sendNow: !!sendNow, read: !!readChip }, scale), scale) as unknown as number : lineFloor(lineText(s, hit), scale), marginLeft: !via && s.word && leads(s.group) ? -10 : 0,
         flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start", height: lineBox, overflow: "hidden" }}>
         <View style={{ width: 0, height: lineBox }} />
         <Text ref={lineRef as never} numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: LINE_SHOWS, minWidth: LINE_SHOWS, lineHeight: 16, color: c.foregroundMuted, fontSize: 12 }}>
           {via ?? <>{s.word && leads(s.group) && s.line ? "\u00a0· " : ""}{line}</>}
         </Text>
       </View>
-      {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight reserve={rowReserve({ title: titleText, word: leads(s.group) ? s.word : null, mark: null, rail: railChips(rail).length > 0, holds: railHolds(rail), sendNow: !!sendNow, read: !!readChip }, scale)} />}
-      <ChipRail s={rail} c={c} dim={older} words={[titleText, lineText(s, hit), !via && leads(s.group) ? s.word : "", via ? "" : runningMark(s) ?? ""].join("\u0000")} reserve={rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: true, sendNow: !!sendNow, read: !!readChip }, scale)} />
+      {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight reserve={rowReserve({ title: titleText, word: leads(s.group) ? s.word : null, mark: null, rail: railChips(rail).length > 0, holds: railHolds(rail, scale), sendNow: !!sendNow, read: !!readChip }, scale)} />}
+      <ChipRail s={rail} c={c} dim={older} words={[titleText, lineText(s, hit), !via && leads(s.group) ? s.word : "", via ? "" : runningMark(s) ?? ""].join("\u0000")} reserve={holdReserve(titleText, parts, scale)} />
       {sendNow}
       {readChip && <ReadPill c={c} label={tr("home.row.markRead", { titleText: titleText })} onPress={() => onChip!(s, readChip)} />}
     </View>{detail?.meta && <View style={{ paddingRight: 40 }}><MetaLine d={detail} chips={[]} c={c} touch={false} dim={older} /></View>}
