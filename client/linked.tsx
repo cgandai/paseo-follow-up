@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { hoverTitle } from "./hover-title";
 import { usePrLinkSeam } from "./pr-link-seam";
 import { useOpenLink } from "./open-link";
 import { SpecCardChip } from "./spec-card-chip";
@@ -76,9 +77,8 @@ export function LinkedChip({ model, theme, compact, onPress }: { model: LinkedCh
   // 14 on both: at 12 the Linear mark's stripes blur into a blob.
   const mark = 14;
   const count = { color: c.foreground, fontSize: 12, lineHeight: 16, fontWeight: "600" as const, fontVariant: ["tabular-nums" as const] };
-  // The desktop tooltip: React Native Web drops `title` on a Pressable, so it goes on the DOM node itself.
-  const ref = useRef<View | null>(null);
-  useEffect(() => { if (Platform.OS === "web") (ref.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", model.tooltip); }, [model.tooltip]);
+  // Its hover label (hoverTitle, invariant 1009: drawn by Follow-up, never a native title).
+  const ref = useMemo(() => hoverTitle(model.tooltip).ref as never as Ref<View>, [model.tooltip]);
   return <Pressable ref={ref} accessibilityRole="button" accessibilityLabel={model.label} onPress={onPress} hitSlop={compact ? 4 : 6}
     style={state => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 36 : 24, paddingHorizontal: compact ? 10 : 8, borderRadius: 999, borderWidth: 1, borderColor: c.border,
       backgroundColor: state.pressed ? c.surface2 : hovered(state) ? c.surface1 : "transparent" })}>

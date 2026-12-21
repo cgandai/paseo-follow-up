@@ -219,6 +219,8 @@ export const setFollowSettingsRpc = defineRpc({ name: "follow.set-follow-setting
   activeWindowDays: z.number().int().min(1).max(60).optional(),
   maxAutoSends: z.number().int().min(1).max(10).optional(),
   workspace: z.object({ workspaceId: idSchema, follow: z.boolean().optional(), enable_auto_sends: z.boolean().optional() }).optional(),
+  /** Several workspaces' exceptions in one write (Settings' "Change N followed", setup's Auto-send): one store write, not N. */
+  workspaces: z.array(z.object({ workspaceId: idSchema, follow: z.boolean().optional(), enable_auto_sends: z.boolean().optional() })).max(SCALE.workspaces).optional(),
 })), output: followSettingsSchema });
 /** External priorities for Home's Priority sort (written by the set_priorities agent tool). */
 /**

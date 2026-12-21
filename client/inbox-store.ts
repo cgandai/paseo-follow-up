@@ -206,7 +206,12 @@ export function createInboxStore(client: PluginClientContext) {
         if (from && row) { restoring = new Map(restoring).set(agentId, { from, signedOffAt: row.signedOffAt }); shown = null; emit(); }
       }
       try { const out = await client.rpc(dismissRpc, { agentId, ...(undo ? { undo: true } : {}) }); if (undo) dismissedFrom.delete(agentId); return out; }
-      catch (error) { if (undo && restoring.has(agentId)) { restoring = new Map(restoring); restoring.delete(agentId); shown = null; emit(); } throw error; }
+      catch (error) {
+        if (undo && restoring.has(agentId)) { restoring = new Map(restoring); restoring.delete(agentId); shown = null; emit(); }
+        // an-ask-action-shows-at-the-click: a refused dismiss puts the row back as it was (the toast says why).
+        if (!undo && row && dismissedFrom.get(agentId) === row) { dismissedFrom.delete(agentId); patch([agentId], () => row); }
+        throw error;
+      }
       finally { refresh(); }
     },
 

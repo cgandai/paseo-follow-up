@@ -184,7 +184,9 @@ import { RenameService, RenameStore, renameDaemon } from "./server/rename";
 import { DispatchService, DispatchStore, type ActionChange, type DispatchPaseo, type DispatchProject } from "./server/dispatch";
 import { LinearIssues } from "./server/linear-issues";
 import { LinearQueue, LinearQueueStore } from "./server/linear-queue";
-import { learnedTeams } from "./shared/dispatch";
+import { HANDOFF_ACTION, learnedTeams } from "./shared/dispatch";
+import { Handoffs } from "./server/handoffs";
+import { workspaceLink } from "./shared/handoff";
 import { issueWorkspaces, sourceHolder } from "./shared/issue-workspace";
 import { currentSummary, usageAllows } from "./shared/about";
 import { RpcTiming } from "./server/rpc-timing";
@@ -241,7 +243,7 @@ import { AgentSettingsStore, enabledHarnesses, ProviderCatalog, type CatalogSour
 import { labelsFor, providerName, resolveRole, roleSummary, type AgentSettingsView } from "./shared/agent-settings";
 import type { LoadSignals } from "./shared/agent-load";
 import { OnboardingStore, ReadinessChecks, nativeAgentCount } from "./server/onboarding";
-import { type GhResult } from "./shared/onboarding";
+import { oneChangePerWorkspace, type GhResult } from "./shared/onboarding";
 import { execFile, spawn } from "node:child_process";
 import { compactHeap, watchMemory, writeHeartbeat } from "./server/memory";
 import { UpdatesStore } from "./server/updates";
@@ -663,6 +665,8 @@ export default function contribute(server: PluginServerContext) {
   const needsYouPath = (agentId: string) => join(directory, "hook-state", `needs-you-${agentId}.json`);
   const trackedMain = async (agentId: string) => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.mainAgentId === agentId) ?? null;
   let overseer: Overseer | null = null;
+  // The Assistant's handoffs (assistant-hands-big-work-to-a-workspace): built with the Assistant, below.
+  let handoffs: Handoffs | null = null;
   let ranker: Ranker | null = null;
   let linearQueue: LinearQueue | null = null;
   let morningBrief: MorningBrief | null = null;
@@ -1383,27 +1387,31 @@ export default function contribute(server: PluginServerContext) {
         .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)) };
   };
   handle(rpc.followSettingsRpc, async () => { await requireReady(); return followSettings(); });
-  handle(rpc.setFollowSettingsRpc, async ({ enable_follow_every, enable_auto_sends_default, activeWindowDays, maxAutoSends, workspace }) => {
+  handle(rpc.setFollowSettingsRpc, async ({ enable_follow_every, enable_auto_sends_default, activeWindowDays, maxAutoSends, workspace, workspaces }) => {
     await requireReady();
+    // One write for one workspace's exception or several (`workspaces`, Settings' "Change N followed").
+    const changes = oneChangePerWorkspace([...workspace ? [workspace] : [], ...workspaces ?? []]);
     await store.mutate(state => {
       if (activeWindowDays !== undefined) state.activeWindowDays = activeWindowDays;
       if (maxAutoSends !== undefined) state.maxAutoSends = maxAutoSends;
       if (enable_follow_every !== undefined) state.enable_follow_every = enable_follow_every;
       if (enable_auto_sends_default !== undefined) state.enable_auto_sends_default = enable_auto_sends_default;
-      if (!workspace) return;
-      const w = state.workspaces.find(w => w.id === workspace.workspaceId && !w.archived);
-      if (!w) throw new Error("This workspace is no longer available. Refresh settings.");
-      if (workspace.enable_auto_sends !== undefined) {
-        if (workspace.enable_auto_sends) turnAutoSendOn(w, Date.now()); else w.enable_auto_sends = false;
-        // An explicit choice replaces the migration's parking.
-        if (state.autoSendsParked) { state.autoSendsParked = state.autoSendsParked.filter(id => id !== w.id); if (!state.autoSendsParked.length) delete state.autoSendsParked; }
+      for (const workspace of changes) {
+        const w = state.workspaces.find(w => w.id === workspace.workspaceId && !w.archived);
+        if (!w) { if (changes.length === 1) throw new Error("This workspace is no longer available. Refresh settings."); continue; }
+        if (workspace.enable_auto_sends !== undefined) {
+          if (workspace.enable_auto_sends) turnAutoSendOn(w, Date.now()); else w.enable_auto_sends = false;
+          // An explicit choice replaces the migration's parking.
+          if (state.autoSendsParked) { state.autoSendsParked = state.autoSendsParked.filter(id => id !== w.id); if (!state.autoSendsParked.length) delete state.autoSendsParked; }
+        }
+        // Opting out stops following (discovery skips it); following again ends the opt-out below.
+        if (workspace.follow === false) { state.workspaceOptOuts = [...new Set([...state.workspaceOptOuts ?? [], w.id])]; w.enable_tracking = false; }
+        if (workspace.follow === true) state.workspaceOptOuts = (state.workspaceOptOuts ?? []).filter(id => id !== w.id);
       }
-      // Opting out stops following (discovery skips it); following again ends the opt-out below.
-      if (workspace.follow === false) { state.workspaceOptOuts = [...new Set([...state.workspaceOptOuts ?? [], w.id])]; w.enable_tracking = false; }
-      if (workspace.follow === true) state.workspaceOptOuts = (state.workspaceOptOuts ?? []).filter(id => id !== w.id);
     });
-    if (workspace?.follow === true) await engine.activate(workspace.workspaceId).catch(() => store.mutate(state => { const w = state.workspaces.find(w => w.id === workspace.workspaceId); if (w) w.enable_tracking = true; }));
-    void engine.nudge(workspace?.workspaceId);
+    // A failed activation still follows, unless the developer opted out meanwhile (a later Unfollow wins).
+    for (const workspace of changes) if (workspace.follow === true) await engine.activate(workspace.workspaceId).catch(() => store.mutate(state => { const w = state.workspaces.find(w => w.id === workspace.workspaceId); if (w && !state.workspaceOptOuts?.includes(w.id)) w.enable_tracking = true; }));
+    if (changes.length === 1) void engine.nudge(changes[0]!.workspaceId); else void engine.nudge(undefined);
     return followSettings();
   });
   // The agents tree's lines (sources 1-5): the store and the transcript tail on disk, stat-cached (server/agent-tree-lines.ts).
@@ -1693,6 +1701,8 @@ export default function contribute(server: PluginServerContext) {
     });
     // Asked while handling a question from Telegram: it goes there too (a-request-ends-where-it-started).
     if (asked.outcome !== "duplicate") void relayDecided?.(agentId, asked.workspaceId, [asked.question]);
+    // A workspace the Assistant handed work to: the Assistant hears of the ask, to point the developer at its card.
+    if (asked.outcome !== "duplicate") void handoffs?.asked(asked.workspaceId, [asked.question]).catch(() => undefined);
     return asked;
   });
   handle(rpc.recordAnswerRpc, async ({ agentId, id, choice, words }, { paseo }) => {
@@ -1868,7 +1878,13 @@ export default function contribute(server: PluginServerContext) {
     // Images go only with a send (Copy and Put in chat send nothing).
     return withImages(action === "send" || action === "resend" ? images : undefined, refs => engine.answer(workspaceId, questionId, choice, words, action, actorOf(context), refs, asked));
   });
-  handle(rpc.declareDoneRpc, async ({ agentId, summary }, { paseo }) => { await requireReady(); return engine.declareDone(agentId, summary, await callerWorkspaceId(agentId, paseo, false)); });
+  handle(rpc.declareDoneRpc, async ({ agentId, summary }, { paseo }) => {
+    await requireReady();
+    const result = await engine.declareDone(agentId, summary, await callerWorkspaceId(agentId, paseo, false));
+    // A Done that held, in a workspace the Assistant handed work to: the Assistant tells the developer where they asked.
+    if (!result.blockers.length && !result.unconfirmed.length && !result.alreadyDone) void handoffs?.done(result.workspace.id, summary || null).catch(() => undefined);
+    return result;
+  });
   handle(rpc.acknowledgeRpc, async ({ agentId, batchId, outcome, result, humanOnly, waitingOn }, { paseo }) => {
     await requireReady();
     const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
@@ -2663,7 +2679,19 @@ export default function contribute(server: PluginServerContext) {
     return { view: parseHomeView((settings as { home_view?: unknown }).home_view), facts: (id: string) => byId.get(id) };
   };
   const overseerOn = () => gate("overseer:run");
-  overseer = new Overseer({ directory, store, inbox,
+  handoffs = new Handoffs({
+    directory,
+    // To the live Assistant only: a handoff whose Assistant is gone is never a reason to start a new one.
+    tell: async (text, key) => {
+      const agentId = (await overseer?.state().catch(() => null))?.agentId;
+      if (!agentId) throw new Error("No Assistant to tell.");
+      await queue.enqueueOnce(key, messageItem(agentId, text, key));
+    },
+    link: async workspaceId => workspaceLink(await serverIdFrom(paseoHome)(), workspaceId),
+    name: async workspaceId => (await paseoWorkspaces()).find(w => w.id === workspaceId)?.name ?? "",
+    log: line => console.warn(`[follow-up] ${line}`),
+  });
+  overseer = new Overseer({ directory, store, inbox, handoffs,
     fleet: { elsewhere: () => oneHost() ? null : fleet.record()?.assistantLabel || fleet.record()?.assistantHost || null, merged: rows => fleet.merged(rows), hostOfAgent: id => fleet.hostOfAgent(id) as never, queue: (host, agentId, text, by) => fleet.queue(host, agentId, text, by), record: () => fleet.record(), queueDispatch: (host, input, text) => fleet.queueDispatch(host, input, text) }, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), renameProject: async (projectId, name) => { if (await withDaemon(async c => { if (typeof c.renameProject !== "function") return false; await c.renameProject(projectId, name); return true; })) gateway.directory.markDirty(); }, enqueue: (agentId, text, messageId, by, from) => enqueueMessage(agentId, text, messageId, by, [], from),
     // A relayed request (shared/relay.ts): recorded as a Your-questions request of an agent that has context_reply
     // (an-ask-goes-only-to-an-agent-that-can-answer-it); the Assistant enqueues the relay with the request's id.
@@ -3203,16 +3231,17 @@ export default function contribute(server: PluginServerContext) {
       },
     } : null,
     // The Overseer's own dispatch needs the developer's ask or approval, as start_workspace always did.
-    gate: async (actor, key) => {
+    gate: async (actor, key, actionId) => {
       if (actor.kind !== "agent" || !overseer) return null;
       const s = await overseer.state().catch(() => null);
       if (!s?.agentId || s.agentId !== actor.agentId || !api) return null;
-      return overseer.newWorkspaceGate(api as unknown as OverseerPaseo, key);
+      return overseer.newWorkspaceGate(api as unknown as OverseerPaseo, key, actionId === HANDOFF_ACTION);
     },
     afterCreate: async (record, source) => {
       if (!record.workspaceId) return;
       const ref = source.kind === "linear" ? source.key : source.url;
       if (ref) await linked.link(record.workspaceId, ref, { origin: "manual", by: record.by, title: source.title || null }).catch(() => undefined);
+      if (record.actionId === HANDOFF_ACTION) await handoffs?.created({ dispatchId: record.id, workspaceId: record.workspaceId, agentId: record.agentId }).catch(() => undefined);
     },
     onChange: () => feeds.home(),
     log: line => console.warn(`[follow-up] ${line}`),
@@ -4314,6 +4343,7 @@ export default function contribute(server: PluginServerContext) {
       });
       questionIds = linked.questionIds; createdIds = linked.createdIds; dismissed = linked.dismissed;
       if (linked.created.length) void relayDecided?.(agentId, tracked.id, linked.created);
+      if (linked.created.length) void handoffs?.asked(tracked.id, linked.created).catch(() => undefined);
       // one-ask-one-title: a brief that folds into its question is named by the question everywhere.
       call = { ...call, ask: linked.ask };
       // Invariant 302: an ask that only pointed at open questions is those questions, a decision like questions=[...].

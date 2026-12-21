@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { ActivityLink } from "./activity-link";
 import { DraftMark } from "./draft-mark";
 import { statusTip } from "../shared/pr-status-tip";
@@ -977,14 +977,13 @@ function Lead({ ctx, row, size }: { ctx: RowCtx; row: Row; size: number }) {
 
 /**
  * One status glyph (a-status-icon-says-what-it-is): its tip (`statusTip`: the icon's name, its state and the PR's counts)
- * is its hover title, its accessibility label and, on touch, a tap's toast. React Native Web drops `title` on a View,
- * so the title is set on the DOM node (as IconButton's tooltip does); before, the hover said nothing.
+ * is its hover label (hoverTitle, invariant 1009: drawn by Follow-up, never a native title), its accessibility label
+ * and, on touch, a tap's toast; before, the hover said nothing.
  */
 function GlyphIcon({ theme, g, p, me, touch = false, size = 14 }: { theme: Theme; g: Glyph; p: InboxPr; me?: readonly string[]; touch?: boolean; size?: number }) {
   const c = theme.colors; const t = useText();
   const tip = statusTip(g, p, me ?? [], t);
-  const node = useRef<View>(null);
-  useEffect(() => { if (Platform.OS === "web" && tip) (node.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", tip); }, [tip]);
+  const node = useMemo(() => hoverTitle(tip).ref as never as Ref<View>, [tip]);
   // A slot the forge didn't fill holds its place in the column and draws nothing, like any unknown on the page.
   if (g.unknown) return <View style={{ width: 20 }} />;
   const icon = <Icon name={GLYPH_ICON[g.kind] ?? "Minus"} size={size} color={g.kind === "none" ? withAlpha(c.foregroundMuted, 0.5) : toneInk(c, g.tone)} />;
