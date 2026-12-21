@@ -15,7 +15,7 @@ import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspa
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
 import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, pointedQuestions, TASK_DONE, taskCardsFor, taskNeed, turnQuestions, parseAnswerMessage, parseAnswersMessage } from "./questions";
-import { BRIEF_KINDS, BRIEF_STATES, askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
+import { BRIEF_KINDS, BRIEF_STATES, askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, stillAsked, selectsFirst, pickedCount, sendBar, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEvent, REASONS, reduce, subagentsOf, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary, type Pr } from "./model";
@@ -1096,6 +1096,29 @@ export const INVARIANTS: Invariant[] = [
       const after = briefStep(open, { type: "message", text: "Next task" }, at);
       if (after.appends.length || after.brief?.state !== "open" || after.brief.outcome) return `a message turned a done brief into ${after.brief?.state} "${after.brief?.outcome}"`;
       for (const state of ["answered", "superseded", "signed"] as const) if (!quietDone({ ...open, state, outcome: "You replied" } as Brief)) return `a ${state} done brief draws as a closed card`;
+      return null;
+    },
+  },
+  {
+    id: "an-answered-question-leaves-the-card",
+    why: "2026-12-21, the developer: a Needs-you card with two questions (\"0 of 2 picked\"); after sending an answer to question 1 only, question 1 stayed in the card and the header still read \"0 of 2 picked\". Each pick is answered as its own stored question, so the brief stays open while one is open, and the open card drew every decision and counted only its drafts. What an open card asks is stillAsked(): a decision with a recorded answer leaves it at once, by any path.",
+    check(_w, now) {
+      const at = new Date(now).toISOString();
+      const opts = [{ label: "First way" }, { label: "Second way" }];
+      const call = { ask: "Two calls on the rollout", kind: "decision" as const, decisions: [{ question: "Which store?", options: opts }, { question: "When?", options: opts }, { question: "Who reviews?", options: opts }] };
+      const ids = ["Q1", "Q2", "Q3"];
+      const open = briefStep(null, { type: "create", id: "brief:m", turnId: "t1", content: pickBrief({ agent: call }), flagged: true, seq: 1, questionIds: ids }, at).brief;
+      if (!open) return "a needs_you with three decisions made no brief";
+      const q = (id: string, answered: boolean) => ({ id, question: id, options: [{ letter: "A", label: "First way" }, { letter: "B", label: "Second way" }], answer: answered ? { choice: "A", words: null, at } : null, closed: null });
+      for (let answered = 1; answered < ids.length; answered++) {
+        const shown = shownBrief(open, { brief: open }, ids.map((id, i) => q(id, i < answered)) as never).brief;
+        if (shown.state !== "open") return `${answered} of ${ids.length} answered closed the card (${shown.state})`;
+        const left = stillAsked(shown);
+        if (left.decisions.some(d => d.chosen)) return `an answered question is still drawn on the open card (${answered} of ${ids.length} answered)`;
+        if (left.decisions.length !== ids.length - answered) return `the open card asks ${left.decisions.length}, not the ${ids.length - answered} left`;
+        if (selectsFirst(left) !== (ids.length - answered > 1)) return "a card with one question left still reads as a multi-question card";
+        if (pickedCount(left, { Q1: "A" }) !== 0 || sendBar(left, { Q1: "A" }).ready) return "a pick on an answered question still counts or sends";
+      }
       return null;
     },
   },

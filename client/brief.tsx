@@ -18,7 +18,7 @@ import { type PluginClientContext, type PluginTimelineItemProps } from "@getpase
 import { useRoutedRpc as useRpc } from "./fleet";
 import { deliveryStatus } from "../shared/queue";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
-import { wholeBrief, BRIEF_KIND, briefCardAsk, BRIEF_VERSION, askedDecisions, cardPicks, decisionQuestion, notedCount, pickedCount, briefSchema, collapsedLine, outcomeLabel, extrasFit, hasOriginal, nothingNeededLine, quietDone, isTight, pastRows, pastTone, selectsFirst, sendBar, shownBrief, pastAsk, liveBrief, newAnswerId, answeredOutcome, type Brief, type BriefDecision, type BriefMove } from "../shared/brief";
+import { wholeBrief, BRIEF_KIND, briefCardAsk, BRIEF_VERSION, askedDecisions, stillAsked, cardPicks, decisionQuestion, notedCount, pickedCount, briefSchema, collapsedLine, outcomeLabel, extrasFit, hasOriginal, nothingNeededLine, quietDone, isTight, pastRows, pastTone, selectsFirst, sendBar, shownBrief, pastAsk, liveBrief, newAnswerId, answeredOutcome, type Brief, type BriefDecision, type BriefMove } from "../shared/brief";
 import { needsYou } from "../shared/attention";
 import { age, briefOutlived } from "../shared/inbox";
 import { noReviewReposVersion, onNoReviewRepos } from "../shared/pr-workflow";
@@ -664,9 +664,12 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
 
   const tight = isTight(b, compact, height);
   const pad = compact ? 14 : 16;
-  const multi = selectsFirst(b);
+  // an-answered-question-leaves-the-card: a decision whose question is answered (a partial Send, another surface, the
+  // chat) leaves this open card at once; the count, the Send bar and a lone question left read only what still asks.
+  const open = stillAsked(b);
+  const multi = selectsFirst(open);
   // One open question behind a one-decision card: the question block answers it (one-question-block).
-  const asked = !multi && b.decisions.length === 1 && workspace && !doneQ ? (() => { const q = decisionQuestion(b, b.decisions[0].id, workspace.questions); return q && isOpen(q) && !isDoneOnly(q) ? q : null; })() : null;
+  const asked = !multi && open.decisions.length === 1 && workspace && !doneQ ? (() => { const q = decisionQuestion(b, open.decisions[0].id, workspace.questions); return q && isOpen(q) && !isDoneOnly(q) ? q : null; })() : null;
   // One answer path: a decision stored as an open question (the brief points at it) is answered as that question
   // (follow.answer-question), like the panel's, Home's and the pill's; the brief resolves once its questions settle
   // (briefQuestionsEvent). Only a decision with no tracked question goes through the brief's own action.
@@ -707,14 +710,15 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   };
   // A tap sends the letter, with the note when one is typed; a sent answer clears the card (clearCard).
   const sendOne = (key: string) => { const [decisionId, choice] = key.split(":"); void run(key, async answerId => { const sentAt = Date.now(); await answer(cardPicks({ [decisionId]: choice }, {}, notesOpen[decisionId] ? notes : {}), answerId); clearCard(b, where, sentAt); }); };
-  const sendable = ready(picks, words);
+  // A pick left on a decision that was answered elsewhere never goes out again (it would answer the whole brief).
+  const sendable = Object.fromEntries(Object.entries(ready(picks, words)).filter(([id]) => open.decisions.some(d => d.id === id)));
   const openNotes = Object.fromEntries(Object.entries(notes).filter(([id]) => notesOpen[id]));
   const sendAll = () => void run("answers", async answerId => { const sentAt = Date.now(); await answer(cardPicks(sendable, words, openNotes), answerId); clearCard(b, where, sentAt); });
   // The keyboard's Send: every pick on a multi-decision card, or a single card's Something else once it has words.
-  const otherId = !multi ? askedDecisions(b).find(d => isOther(picks[d.id]))?.id : undefined;
+  const otherId = !multi ? askedDecisions(open).find(d => isOther(picks[d.id]))?.id : undefined;
   // one-done-button: on an action card the keyboard sends Done (with its note), as the panel's card does.
   const doneMove = doneQ && !multi && !isOther(picks[doneQ.id]) && moves[0]?.kind === "done" ? moves[0] : null;
-  const keySend = multi ? (sendBar(b, sendable).ready ? () => sendAll() : null) : otherId && words[otherId]?.trim() ? () => sendOther(otherId) : doneMove ? () => press(doneMove) : null;
+  const keySend = multi ? (sendBar(open, sendable).ready ? () => sendAll() : null) : otherId && words[otherId]?.trim() ? () => sendOther(otherId) : doneMove ? () => press(doneMove) : null;
   // Invariant 280: every card that asks something and has no stored question behind it takes a Reply (a card about a
   // question answers it with Something else, or Reply instead on an action card). Sending it settles the card.
   const replies = !b.questionIds.length && !asked && !doneQ && b.source !== "permission" && !["done", "error", "paused", "permission"].includes(b.kind);
@@ -739,7 +743,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
           <Icon name={ICON[b.kind]} size={14} color={tone} />
           <Text style={{ color: acts ? attention : tone, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{acts && !bare ? tr("home.briefCardBody.needsYou2") : flaggedAct && !bare ? tr("home.briefCardBody.later") : word(b.kind)}</Text>
           {flaggedAct && !bare && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{word(b.kind)}</Text>}
-          {multi && <Text accessibilityLiveRegion="polite" style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{tr("home.briefCardBody.pickedCount", { picked: pickedCount(b, sendable), total: askedDecisions(b).length })}</Text>}
+          {multi && <Text accessibilityLiveRegion="polite" style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{tr("home.briefCardBody.pickedCount", { picked: pickedCount(open, sendable), total: askedDecisions(open).length })}</Text>}
           <View style={{ flex: 1 }} />
           {/* In Later the age would read as a second clock beside "Later until"; the pane header keeps it. */}
         {!snoozed && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{ageText}</Text>}
@@ -757,12 +761,12 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
       {/* one-question-block (invariant 206): a card about one open question draws the question block itself, the same
           component as the workspace view's Needs you, so the two look and behave the same and share one draft. */}
       {asked ? <QuestionBody workspace={workspace!} question={asked} theme={theme} compact={compact} inline dismissAt="host" openAgent={deps.openAgent} />
-        : <BriefBody b={b} c={c} compact={compact} tight={tight} embedded={embedded} height={height} mode={multi ? "select" : "send"} picks={picks}
+        : <BriefBody b={open} c={c} compact={compact} tight={tight} embedded={embedded} height={height} mode={multi ? "select" : "send"} picks={picks}
         onPick={(decisionId, letter) => { if (!busy) pick(decisionId, letter); }} busy={busy} onSend={sendOne}
         words={words} onWords={(decisionId, t) => setCardDraft(decisionId, { words: t })} onSendOther={sendOther}
         notes={notes} notesOpen={notesOpen} onNote={(decisionId, t) => setCardDraft(decisionId, { words: t })} onNoteOpen={(decisionId, open) => setCardDraft(decisionId, open ? { noteOpen: true } : { noteOpen: false, words: "" })} doneIds={doneQ ? [doneQ.id] : []} img={img} workspace={workspace} openAgent={deps.openAgent} />}
 
-      {multi && <SendBar b={b} picks={sendable} noted={notedCount(sendable, openNotes)} busy={busy} error={error} onSend={sendAll} c={c} compact={compact} />}
+      {multi && <SendBar b={open} picks={sendable} noted={notedCount(sendable, openNotes)} busy={busy} error={error} onSend={sendAll} c={c} compact={compact} />}
 
       {(moves.length > 0 || !!rerun) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, columnGap: 14 }}>
         {moves.map((m, i) => <Btn key={m.kind} shortcut={m === doneMove} label={moveLabel(m)} icon={moveIcon(m)} primary={i === 0 && !multi} disabled={moveOff(m)} onPress={() => press(m)} c={c} compact={compact} hint={moveHints(tr)[m.kind]} />)}
