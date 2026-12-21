@@ -40,10 +40,13 @@
 ## Root agents, subagents and roles
 
 - **Root vs subagent** (`server/workspace-agent.ts`, `isWorkspaceRoot`). A parent-agent label alone doesn't
-  identify a workspace subagent. When `paseo.parent-server-id` differs from the local daemon ID, the agent can
-  own its local workspace. Follow-up keeps the parent labels and leaves Paseo's completion subscriptions intact.
-  For a local parent or an absent server label, resolve the parent's workspace. Only a different workspace
-  qualifies. An unresolved local parent or an explicit host without a known local ID grants no new scope.
+  identify a workspace subagent. Look for the parent on this daemon first and compare workspaces: only a parent in a
+  different workspace makes the agent a root. When Paseo says the parent isn't here and `paseo.parent-server-id`
+  differs from the local daemon ID, the parent is on another host and the agent can own its local workspace
+  (`workspaceRootOrigin` says `remote`). Paseo writes that label on every `create_agent` launch, with the launching
+  host's ID, and it can go stale (a re-import under a local parent, a new daemon ID), so the label alone never makes a
+  local subagent a root. A failed lookup, an unresolved parent without a foreign label, or an unknown local ID grants
+  no new scope. Follow-up keeps the parent labels and leaves Paseo's completion subscriptions intact.
   Discovery, tool access and recovery handoff use this same check.
 - **Background agents** (`server/background-agents.ts`). On Paseo 0.16 another plugin can run a helper with
   `background: true` (no tab, no notifications, left out of Paseo's agent lists). Such an agent is never a root:
@@ -80,7 +83,7 @@ kinds:
 
 | Kind | When |
 | --- | --- |
-| `handover` | The recorded main is archived or gone, or has read "closed" for 30 minutes without a break (`MAIN_CLOSED_HANDOVER_MS`). A live root agent takes over: the one the developer wrote to last, then the newest (`successorMainAgent` in `server/daemon.ts`). |
+| `handover` | The recorded main is archived or gone, or has read "closed" for 30 minutes without a break (`MAIN_CLOSED_HANDOVER_MS`). A live root agent takes over: the one the developer wrote to last, then the newest (`successorMainAgent` in `server/daemon.ts`). One launched from another host takes over only from an archived or gone main. |
 | `handBack` | The original main reads live again before the successor did any main-agent work (`handBackMainAgent`). Main-agent work is any `MAIN_WORK` call (`markMainWork`). |
 | `developer` | "Make main agent" in the panel (`follow.control` with `mainAgentId`). |
 | `claim` | The `make_main_agent` tool (planned: the agent confirms its own dry run). It passes `requested: developer` when the developer asked, which is refused only while the main is mid-turn, and `requested: self` otherwise. `checkMainClaim` (`server/discovery.ts`) applies the rules: refused while the main is mid-turn; a self-claim also needs the main archived, gone or closed 30 min, or every open PR registered by the claimant and the main idle 24 h; a 30 min cooldown after any change; no reclaim within 2 h. |

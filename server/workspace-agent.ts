@@ -19,24 +19,35 @@ export type WorkspaceAgent = {
   background?: boolean;
 };
 
+/**
+ * Why an agent is a root: `local` (no parent, or a parent in another workspace here) or `remote` (its parent runs on
+ * another host). Null: not a root. The parent is looked for here first, because `paseo.parent-server-id` can be out of
+ * date: Paseo keeps it when it re-imports an agent under a new local parent, and a new daemon id makes every label
+ * foreign. So only a parent Paseo says isn't here counts as remote; a failed lookup grants nothing.
+ */
+export async function workspaceRootOrigin(
+  agent: WorkspaceAgent,
+  findParent: (id: string) => Promise<WorkspaceAgent | null | undefined>,
+): Promise<"local" | "remote" | null> {
+  if (!agent.workspaceId || agent.archivedAt || agent.background === true) return null;
+  const parentId = agent.labels["paseo.parent-agent-id"];
+  if (!parentId) return "local";
+  if (parentId === agent.id) return null;
+  let parent: WorkspaceAgent | null | undefined;
+  try { parent = await findParent(parentId); } catch { return null; }
+  if (parent && parent.id === parentId) return parent.workspaceId && parent.workspaceId !== agent.workspaceId ? "local" : null;
+  // Unknown parent membership does not grant a new ownership or tool scope, unless the parent is on another host:
+  // workspaces belong to a single daemon, so that parent cannot share this one.
+  const parentServerId = agent.labels["paseo.parent-server-id"]?.trim();
+  if (!parentServerId) return null;
+  const local = await localServerId();
+  return local && parentServerId !== local ? "remote" : null;
+}
+
 /** Parent labels record who launched an agent, including launches into another workspace. */
 export async function isWorkspaceRoot(
   agent: WorkspaceAgent,
   findParent: (id: string) => Promise<WorkspaceAgent | null | undefined>,
 ): Promise<boolean> {
-  if (!agent.workspaceId || agent.archivedAt || agent.background === true) return false;
-  const parentId = agent.labels["paseo.parent-agent-id"];
-  if (!parentId) return true;
-  if (parentId === agent.id) return false;
-  const parentServerId = agent.labels["paseo.parent-server-id"]?.trim();
-  if (parentServerId) {
-    const local = await localServerId();
-    if (!local) return false;
-    // Workspaces belong to a single daemon. A remote parent cannot share this workspace,
-    // even if its agent id happens to match a local agent.
-    if (parentServerId !== local) return true;
-  }
-  const parent = await findParent(parentId).catch(() => null);
-  // Unknown parent membership does not grant a new ownership or tool scope.
-  return !!parent && parent.id === parentId && !!parent.workspaceId && parent.workspaceId !== agent.workspaceId;
+  return await workspaceRootOrigin(agent, findParent) !== null;
 }

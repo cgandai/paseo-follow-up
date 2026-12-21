@@ -27,7 +27,7 @@ test("unknown, malformed and self parent references cannot grant root scope", as
   assert.equal(await isWorkspaceRoot(agent("self", "new-workspace", "self"), async () => caller), false);
 });
 
-test("only an explicit parent on another host establishes independent ownership without a lookup", async t => {
+test("only an explicit parent on another host establishes independent ownership", async t => {
   const home = await tempDir(t, "follow-remote-parent-");
   t.after(() => { delete process.env.PASEO_HOME; delete process.env.PASEO_SERVER_ID; });
   process.env.PASEO_HOME = home;
@@ -39,7 +39,7 @@ test("only an explicit parent on another host establishes independent ownership 
   assert.equal(await isWorkspaceRoot(remote, missing), false, "no local identity");
   await writeFile(join(home, "server-id"), "srv_local\n");
   assert.equal(await isWorkspaceRoot(remote, missing), true);
-  assert.equal(lookups, 0, "a remote parent cannot be resolved in the local directory");
+  assert.equal(lookups, 2, "each check looks for the parent here first: its server label can be out of date");
   assert.equal(await isWorkspaceRoot({ ...remote, background: true }, missing), false);
   assert.equal(await isWorkspaceRoot({ ...remote, archivedAt: "now" }, missing), false);
   assert.equal(await isWorkspaceRoot({ ...remote, workspaceId: null }, missing), false);
@@ -50,6 +50,20 @@ test("only an explicit parent on another host establishes independent ownership 
     assert.equal(await isWorkspaceRoot(local, async () => agent("creator", "new-workspace")), false);
     assert.equal(await isWorkspaceRoot(local, async () => agent("creator", "other-workspace")), true);
   }
+});
+
+test("a foreign server label never makes a local same-workspace subagent a root", async t => {
+  process.env.PASEO_SERVER_ID = "srv_local";
+  t.after(() => { delete process.env.PASEO_SERVER_ID; });
+  // Paseo keeps the old server label when it re-imports an agent under a local parent, and every label is foreign once
+  // the daemon's own id changes. The parent being here is what counts.
+  const child = agent("helper", "new-workspace", "main");
+  child.labels["paseo.parent-server-id"] = "srv_elsewhere";
+  assert.equal(await isWorkspaceRoot(child, async () => agent("main", "new-workspace")), false);
+  assert.equal(await isWorkspaceRoot(child, async () => ({ ...agent("main", "new-workspace"), archivedAt: "earlier" })), false);
+  assert.equal(await isWorkspaceRoot(child, async () => agent("main", "other-workspace")), true, "launched from another local workspace");
+  assert.equal(await isWorkspaceRoot(child, async () => { throw new Error("Daemon unavailable"); }), false, "a failed lookup is not an absent parent");
+  assert.equal(await isWorkspaceRoot(child, async () => null), true, "Paseo answered: no such agent here");
 });
 
 async function fixture(t: any, enableDefault = true, parentIndexed = true) {
@@ -68,7 +82,7 @@ async function fixture(t: any, enableDefault = true, parentIndexed = true) {
   const store = testStore(Store, directory);
   const state: State = { version: 1, workspaces: [], projectDefaults: { project: enableDefault } };
   await store.mutate(s => Object.assign(s, state));
-  return { gateway, store, state, created, parent, timelineCalls: () => timelineCalls, populate: () => { agents.push(created, agent("same-workspace-child", created.workspaceId!, created.id)); } };
+  return { gateway, store, state, created, parent, timelineCalls: () => timelineCalls, add: (...more: Agent[]) => { agents.push(...more); }, populate: () => { agents.push(created, agent("same-workspace-child", created.workspaceId!, created.id)); } };
 }
 test("workspace-first creation automatically tracks its later cross-workspace child as the local main", async t => {
   const f = await fixture(t);
@@ -120,4 +134,38 @@ test("discover a remote launch on first open and keep its local helpers out of t
   assert.equal(workspace.enable_tracking, true);
   assert.deepEqual(workspace.contributorAgentIds, []);
   assert.deepEqual(f.created.labels, { "paseo.parent-agent-id": "remote-owner", "paseo.parent-server-id": "srv_coordinator" });
+});
+
+const remoteLaunch = (id: string, workspaceId: string, createdAt: string): Agent => ({ ...agent(id, workspaceId, "coordinator"), createdAt, lastUserMessageAt: createdAt, labels: { "paseo.parent-agent-id": "coordinator", "paseo.parent-server-id": "srv_coordinator" } });
+async function occupied(t: any, mainStatus: Agent["status"]) {
+  process.env.PASEO_SERVER_ID = "srv_developer";
+  t.after(() => { delete process.env.PASEO_SERVER_ID; });
+  const f = await fixture(t, true, false);
+  const main = { ...agent("local-main", "new-workspace"), status: mainStatus };
+  f.add(main);
+  return { ...f, main, remote: remoteLaunch("remote-launch", "new-workspace", "2026-02-01T00:00:00Z") };
+}
+test("a remote launch into an occupied workspace joins as a contributor and never displaces the main agent", async t => {
+  const f = await occupied(t, "closed");
+  const start = Date.parse("2026-02-01T00:00:00Z");
+  applyDiscovery(f.state, await f.gateway.discover(f.state), start);
+  const [w] = f.state.workspaces;
+  assert.equal(w.mainAgentId, "local-main");
+  f.add(f.remote); await f.gateway.directory.agentCreated({ id: f.remote.id, workspaceId: w.id, provider: "fixture", cwd: "/", title: null });
+  // Idle agents unload, so the main reads closed for hours. That hands over to another local root, never to a remote launch.
+  w.mainClosedSince = new Date(start - 24 * 60 * 60_000).toISOString();
+  const rows = await f.gateway.discover(f.state);
+  assert.equal(rows[0].mainAgentId, "local-main"); assert.equal(rows[0].replacesMainAgentId, undefined);
+  applyDiscovery(f.state, rows, start);
+  assert.equal(w.mainAgentId, "local-main"); assert.deepEqual(w.contributorAgentIds, ["remote-launch"]);
+  // Once the main is archived somebody has to own the workspace.
+  f.main.archivedAt = "2026-02-02T00:00:00Z";
+  await f.gateway.directory.agentCreated({ id: f.main.id, workspaceId: w.id, provider: "fixture", cwd: "/", title: null });
+  assert.equal((await f.gateway.discover(f.state))[0].mainAgentId, "remote-launch");
+});
+test("a remote launch opening in a workspace not tracked yet leaves its first agent the main", async t => {
+  const f = await occupied(t, "idle");
+  const { id, workspaceId, cwd, provider, labels } = f.remote;
+  const rows = await f.gateway.discover(f.state, workspaceId!, undefined, { id, workspaceId: workspaceId!, cwd: cwd!, provider: provider!, labels });
+  assert.equal(rows[0].mainAgentId, "local-main"); assert.deepEqual(rows[0].contributorAgentIds, ["remote-launch"]);
 });
