@@ -328,11 +328,11 @@ export function phasedWindowStart(startMs, settleAts) {
   return Math.max(startMs, last + SETTLE_CLEAR_MS);
 }
 /** The settles a run of timed samples ({ at, mb }) shows: a sample SETTLE_DROP_MB under the highest of the ones before it. */
-export function settleDrops(timed) {
+export function settleDrops(timed, { samples = SETTLE_DROP_SAMPLES, apartMs = SETTLE_DROP_SAMPLES * 1e3 } = {}) {
   const out = [];
   for (let i = 1; i < timed.length; i++) {
-    const before = timed.slice(Math.max(0, i - SETTLE_DROP_SAMPLES), i).map(t => t.mb);
-    if (Math.max(...before) - timed[i].mb >= SETTLE_DROP_MB && !out.some(at => timed[i].at - at < SETTLE_DROP_SAMPLES * 1000)) out.push(timed[i].at);
+    const before = timed.slice(Math.max(0, i - samples), i).map(t => t.mb);
+    if (Math.max(...before) - timed[i].mb >= SETTLE_DROP_MB && !out.some(at => timed[i].at - at < apartMs)) out.push(timed[i].at);
   }
   return out;
 }
@@ -346,13 +346,23 @@ export function distinctSettles(ats) {
  * reducer runs a pair of full GCs (flag ALL_EXTERNAL_MEMORY, ~600 ms apart) that drop heapTotal and RssAnon 18-20 MB
  * together (RssFile and external flat: not a malloc trim), then the heap grows back over 2-3 minutes to 233-248 MB
  * (diag/idle-drops, scale-probe run 50725155134). A median over any window samples one phase of that, so the floor
- * after a memory-reducing full GC is read beside it: for each one in the idle phase (a settleDrops trigger or a
- * heartbeat settle, merged by distinctSettles), the median of FLOOR_SAMPLES samples from FLOOR_SETTLE_MS after it
+ * after a memory-reducing full GC is read beside it: for each one in the idle phase (floorGcAts: a drop in the
+ * samples or a heartbeat settle), the median of FLOOR_SAMPLES samples from FLOOR_SETTLE_MS after it
  * (regrowth starts 2.5-6 s after the drop). A GC too close to the phase's end for those samples gives none. No full GC
  * in the idle phase: no floor (null), never another quantity; scale-readings counts how often that happens.
  */
 export const FLOOR_SETTLE_MS = 1_000;
 export const FLOOR_SAMPLES = 4;
+/**
+ * The floor's full GCs, from the samples: a sample SETTLE_DROP_MB under the highest of the FLOOR_DROP_SAMPLES (10 s)
+ * before it, one per FLOOR_DROP_SAMPLES. settleDrops' 3 s look misses a reducer pair whose second GC comes late: job
+ * 156537833148 dropped 14.5 MB, then 5.8 MB 8.7 s later, and read no floor. Over 10 s the pair is one drop, found at
+ * its second step, so the floor is read after both. Plus the heartbeat's settles, merged by distinctSettles.
+ */
+export const FLOOR_DROP_SAMPLES = 20;
+export function floorGcAts(timed, beatSettleAts) {
+  return distinctSettles([...settleDrops(timed, { samples: FLOOR_DROP_SAMPLES, apartMs: FLOOR_DROP_SAMPLES * 500 }), ...beatSettleAts]);
+}
 /** The floor after each full GC (`gcAts`) in `timed` ({ at, mb }, 500 ms apart): [{ at, mb }], in time order. */
 export function idleGcFloors(timed, gcAts) {
   const out = [];

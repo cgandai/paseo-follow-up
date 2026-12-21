@@ -33,7 +33,7 @@ import { seedProgressRuns } from "./scale-progress.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { fakeGithub } from "./fake-github.mjs";
 import { scaleGh } from "./scale-github.mjs";
-import { budgetLine, ACK_READ_MS, distinctSettles, idleFloorMb, idleGcFloors, IDLE_EXTRA_WINDOWS, IDLE_SETTLE_WAIT_MS, idleSettleState, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState, idleFeedVerdict, idleWindowEvents } from "./scale-budget.mjs";
+import { budgetLine, ACK_READ_MS, distinctSettles, floorGcAts, idleFloorMb, idleGcFloors, IDLE_EXTRA_WINDOWS, IDLE_SETTLE_WAIT_MS, idleSettleState, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState, idleFeedVerdict, idleWindowEvents } from "./scale-budget.mjs";
 
 import { linkRuntimeDeps } from "./plugin-deps.mjs";
 import { deadline } from "./deadline.mjs";
@@ -472,10 +472,11 @@ try {
     const judgedFrom = !phased ? started : full ? windowFrom : Math.max(started, ended - IDLE_MS);
     const judged = idleSamples.filter((_, i) => sampleAts[i] >= judgedFrom);
     // idle-floor-after-a-full-gc (report-only): the floor after each memory-reducing full GC in the idle phase.
-    // The loop reads the heartbeat every 5 s, so a settle it wrote near the end is read once more here, for the floor only
-    // (the restarts and the phase keep the loop's settles).
+    // The floor's GCs (floorGcAts): the samples' own drops over 10 s, and the heartbeat's settles read once more here, so
+    // one written near the end counts (the loop reads it every 5 s; the restarts and the phase keep the loop's settles).
     const lateSettles = phased ? ((await beatMemory())?.settles ?? []).map(x => x.at) : [];
-    const idleFloors = phased ? idleGcFloors(idleSamples.map((mb, i) => ({ at: sampleAts[i], mb })), [...settleAts, ...lateSettles].filter(at => at >= started && at <= ended)) : [];
+    const idleTimed = idleSamples.map((mb, i) => ({ at: sampleAts[i], mb }));
+    const idleFloors = phased ? idleGcFloors(idleTimed, floorGcAts(idleTimed, lateSettles.filter(at => at >= started && at <= ended))) : [];
     const idleRestarts = phased ? distinctSettles([...settleAts]).filter(at => at + SETTLE_CLEAR_MS > started && at <= ended).length : 0;
     const requests = ratePerMinute(requestsBefore, counter.snapshot(), "follow-up-worker", Date.now() - started);
     feedAbort.abort(); if (typeof offFeed === "function") offFeed();

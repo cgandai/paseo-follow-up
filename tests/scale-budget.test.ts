@@ -1008,6 +1008,16 @@ test("idle-floor-after-a-full-gc: the floor is the median of FLOOR_SAMPLES sampl
   assert.equal(idleFloorMb(idleGcFloors(two, [20_000, 22_000, 80_000])), 215);
   // A GC too close to the idle phase's end for FLOOR_SAMPLES samples after the delay gives none.
   assert.deepEqual(idleGcFloors(saw(234, 117_500, 21, 120_000), [117_500]), []);
+  // floorGcAts: a reducer pair whose second GC comes 8.5 s late (-15 MB, then -6 MB) is one GC, found at its second
+  // step, so the floor is read after both; settleDrops' 3 s look sees neither step.
+  const { floorGcAts, FLOOR_DROP_SAMPLES } = await import("../scripts/scale-budget.mjs");
+  assert.equal(FLOOR_DROP_SAMPLES, 20);
+  const split = Array.from({ length: 160 }, (_, i) => ({ at: i * 500, mb: i * 500 < 50_000 ? 237 : i * 500 < 58_500 ? 222 : 216 }));
+  assert.deepEqual(settleDrops(split), []);
+  assert.deepEqual(floorGcAts(split, []), [58_500]);
+  assert.equal(idleFloorMb(idleGcFloors(split, floorGcAts(split, []))), 216);
+  // A heartbeat settle and the drop the samples show 2 s later are one GC; one per 10 s from the samples.
+  assert.deepEqual(floorGcAts(timed, [39_000]), [39_000]);
   // No full GC in the idle phase: no floor, never the median or a minimum instead.
   assert.deepEqual(idleGcFloors(saw(234, 200_000, 21, 120_000), []), []);
   assert.equal(idleFloorMb([]), null);
