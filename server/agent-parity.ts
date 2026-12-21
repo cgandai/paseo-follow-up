@@ -1,3 +1,4 @@
+import { SCALE } from "../shared/scale";
 import { treeForAgent } from "../shared/agent-tree";
 import { JOB_IDS } from "../shared/activity-page";
 import { TURN_ON_TARGETS } from "../shared/tools-off";
@@ -102,7 +103,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
       ready: out.workspaces.filter(w => w.readyToArchive).slice(0, 200).map(w => ({ workspaceId: w.workspaceId, title: w.title, ...(w.done ? { done: true } : {}) })),
       stays: out.workspaces.filter(w => !w.readyToArchive).slice(0, 200).map(w => ({ workspaceId: w.workspaceId, title: w.title, why: w.line })) }) },
   { name: "archive_finished", rpc: "follow.archive-finished", kind: "planned", before: { rpc: "follow.finish-status" },
-    input: z.strictObject({ workspaceIds: z.array(id).min(1).max(500).optional(), ...confirm }), toRpc: a => a.workspaceIds ? { workspaceIds: a.workspaceIds } : {} },
+    input: z.strictObject({ workspaceIds: z.array(id).min(1).max(SCALE.workspaces).optional(), ...confirm }), toRpc: a => a.workspaceIds ? { workspaceIds: a.workspaceIds } : {} },
   { name: "project_settings", rpc: "follow.project-settings", kind: "read", input: none },
   { name: "set_project_tracking", rpc: "follow.set-project-tracking", kind: "planned", before: { rpc: "follow.project-settings" },
     input: z.strictObject({ projectId: id.optional(), enable_default_tracking: z.boolean().optional(), ...confirm }) },

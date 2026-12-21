@@ -3,8 +3,11 @@
    sends Paseo's own archive request (`workspaces.archive`, the one Paseo's sidebar and agents' `archive_workspace`
    send) and only from its confirm step, whose lines say what Paseo's archive does: agents stop, terminals close, a
    worktree Paseo owns is deleted, uncommitted changes in it are lost (named as possible while its git status is
-   unread), unpushed commits stay on the branch, and Paseo can restore it (`archiveConfirm`). No timer, rule or
-   tool archives merged or done work. The only other archive calls undo a workspace Follow-up itself just created
+   unread), unpushed commits stay on the branch, and Paseo can restore it (`archiveConfirm`). Ready to archive's
+   Archive N (Home) archives the finished and Done rows it lists after one confirm in the same words, and an agent's
+   `archive_finished` does the same only as a confirmed plan on the developer's ask (`follow.archive-finished`, never
+   forced: invariant 1148.3). No timer or rule archives merged or done work (2026-12-21, Q363: auto-archive comes only
+   as a setting the developer turns on). The only other archive calls undo a workspace Follow-up itself just created
    (Report an issue's and New's rollback, New's Undo), and close a report workspace Follow-up opened for one report
    once that report is filed, cancelled or failed (`ReportWorkspaces`, `server/report-send.ts`: after its agent's turn
    ends, once, or when the developer dismissed its question; it has no other work in it, and Paseo can restore it). Guarded by `tests/archive-on-click.test.ts` (every archive call

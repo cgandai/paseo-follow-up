@@ -111,6 +111,10 @@ Answer a question right from its row, with a few seconds to Undo. When an agent 
 paste it into its row: it's saved to a file on the agent's machine, and the agent only gets the path. A command an
 agent asks you to run has Copy and Open in terminal, which types it into a terminal tab for you to check and run.
 
+Finished work leaves on its own terms: once every PR merged or closed, no agent is at work, nothing is armed or
+unanswered and git holds nothing unsaved, a workspace reads Finished and joins Ready to archive, where Archive N
+clears them all after one confirm without waking any agent. Every other idle row says in one line what keeps it.
+
 Your other Paseo plugins can put what they need from you in Needs you too, one row each with a button that fixes it.
 Using the Progress plugin? Its runs show on the agent's line, and its questions and stuck tickets land in Needs you,
 answerable right there.
