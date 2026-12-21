@@ -16,7 +16,7 @@ import { workspaceBusy } from "../shared/agent-load";
 import { useText } from "./i18n";
 import { lazySchema } from "../shared/lazy-schema";
 import { confirmRemoval, dropRemoval, hideNow, pendingRemovals, removalStoreKey, settleRemovals, subscribePendingRemovals } from "./pending-removals";
-import { ARCHIVED, archivingIds, settledArchives, withoutArchiving } from "../shared/optimistic-removals";
+import { ARCHIVED, archivingIds, ownedArchives, settledArchives, withoutArchiving } from "../shared/optimistic-removals";
 
 /** What a kept Paseo row must have to draw; the rest is the row as it was kept (shared/home.ts PaseoWorkspaceLite). */
 const keptLite = lazySchema(() => z.array(z.object({ id: z.string(), name: z.string() }).passthrough()));
@@ -292,8 +292,17 @@ export function useHomeModel(sources: HomeSources): HomeModel {
   const t = useText();
   // an-archive-hides-the-row-at-once (invariant 1139): a workspace being archived is gone from the model's inputs.
   const archived = archivingIds(useSyncExternalStore(subscribePendingRemovals, pendingRemovals, pendingRemovals));
-  // Settled once Paseo confirmed and both copies dropped it (read from the stores, never the filtered inputs).
-  useEffect(() => { if (archived.size) { const gone = settledArchives(pendingRemovals(), live.all(), paseo); if (gone.length) settleRemovals(gone); } }, [archived, live, paseo, b, c]);
+  // Settled once Paseo confirmed and every copy these sources hold dropped it (read from the stores, never the
+  // filtered inputs). Only an archive these sources had a copy of: a host's own model never releases the fleet's hide.
+  const owned = useRef(new Set<string>());
+  useEffect(() => {
+    for (const id of owned.current) if (!archived.has(id)) owned.current.delete(id);
+    if (!archived.size) return;
+    const copies = { rows: inbox.rows(), tracked: live.all(), paseo };
+    for (const id of ownedArchives(archived, copies)) owned.current.add(id);
+    const gone = settledArchives(pendingRemovals(), copies, owned.current);
+    if (gone.length) settleRemovals(gone);
+  }, [archived, inbox, live, paseo, a, b, c]);
   const deps = [inbox, live, paseo, extras, a, b, c, now, sort, priorities, overseer, hold, raised, compass, questions, agentActivity, t, archived];
   return useMemo(() => sharedHome(deps, () => {
     const { rows, tracked, paseo: workspaces } = withoutArchiving({ rows: inbox.rows(), tracked: live.all(), paseo: paseo.all() }, archived);
