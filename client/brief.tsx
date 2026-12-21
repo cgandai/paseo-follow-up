@@ -68,6 +68,11 @@ export type BriefDeps = {
   openAgent(agentId: string): void;
   /** The workspace's list form (shared/list.ts); the PR sheet reads the full one itself. */
   workspace(id: string): ListWorkspace | undefined;
+  /**
+   * The store `workspace` reads, so the card draws again when its workspace changes (an-answered-question-leaves-the-card):
+   * a question answered elsewhere leaves the card even on a page that shows only the chat.
+   */
+  live?: { subscribe(listener: () => void): () => void; version(): number };
   /** The agent's Needs-you inbox row, so a card knows whether its brief is an ask (briefAsks). */
   row?(agentId: string): { needs?: unknown; status?: string; turnStartedAt?: string | null } | null;
   /** Opens Follow-up's panel for a workspace whose record this client hasn't loaded yet. */
@@ -79,6 +84,8 @@ export type BriefDeps = {
   holdAnswered?(agentId: string): () => void;
 };
 
+const noLive = () => () => undefined;
+const noVersion = () => 0;
 const mono = () => (Platform.OS === "ios" ? "Menlo" : "ui-monospace, SFMono-Regular, Menlo, monospace");
 /** Kinds the developer has to act on wear the attention tone; a plain finish and the fallback stay neutral. */
 const ACTS: Brief["kind"][] = ["decision", "action", "review", "reviewers", "permission", "paused", "error"];
@@ -449,6 +456,9 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const readBrief = useRpc(inboxBriefRpc);
   const cache = useQueryClient();
   const live = useQuery({ queryKey: liveBriefKey(agentId), queryFn: () => readBrief({ agentId }), enabled: row.state === "open" && !!agentId, refetchInterval: LIVE_BRIEF_POLL_MS, staleTime: 5_000 });
+  // an-answered-question-leaves-the-card: subscribed, so a question answered on another surface, by an agent or before
+  // this page loaded (the list lands after the first frame) leaves the card without anything else redrawing it.
+  useSyncExternalStore(deps.live?.subscribe ?? noLive, deps.live?.version ?? noVersion, deps.live?.version ?? noVersion);
   const workspace = row.workspaceId ? deps.workspace(row.workspaceId) : undefined;
   const merges = useMergeButtons(workspace);
   const asks = useReviewerButtons(workspace);

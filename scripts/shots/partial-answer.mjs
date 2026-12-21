@@ -71,7 +71,12 @@ async function shots({ shoot, seeded, call }) {
     await sideways(page, "chat");
   }, { noWide: true });
   // 3. After the send, on the other surfaces and themes: the chat dark, Home's pane on a phone.
-  await shoot(name("sent-dark"), TALL, "dark", async page => { await answerQ1(); await chat(page); });
+  await shoot(name("sent-dark"), TALL, "dark", async page => {
+    await answerQ1(); await chat(page);
+    // Answered before the page loaded: question 1 leaves the card once the list lands (the card follows the store).
+    await until("question 1 leaves the card", async () => !(await card(page).getByText(Q1, { exact: true }).filter({ visible: true }).count()));
+    await page.waitForTimeout(800);
+  });
   for (const theme of ["light", "dark"]) {
     await shoot(name(`sent-phone-${theme}`), { ...PHONE, height: 1100 }, theme, async page => {
       await answerQ1(); await openHome(page); await page.setViewportSize({ ...PHONE, height: 1100 }); await openHomeRow(page, TITLE);

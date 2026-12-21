@@ -97,3 +97,18 @@ test("an image pasted on the two-question card stays with the last question when
   // The block mounts again after a carry, so it reads the images it was given.
   assert.match(source, /<QuestionBody key=\{`carried-\$\{carried\}`\}/);
 });
+
+test("the card follows its workspace's store, so an answer from elsewhere leaves it on a chat-only page", () => {
+  // Found on #1140 (harness, 2026-12-21): question 1 answered through follow.answer-question alone, then the chat opened
+  // in a fresh page: the card kept "0 of 2 picked" and question 1 for a minute. The card read deps.workspace(id) once
+  // per render and never subscribed, so the list landing after the first frame never drew it again; with Home open
+  // something else redrew it. Moments cards subscribe (useLive); the brief card now does too.
+  const card = readFileSync(new URL("../client/brief.tsx", import.meta.url), "utf8");
+  const body = card.slice(card.indexOf("function BriefCardBody("));
+  const sub = body.indexOf("useSyncExternalStore(deps.live?.subscribe ?? noLive, deps.live?.version ?? noVersion");
+  assert.ok(sub > 0, "BriefCardBody subscribes to deps.live");
+  assert.ok(sub < body.indexOf("const workspace = row.workspaceId ? deps.workspace(row.workspaceId)"), "before it reads the workspace");
+  // Both places that build BriefDeps hand over the store their workspace() reads.
+  assert.match(readFileSync(new URL("../index.client.tsx", import.meta.url), "utf8"), /workspace: id => store\.get\(id\), live: store,/);
+  assert.match(readFileSync(new URL("../client/home.tsx", import.meta.url), "utf8"), /workspace: id => f\.sources\.live\.get\(id\), live: f\.sources\.live,/);
+});

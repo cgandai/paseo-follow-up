@@ -191,7 +191,7 @@ function FleetHome({ f, ...props }: PluginScreenProps & { deps: HomeDeps; onboar
     const inbox = f.sources.inbox;
     return { ...deps, fleet, sources: f.sources, openPanel: f.openView, dockSide: f.dockSide, hostLines: f.lines,
       hostLabel: s => (s.workspaceId ? fleet.hostLabelOf(s.workspaceId) : null) || (s.agentId ? fleet.ownerOfAgent(s.agentId)?.label || null : null),
-      briefDeps: { ...deps.briefDeps, signOff: agentId => void inbox.signOff([agentId]), workspace: id => f.sources.live.get(id), openPanel: f.openView,
+      briefDeps: { ...deps.briefDeps, signOff: agentId => void inbox.signOff([agentId]), workspace: id => f.sources.live.get(id), live: f.sources.live, openPanel: f.openView,
         row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null, noteDone: (agentId, cancel) => inbox.noteDone(agentId, cancel),
         endDone: agentId => inbox.endDone(agentId), holdAnswered: agentId => inbox.holdAnswered(agentId) } };
   }, [f, fleet, deps]);
