@@ -18,7 +18,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
-import { CI_YOUNG_CAP_MB, underCap, CI_IDLE_P50_MB, CI_IDLE_UPPER_SD_MB, CI_IDLE_MIX_WINDOW_SD_MB, CI_IDLE_IMAGES, robustSdMb, upperSpreadMb, DRIFT_WINDOW, DRIFT_HOURS, DRIFT_MIN_READINGS, MIN_READINGS, idleDriftVerdicts, medianSpreadMb, peakDriftVerdict, median, runAttempts, runCountsForReadings, scaleDiagReadings } from "./scale-budget.mjs";
+import { CI_YOUNG_CAP_MB, underCap, CI_IDLE_P50_MB, CI_IDLE_UPPER_SD_MB, CI_IDLE_MIX_WINDOW_SD_MB, CI_IDLE_IMAGES, robustSdMb, upperSpreadMb, DRIFT_WINDOW, DRIFT_HOURS, DRIFT_MIN_READINGS, MIN_READINGS, idleDriftVerdicts, lateShare, medianSpreadMb, peakDriftVerdict, median, runAttempts, runCountsForReadings, scaleDiagReadings } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -79,9 +79,15 @@ read.sort((a, b) => a.at.localeCompare(b.at));
 const all = read.filter(r => r.inPhase !== false);
 if (all.length < read.length) console.log(`${read.length - all.length} of ${read.length} readings out of phase (a settle in or just before the idle window): left out of the idle numbers`);
 const idle = all.map(r => r.idleMb);
+/** idle-floor-is-forced-once: how many in-phase readings were read late, so a median that moved with them says so. */
+function sayLate(readings, what) {
+  const s = lateShare(readings);
+  if (s) console.log(`late readings (the window waited, so a higher point of the sawtooth): ${s.late} of ${s.of} ${what} (${Math.round(s.late / s.of * 100)} %)`);
+}
 
 if (DRIFT) {
   const verdicts = idleDriftVerdicts(all);
+  sayLate(all.slice(-DRIFT_WINDOW), "in the drift window");
   // Every reading a verdict judged, oldest first, each with its runner image, so a red verdict names what it read.
   const judged = new Set(); const byImage = new Map();
   all.slice(-DRIFT_WINDOW).forEach(r => judged.add(r));
@@ -104,12 +110,17 @@ if (DRIFT) {
     await stepped(`main's test:scale judged peak moved ${p.shiftMb > 0 ? "up" : "down"} ${Math.abs(p.shiftMb)} MB from the budget's median (peak-follows-main). Find what ${p.shiftMb > 0 ? "grew and fix it" : "shrank"}, or, when it is an intended cost, re-derive CI_PEAK_P50_MB and its fixtures (tests/fixtures/ci-judged-peak.txt, ci-peak-rss.txt) in scripts/scale-budget.mjs. Cross-runner level alone can read this: a release confirms with a same-runner paired probe first (node scripts/scale-probe.mjs --release-check).`);
   }
 } else {
-  for (const r of all) console.log(`${r.at} ${r.sha} idle ${r.idleMb} MB${"floorMb" in r ? ` floor ${r.floorMb ?? "none"}` : ""} peak ${r.peakMb ?? "-"} MB [${r.image ?? "image unknown"}]${r.cpu ? ` (${r.cpu})` : ""}`);
+  for (const r of all) console.log(`${r.at} ${r.sha} idle ${r.idleMb} MB${"floorMb" in r ? ` floor ${r.floorMb ?? "none"}` : ""}${"forcedFloorMb" in r ? ` forced floor ${r.forcedFloorMb ?? "none"}` : ""}${r.waitS ? ` late ${r.waitS} s` : ""} peak ${r.peakMb ?? "-"} MB [${r.image ?? "image unknown"}]${r.cpu ? ` (${r.cpu})` : ""}`);
   const mean = idle.reduce((n, x) => n + x, 0) / (idle.length || 1);
   const sd = Math.sqrt(idle.reduce((n, x) => n + (x - mean) ** 2, 0) / (idle.length || 1));
   // idle-floor-after-a-full-gc (report-only): how many readings carry a floor, and how often none landed (step 2's input).
   { const said = read.filter(r => "floorMb" in r); const floors = said.map(r => r.floorMb).filter(x => typeof x === "number");
     if (said.length) console.log(`idle floor: ${floors.length} of ${said.length} readings${floors.length ? `, median ${median(floors)} MB, robust SD ${robustSdMb(floors).toFixed(2)}` : ""}; no floor ${said.length - floors.length} (${Math.round((said.length - floors.length) / said.length * 100)} %)`); }
+  // idle-floor-is-forced-once (report-only): its own numbers, never mixed with the natural floor's.
+  { const said = read.filter(r => "forcedFloorMb" in r); const floors = said.map(r => r.forcedFloorMb).filter(x => typeof x === "number");
+    if (said.length) console.log(`forced floor: ${floors.length} of ${said.length} readings${floors.length ? `, median ${median(floors)} MB, robust SD ${robustSdMb(floors).toFixed(2)}` : ""}`);
+    for (const why of new Set(said.filter(r => r.forcedFloorMb === null).map(r => r.forcedFloorWhy ?? "no reason given"))) console.log(`  no forced floor, ${why}: ${said.filter(r => r.forcedFloorMb === null && (r.forcedFloorWhy ?? "no reason given") === why).length}`); }
+  sayLate(all, "readings");
   console.log(`${idle.length} readings: median ${median(idle)} MB, SD ${sd.toFixed(2)}, spread above the median ${upperSpreadMb(idle).toFixed(2)}, robust SD ${robustSdMb(idle).toFixed(2)}, a ${DRIFT_WINDOW}-reading median's spread ${medianSpreadMb(idle, DRIFT_WINDOW).toFixed(2)} (now CI_IDLE_P50_MB ${CI_IDLE_P50_MB}, CI_IDLE_UPPER_SD_MB ${CI_IDLE_UPPER_SD_MB}, CI_IDLE_MIX_WINDOW_SD_MB ${CI_IDLE_MIX_WINDOW_SD_MB})`);
   // Per runner image (idle-is-judged-per-runner-image): an image with at least MIN_READINGS gets its own entry in CI_IDLE_IMAGES.
   const images = [...new Set(all.map(r => r.image))];

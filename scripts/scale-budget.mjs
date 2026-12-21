@@ -254,7 +254,9 @@ export function scaleDiagReadings(logText) {
     if (typeof d.idleMedianMb !== "number") continue;
     // inPhase: scale-check's own verdict, else the settles' (lines from before it judged the phase); null: unknown.
     const inPhase = typeof d.idleInPhase === "boolean" ? d.idleInPhase : idleInPhase(d.idleSettles, d.idleWindowS ?? IDLE_WINDOW_S);
-    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, roundPeakMb: roundPeakMb(d), cpu: d.runner?.model ?? null, image: runnerImage(d.runner), youngCapMb: typeof d.youngCapMb === "number" ? d.youngCapMb : null, ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}), ...(inPhase === null ? {} : { inPhase }), ...("idleFloorMb" in d ? { floorMb: typeof d.idleFloorMb === "number" ? d.idleFloorMb : null } : {}) });
+    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, roundPeakMb: roundPeakMb(d), cpu: d.runner?.model ?? null, image: runnerImage(d.runner), youngCapMb: typeof d.youngCapMb === "number" ? d.youngCapMb : null, ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}), ...(inPhase === null ? {} : { inPhase }), ...("idleFloorMb" in d ? { floorMb: typeof d.idleFloorMb === "number" ? d.idleFloorMb : null } : {}),
+      ...("forcedFloorMb" in d ? { forcedFloorMb: typeof d.forcedFloorMb === "number" ? d.forcedFloorMb : null, forcedFloorWhy: d.forcedFloorWhy ?? null } : {}),
+      ...(typeof d.idleWaitS === "number" ? { waitS: d.idleWaitS } : {}) });
   }
   return out;
 }
@@ -375,6 +377,32 @@ export function idleGcFloors(timed, gcAts) {
 /** The reading's floor: the median of its full GCs' floors, or null when none landed in the idle phase. */
 export function idleFloorMb(floors) {
   return floors.length ? Math.round(median(floors.map(f => f.mb)) * 10) / 10 : null;
+}
+/**
+ * idle-floor-is-forced-once (report-only): over half of the readings have no full GC in their idle phase, so no natural
+ * floor (12-21: 76 of 128). So once every other number of the run's first worker is read, scale-check asks it for one
+ * full collection (scripts/scale-forced-gc.cjs) and reads the floor the same way: FLOOR_SAMPLES samples from
+ * FLOOR_SETTLE_MS after it. `answer` is the worker's reply (null: none came), `timed` the samples since. A reading is
+ * { mb, why: null }, or { mb: null, why } with the reason: never a natural floor, the median or an older answer instead.
+ */
+export const FORCED_GC_WAIT_MS = FLOOR_SETTLE_MS * 10;
+export function forcedFloor({ answer, askedAt, pid, timed }) {
+  const none = why => ({ mb: null, why });
+  if (!answer) return none("no answer from the worker");
+  if (answer.pid !== pid) return none("another process answered");
+  if (!(answer.at >= askedAt)) return none("the answer is older than the request");
+  if (!answer.ok) return none(`the collection failed: ${answer.error ?? "no reason given"}`);
+  const [floor] = idleGcFloors(timed, [answer.at]);
+  return floor && timed.every(t => Number.isFinite(t.mb)) ? { mb: floor.mb, why: null } : none("too few samples after the collection");
+}
+/**
+ * The share of readings whose window was held or restarted (idleWaitS over 0), so read later in V8's sawtooth: late
+ * readings sit higher on the same tree. Reported beside the median, since a change that only moves runs from early to
+ * late raises the median with no growth. Readings that don't say count in neither number; null when none says.
+ */
+export function lateShare(readings) {
+  const said = readings.filter(r => typeof r.waitS === "number");
+  return said.length ? { late: said.filter(r => r.waitS > 0).length, of: said.length } : null;
 }
 
 /**

@@ -33,7 +33,7 @@ import { seedProgressRuns } from "./scale-progress.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { fakeGithub } from "./fake-github.mjs";
 import { scaleGh } from "./scale-github.mjs";
-import { budgetLine, ACK_READ_MS, distinctSettles, floorGcAts, idleFloorMb, idleGcFloors, IDLE_EXTRA_WINDOWS, IDLE_SETTLE_WAIT_MS, idleSettleState, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState, idleFeedVerdict, idleWindowEvents } from "./scale-budget.mjs";
+import { budgetLine, ACK_READ_MS, distinctSettles, floorGcAts, forcedFloor, FORCED_GC_WAIT_MS, FLOOR_SAMPLES, FLOOR_SETTLE_MS, idleFloorMb, idleGcFloors, IDLE_EXTRA_WINDOWS, IDLE_SETTLE_WAIT_MS, idleSettleState, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState, idleFeedVerdict, idleWindowEvents } from "./scale-budget.mjs";
 
 import { linkRuntimeDeps } from "./plugin-deps.mjs";
 import { deadline } from "./deadline.mjs";
@@ -110,9 +110,12 @@ const LEAK_MB = Number(arg("leak-mb-per-min", "0"));
 // (scale-budget.mjs CI_YOUNG_CAP_MB has the why). test:scale passes it; test:scale:live doesn't, so the uncapped path,
 // which users run until Paseo can cap a plugin worker, is still measured on every PR.
 const YOUNG_CAP_MB = Number(arg("young-cap", "0"));
-const preloads = [(RETAIN_MB > 0 || LEAK_MB > 0) && `--require ${join(dirname(fileURLToPath(import.meta.url)), "scale-retain.cjs")}`, YOUNG_CAP_MB > 0 && `--max-semi-space-size=${YOUNG_CAP_MB}`];
+// idle-floor-is-forced-once (scale-budget.mjs forcedFloor): the worker takes one full collection on SIGUSR2, asked for after
+// its last other reading. --heap-snapshot owns that signal, so such a run has no forced floor and says why.
+const forcedGcFile = heapDir ? null : join(root, "forced-gc.json");
+const preloads = [forcedGcFile && `--require ${join(dirname(fileURLToPath(import.meta.url)), "scale-forced-gc.cjs")}`, (RETAIN_MB > 0 || LEAK_MB > 0) && `--require ${join(dirname(fileURLToPath(import.meta.url)), "scale-retain.cjs")}`, YOUNG_CAP_MB > 0 && `--max-semi-space-size=${YOUNG_CAP_MB}`];
 // The live host's allocator env (LIVE_MALLOC_ENV), whatever the caller's shell has: CI and a local run measure alike.
-const env = harnessEnv(root, { home, strip: github?.strip ?? [], set: { ...LIVE_MALLOC_ENV, ...(RETAIN_MB > 0 ? { SCALE_RETAIN_MB: String(RETAIN_MB) } : {}), ...(LEAK_MB > 0 ? { SCALE_LEAK_MB_PER_MIN: String(LEAK_MB) } : {}), ...(traceFile ? { FOLLOW_UP_REQUEST_TRACE: traceFile } : {}), ...(heapDir || cpuDir || allocDir || RETAIN_MB > 0 || LEAK_MB > 0 || YOUNG_CAP_MB > 0 ? { NODE_OPTIONS: [...preloads, heapDir && `--heapsnapshot-signal=SIGUSR2 --diagnostic-dir=${heapDir}`, cpuDir && `--cpu-prof --cpu-prof-dir=${cpuDir}`, allocDir && `--require ${join(dirname(fileURLToPath(import.meta.url)), "alloc-prof.cjs")}`].filter(Boolean).join(" ") } : {}), ...(allocDir ? { FOLLOW_UP_ALLOC_PROF: allocDir, ...(process.env.FOLLOW_UP_ALLOC_PROF_WINDOWS ? { FOLLOW_UP_ALLOC_PROF_WINDOWS: process.env.FOLLOW_UP_ALLOC_PROF_WINDOWS } : {}) } : {}), ...(arg("cycles", null) ? { SCALE_GH_EPOCH: join(root, "gh-epoch") } : {}), ...(titleIndexCheck ? { CLAUDE_CONFIG_DIR: join(root, "claude") } : {}), PASEO_DAEMON_URL: counted, PASEO_RELAY_ENABLED: "false", ...(github?.env ?? {}) } });
+const env = harnessEnv(root, { home, strip: github?.strip ?? [], set: { ...LIVE_MALLOC_ENV, ...(RETAIN_MB > 0 ? { SCALE_RETAIN_MB: String(RETAIN_MB) } : {}), ...(LEAK_MB > 0 ? { SCALE_LEAK_MB_PER_MIN: String(LEAK_MB) } : {}), ...(traceFile ? { FOLLOW_UP_REQUEST_TRACE: traceFile } : {}), ...(forcedGcFile ? { SCALE_FORCED_GC_FILE: forcedGcFile } : {}), ...(forcedGcFile || heapDir || cpuDir || allocDir || RETAIN_MB > 0 || LEAK_MB > 0 || YOUNG_CAP_MB > 0 ? { NODE_OPTIONS: [...preloads, heapDir && `--heapsnapshot-signal=SIGUSR2 --diagnostic-dir=${heapDir}`, cpuDir && `--cpu-prof --cpu-prof-dir=${cpuDir}`, allocDir && `--require ${join(dirname(fileURLToPath(import.meta.url)), "alloc-prof.cjs")}`].filter(Boolean).join(" ") } : {}), ...(allocDir ? { FOLLOW_UP_ALLOC_PROF: allocDir, ...(process.env.FOLLOW_UP_ALLOC_PROF_WINDOWS ? { FOLLOW_UP_ALLOC_PROF_WINDOWS: process.env.FOLLOW_UP_ALLOC_PROF_WINDOWS } : {}) } : {}), ...(arg("cycles", null) ? { SCALE_GH_EPOCH: join(root, "gh-epoch") } : {}), ...(titleIndexCheck ? { CLAUDE_CONFIG_DIR: join(root, "claude") } : {}), PASEO_DAEMON_URL: counted, PASEO_RELAY_ENABLED: "false", ...(github?.env ?? {}) } });
 const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 120_000, maxBuffer: 8 << 20 })).stdout);
 let daemon = null; let client = null;
 // measurement-steps-say-where-they-stuck (scripts/deadline.mjs): the run ends at its deadline with a line naming the
@@ -548,6 +551,9 @@ try {
   // The runner and the worker's memory map: what differs between a run's RSS level and another's (scale-runner-facts).
   if (worker) {
     worker.runner = await runnerFacts(pid).catch(e => ({ error: String(e?.message ?? e) }));
+    // Last of all on this worker: its idle, peak, CPU, request and memory-map numbers are read, and the later cold starts
+    // are new processes on the pristine seed.
+    worker.forcedFloor = await readForcedFloor(pid).catch(e => ({ mb: null, why: `the reading failed: ${String(e?.message ?? e)}` }));
   }
   if (worker) worker.trace = { ...trace, githubRequests: github?.requests.length ?? 0 };
   const receipts = (await readFile(join(home, "fixture-receipts.jsonl"), "utf8").catch(() => "")).trim().split("\n").filter(l => /Follow-up (batch|recovery)/.test(l)).length;
@@ -561,7 +567,7 @@ try {
     const first = trace.coldPeakMb ?? worker.lifetimePeakRssMb; const later = [];
     for (let k = 1; k < COLD_STARTS; k++) { phase = `cold start ${k + 1} of ${COLD_STARTS}`; later.push(await laterColdStart()); }
     worker.coldPeaks = peakVerdict([first, ...later], budget.rssMb);
-    console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, cpuPct: worker.cpuPct, idleSettles: worker.idleSettles, idleInPhase: worker.idleInPhase, idleSettle: worker.idleSettle, idleWindows: worker.idleWindows, idleWaitS: worker.idleWaitS, idleWindowS: worker.idleWindowS, idleFloorMb: worker.idleFloorMb, idleFloors: worker.idleFloors, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner, youngCapMb: YOUNG_CAP_MB || null })}`);
+    console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, cpuPct: worker.cpuPct, idleSettles: worker.idleSettles, idleInPhase: worker.idleInPhase, idleSettle: worker.idleSettle, idleWindows: worker.idleWindows, idleWaitS: worker.idleWaitS, idleWindowS: worker.idleWindowS, idleFloorMb: worker.idleFloorMb, idleFloors: worker.idleFloors, forcedFloorMb: worker.forcedFloor.mb, forcedFloorWhy: worker.forcedFloor.why, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner, youngCapMb: YOUNG_CAP_MB || null })}`);
   }
   // The peak budget judges the cold starts' median (coldPeaks, below), start-up tick included: 2026-11-12's spike was over before idle began.
   // The idle budget judges the window's median (a GC sawtooth's one spike decides nothing); the peak is reported.
@@ -619,6 +625,29 @@ async function laterColdStart() {
   assert.ok(pid, "the worker starts again when Follow-up is enabled");
   await sleep(COLD_START_WINDOW_MS);
   return Math.round(Number(/VmHWM:\s+(\d+)/.exec(await readFile(`/proc/${pid}/status`, "utf8"))[1]) / 1024);
+}
+
+/**
+ * idle-floor-is-forced-once: asks the worker for one full collection and reads the RSS it leaves (scale-budget.mjs
+ * forcedFloor has the rule). Only a worker whose handler says it is ready is signalled: SIGUSR2 kills any other.
+ */
+async function readForcedFloor(pid) {
+  if (!forcedGcFile) return { mb: null, why: "--heap-snapshot uses the signal" };
+  if (Number(await readFile(`${forcedGcFile}.ready`, "utf8").catch(() => "")) !== pid) return { mb: null, why: "the worker has no collection handler" };
+  await rm(forcedGcFile, { force: true });
+  const askedAt = Date.now(); process.kill(pid, "SIGUSR2");
+  let answer = null;
+  while (!answer && Date.now() - askedAt < FORCED_GC_WAIT_MS) { await sleep(100); answer = await readFile(forcedGcFile, "utf8").then(JSON.parse, () => null); }
+  const timed = [];
+  if (answer?.ok) {
+    await sleep(Math.max(0, answer.at + FLOOR_SETTLE_MS - Date.now()));
+    while (timed.length < FLOOR_SAMPLES) {
+      const kb = Number(/VmRSS:\s+(\d+)/.exec(await readFile(`/proc/${pid}/status`, "utf8"))?.[1]);
+      timed.push({ at: Date.now(), mb: kb / 2 ** 10 });
+      await sleep(500);
+    }
+  }
+  return forcedFloor({ answer, askedAt, pid, timed });
 }
 
 /** The runner's facts and the worker's memory map: CPU, kernel, THP, glibc, the allocator's env, smaps_rollup, arenas. */
