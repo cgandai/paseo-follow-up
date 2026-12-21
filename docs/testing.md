@@ -477,7 +477,7 @@ PLAYWRIGHT_CORE=<playwright-core dir> CHROMIUM=<chromium binary> ~/paseo-harness
   marked in `gh-fixture.json.inside/` while it waits, `scripts/snappy/gh-delay.mjs`), and wait for a call to enter that
   delay before the click and for the tick to leave it, never a fixed sleep. A surface whose steps change the server
   lists the workspaces they change in `keep`, put back before every surface pass (`scripts/snappy/keep.mjs`: followed,
-  title, Auto-send), or says in `once` why it can't be (the Pull requests page: the worker keeps an Auto-merge outcome
+  title, Auto-send, Important), or says in `once` why it can't be (the Pull requests page: the worker keeps an Auto-merge outcome
   10 minutes), and is then measured in the first pass only. A final state that never shows is a FAIL with `doneError`
   on its result, never a quiet `done: null`. Each of these scripts has its types beside it (`scripts/snappy/probe.d.mts`,
   `keep.d.mts`, `gh-delay.d.mts`, `steps.d.mts`) for `tests/snappy-audit-tools.test.ts`. A review tool for now; the 2026-12-21 audit's numbers came from it.
