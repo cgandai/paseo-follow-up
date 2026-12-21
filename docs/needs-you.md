@@ -879,7 +879,7 @@ Tests: `tests/inbox.test.ts`, `tests/brief.test.ts`, `tests/decision-card.test.t
 
 Every action on a Needs-you ask (Done, an option, Send answers and a partial Send, Not needed on a task, the x) changes
 what every surface draws in the click's own call, before its request, and a failed request takes it back with the
-reason (`an-ask-action-shows-at-the-click`, `tests/ask-action-at-click.test.ts`). There is one place each kind of ask
+reason (invariant 1146, `an-ask-action-shows-at-the-click`, `tests/ask-action-at-click.test.ts`). There is one place each kind of ask
 is held, and every surface reads it: an agent's ask is held in the inbox store (`holdAnswered`, the x's patch,
 `client/inbox-store.ts`: Home, the sidebar count, Catch up, the pill), a question's answer in
 `client/pending-answers.ts` (`withPendingAnswers`), and a removed item in `client/pending-removals.ts`
