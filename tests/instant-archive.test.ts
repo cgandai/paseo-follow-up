@@ -57,13 +57,40 @@ test("an archive entry is never read as a removed item inside the workspace", as
   assert.deepEqual([...archivingIds({ [`${lantern.id}/${ARCHIVED}`]: { at: clock, restore: {} } })], [], "an Undo entry hides nothing");
 });
 
-test("settledArchives: only a confirmed archive both copies dropped", () => {
+test("settledArchives: only a confirmed archive every copy of these sources dropped", () => {
   const k = `${lantern.id}/${ARCHIVED}`;
   const none = { get: () => undefined }, listed = { get: () => ({}) };
-  assert.deepEqual(settledArchives({ [k]: { at: clock } }, [], none), [], "Paseo hasn't confirmed");
-  assert.deepEqual(settledArchives({ [k]: { at: clock, confirmed: true } }, [lantern], none), [], "Follow-up's list still has it");
-  assert.deepEqual(settledArchives({ [k]: { at: clock, confirmed: true } }, [], listed), [], "Paseo's list still has it");
-  assert.deepEqual(settledArchives({ [k]: { at: clock, confirmed: true } }, [{ id: lantern.id, archived: true }], none), [k]);
+  const mine = new Set([lantern.id]);
+  const at = (rows: InboxRow[], tracked: { id: string; archived?: boolean }[], paseo: { get(id: string): unknown }) => ({ rows, tracked, paseo });
+  assert.deepEqual(settledArchives({ [k]: { at: clock } }, at([], [], none), mine), [], "Paseo hasn't confirmed");
+  assert.deepEqual(settledArchives({ [k]: { at: clock, confirmed: true } }, at([], [lantern], none), mine), [], "Follow-up's list still has it");
+  assert.deepEqual(settledArchives({ [k]: { at: clock, confirmed: true } }, at([], [], listed), mine), [], "Paseo's list still has it");
+  assert.deepEqual(settledArchives({ [k]: { at: clock, confirmed: true } }, at([row(lantern)], [], none), mine), [], "the inbox feed still has its agent's row");
+  assert.deepEqual(settledArchives({ [k]: { at: clock, confirmed: true } }, at([], [{ id: lantern.id, archived: true }], none), new Set()), [], "sources that never had it (another host's) never settle it");
+  assert.deepEqual(settledArchives({ [k]: { at: clock, confirmed: true } }, at([], [{ id: lantern.id, archived: true }], none), mine), [k]);
+});
+
+test("ownedArchives: the archives these sources hold a copy of (a raw list has the workspace)", async () => {
+  const { ownedArchives } = await import("../shared/optimistic-removals");
+  const ids = new Set(["ws-lantern", "ws-orchard", "ws-meadow", "ws-elsewhere"]);
+  const paseoGet = { get: (id: string) => id === "ws-meadow" ? {} : undefined };
+  assert.deepEqual([...ownedArchives(ids, { rows: [row(lantern)], tracked: [orchard], paseo: paseoGet })].sort(), ["ws-lantern", "ws-meadow", "ws-orchard"]);
+});
+
+test("every host's copy of Follow-up shares the page's one removal store", async () => {
+  clear();
+  // Paseo evaluates each host's bundle apart: a second evaluation of the module stands in for another host's copy.
+  const other = await import(`../client/pending-removals.ts?host=${Date.now()}`) as typeof removals;
+  assert.notEqual(other.hideNow, removals.hideNow, "a separate module evaluation");
+  let heard = 0;
+  const off = removals.subscribePendingRemovals(() => { heard++; });
+  try {
+    other.hideNow("ws-orchard", ARCHIVED);
+    assert.ok(archiving("ws-orchard"), "another host's Paseo Archive hides the row in the merged fleet's model too");
+    assert.ok(heard > 0, "and wakes this copy's subscribers");
+    removals.dropRemoval("ws-orchard", ARCHIVED);
+    assert.ok(!archivingIds(other.pendingRemovals()).has("ws-orchard"), "both ways");
+  } finally { off(); clear(); }
 });
 
 /** The row menu over a fake host whose archive answers when the test says. */
