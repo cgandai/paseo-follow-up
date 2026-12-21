@@ -12,3 +12,4 @@ covers a later PR. Name it after the change, never edit another PR's file.
 
 A merge train (a `train/` branch of this repository, never a fork) is judged per member (`trainMembers`, 2026-12-21): a member's file lands in the member's own PR, and a
 train needs a file of its own only for growth in its own commits. Train files are no longer needed to split a train's sum.
+Each member is measured alone on the train's base, so merge order never changes the verdict; merge a stack bottom first.
