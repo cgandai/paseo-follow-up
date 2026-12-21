@@ -64,6 +64,11 @@ function threadOf(t: Node, observedAt: string): Snapshot["threads"][number] {
     ...(last?.viewerDidAuthor === true ? { answered: true } : {}),
   };
 }
+/** The workflow run a check belongs to; null for a status, another app's check, or a read without it. */
+const runOf = (c: Node): { workflow: number; run: number } | null => {
+  const r = c.checkSuite?.workflowRun;
+  return typeof r?.databaseId === "number" && typeof r.workflow?.databaseId === "number" ? { workflow: r.workflow.databaseId, run: r.databaseId } : null;
+};
 export function parsePr(pr: Node, trunk: string, observedAt: string, required: string[]): Snapshot {
   const threads = pr.reviewThreads;
   // The head comes from headRefOid, the checks from the PR's last listed commit: two fields GitHub updates apart. After
@@ -82,7 +87,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   const failedChecks: string[] = [];
   const otherFailedChecks: string[] = [];
   const cancelledChecks: string[] = [];
-  const optionalCancelled = new Set<string>();
+  const optionalCancelled: Node[] = [];
   let checksPending = false;
   let checksRunning = false;
   let checksSeen = 0;
@@ -93,7 +98,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
     // left out. Skipped: reported, not counted as seen.
     if (verdict === "cancelled") {
       if (requiredSet.has(name) && !cancelledSet.has(name)) { seen.add(name); cancelledSet.add(name); cancelledChecks.push(name); checksSeen++; }
-      else if (!requiredSet.has(name)) optionalCancelled.add(name);
+      else if (!requiredSet.has(name)) optionalCancelled.push(c);
       continue;
     }
     if (verdict !== "skipped") checksSeen++;
@@ -106,11 +111,15 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
     if (verdict === "running") checksPending = true;
     else if (verdict === "failed") failedChecks.push(name);
   }
-  if ([...requiredSet].some(name => !seen.has(name))) {
+  const missing = [...requiredSet].filter(name => !seen.has(name));
+  if (missing.length) {
     checksPending = true;
     // Nothing runs, a required check never reported and other checks were cancelled: the cancel is why (a job that needs
-    // a cancelled one is never listed, or only under its unexpanded name), so it is the head's result, not silent.
-    if (!checksRunning) cancelledChecks.push(...optionalCancelled);
+    // a cancelled one is never listed, or only under its unexpanded name), so it is the head's result, not silent. Not
+    // when a newer run of the same workflow is on the head (a draft's run cancelled by the ready PR's): that one decides.
+    const newest = new Map<number, number>();
+    for (const c of checks) { const r = runOf(c); if (r) newest.set(r.workflow, Math.max(newest.get(r.workflow) ?? 0, r.run)); }
+    if (!checksRunning) cancelledChecks.push(...new Set(optionalCancelled.filter(c => { const r = runOf(c); return !r || r.run >= newest.get(r.workflow)!; }).map(c => c.name ?? c.context)));
   }
   if (foreign) { checksPending = true; checksRunning = true; }
   return {
@@ -131,7 +140,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
     ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}),
     // Coordination's lanes and hot files: an open PR's changed paths (none kept once it merges or closes).
     ...(pr.state === "OPEN" && Array.isArray(pr.files?.nodes) ? { files: pr.files.nodes.map((f: Node) => String(f?.path ?? "")).filter((f: string) => f && f.length <= 500).slice(0, 100) } : {}),
-    failedChecks, otherFailedChecks, ...(cancelledChecks.length ? { cancelledChecks } : {}), checksPending, checksRunning, ...(checksHead ? { checksHead } : {}), checksSeen,
+    failedChecks, otherFailedChecks, ...(cancelledChecks.length ? { cancelledChecks } : {}), ...(missing.length && !checksRunning && !foreign ? { missingChecks: missing } : {}), checksPending, checksRunning, ...(checksHead ? { checksHead } : {}), checksSeen,
     complete: !threads.pageInfo.hasNextPage && !contexts?.pageInfo.hasNextPage && (pr.state !== "OPEN" || pr.mergeable !== "UNKNOWN"), observedAt,
     ...(typeof pr.mergeStateStatus === "string" ? { mergeStateStatus: pr.mergeStateStatus } : {}),
     ...(typeof pr.isInMergeQueue === "boolean" ? { inMergeQueue: pr.isInMergeQueue } : {}),
@@ -202,7 +211,7 @@ latestReviews(first:100){pageInfo{hasNextPage} nodes{state submittedAt commit{oi
 baseRef{branchProtectionRule{requiredStatusCheckContexts} ${RULES} associatedPullRequests(first:100,states:[OPEN]){nodes{number headRefName state headRepository{nameWithOwner}}} ${MERGED_BASE_FIELDS}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved first:comments(first:1){nodes{author{login} viewerDidAuthor}} comments(last:1){nodes{updatedAt viewerDidAuthor}}}}
 commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS} pageInfo{hasNextPage} nodes{
-...on CheckRun{name status conclusion databaseId startedAt} ...on StatusContext{context state}
+...on CheckRun{name status conclusion databaseId startedAt checkSuite{workflowRun{databaseId workflow{databaseId}}}} ...on StatusContext{context state}
 }}}}}}`;
 
 /**

@@ -25,7 +25,8 @@ caller's own workspace (the caller is `context.agent.id`; there is no `agentId` 
 4. After that, every engine pass judges the watches of the workspaces it read (`CheckWatches.evaluate`, from
    `Engine.afterPass`). A verdict is one `checks` message on the queue (invariant 36), sent after the agent's turn:
    - all checks passed on the current head, every required one included;
-   - not passed: nothing runs and a required check never reported (a draft's gate, a fork's unapproved run);
+   - which required check never reported while nothing runs (a draft's gate, a check only a label starts, a fork's
+     unapproved run), and how many passed;
    - which failed, with their names and the PR's checks link; a required check failing goes out at once, other
      failures once nothing runs;
    - merged, closed, or a merge conflict, whichever comes first;
@@ -96,8 +97,10 @@ and the developer decides when those go out.
   message, so it never says "all checks passed" while a required check is missing on the head. When a run is cancelled,
   the required job that needs the cancelled one is never listed under its name, so nothing runs and nothing failed. With
   another check cancelled, `parsePr` names that one in `cancelledChecks`: rows say "Check cancelled", Rerun offers it
-  and the wait ends with "1 check cancelled". With none cancelled the wait ends with `unreported`: "not passed. A
-  required check hasn't reported". The gap between a job and the one that needs it looks the same for a few seconds, so
+  and the wait ends with "1 check cancelled". A cancelled check whose workflow has a newer run on the head doesn't count
+  (a draft's run, cancelled when the PR is marked ready). With none cancelled the wait ends with `unreported`, which says
+  what is true and names the check (`missingChecks`): "3 checks passed on <head>. Required check live hasn't reported and
+  nothing is running, so GitHub still blocks the merge." The gap between a job and the one that needs it looks the same for a few seconds, so
   that waits for 60 s of quiet after checks were seen running on the head, 3 min when none were, and 10 min when the
   head lists none. Guarded by `tests/cancelled-checks.test.ts`, over every mix of results.
 - **The tool call owns its own verdict.** While the call answers, its watches are `answering` and passes skip them, so a

@@ -80,9 +80,11 @@ export const snapshotSchema = lazySchema(() => z.object({
   failedChecks: z.array(z.string()), otherFailedChecks: z.array(z.string()).optional(), checksPending: z.boolean(),
   /**
    * Required checks whose newest run was cancelled, with no newer run of them (invariant 855): a timeout-minutes limit or
-   * a hand-cancel. Never failed and never awaited: its own final state, which Rerun failed checks offers to run again.
+   * a hand-cancel; or the optional ones whose cancel kept a required check from reporting (invariant 1170). Never failed and never awaited: its own final state, which Rerun failed checks offers to run again.
    */
   cancelledChecks: z.array(z.string()).optional(),
+  /** Required checks that never reported on the head, while nothing runs (invariant 1170): what `wait_for_checks` names. */
+  missingChecks: z.array(z.string()).optional(),
   /** Any check still running, required or not (a non-required one can still fail). Drives polling cadence (shared/poll.ts). */
   checksRunning: z.boolean().optional(),
   /**

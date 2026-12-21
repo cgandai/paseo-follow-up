@@ -56,7 +56,7 @@ export type WatchedPr = {
   key: string; repo: string; number: number; error: string | null;
   snapshot: {
     url: string; state: "OPEN" | "MERGED" | "CLOSED"; head: string; conflict: boolean; complete: boolean; observedAt: string;
-    failedChecks: string[]; otherFailedChecks?: string[]; cancelledChecks?: string[]; checksPending: boolean; checksRunning?: boolean; checksHead?: string | null; checksSeen?: number;
+    failedChecks: string[]; otherFailedChecks?: string[]; cancelledChecks?: string[]; missingChecks?: string[]; checksPending: boolean; checksRunning?: boolean; checksHead?: string | null; checksSeen?: number;
   } | null;
 };
 export type VerdictKind = "passed" | "failed" | "cancelled" | "unreported" | "merged" | "closed" | "conflict" | "expired" | "gone";
@@ -67,14 +67,14 @@ const checksUrl = (pr: WatchedPr) => pr.snapshot?.url ? `${pr.snapshot.url.repla
 export const WATCH_HEADER = "Follow-up checks";
 
 /** The message (or the tool's immediate answer) for a verdict: one header line, then what happened and what to do. */
-export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: string[]; cancelled?: string[]; pending?: boolean; running?: boolean; none?: boolean } = {}): string {
+export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: string[]; cancelled?: string[]; missing?: string; seen?: number; running?: boolean; none?: boolean } = {}): string {
   const name = fullRefOf(pr.repo, pr.number);
   const head = short(pr.snapshot?.head);
   const link = checksUrl(pr);
   switch (kind) {
     case "passed": if (extra.none) return `${WATCH_HEADER} ${name}: no checks ran on ${head} in ${WATCH_NO_CHECKS_MS / 60_000} minutes, so there is nothing to wait for.`;
       return `${WATCH_HEADER} ${name}: all checks passed on ${head}.`;
-    case "unreported": return `${WATCH_HEADER} ${name}: not passed. A required check hasn't reported on ${head} and nothing is running, so GitHub still blocks the merge (it may start only once the PR is ready for review or a maintainer approves the run).${link ? ` Details: ${link}` : ""}`;
+    case "unreported": return `${WATCH_HEADER} ${name}: ${extra.seen ? `${extra.seen} check${extra.seen === 1 ? "" : "s"} passed on ${head}` : `no check has reported on ${head}`}. ${extra.missing} and nothing is running, so GitHub still blocks the merge.${link ? ` Details: ${link}` : ""}`;
     case "failed": {
       const failed = extra.failed ?? [];
       const cancelled = extra.cancelled?.length ? ` Cancelled: ${extra.cancelled.join(", ")}.` : "";
@@ -83,7 +83,7 @@ export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: 
     case "cancelled": {
       const cancelled = extra.cancelled ?? [];
       const one = cancelled.length === 1;
-      return `${WATCH_HEADER} ${name}: ${cancelled.length} check${one ? "" : "s"} cancelled on ${head}: ${cancelled.join(", ")}, and no newer run of ${one ? "it" : "them"} is running (a time limit or a manual cancel). It isn't a failure; rerun ${one ? "it" : "them"} with rerun_checks if ${one ? "it" : "they"} should pass.${extra.pending ? " A required check hasn't reported either, so GitHub still blocks the merge." : ""}${link ? ` Details: ${link}` : ""}`;
+      return `${WATCH_HEADER} ${name}: ${cancelled.length} check${one ? "" : "s"} cancelled on ${head}: ${cancelled.join(", ")}, and no newer run of ${one ? "it" : "them"} is running (a time limit or a manual cancel). It isn't a failure; rerun ${one ? "it" : "them"} with rerun_checks if ${one ? "it" : "they"} should pass.${extra.missing ? ` ${extra.missing}, so GitHub still blocks the merge.` : ""}${link ? ` Details: ${link}` : ""}`;
     }
     case "merged": return `${WATCH_HEADER} ${name}: merged.`;
     case "closed": return `${WATCH_HEADER} ${name}: closed without merging.`;
@@ -131,10 +131,12 @@ export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: 
   const others = s.otherFailedChecks ?? [];
   if (others.length) return end("failed", pr, { failed: others, cancelled });
   // A cancelled required check with nothing newer is a final answer, once a newer run had time to list its jobs.
+  const names = s.missingChecks ?? [];
+  const missing = s.checksPending ? names.length ? `Required check${names.length === 1 ? "" : "s"} ${names.join(", ")} ${names.length === 1 ? "hasn't" : "haven't"} reported` : "A required check hasn't reported" : undefined;
   const quiet = (ms: number) => quietSince !== null && now - quietSince >= ms;
-  if (cancelled.length) return quiet(WATCH_CANCELLED_SETTLE_MS) ? end("cancelled", pr, { cancelled, failed: cancelled, pending: s.checksPending }) : keep();
+  if (cancelled.length) return quiet(WATCH_CANCELLED_SETTLE_MS) ? end("cancelled", pr, { cancelled, failed: cancelled, missing }) : keep();
   // passed-needs-every-required-check: nothing runs, yet a required one is missing. Its job may be about to be listed.
-  if (s.checksPending) return quiet(s.checksSeen === 0 ? WATCH_NO_CHECKS_MS : watch.runningHead === s.head ? WATCH_SETTLE_MS : WATCH_CANCELLED_SETTLE_MS) ? end("unreported", pr) : keep();
+  if (s.checksPending) return quiet(s.checksSeen === 0 ? WATCH_NO_CHECKS_MS : watch.runningHead === s.head ? WATCH_SETTLE_MS : WATCH_CANCELLED_SETTLE_MS) ? end("unreported", pr, { missing, seen: s.checksSeen }) : keep();
   // No check on this head yet (just pushed, CI not started): never "passed" on an empty head until the long quiet.
   if (s.checksSeen === 0) return quiet(WATCH_NO_CHECKS_MS) ? end("passed", pr, { none: true }) : keep();
   return watch.runningHead === s.head || quiet(WATCH_SETTLE_MS) ? end("passed", pr) : keep();

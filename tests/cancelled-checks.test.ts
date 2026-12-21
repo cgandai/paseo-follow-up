@@ -166,7 +166,7 @@ test("a cancelled job that kept the required check from reporting reads cancelle
   const fire = watchVerdict(seenRunning, at(runs), now, now - WATCH_CANCELLED_SETTLE_MS).fire;
   assert.equal(fire?.kind, "cancelled");
   assert.match(fire!.text, /1 check cancelled on 0f1e2d3: long round/);
-  assert.match(fire!.text, /required check hasn't reported/);
+  assert.match(fire!.text, /Required check gate hasn't reported, so GitHub still blocks the merge/);
   assert.equal(gated([...runs, fresh("gate", 7603)]).cancelledChecks, undefined, "the gate is queued: nothing to say yet");
   assert.equal(gated([...runs, ok("gate", 7603)]).cancelledChecks, undefined, "the gate reported: an optional cancel stays silent");
 });
@@ -177,10 +177,29 @@ test("a required check that hasn't reported is never 'passed', and the gap betwe
   assert.equal(watchVerdict(seenRunning, at(runs), now, now - 5_000).fire, null, "the job before the gate just finished");
   const fire = watchVerdict(seenRunning, at(runs), now, now - WATCH_SETTLE_MS).fire;
   assert.equal(fire?.kind, "unreported");
-  assert.match(fire!.text, /required check hasn't reported on 0f1e2d3/);
-  assert.doesNotMatch(fire!.text, /all checks passed/);
+  assert.match(fire!.text, /: 1 check passed on 0f1e2d3\. Required check gate hasn't reported and nothing is running, so GitHub still blocks the merge\./);
+  assert.doesNotMatch(fire!.text, /all checks passed|not passed|failed/);
   assert.equal(watchVerdict(watch, at(runs), now, now - WATCH_SETTLE_MS).fire, null, "nothing seen running here: CI may not have listed its jobs yet");
   assert.equal(watchVerdict(watch, at(runs), now, now - WATCH_CANCELLED_SETTLE_MS).fire?.kind, "unreported");
+});
+
+const inRun = (r: Run, run: number, workflow = 31) => ({ ...r, checkSuite: { workflowRun: { databaseId: run, workflow: { databaseId: workflow } } } });
+
+test("a draft's run cancelled by the ready PR's is superseded: a missing label-only check never reads cancelled", () => {
+  const required = ["gate", "live"];
+  // The draft's jobs have their own names, so no newer check run of the same name supersedes them; the newer run does.
+  const readied = [inRun(old("unit (draft)", 7651), 500), inRun(old("gate (draft)", 7652), 500), inRun(ok("unit", 7661), 501), inRun(ok("gate", 7662), 501), inRun(ok("note", 7663), 502, 32)];
+  const s = gated(readied, required);
+  assert.equal(s.cancelledChecks, undefined);
+  assert.deepEqual(s.missingChecks, ["live"]);
+  assert.equal(checksState(s), "not-started");
+  const fire = watchVerdict({ ...watch, runningHead: HEAD }, at(readied, required), now, now - WATCH_CANCELLED_SETTLE_MS).fire;
+  assert.equal(fire?.kind, "unreported");
+  assert.match(fire!.text, /: 3 checks passed on 0f1e2d3\. Required check live hasn't reported/);
+  // The run itself cancelled, and another workflow's newer run says nothing about it: still cancelled.
+  const cancelled = [inRun(ok("unit", 7671), 510), inRun(old("long round", 7672), 510), inRun(old("${{ expression }} || 'gate'", 7673), 510), inRun(ok("live", 7674), 511, 33), inRun(ok("note", 7675), 512, 32)];
+  assert.deepEqual(gated(cancelled, required).cancelledChecks, ["long round", "${{ expression }} || 'gate'"]);
+  assert.equal(watchVerdict(watch, at(cancelled, required), now, now - WATCH_CANCELLED_SETTLE_MS).fire?.kind, "cancelled");
 });
 
 test("over every mix of results, 'passed' means every required check passed or was skipped on this head", () => {
