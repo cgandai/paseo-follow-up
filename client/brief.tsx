@@ -811,7 +811,8 @@ function ChatAsk(props: BriefCardProps) {
   const readBrief = useRpc(inboxBriefRpc);
   const live = useQuery({ queryKey: liveBriefKey(agentId), queryFn: () => readBrief({ agentId }), enabled: b.state === "open" && !!agentId, refetchInterval: LIVE_BRIEF_POLL_MS, staleTime: 5_000 });
   const w = b.workspaceId ? deps.workspace(b.workspaceId) : undefined;
-  if (!w || b.state !== "open" || liveBrief(live.data?.brief)?.id !== b.id) return <BriefCard {...props} />;
+  // Only a real ask (briefAsks' rule, as the panel and Home): a done brief or "No ask stated" keeps its quiet card, never "Needs you · 1".
+  if (!w || b.state !== "open" || b.kind === "done" || b.source === "none" || liveBrief(live.data?.brief)?.id !== b.id) return <BriefCard {...props} />;
   return <NeedsYouBlock workspace={w} theme={theme} compact={layout.compact} now={Date.now()} brief={b} briefCard={<BriefCard {...props} bare />} agentId={agentId}
     actions={{ openAgent: deps.openAgent }} style={{ marginHorizontal: 0, marginVertical: 10 }} />;
 }

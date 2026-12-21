@@ -26,6 +26,8 @@ async function shots({ shoot: shootAny, call, seeded }) {
   const tag = process.argv.includes("--csc-before") ? "before-csc" : "csc";
   const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
   const ws = seeded.workspaces.find(w => w.key === "csc");
+  // Another scene's narrowing filter (one-row, running-needs, …) can drop this scene's workspace from the seed.
+  if (!ws) { failures.push("chat-secret-card: its workspace wasn't seeded; run it without a scene that narrows the seed (one-row, running-needs, …)"); return; }
   log(`chat-secret-card: ${JSON.stringify(await call("follow.agent-act", { agentId: ws.agentId, tool: "request_secrets", args: { why: "Run the checkout tests against test mode", secrets: [{ name: "STRIPE_SECRET_KEY" }] } }))}`);
   const vp = { ...DESKTOP, height: 900 };
   for (const theme of ["light", "dark"]) {

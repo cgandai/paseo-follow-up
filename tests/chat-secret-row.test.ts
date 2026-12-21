@@ -19,7 +19,7 @@ import { until } from "./support/until";
 
 type Node = { type: unknown; props: Record<string, any> };
 const { contributeBrief } = await import("../client/brief");
-const { rpc } = await import("./support/native/plugin-client.mjs" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; rpcCalls: unknown[] };
+const { rpc, rpcCalls } = await import("./support/native/plugin-client.mjs" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; rpcCalls: { name: string }[] };
 
 const at = new Date(clock).toISOString();
 const later = "2099-01-01T00:00:00.000Z"; // live on the render's real clock too
@@ -32,7 +32,8 @@ const w = workspace({ prs: [], alerts: [alert, { ...helperRow, source: "follow-u
 const action = briefSchema.parse({ id: "brief:s1", source: "agent", kind: "action", ask: "Paste STRIPE_SECRET_KEY in its secret so I can run the payment tests", at, workspaceId: w.id, questionIds: [], decisions: [], context: "Test mode only." });
 const other = briefSchema.parse({ id: "brief:s2", source: "agent", kind: "action", ask: "Log in to the staging dashboard", at, workspaceId: w.id, questionIds: [], decisions: [] });
 
-async function chat(brief: typeof action, agentId = "main-agent") {
+async function chat(brief: typeof action, agentId = "main-agent", block = true) {
+  const reads = rpcCalls.filter(c => c.name === "follow.inbox-brief").length;
   rpc.reply = name => name === "follow.inbox-brief" ? { brief } : null;
   let Component!: (p: unknown) => unknown;
   contributeBrief({ addTimelineRenderer: (r: { Component: typeof Component }) => { Component = r.Component; return () => {}; } } as never,
@@ -43,7 +44,9 @@ async function chat(brief: typeof action, agentId = "main-agent") {
   finally { console.error = orig; }
   const fields = () => r.root.findAll(n => typeof n.type === "string" && typeof n.props.onChangeText === "function" && n.props.secureTextEntry === true);
   // An open ask draws the block once its live brief lands (the read the card makes): wait for that, never a fixed time.
-  if (brief.state === "open") await until(async () => { await act(async () => {}); return fields().length > 0; }, "the chat's Needs you block");
+  if (brief.state === "open" && block) await until(async () => { await act(async () => {}); return fields().length > 0; }, "the chat's Needs you block");
+  // A card that stays small: wait for its live read to answer, then let it draw what it decides.
+  else if (brief.state === "open") { await until(() => rpcCalls.filter(c => c.name === "follow.inbox-brief").length > reads, "the live brief read"); await act(async () => {}); await act(async () => {}); }
   const masked = r.root.findAll(n => typeof n.type === "string" && typeof n.props.onChangeText === "function" && n.props.secureTextEntry === true).map(n => String(n.props.accessibilityLabel ?? n.props.placeholder));
   const write = r.root.findAll(n => typeof n.props.onPress === "function" && /Write/.test(String(n.props.accessibilityLabel ?? "")));
   const text = JSON.stringify(r.root.findAll(n => typeof n.type === "string").map(n => n.props.children).filter(c => typeof c === "string"));
@@ -59,14 +62,17 @@ test("the chat's Needs-you card draws the agent's open secret with its masked fi
 });
 
 test("an action ask that names an open secret is that secret's row: one item, the field, no second card", async () => {
-  const block = needsYouBlock(needsYou(w, clock), action, w.questions);
+  const mine = { ...action, agentId: "main-agent" };
+  const block = needsYouBlock(needsYou(w, clock), mine, w.questions);
   assert.deepEqual(block.cards, [], "no brief card beside the secret row");
   assert.equal(block.count, 2, "the two secret rows, no third item");
   assert.equal(block.foldedInto, "alert:follow-up/secret:req7k2m9");
   // An ask that names no open secret keeps its own card beside the row.
-  assert.deepEqual(needsYouBlock(needsYou(w, clock), other, w.questions).cards, [{ kind: "brief" }]);
+  assert.deepEqual(needsYouBlock(needsYou(w, clock), { ...other, agentId: "main-agent" }, w.questions).cards, [{ kind: "brief" }]);
+  // Only into the asking agent's own row: a contributor's ask naming the main agent's secret keeps its own card.
+  assert.deepEqual(needsYouBlock(needsYou(w, clock), { ...action, agentId: "docs-helper" }, w.questions).cards, [{ kind: "brief" }]);
   // Only an action: a decision about the key is still the agent's own question.
-  assert.deepEqual(needsYouBlock(needsYou(w, clock), { ...action, kind: "decision" }, w.questions).cards, [{ kind: "brief" }]);
+  assert.deepEqual(needsYouBlock(needsYou(w, clock), { ...mine, kind: "decision" }, w.questions).cards, [{ kind: "brief" }]);
   const c = await chat(action);
   try {
     assert.ok(c.masked.length > 0, "the field is drawn");
@@ -77,6 +83,13 @@ test("an action ask that names an open secret is that secret's row: one item, th
 test("a past brief keeps its own small card: the block draws only for the agent's open ask", async () => {
   const c = await chat({ ...other, state: "answered", outcome: "Done" } as never);
   try { assert.equal(c.masked.length, 0, "an answered card in the history draws no live rows"); }
+  finally { await c.done(); }
+});
+
+test("a done brief is no ask: the chat keeps its quiet card, never a Needs-you block around it", async () => {
+  const done = briefSchema.parse({ id: "brief:d1", source: "agent", kind: "done", ask: "Nothing needed. The checkout tests pass.", at, workspaceId: w.id, questionIds: [], decisions: [] });
+  const c = await chat(done, "main-agent", false);
+  try { assert.equal(c.masked.length, 0, "no Needs-you block, so no rows, around a done brief"); }
   finally { await c.done(); }
 });
 
@@ -91,7 +104,7 @@ test("request_secrets tells the agent what to end its turn with, and that ask fo
   const reply = askReply(["STRIPE_SECRET_KEY"], [], []);
   const said = /needs_you kind=action ask="([^"]+)"/.exec(reply);
   assert.ok(said, `the reply says what to pass to needs_you: ${reply}`);
-  const block = needsYouBlock(needsYou(w, clock), { questionIds: [], kind: "action", ask: said[1] }, w.questions);
+  const block = needsYouBlock(needsYou(w, clock), { questionIds: [], kind: "action", ask: said[1], agentId: "main-agent" }, w.questions);
   assert.equal(block.foldedInto, "alert:follow-up/secret:req7k2m9", "the instructed ask is the secret's row, not a second card");
   const { readFileSync } = await import("node:fs");
   assert.match(readFileSync(new URL("../server/mcp.mjs", import.meta.url), "utf8"), /that row is the ask, never restate it/, "request_secrets' description says so too");

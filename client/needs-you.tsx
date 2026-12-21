@@ -305,7 +305,8 @@ export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brie
   const flat = useHeldNeeds(w.id, live);
   const all = groupNeeds(flat);
   // The open row's copy may be the lite list form: its link forms say which questions ended (askEnded).
-  const block = needsYouBlock(all, brief && briefCard ? brief : null, { ...w, questions: allQuestions(w) });
+  // The brief is the main agent's on the panel and Home, the chat's own agent's in a chat.
+  const block = needsYouBlock(all, brief && briefCard ? { ...brief, agentId: agentId ?? w.mainAgentId } : null, { ...w, questions: allQuestions(w) });
   // The count is the rows still open or still in flight; a row whose every member is held with its request done is
   // drawn as a receipt, not counted. Mid-run the number matches the rows on screen; once every held row is done the card says so.
   const liveKeys = new Set(live.map(i => i.key));
