@@ -1026,8 +1026,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   copy holds what the rows and header draw, never the actions' state (outcomes, the worker's boot) or a past error or
   limit line, so the header says only how old it is ("Updated 5m ago"). With several hosts it is kept under this
   copy's own host with the hosts it merged, and drawn only for the same set. It never acts (invariant 489): while it is
-  on screen every row, batch, section and read-mark action is refused with a hint in the list's own slot, until the
-  server's read replaces it.
+  on screen every row, batch and section action is refused with a hint in the list's own slot, until the
+  server's read replaces it. Opening a PR works at once; its read mark is sent when that read lands.
 - **The open PR first** (invariant 807, `prs-open-pr-first`): opening a PR never waits on the list. Its pane reads
   the PR itself (`follow.pr-detail`) and draws at once; on desktop the list's side of the split shows its skeleton and
   fills in when the list lands, and a PR the list doesn't hold stays in the split's pane (`LinkedPane`) instead of

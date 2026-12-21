@@ -67,7 +67,7 @@ const labelled = (r: Rendered, label: string) => r.root.findAll(n => n.props.acc
 const pageText = (r: Rendered) => textOf(r.root);
 
 /** The page, whose follow.pr-inbox answers only once `release` is called (a slow host). */
-async function slowPage(t: import("node:test").TestContext, served: PrInboxView) {
+async function slowPage(t: import("node:test").TestContext, served: PrInboxView, page: { compact?: boolean; params?: object } = {}) {
   const prior = rpc.reply;
   rpcCalls.length = 0;
   let release!: () => void; const gate = new Promise<void>(res => { release = res; });
@@ -78,7 +78,7 @@ async function slowPage(t: import("node:test").TestContext, served: PrInboxView)
   notifyManager.setScheduler(cb => cb()); t.after(() => notifyManager.setScheduler(defaultScheduler));
   const orig = console.error; console.error = () => {};
   let r!: Rendered;
-  await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(PrsPage, { theme, compact: false, params: {}, deps: {} }))); });
+  await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(PrsPage, { theme, compact: page.compact ?? false, params: page.params ?? {}, deps: {} }))); });
   t.after(async () => { release(); await act(() => { r.unmount(); }); client.clear(); rpc.reply = prior; console.error = orig; });
   return { r, client, release };
 }
@@ -121,6 +121,24 @@ test("a-click-draws-in-its-frame: a kept copy never acts; once the server's read
   await act(async () => { again!.props.onPress(); });
   await act(async () => { await until(() => rpcCalls.some(c => c.name === "follow.pr-batch"), "the batch"); });
   assert.deepEqual(rpcCalls.find(c => c.name === "follow.pr-batch")!.input.keys, [KEY]);
+});
+
+for (const phone of [false, true]) test(`a-click-draws-in-its-frame: a PR opened from the kept copy is marked read once the server's read lands (${phone ? "its phone page" : "a row press"})`, async t => {
+  await withReviewers(t);
+  const store = withStorage(t);
+  const base = { ...await baseView(t), seen: {} };
+  store.setItem(LAST_KNOWN_PREFIX + "prs", keptRecord({ ...base, at: Date.now() - 60_000 }));
+  const { r, client, release } = await slowPage(t, { ...base, at: Date.now() }, phone ? { compact: true, params: { item: KEY } } : {});
+  if (!phone) {
+    const [row] = r.root.findAll(n => typeof n.type !== "string" && n.props.accessibilityRole === "button" && n.props["aria-selected"] !== undefined && /7312/.test(String(n.props.accessibilityLabel)));
+    assert.ok(row, "the kept row opens");
+    await act(async () => { row!.props.onPress({}); });
+  }
+  const seen = () => rpcCalls.filter(c => c.name === "follow.pr-seen");
+  assert.equal(seen().length, 0, "the kept copy sends nothing");
+  await act(async () => { release(); await until(() => !client.isFetching({ queryKey: ["follow-up", "prs"] }) && !client.isFetching(), "the page's read"); });
+  await act(async () => { await until(() => seen().length > 0, "the read mark"); });
+  assert.deepEqual(seen().map(c => c.input), [{ key: KEY, updatedAt: base.prs[0]!.updatedAt }]);
 });
 
 test("a-click-draws-in-its-frame: a copy kept for another set of hosts is never drawn", async t => {

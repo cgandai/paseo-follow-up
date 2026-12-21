@@ -320,12 +320,22 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
       if (shown) setPending(p => ({ ...p, ...Object.fromEntries(keys.map(k => [k, { action: shown, phase: "failed", reason: errorText(e) } as Outcome])) }));
     });
   };
+  // A PR opened from the kept copy is marked read once the server's read lands, at the version that was opened.
+  const openedKept = useRef(new Map<string, number>());
+  const markRead = (marks: Map<string, number>) => {
+    if (!v || !marks.size) return;
+    setView({ ...v, seen: { ...v.seen, ...Object.fromEntries(marks) } });
+    for (const [key, updatedAt] of marks) seenRpc({ key, updatedAt }).catch(() => undefined);
+  };
   const markSeen = (key: string) => {
     const row = inbox.rows.get(key);
-    if (!row || !row.unread || !v || kept) return;
-    setView({ ...v, seen: { ...v.seen, [key]: row.pr.updatedAt } });
-    seenRpc({ key, updatedAt: row.pr.updatedAt }).catch(() => undefined);
+    if (row?.unread) kept ? openedKept.current.set(key, row.pr.updatedAt) : markRead(new Map([[key, row.pr.updatedAt]]));
   };
+  useEffect(() => {
+    if (kept || !v) return;
+    const marks = new Map([...openedKept.current].filter(([key, at]) => inbox.rows.get(key)?.unread && (v.seen[key] ?? 0) < at));
+    openedKept.current.clear(); markRead(marks);
+  }, [kept, v === undefined]);
   /**
    * One section edit (invariant 375): the gear, Add section and a card's fold all send the whole new value through
    * follow.set-pr-sections, which set_pr_sections runs with plan → confirm. Shown at once; a refusal puts it back.
@@ -484,7 +494,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   })} /> : null;
 
   // The phone's PR screen (params.item): the host's ← returns to the list.
-  useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
+  useEffect(() => { if (compact && params.item && !kept) markSeen(params.item); }, [compact, params.item, v === undefined, kept]);
 
   const toasts = <ToastHost theme={theme} compact={compact} />;
   const header = <PageHeader ctx={ctx} group={view === "list" && on ? { on: grouped, set: setGrouped } : null} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos} issueRepos={issueRepos}
