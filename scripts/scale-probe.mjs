@@ -91,11 +91,89 @@ async function findRun(base, head) {
   return runs.find(r => r.display_title === titleOf(base, head) && r.conclusion !== "cancelled") ?? null;
 }
 
-async function start(base, head) {
-  await gh("workflow", "run", WORKFLOW, "--repo", repo, "--ref", "main", "-f", `base=${base}`, "-f", `head=${head}`);
-  // workflow_dispatch returns no run id: find it by its title.
-  for (let i = 0; i < 10; i++) { const run = await findRun(base, head); if (run) return run; await sleep(Math.min(POLL_MS, 6_000)); }
+async function start(base, head, ref = "main", after = 0) {
+  await gh("workflow", "run", WORKFLOW, "--repo", repo, "--ref", ref, "-f", `base=${base}`, "-f", `head=${head}`);
+  // workflow_dispatch returns no run id: find it by its title (newer than `after`, the run it replaces, if any).
+  for (let i = 0; i < 10; i++) { const run = await findRun(base, head); if (run && run.id > after) return run; await sleep(Math.min(POLL_MS, 6_000)); }
   return null;
+}
+
+/**
+ * a-release-probe-goes-first (invariant 1150): scale-probe.yml and scale-planted.yml legs share two FIFO runner slots
+ * (follow-up-leaves-runner-headroom), so a release's probe queued behind others waited 40 min and never finished inside
+ * the release's wait (v2.10.0-beta.4, 2026-12-21). Before the release's probe queues (or while it still waits), every
+ * run of either workflow that is ahead of it and has not started a single leg is cancelled: a run with a leg started is
+ * never touched, so no running leg is cut, and its other legs keep their place. A probe that a newer one covers (same
+ * base, its head that newer probe's head or an earlier commit of it) decides nothing and is dropped. Every other run
+ * (a probe of another base or of a commit off main, any planted run) still decides something: it is started again
+ * behind the release's, with the same inputs, and both run ids are printed so whoever waits on it can follow. The state
+ * is read again right before each cancel, and a run is started again only after its cancel went through. The release's
+ * token cancels (the releaser's gh: no workflow gets actions: write).
+ */
+const SLOT_WORKFLOWS = [WORKFLOW, "scale-planted.yml"];
+const unfinished = run => run.status !== "completed";
+/** The run's workflow file and its inputs, read back from its title (run-name): null when the title isn't one of ours. */
+function inputsOf(run) {
+  const probe = /^scale probe (\S+) vs (\S+)$/.exec(run.display_title ?? "");
+  if (probe) return { workflow: WORKFLOW, fields: { base: probe[1], head: probe[2] } };
+  const planted = /^scale planted (\S+)$/.exec(run.display_title ?? "");
+  if (planted) return { workflow: "scale-planted.yml", fields: { sha: planted[1] } };
+  return null;
+}
+async function legStarted(run) {
+  const jobs = (await api(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? [];
+  return jobs.some(j => j.status === "in_progress" || j.status === "completed");
+}
+async function legsAllStarted(run) {
+  const jobs = ((await api(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? []).filter(j => /^pair\b/.test(j.name));
+  return jobs.length >= PROBE_PAIRS && jobs.every(j => j.status === "in_progress" || j.status === "completed");
+}
+/** A newer probe (or the release's own, about to start) covers `run`: same base, and run's head is its head or earlier. */
+async function coveredBy(run, probes, release) {
+  const [base, head] = headOf(run);
+  if (!base) return null;
+  const newer = [...probes.filter(p => p.id !== run.id && p.conclusion !== "cancelled" && p.conclusion !== "failure" && Date.parse(p.created_at) > Date.parse(run.created_at)).map(p => ({ id: p.id, pair: headOf(p) })), { id: release.id ?? "the release's probe", pair: [release.base, release.head] }];
+  for (const n of newer) if (n.pair[0] === base && n.pair[1] && await isAncestor(head, n.pair[1]).catch(() => false)) return n.id;
+  return null;
+}
+async function goFirst(release) {
+  const all = [];
+  for (const wf of SLOT_WORKFLOWS) all.push(...((await api(`repos/${repo}/actions/workflows/${wf}/runs?per_page=50`)).workflow_runs ?? []).map(r => ({ ...r, wf })));
+  const probes = all.filter(r => r.wf === WORKFLOW);
+  // Ahead of the release's probe: everything still unfinished that was created before it (all of them while it isn't started yet).
+  const ahead = all.filter(r => unfinished(r) && r.id !== release.id && (!release.created_at || Date.parse(r.created_at) < Date.parse(release.created_at)));
+  const again = [];
+  for (const run of ahead.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
+    const inputs = inputsOf(run);
+    if (!inputs) { console.log(`left ${run.html_url} (${run.display_title}): not a probe or planted run this script can start again`); continue; }
+    const cover = inputs.workflow === WORKFLOW ? await coveredBy(run, probes, release) : null;
+    // Right before the cancel: still unfinished, and still no leg started.
+    const now = await api(`repos/${repo}/actions/runs/${run.id}`);
+    if (!unfinished(now) || await legStarted(now)) { console.log(`left ${run.html_url} (${run.display_title}): a leg has started`); continue; }
+    try { await gh("api", "-X", "POST", `repos/${repo}/actions/runs/${run.id}/cancel`); }
+    catch (e) { console.log(`left ${run.html_url} (${run.display_title}): its cancel failed (${String(e?.stderr ?? e?.message ?? e).trim().split("\n")[0]})`); continue; }
+    if (cover !== null) console.log(`dropped ${run.html_url} (${run.display_title}): run ${cover} covers it`);
+    else again.push({ run, inputs });
+  }
+  return again;
+}
+/** Start each cancelled run again, behind the release's probe, and say which run took its place. */
+async function requeue(again) {
+  for (const { run, inputs } of again) {
+    try {
+      const f = Object.entries(inputs.fields).flatMap(([k, v]) => ["-f", `${k}=${v}`]);
+      await gh("workflow", "run", inputs.workflow, "--repo", repo, "--ref", run.head_branch || "main", ...f);
+      let next = null;
+      for (let i = 0; i < 10 && !next; i++) {
+        const runs = (await api(`repos/${repo}/actions/workflows/${inputs.workflow}/runs?event=workflow_dispatch&per_page=30`)).workflow_runs ?? [];
+        next = runs.find(r => r.display_title === run.display_title && r.id > run.id && r.conclusion !== "cancelled") ?? null;
+        if (!next) await sleep(Math.min(POLL_MS, 6_000));
+      }
+      console.log(`re-queued ${run.display_title} behind the release's probe: run ${run.id} -> ${next ? `${next.id} (${next.html_url})` : "a new run that hasn't shown yet (find it by its title)"}`);
+    } catch (e) {
+      console.log(`::warning::couldn't start ${run.display_title} again after cancelling run ${run.id} (${String(e?.stderr ?? e?.message ?? e).trim().split("\n")[0]}): start it by hand`);
+    }
+  }
 }
 
 /** Every pair job's log, as its pair (null for a job that read no pair). */
@@ -144,7 +222,12 @@ if (has("start")) {
       // reuse one still running, since main's next push checks again; a release gets no next push.)
       let run = await findRun(SCALE_PROBE_BASE, head);
       if (run) console.log(`reusing the probe ${run.html_url}`);
-      else { run = await start(SCALE_PROBE_BASE, head); if (run) console.log(`started the probe ${run.html_url}; waiting up to ${WAIT_MS / 60_000} min`); }
+      // a-release-probe-goes-first: clear the queue ahead of it first, then start it, then start the cleared runs behind it.
+      // A release's probe with every leg running has nothing left ahead of it.
+      const waiting = !run || (run.status !== "completed" && !(await legsAllStarted(run)));
+      const again = waiting ? await goFirst({ ...(run ?? {}), base: SCALE_PROBE_BASE, head }) : [];
+      if (!run) { run = await start(SCALE_PROBE_BASE, head); if (run) console.log(`started the probe ${run.html_url}; waiting up to ${WAIT_MS / 60_000} min`); }
+      await requeue(again);
       if (!run) probe = { state: "unavailable", why: "the probe's run never showed after starting it" };
       else {
         const { run: done, timedOut } = await waitFor(run);

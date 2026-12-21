@@ -123,6 +123,7 @@ if (/commits\\?sha=main/.test(p)) out([{ sha: "c0ffee000000000000000000000000000
 else if (/check-runs\\?check_name=scale-drift/.test(p)) out({ check_runs: [{ status: "completed", conclusion: "failure" }] });
 else if (/commits\\/main$/.test(p)) out({ sha: "c0ffee0000000000000000000000000000000001" });
 else if (/workflows\\/scale-probe.yml\\/runs/.test(p)) out({ workflow_runs: started ? [run] : [] });
+else if (/workflows\\/scale-planted.yml\\/runs/.test(p)) out({ workflow_runs: [] });
 else if (/runs\\/77\\/jobs/.test(p)) out({ jobs: logs.map((_, i) => ({ id: 100 + i, name: "pair (" + (i + 1) + ")" })) });
 else if (/runs\\/77$/.test(p)) out(run);
 else if (/jobs\\/(\\d+)\\/logs$/.test(p)) out(logs[Number(/jobs\\/(\\d+)/.exec(p)[1]) - 100]);
@@ -144,7 +145,7 @@ test("scale-probe --release-check: a noise-only red starts the probe, which clea
 });
 
 test("scale-probe --release-check: a probe still running at --wait-min refuses naming SKIP_DRIFT_OK; a rerun reuses that probe", async () => {
-  assert.equal(b.PROBE_WAIT_MIN, 45, "a release runs under a 5300 s timeout, so it waits 45 min at most");
+  assert.equal(b.PROBE_WAIT_MIN, 60, "a-release-probe-goes-first: 60 min, then a rerun reuses the probe");
   const dir = fileTempDir("scale-probe-wait-");
   const gh = await fakeGh(dir, [...noiseOnly], "in_progress");
   const release = () => spawnSync(process.execPath, ["scripts/scale-probe.mjs", "--release-check", "--wait-min", "0.002"], { encoding: "utf8", timeout: 30_000, env: { ...process.env, GH_TOKEN: "", GITHUB_REPOSITORY: "acme/app", SCALE_PROBE_GH: gh.path, SCALE_PROBE_POLL_MS: "10" } });
@@ -249,8 +250,9 @@ else if (/check-runs\\?check_name=scale-drift$/.test(p)) out({ check_runs: [{ st
 else if (/commits\\/main$/.test(p)) out({ sha: s.mainSha });
 else if (/compare\\/(\\w+)\\.\\.\\.(\\w+)$/.test(p)) { const [, x] = /compare\\/(\\w+)\\.\\.\\./.exec(p); out({ status: s.ancestors.includes(x) ? "ahead" : "diverged" }); }
 else if (/workflows\\/scale-probe.yml\\/runs/.test(p)) out({ workflow_runs: runs });
+else if (/workflows\\/scale-planted.yml\\/runs/.test(p)) out({ workflow_runs: [] });
 else if (/issues\\?labels=/.test(p)) out(s.openAlert ? [s.openAlert] : []);
-else if (/runs\\/(\\d+)\\/jobs/.test(p)) out({ jobs: s.logs.map((_, i) => ({ id: 100 + i, name: "pair (" + (i + 1) + ")" })) });
+else if (/runs\\/(\\d+)\\/jobs/.test(p)) { const r = [...runs, s.startedRun].find(r => r && r.id === Number(/runs\\/(\\d+)\\/jobs/.exec(p)[1])); const st = !r || r.status === "queued" ? "queued" : r.status === "completed" ? "completed" : "in_progress"; out({ jobs: s.logs.map((_, i) => ({ id: 100 + i, name: "pair (" + (i + 1) + ")", status: st })) }); }
 else if (/runs\\/(\\d+)$/.test(p)) { const id = Number(/runs\\/(\\d+)$/.exec(p)[1]); out([...runs, s.startedRun].find(r => r && r.id === id)); }
 else if (/jobs\\/(\\d+)\\/logs$/.test(p)) out(s.logs[Number(/jobs\\/(\\d+)/.exec(p)[1]) - 100]);
 else { process.stderr.write("fake gh: unexpected " + a.join(" ")); process.exit(1); }
@@ -339,7 +341,8 @@ test("scale-probe --release-check: a green scale-drift that saw a step waits for
   const earlier = await scenarioGh(fileTempDir("release-earlier-"), { mainSha: SHA2, drift: "success", probeCheck: "success", runs: [probeRun(70, SHA1, "in_progress", null)], ancestors: [SHA1], startedRun: probeRun(77, SHA2), logs: [...realStep] });
   const e = earlier.run("--release-check");
   assert.equal(e.status, 3, e.stdout + e.stderr);
-  assert.doesNotMatch(e.stdout, /runs\/70/, "never an earlier commit's probe");
+  assert.doesNotMatch(e.stdout, /reusing the probe .*runs\/70/, "never an earlier commit's probe");
+  assert.match(e.stdout, /left .*runs\/70 .*a leg has started/, "a-release-probe-goes-first: a probe with a leg running keeps its place");
   assert.match(e.stdout, /started the probe .*runs\/77[\s\S]*refused: the paired probe confirms/);
   assert.match((await earlier.written()).join("\n"), new RegExp(`workflow run scale-probe.yml .*-f head=${SHA2}`), "it started a probe of the release head");
   const quiet = await scenarioGh(fileTempDir("release-quiet-"), { drift: "success", probeCheck: "skipped" });

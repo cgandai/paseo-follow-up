@@ -616,11 +616,15 @@ export const PROBE_PAIRS = 4;
 export const PROBE_MIN_PAIRS = 3;
 /**
  * How long a release waits for the probe (scale-probe.mjs --release-check --wait-min, default this) before refusing.
- * A release runs under a 5300 s timeout, so it can't wait out a whole probe (two test:scale runs per job, ~45-60 min).
- * On a timeout the probe keeps running and the release refuses naming SKIP_DRIFT_OK; rerunning the release reuses that
- * same probe (found by its title) and reads it once it finishes, instead of starting another.
+ * a-release-probe-goes-first (invariant 1150, 2026-12-21): the release's probe goes first in the two probe slots, so
+ * it waits only for legs already running, then runs its four pairs two at a time. Read on 12-16..12-21's probes: a leg
+ * takes 27 min (median; p90 41), a probe on free slots 57 min (median; p75 62, p90 92), and the slots were free at a
+ * random moment 62 % of the time. 60 min covers a probe on free slots about two times in three; over all moments
+ * about 39 % of first tries finish in time. On a timeout the probe keeps running and the release refuses naming
+ * SKIP_DRIFT_OK; rerunning the release reuses that same probe (found by its title) and reads it once it finishes,
+ * never starting another.
  */
-export const PROBE_WAIT_MIN = 45;
+export const PROBE_WAIT_MIN = 60;
 /**
  * One probe job's log as its pair: the scale-diag readings after each `PROBE-TREE base|head` marker. A tree whose run
  * printed no line (it failed before judging) is missing, and the job is no pair.
