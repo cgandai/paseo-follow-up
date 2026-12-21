@@ -34,7 +34,8 @@ async function shots({ shoot, seeded, call }) {
   const ws = seeded.workspaces.find(w => w.key === "partial-answer");
   const TALL = { width: 1440, height: 960 };
   const visible = l => l.filter({ visible: true }).first();
-  const card = page => visible(page.locator(`[aria-label^="Needs you: ${ASK}"]`));
+  // Titled by the ask while both questions are open; by question 2 once question 1 is answered (a one-question card).
+  const card = page => visible(page.locator(`[aria-label^="Needs you: ${ASK}"], [aria-label^="Needs you: ${Q2}"]`));
   const sideways = async (page, n) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${n} scrolls sideways`); };
   const answered = async () => { const w = (await call("follow.get", { workspaceId: ws.workspaceId })).workspace; return (w.questions ?? []).find(q => q.question === Q1)?.answer ?? null; };
   const chat = async page => {
