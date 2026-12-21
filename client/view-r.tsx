@@ -1,3 +1,4 @@
+import { workspaceKey } from "./keys";
 import { usePrLink } from "./pr-link";
 import { carriesBriefWords } from "../shared/one-ask";
 import { prGlyph } from "../shared/pr-glyph";
@@ -1404,7 +1405,7 @@ function SendFixNow({ fix, w, theme, compact }: { fix: QueuedFix; w: Workspace; 
       const out = !b || ["sent", "sending", "completed"].includes(b.state);
       toast.show(out ? "Sent to the main agent" : b.state === "pending" ? "Queued. It goes out when the main agent is free." : b.result || "The message couldn't be sent.", { variant: out ? "success" : "info" });
     } catch (error) { toast.error(error instanceof Error ? error.message : "The message couldn't be sent."); }
-    finally { setBusy(false); void cache.invalidateQueries(); }
+    finally { setBusy(false); void cache.invalidateQueries({ queryKey: workspaceKey(w.id) }); }
   };
   return <Button theme={theme} compact={compact} kind="secondary" title="Send now" accessibilityLabel={`Send ${fix.what} to the main agent now`} loading={busy} disabled={busy} onPress={() => void press()} />;
 }

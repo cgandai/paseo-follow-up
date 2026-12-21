@@ -129,6 +129,11 @@ export type ActionSpec<T> = {
   onError?: (error: unknown) => void;
   onSuccess?: (result: T) => void;
   /**
+   * a-click-draws-in-its-frame (invariant 1143): what the click changes, drawn synchronously on the click before the
+   * request (client/pending-patches.ts patchNow); confirmed on success, dropped on a failure (Retry draws it again).
+   */
+  optimistic?: () => { confirm(): void; drop(): void };
+  /**
    * The server refused because the thing was already answered, replaced or withdrawn elsewhere (isMoot): not a failure,
    * so no error toast and no Retry. The surface refreshes and shows the resolved state with the recorded answer.
    */
@@ -181,8 +186,10 @@ function onScreen(id: string): Promise<boolean> {
 export async function runAction<T>(opts: ActionSpec<T>, key?: string): Promise<boolean> {
   if (key !== undefined) { if (inflight.has(key)) return false; inflight.add(key); }
   const toast = opts.toast ?? boundToast ?? undefined;
+  const drawn = opts.optimistic?.();
   try {
     const result = await opts.run();
+    drawn?.confirm();
     const raw = typeof opts.success === "function" ? opts.success(result) : opts.success;
     opts.onSuccess?.(result);
     const done = typeof raw === "string" ? { message: raw } : raw;
@@ -192,6 +199,7 @@ export async function runAction<T>(opts: ActionSpec<T>, key?: string): Promise<b
     }
     return true;
   } catch (error) {
+    drawn?.drop();
     if (opts.reconcile && isMoot(error)) { opts.reconcile(error); return false; }
     opts.onError?.(error);
     const failure = typeof opts.failure === "function" ? opts.failure(error) : opts.failure ?? textNow()("app.toastStore.didnTWork", { action: opts.label });

@@ -1,3 +1,4 @@
+import { patchNow } from "./pending-patches";
 import { useText } from "./i18n";
 import { viaGraphite } from "../shared/pr-actions";
 import { finishedTask } from "../shared/finished";
@@ -585,6 +586,9 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   useEffect(() => { if (sheet) void browser.refetch(); }, [sheet?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const invalidated = () => { void cache.invalidateQueries({ queryKey: workspaceKey(w.id) }); void cache.invalidateQueries({ queryKey: overviewKey }); };
   const auto = useMutation({ mutationFn: (next: boolean) => control({ workspaceId: w.id, enable_auto_sends: next }), onSuccess: (_, next) => { toast.show(next ? "Auto-send on for this workspace" : "Auto-send off · repairs wait for your Send"); invalidated(); }, onError: e => toast.error(errorText(e)) });
+  // a-click-draws-in-its-frame (invariant 1143): the switch flips on the click (client/pending-patches.ts), never
+  // disabled while its write is out; a refusal puts it back and the toast says why.
+  const setAuto = (next: boolean) => { const p = patchNow(w.id, "auto", { enable_auto_sends: next }); auto.mutate(next, { onSuccess: p.confirm, onError: p.drop }); };
   // Opening a workspace reads its PRs now: background polling backs off for settled repositories (server/github.ts).
   // Nothing reads the workspace again after it (invariant 150): a change it finds moves the list copy's updatedAt, which
   // re-reads once (useWorkspace), and its read stamps reach the "Checked" line through the feed.
@@ -594,7 +598,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   const done = summary(w, now).status === "done";
   const openPr = (key: string) => setSheet({ key, intent: null });
   const labels = useWorkspaceLabels(sources?.paseo ?? paseo, w.id);
-  const header = <WorkspaceHeader labels={labels} workspace={w} theme={theme} compact={compact} now={now} onSettings={openSettings} onRefresh={() => update.mutate()} refreshing={update.isPending} onAuto={next => auto.mutate(next)} autoPending={auto.isPending} notice={loadError ?? null} onOpenPr={openPr}
+  const header = <WorkspaceHeader labels={labels} workspace={w} theme={theme} compact={compact} now={now} onSettings={openSettings} onRefresh={() => update.mutate()} refreshing={update.isPending} onAuto={setAuto} autoPending={false} notice={loadError ?? null} onOpenPr={openPr}
     resize={resize} onHome={compact && place === "panel" ? openOverview : undefined} openAgent={openAgent} agentLines={!done}
     titleLead={head?.lead} titleTail={head?.tail} actions={head?.actions} forceTitle={place === "home"} moves={moves?.(lay)}
     more={sources ? <PanelMore w={w} sources={sources} theme={theme} compact={compact} openChat={navigation ? row => openRowChat(row, compact, chatOpeners(navigation, { openView, dockSide })) : undefined} openQuestion={setQuestion} openSettings={() => openSettings()} showMenu={setMoreMenu} /> : undefined} />;
@@ -664,7 +668,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     const needsN = orLogged("the Needs-you count", 0, () => needsCount(needsYou(w, now), { permissions: permissions?.count ?? 0, brief: ask?.card ? ask.brief : null, questions: allQuestions(w), lite: liteMarks(w), answers: asked }), "needs");
     const rHead = <ViewRHeader labels={labels} workspace={w} theme={theme} compact={compact} now={now} needs={needsN} wide={wideR} width={width} onHome={place === "home" ? undefined : openOverview}
       titleLead={head?.lead} titleTail={head?.tail} actions={head?.actions} resize={resize} onRefresh={() => update.mutate()} refreshing={update.isPending}
-      onAuto={next => auto.mutate(next)} autoPending={auto.isPending} notice={loadError ?? null} moves={moves?.(lay)} onOpenPr={openPr} onPart={to => setJump({ to, at: Date.now() })}
+      onAuto={setAuto} autoPending={false} notice={loadError ?? null} moves={moves?.(lay)} onOpenPr={openPr} onPart={to => setJump({ to, at: Date.now() })}
       more={sources ? <PanelMore w={w} sources={sources} theme={theme} compact={compact} openChat={navigation ? row => openRowChat(row, compact, chatOpeners(navigation, { openView, dockSide })) : undefined} openQuestion={setQuestion} openSettings={() => openSettings()} showMenu={setMoreMenu} />
         : <HeadMore theme={theme} compact={compact} openSettings={openSettings} showMenu={setMoreMenu} />} />;
     const mainBrief = rows.find(r => r.agentId === w.mainAgentId)?.brief;

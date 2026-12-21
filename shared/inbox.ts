@@ -313,7 +313,7 @@ function withoutFinishBefore(needs: Needs | null, before: string): Needs | null 
   const reasons = needs.reasons.filter(r => !(r.reason === "finished" && r.at < before));
   return reasons.length ? { reasons, since: reasons.map(r => r.at).sort()[0] } : null;
 }
-function withoutReasons(needs: Needs | null, drop: readonly Reason[]): Needs | null {
+export function withoutReasons(needs: Needs | null, drop: readonly Reason[]): Needs | null {
   if (!needs) return null;
   const reasons = needs.reasons.filter(r => !drop.includes(r.reason));
   if (reasons.length === needs.reasons.length) return needs;

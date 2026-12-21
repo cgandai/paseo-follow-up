@@ -17,6 +17,8 @@ import { useText } from "./i18n";
 import { lazySchema } from "../shared/lazy-schema";
 import { confirmRemoval, dropRemoval, hideNow, pendingRemovals, removalStoreKey, settleRemovals, subscribePendingRemovals } from "./pending-removals";
 import { ARCHIVED, archivingIds, settledArchives, withoutArchiving } from "../shared/optimistic-removals";
+import { PASEO, settledPatches, withPendingPatches } from "../shared/optimistic-patches";
+import { pendingPatches, settlePatches } from "./pending-patches";
 
 /** What a kept Paseo row must have to draw; the rest is the row as it was kept (shared/home.ts PaseoWorkspaceLite). */
 const keptLite = lazySchema(() => z.array(z.object({ id: z.string(), name: z.string() }).passthrough()));
@@ -80,11 +82,21 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
   // refusal) brings it back. Only an archive this list saw start is brought back this way: a descriptor sent before
   // the developer's own Archive reached Paseo never shows the row again.
   const archiving = new Set<string>();
+  // a-click-draws-in-its-frame: Pin / Unpin and a rename draw on Paseo's row at once (client/pending-patches.ts, `PASEO`),
+  // until Paseo's own copy shows them. Kept per row and patch set, so a row keeps its identity.
+  const drawn = new WeakMap<PaseoWorkspaceLite, { p: object; out: PaseoWorkspaceLite }>();
+  const view = (w: PaseoWorkspaceLite | undefined) => {
+    if (!w) return w;
+    const p = pendingPatches(); const hit = drawn.get(w);
+    if (hit?.p === p) return hit.out;
+    const out = withPendingPatches(w, p, PASEO); drawn.set(w, { p, out });
+    return out;
+  };
   const put = (w: Descriptor) => {
     bare.delete(w.id);
     if (w.archivingAt) { archiving.add(w.id); hideArchived(w.id); remove(w.id); return; }
     if (archiving.delete(w.id)) dropRemoval(w.id, ARCHIVED);
-    map.set(w.id, lite(w)); hooks.onAdd?.(w.id); emit();
+    const row = lite(w); map.set(w.id, row); settlePatches(settledPatches(row, pendingPatches(), PASEO)); hooks.onAdd?.(w.id); emit();
   };
   const remove = (id: string) => { bare.delete(id); if (map.delete(id)) emit(); hooks.onRemove?.(id); };
   // a-client-restart-never-blanks-follow-up (invariant 213): the last client's rows draw the first frame and register
@@ -198,9 +210,9 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     version: () => version,
     watchHost,
-    all: () => [...map.values()],
+    all: () => [...map.values()].map(w => view(w)!),
     listed: () => listedAll,
-    get: (id: string) => map.get(id),
+    get: (id: string) => view(map.get(id)),
     adopt,
     /** A row's archive facts, read now if the host's state drew it alone (the row menu, before its Archive confirm). */
     details,

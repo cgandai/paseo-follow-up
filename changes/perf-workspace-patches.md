@@ -1,0 +1,2 @@
+- Mark important, Later, Bring back, Make main agent, Resume, Pin, Unpin, rename and the Auto-send switch show their result the moment you click, even on a slow connection. If the change is refused, it goes back and a note says why.
+- Stop following takes the workspace's row and Follow-up's flags on its agents off the list right away.

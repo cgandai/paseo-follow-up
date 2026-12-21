@@ -54,6 +54,7 @@ import { taskSchedule } from "./task-trigger";
 import { taskDue } from "./task-due";
 import { taskViewRows } from "./task-view";
 import { askRefusal } from "./reopen";
+import { PASEO, settledPatches, withPendingPatches } from "./optimistic-patches";
 import { ARCHIVED, ISSUES, archivingIds, cardRemoval, withPendingIssues, withPendingRemovals, withoutArchiving } from "./optimistic-removals";
 import { cardReplyKey, decisionDraftKey, draftsToDrop, emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
@@ -414,6 +415,23 @@ export const INVARIANTS: Invariant[] = [
       if (decisionDraftKey(w.id, d) === decisionDraftKey(w.id, { ...d, options: [...d.options].reverse().map((o, i) => ({ ...o, letter: d.options[i].letter })) })) return "a kept pick could change meaning when the options are reordered";
       if (cardReplyKey(w.id, { kind: "review", ask: w.title, questionIds: [] }) !== cardReplyKey(w.id, { kind: "review", ask: w.title, questionIds: [] })) return "the same ask re-sent gets another Reply key";
       if (draftsToDrop({ state: "superseded", questionIds: [], decisions: [d] }, () => true).decisions.length) return "a superseded brief drops a brief-only decision's draft";
+      return null;
+    },
+  },
+  {
+    id: "a-click-draws-in-its-frame",
+    why: "2026-12-21, the click-timing audit (task ead72c6f): Mark important took ~805 ms at a 300 ms round trip, the Auto-send switch ~895 ms, and Stop following left the row for seconds; each waited for the RPC and the feed push. A workspace patch in flight (client/pending-patches.ts) draws over the server's copy (withPendingPatches): exactly its fields change, nothing when none applies, never Paseo's row's patch on Follow-up's record; it settles only once confirmed and the server's copy shows it.",
+    check(w, now) {
+      if (withPendingPatches(w, {}) !== w) return "an empty overlay must keep the workspace object";
+      const set = { important: { at: new Date(now).toISOString(), by: "developer" }, enable_auto_sends: !w.enable_auto_sends };
+      const pending = { [`${w.id}/move`]: { at: now, set } };
+      const out = withPendingPatches(w, pending);
+      if (!out.important || out.enable_auto_sends === w.enable_auto_sends) return "a patch in flight isn't drawn";
+      if (out.id !== w.id || out.prs !== w.prs || out.questions !== w.questions) return "a patch changed fields it doesn't name";
+      if (withPendingPatches(out, pending) !== out) return "a copy that shows the patch must be kept";
+      if (withPendingPatches(w, { [`${PASEO}${w.id}/pin`]: { at: now, set: { pinnedAt: "x" } } }) !== w) return "Paseo's row's patch touched Follow-up's record";
+      if (settledPatches(out, pending).length) return "an unconfirmed patch settled";
+      if (settledPatches(out, { [`${w.id}/move`]: { at: now, set, confirmed: true } }).length !== 1) return "a confirmed patch the copy shows didn't settle";
       return null;
     },
   },
