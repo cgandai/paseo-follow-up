@@ -2,9 +2,11 @@
    the line's, the running mark's, the rail's "+N" and a red chip's hold) are sized to text, so they follow Paseo's
    Interface size (invariant 479), and every one of them gives way before the time does (invariant 34), at every
    size. They give way in one order against one reserve (`rowReserve`, `shared/home.ts`): the line first, then the
-   running mark down to its spinner, then the title's floor (`titleFloorCss`, below `titleLeaves`, which is that same
-   reserve without the title and with the mark at its spinner and gap; both its min-width and the floor inside its
-   max-width `titleMaxCss`, since the title never flex-shrinks). Every per-character width estimate takes the
+   running mark down to its spinner, then the title's floor (`titleFloorCss`, below `titleLeaves`; both its min-width and the
+   floor inside its max-width `titleMaxCss`, since the title never flex-shrinks). `titleLeaves` counts the rest of
+   the row as drawn (its gaps, the line's -10 after a word and the mark's -6, the word at 6 px a character, the mark
+   at its spinner, "+N"), never generously: the title is the last to give way, so a wide estimate would shorten it
+   with room to spare. At the default size no title is shorter than before this rule (a sweep of lists 480 to 300). Every per-character width estimate takes the
    surface's ratio: "+N" (`morePx`), each chip's width (`chipPx`, through `railKeeps` and `railHolds`: the words
    scale, the padding and the 11 px icon don't) and the running mark (`markWhole`, one estimate for its floor and the
    row's reserves, at the size it is drawn, `textPx`). Gaps and paddings are pixels, so below the default size the

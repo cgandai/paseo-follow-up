@@ -37,7 +37,8 @@ for (const base of [14, 18, 21]) test(`at Interface size ${base} a row's floors 
     const more = h.morePx(r.hidden, k);
     const drawnMore = 6 + Math.ceil((1 + String(r.hidden).length) * 6.4 * scaled(11, k) / 11);
     assert.ok(more >= drawnMore, `size ${base}: "+${r.hidden}" keeps ${more} px for the ${drawnMore} it draws`);
-    const gaps = 10 * (1 + (r.word ? 1 : 0) + (r.mark ? 1 : 0) + 1 + (r.read ? 1 : 0));
+    // The row's 10 px gaps, as drawn: the line takes back the one after a word (-10), and the mark sits 6 px in.
+    const gaps = 10 * (1 + (r.mark ? 1 : 0) + 1 + (r.read ? 1 : 0)) - (r.mark ? 6 : 0);
     const pill = r.read ? 8 + 59 : 0;
     const spinner = r.mark ? 8 + 4 + scaled(12, k) : 0;
     const fixed = word + spinner + more + pill + gaps;

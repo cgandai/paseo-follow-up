@@ -383,10 +383,17 @@ export const titleMaxCss = (title: string, others: number, ratio = 1, leaves?: n
  * (the line's included, empty or not). All of it is sized to text, so it takes the ratio.
  */
 export function titleLeaves(r: { word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean }, ratio = 1): number {
-  // The same reserve the line and the mark give way to (`rowReserve`), without the title, with the mark at its spinner and its gap:
-  // the mark shrinks to its spinner while the title keeps its floor, and only then does the title's floor give way.
-  const size = textPx(12, ratio);
-  return rowReserve({ title: "", word: r.word, mark: null, rail: r.rail, sendNow: r.sendNow, read: r.read }, ratio) + (r.mark ? 8 + 4 + size + 10 : 0);
+  // As drawn, not generously: the title's floor is the last to give way, so an estimate that's too wide shortens it
+  // with room to spare (2026-12-21: titles at the default size shortened by up to 40 px at list 300). The row's 10 px
+  // gaps between the title, the word, the line, the mark and the rail (the line takes back the one after a word, -10;
+  // the mark sits 6 px in, -6); the word (5.75 px a character measured at 12 px, 6 here); the mark at its spinner; the
+  // rail at "+N" (`morePx`); Send now and Read as `rowReserve` counts them, gaps included. The line and the mark give
+  // way first, against `rowReserve`, which is wider than this at every size.
+  const size = textPx(12, ratio), grow = Math.max(1, ratio);
+  // title|line, line|mark, mark|rail; a word's own gap is the one the line takes back.
+  const gaps = 10 * (1 + (r.mark ? 1 : 0) + (r.rail ? 1 : 0));
+  return gaps + (r.word ? Math.ceil(r.word.length * 6 * ratio) : 0) + (r.mark ? 8 + 4 + size - 6 : 0) + (r.rail ? morePx(9, ratio) : 0)
+    + (r.sendNow ? Math.ceil(100 * grow) : 0) + (r.read ? Math.ceil(READ_PX * grow) : 0);
 }
 /**
  * The title's floor as CSS: `titleFloor` while the row has `leaves` beside it, less below, so the floor gives way

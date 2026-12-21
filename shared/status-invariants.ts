@@ -233,7 +233,7 @@ export const INVARIANTS: Invariant[] = [
         for (const r of rows) {
           const parts = { word: r.word, rail: true, sendNow: false, read: r.read };
           const word = r.word ? Math.ceil(r.word.length * 6 * k) : 0, more = morePx(3, k), spinner = r.mark ? 8 + 4 + size : 0;
-          const gaps = 10 * (2 + (r.word ? 1 : 0) + (r.mark ? 1 : 0) + (r.read ? 1 : 0)), pill = r.read ? 67 : 0;
+          const gaps = 10 * (2 + (r.mark ? 1 : 0) + (r.read ? 1 : 0)) - (r.mark ? 6 : 0), pill = r.read ? 67 : 0;
           const cap = (floor: number, w: number, reserve: number, least = 0) => Math.min(floor, Math.max(least, w - reserve));
           for (let w = Math.ceil(word + spinner + more + pill + gaps); w <= 480; w += 2) {
             const title = cap(titleFloor(r.title, k), w, titleLeaves({ ...parts, mark: r.mark }, k));
