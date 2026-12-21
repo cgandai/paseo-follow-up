@@ -2572,7 +2572,7 @@ export default function contribute(server: PluginServerContext) {
   let gitlabReviewMade: Promise<import("./server/gitlab-review").GitlabReview> | null = null;
   let prInboxKept: import("./server/pr-inbox").PrInbox | null = null;
   let issueTriageMade: Promise<import("./server/issue-triage").IssueTriage> | null = null;
-  handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
+  handle(rpc.prInboxRpc, async ({ fresh, wait, settle }) => { await requireReady(); return (await prInbox()).read({ fresh, wait, settle }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
   handle(rpc.prDetailRpc, async ({ key, after, filesAfter, head }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", ...await p.threadsPage(key, after) } : filesAfter ? { key, body: "", images: {}, ...await p.filesPage(key, filesAfter) } : { ...await p.detail(key, { head }), review: await (await prReviews()).view(key) }; });
   handle(rpc.prReviewRpc, async ({ key }) => { await requireReady(); await prInbox(); return (await prReviews()).view(key); });

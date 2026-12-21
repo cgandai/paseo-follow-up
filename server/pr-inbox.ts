@@ -58,6 +58,8 @@ export type AccountApi = { accounts(): Promise<string[]>; graphqlAs?(account: st
 /** `rest` reads a REST path (a patch page, invariant 331); the real one is server/github-api.ts's. */
 export type RepoApi = { graphql(repo: string, query: string, variables: Record<string, string>): Promise<Node>; rest?(repo: string, path: string): Promise<unknown> };
 
+/** The longest a settle read waits on the queued batches before it answers with what it has. */
+export const SETTLE_MAX_MS = 20_000;
 /** A fresh read while the page is open: the engine's settled-PR cadence. */
 export const OPEN_MS = 60_000;
 /** The badge's read, and the worker's warm read while the feature is on (invariant 398). */
@@ -470,8 +472,11 @@ export class PrInbox {
     const c = this.cache;
     if (!c || c.partial || c.stale || cacheAge(this.now(), c.at) >= BADGE_MS) await this.search().catch(() => undefined);
   }
-  async read(o: { fresh?: boolean; wait?: boolean } = {}): Promise<PrInboxView> {
+  async read(o: { fresh?: boolean; wait?: boolean; settle?: boolean } = {}): Promise<PrInboxView> {
     if (!await this.d.on()) return this.view(null);
+    // The page's read right after it queued a batch: it answers once the queued batches ran (capped), so the rows'
+    // final words arrive with the writes, never on the next poll (a-click-draws-in-its-frame).
+    if (o.settle) await Promise.race([this.batches, new Promise<void>(r => { const t = setTimeout(r, SETTLE_MAX_MS); t.unref?.(); })]);
     if (!await this.listable()) return { ...await this.view(null), listable: false };
     await this.load();
     const c = this.cache;
@@ -824,9 +829,18 @@ export class PrInbox {
     return parsed;
   }
 
+  /**
+   * The copy a batch acts on (a-click-draws-in-its-frame): the saved list the developer clicked on, never a fresh search
+   * first. A due search still starts behind it. Only with no whole copy yet (a first open, a partial read) does it wait.
+   * Each run is pinned to the head that copy showed (invariant 489), so an older copy can't act on a newer push.
+   */
+  private async actingCopy(): Promise<PrInboxView> {
+    await this.load();
+    return this.cache && !this.cache.partial ? this.read() : this.read({ wait: true });
+  }
   /** What one batch action would do with these keys, from the last read. */
   async plan(action: BatchKind, keys: readonly string[], reviewers?: readonly string[]): Promise<BatchPlan> {
-    const v = await this.read({ wait: true });
+    const v = await this.actingCopy();
     return batchPlan(action, keys, buildInbox({ ...inboxInputOf(v, this.now()), prs: this.withWrites(v.prs) }), reviewers);
   }
   /**
@@ -842,7 +856,7 @@ export class PrInbox {
     if (!BATCH_ACTIONS.includes(action)) throw new Error(`Unknown action ${action}.`);
     if (reviewers?.length && action !== "add_reviewers" && action !== "remove_reviewers") throw new Error("Reviewers go only with add_reviewers or remove_reviewers.");
     if (action === "remove_reviewers" && !reviewers?.length) throw new Error("remove_reviewers takes reviewers: the logins whose review request to take back.");
-    const v = await this.read({ wait: true });
+    const v = await this.actingCopy();
     const inbox = buildInbox({ ...inboxInputOf(v, this.now()), prs: this.withWrites(v.prs) });
     const plan = batchPlan(action, keys, inbox, reviewers);
     const batch = `b${++this.batchSeq}-${this.now()}`;

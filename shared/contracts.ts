@@ -634,7 +634,8 @@ export const installRecommendedRpc = defineRpc({ name: "follow.install-recommend
 const prKeyInput = prKeySchema("Use owner/repo#number keys from pr_inbox.").max(300);
 const batchKindSchema = lazySchema(() => z.enum(BATCH_ACTIONS));
 const refusalSchema = lazySchema(() => z.object({ key: z.string(), why: z.string() }));
-export const prInboxRpc = defineRpc({ name: "follow.pr-inbox", input: lazySchema(() => z.object({ fresh: z.boolean().optional(), wait: z.boolean().optional() })), output: prInboxViewSchema });
+/** `settle`: answer once this host's queued page batches ran (capped), so a row's final words come with its write. */
+export const prInboxRpc = defineRpc({ name: "follow.pr-inbox", input: lazySchema(() => z.object({ fresh: z.boolean().optional(), wait: z.boolean().optional(), settle: z.boolean().optional() })), output: prInboxViewSchema });
 export const prInboxBadgeRpc = defineRpc({ name: "follow.pr-inbox-badge", input: lazySchema(() => z.object({})), output: prInboxViewSchema });
 // The pane's read (invariant 329): the description and the first page of review threads; `after` reads only the next
 // page of threads (body and images empty). A reply, resolve or unresolve acts on one thread a read returned (invariant
