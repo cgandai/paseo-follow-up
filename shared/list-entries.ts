@@ -190,7 +190,8 @@ function drawEntries({ model, closed, openProjects, pages, results, hits, filter
     const rows = source.flatMap(g => g.items).filter(s => s.readyToArchive);
     // Its own fold key: drawn as Quiet's header, it once folded Quiet for good (#727).
     const open = !!hits || !closed.has(ARCHIVABLE_FOLD);
-    if (!touch) out.push({ type: "header", key: "h:archivable", group: "quiet", fold: ARCHIVABLE_FOLD, title: "Ready to archive", count: rows.length, open });
+    // Its header carries Archive N on every screen (finished workspaces leave): a phone draws it too, open.
+    out.push({ type: "header", key: "h:archivable", group: "quiet", fold: ARCHIVABLE_FOLD, title: "Ready to archive", count: rows.length, open: open || touch, rows });
     if (open || touch) for (const s of rows) out.push({ type: "row", key: s.key, s, hit: hitOf(s) });
     else folded(rows);
     if (hits && !out.some(e => e.type === "row")) out.push({ type: "label", key: "l:none", text: "No workspace matches." });

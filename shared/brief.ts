@@ -280,9 +280,16 @@ function subjectPr(s: BriefSources, kind: BriefContent["kind"], links: { pr: str
  * or closed (`ended`, shared/inbox.ts endedPrs), and at least one did so, by GitHub's time, after the agent asked. An
  * ask about PRs that had already ended stays. Decisions and asks with questions settle through their own lifecycle.
  */
-export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "questionIds" | "links" | "at" | "askedAt">, ended: ReadonlyMap<string, number>): boolean {
+export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "questionIds" | "links" | "at" | "askedAt"> & { ask?: string }, ended: ReadonlyMap<string, number>,
+  /** The asking workspace's PRs by number: an ask that links none but names them in its words ("Merge PR #12") counts them (finish flow, 2026-12-21). */
+  refs?: ReadonlyMap<number, string>): boolean {
   if (brief.state !== "open" || brief.source !== "agent" || (brief.kind !== "review" && brief.kind !== "action") || brief.questionIds.length) return false;
   const prs = brief.links.flatMap(l => l.pr ? [l.pr] : []);
+  if (!prs.length && refs && brief.ask) {
+    const named = [...new Set([...brief.ask.matchAll(/(?<![\w/])#(\d+)\b/g)].map(m => Number(m[1])))];
+    // Every number must be one of the workspace's PRs: a ref Follow-up can't place keeps the ask.
+    if (named.length && named.every(n => refs.has(n))) prs.push(...named.map(n => refs.get(n)!));
+  }
   const asked = Date.parse(brief.askedAt ?? brief.at);
   return prs.length > 0 && prs.every(key => ended.has(key)) && prs.some(key => ended.get(key)! > asked);
 }

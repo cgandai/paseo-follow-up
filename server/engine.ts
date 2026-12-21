@@ -471,12 +471,15 @@ export class Engine {
   taskWakes: Pick<TaskWakes, "evaluate"> | null = null;
   /** Landed work closes itself (server/landed-closes.ts): planned after every pass, at most every 5 min. */
   landedCloses: Pick<LandedCloses, "evaluate"> | null = null;
+  /** The git part of `finished` (server/finish-git.ts): a few checkouts read after every pass, each at most every 10 min. */
+  finishGit: { evaluate(): Promise<void> } | null = null;
   private async afterPass(affected?: ReadonlySet<string>): Promise<void> {
     if (this.stopped) return;
     if (this.checkWatches) await this.checkWatches.evaluate(affected).catch(error => console.warn(`[follow-up] couldn't check the waits for checks: ${error instanceof Error ? error.message : String(error)}`));
     if (this.scheduledTasks && !this.stopped) await this.scheduledTasks.evaluate(affected).catch(error => console.warn(`[follow-up] couldn't send the scheduled tasks: ${error instanceof Error ? error.message : String(error)}`));
     if (this.taskWakes && !this.stopped) await this.taskWakes.evaluate();
     if (this.landedCloses && !this.stopped) await this.landedCloses.evaluate();
+    if (this.finishGit && !this.stopped) await this.finishGit.evaluate().catch(error => console.warn(`[follow-up] couldn't read git for finished workspaces: ${error instanceof Error ? error.message : String(error)}`));
   }
   /**
    * Archived is Paseo's state, never a latch (invariant 111, shared/reopen.ts): a tracked workspace Follow-up reads as

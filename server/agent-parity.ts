@@ -96,6 +96,13 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   // Settings -> General -> Developer: where Follow-up's reports go (invariant 470)
   { name: "set_report_destination", rpc: "follow.set-report-destination", kind: "planned", before: { rpc: "follow.report-destination" },
     input: z.strictObject({ workspaceId: id.nullable().optional(), ...confirm }), toRpc: a => ({ workspaceId: a.workspaceId ?? null }) },
+  // Finished workspaces leave (shared/finish.ts): Home's finish state and Archive N, the same handlers.
+  { name: "finish_status", rpc: "follow.finish-status", kind: "read", input: z.strictObject({ workspaceId: id.optional() }),
+    view: (out: { toArchive: number; workspaces: { workspaceId: string; title: string; readyToArchive: boolean; done: boolean; line: string }[] }) => ({ toArchive: out.toArchive,
+      ready: out.workspaces.filter(w => w.readyToArchive).slice(0, 200).map(w => ({ workspaceId: w.workspaceId, title: w.title, ...(w.done ? { done: true } : {}) })),
+      stays: out.workspaces.filter(w => !w.readyToArchive).slice(0, 200).map(w => ({ workspaceId: w.workspaceId, title: w.title, why: w.line })) }) },
+  { name: "archive_finished", rpc: "follow.archive-finished", kind: "planned", before: { rpc: "follow.finish-status" },
+    input: z.strictObject({ workspaceIds: z.array(id).min(1).max(500).optional(), ...confirm }), toRpc: a => a.workspaceIds ? { workspaceIds: a.workspaceIds } : {} },
   { name: "project_settings", rpc: "follow.project-settings", kind: "read", input: none },
   { name: "set_project_tracking", rpc: "follow.set-project-tracking", kind: "planned", before: { rpc: "follow.project-settings" },
     input: z.strictObject({ projectId: id.optional(), enable_default_tracking: z.boolean().optional(), ...confirm }) },
@@ -377,6 +384,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.works-well": { tools: ["recommended_plugins"] },
   "follow.install-recommended": { tools: ["install_recommended"] },
   "follow.follow-settings": { tools: ["follow_settings"] },
+  "follow.archive-finished": { tools: ["archive_finished"] },
   "follow.set-follow-settings": { tools: ["set_follow_settings"] },
   "follow.report-destination": { tools: ["set_report_destination"], note: "its dry run shows the current destination as before" },
   "follow.set-report-destination": { tools: ["set_report_destination"] },
