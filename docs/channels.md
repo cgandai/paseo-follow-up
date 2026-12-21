@@ -370,7 +370,8 @@ member is set, nobody is answered. The app's own messages echo back as events an
 
 ### The app
 
-Settings shows a generic manifest (`slackManifest`): Socket Mode and interactivity on, the App Home's Messages tab on
+Settings shows a generic manifest (`slackManifest`, served in the status's `setup` while the line isn't connected, so
+agents read it from `slack_status` too and it never ships in the client): Socket Mode and interactivity on, the App Home's Messages tab on
 and writable, the bot subscribed to `message.im`, and two bot scopes, `chat:write` and `im:history`. No channel,
 user, file or search scope: the app reads nothing but the DMs sent to it. The app id comes from Socket Mode's hello
 and the workspace id from `auth.test`, so the "open this DM" link, `slack://app?team=<team>&id=<app>&tab=messages`
@@ -386,7 +387,8 @@ Telegram's voice notes.
 Settings → Agents → Slack (`client/slack-settings.tsx`, text in `shared/text/slack.ts`): the switch, then, while on, the
 line's status (connected to the workspace, reconnecting with the reason, or tokens refused; who it answers; how many
 messages from others were ignored), the setup steps with the manifest and a Copy button, **Connect with the
-Assistant** (it sends the Assistant `slackConnectAsk` from `shared/agent-text.mjs`: request both tokens with
+Assistant** (it sends the Assistant `slackConnectAsk` from `shared/agent-text.mjs`, which comes with the status's
+`setup`: request both tokens with
 `request_secrets`, then `slack_act connect` with the paths, so a token is never typed into Settings or a chat), the
 member id field (`slack_act user`), and once connected the DM link with Copy and Disconnect. The status is read on open
 and on focus, and every 5 s only while the line reconnects or for 10 minutes after Connect was asked.
