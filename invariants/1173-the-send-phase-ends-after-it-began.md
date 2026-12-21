@@ -1,4 +1,4 @@
-9999. **The send phase ends only after it began** (`the-send-phase-ends-after-it-began`). `scale-check`'s send phase, on a
+1173. **The send phase ends only after it began** (`the-send-phase-ends-after-it-began`). `scale-check`'s send phase, on a
    seed whose agents are sent messages (`--realistic`, `--live-sized`), counts quiet polls only once it has seen a message
    (`settleState`'s `awaitOpen`, `scripts/scale-budget.mjs`); a worker that never prepares one fails at the bound and says
    so. "Nothing open" before the first message is a worker that hasn't started, not one that finished. 2026-12-19: two

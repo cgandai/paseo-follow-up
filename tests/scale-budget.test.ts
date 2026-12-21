@@ -70,6 +70,7 @@ test("scale settle: a run that settles at 301 s, inside its schedule, passes; on
   assert.equal(settleState([{ atMs: 60_000, open: 0 }, { atMs: 65_000, open: 1 }, { atMs: 70_000, open: 0 }], settleBoundMs()).settled, false);
 });
 
+// Invariant 1173.
 test("the-send-phase-ends-after-it-began: nothing open yet never counts as settled on a seed that sends", async () => {
   const quiet = [{ atMs: 55_000, open: 0 }, { atMs: 60_000, open: 0 }];
   // 2026-12-19: the worker was held for 437 s, the phase ended here, and its sends were read as idle requests.
