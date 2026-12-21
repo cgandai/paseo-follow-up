@@ -148,7 +148,7 @@ test("the page's Rerun sends the cancelled checks it offered, and its indicators
   assert.equal(checksGlyph(pr).kind, "none", "untracked: the search alone names no required check");
 });
 
-// Invariant (`passed-needs-every-required-check`). A run was cancelled on purpose while the job before the required
+// Invariant 1170 (`passed-needs-every-required-check`). A run was cancelled on purpose while the job before the required
 // one ran. GitHub then never lists the required check under its name (the gate job reports under its unexpanded
 // expression, or not at all), nothing runs, and the wait said "all checks passed" on a head that can't merge.
 const gated = (runs: Run[], required = ["gate"]) => parsePr(prNode(runs), "main", "2026-04-07T08:01:00Z", required);

@@ -92,7 +92,7 @@ and the developer decides when those go out.
   hand-cancel) is its own answer: once nothing runs and the head has been quiet `WATCH_CANCELLED_SETTLE_MS` (3 min) the
   wait ends with "1 check cancelled on <head>: build", which names `rerun_checks`. SKIPPED and NEUTRAL are reported and
   never failed. Guarded by `tests/cancelled-checks.test.ts`.
-- **"Passed" needs every required check** (`passed-needs-every-required-check`, invariant 9999). Agents merge on this
+- **"Passed" needs every required check** (`passed-needs-every-required-check`, invariant 1170). Agents merge on this
   message, so it never says "all checks passed" while a required check is missing on the head. When a run is cancelled,
   the required job that needs the cancelled one is never listed under its name, so nothing runs and nothing failed. With
   another check cancelled, `parsePr` names that one in `cancelledChecks`: rows say "Check cancelled", Rerun offers it

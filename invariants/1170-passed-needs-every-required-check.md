@@ -1,4 +1,4 @@
-9999. **"All checks passed" needs every required check** (`passed-needs-every-required-check`). `wait_for_checks` says
+1170. **"All checks passed" needs every required check** (`passed-needs-every-required-check`). `wait_for_checks` says
    passed only when every required check on the head passed or was skipped. A required check that hasn't reported while
    nothing runs is never a pass: when other checks on the head were cancelled, `parsePr` (`server/github.ts`) names them
    in `cancelledChecks`, so the wait ends "cancelled", rows say "Check cancelled" and Rerun offers them; with none
