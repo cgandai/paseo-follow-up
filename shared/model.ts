@@ -28,6 +28,7 @@ import type { ListPr, ListWorkspace } from "./list";
 import { repoSchema, fullRefOf } from "./forge";
 import { lazySchema } from "./lazy-schema";
 import { SCALE } from "./scale";
+import { finishGitSchema } from "./finish";
 
 /** Why a main-agent turn ended canceled (shared/status.ts cancelCause). */
 export const CANCEL_CAUSES = ["stop", "replaced", "compaction", "reload", "closed"] as const;
@@ -481,6 +482,11 @@ export const workspaceSchema = lazySchema(() => z.object({
    * (shared/now.ts) for the line on every surface. Cleared at Done and when the agent leaves the workspace.
    */
   milestones: z.record(z.string(), storedMilestoneSchema).optional(),
+  /**
+   * The worker's last git read of this workspace's checkout for `finished` (shared/finish.ts, server/finish-git.ts):
+   * written only when the result changes. Absent: not read yet, so not finished (`finished-fails-closed`).
+   */
+  finishGit: finishGitSchema.nullable().optional(),
 }));
 export const stateSchema = lazySchema(() => z.object({
   version: z.literal(1), workspaces: z.array(workspaceSchema),

@@ -678,7 +678,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **A page batch replies once queued** (invariant 871, `a-page-batch-replies-once-queued`): the page sends `follow.pr-batch` with
   `ack: true`, so the reply comes as soon as the batch is planned: each PR's outcome reads `running` with the batch's id
   (`batch`), the writes run after the reply, one batch after another (`PrInbox.batches`), and each outcome keeps whom an
-  add asked (`reviewers`). The page reads again every 1.5 s while any outcome runs (`prsRefetchMs`) and settles the batch,
+  add asked (`reviewers`). The plan reads the saved copy when one is whole (`PrInbox.actingCopy`), never waiting on a fresh
+  GitHub search, and the page's read right after the reply passes `settle: true`, which answers once the queue has run
+  (capped at `SETTLE_MAX_MS`), so a quick write's final words arrive with that read. The page also reads again every
+  1.5 s while any outcome runs (`prsRefetchMs`) and settles the batch,
   its rows and its Undo toast, from those outcomes (`batchResults`, `shared/pr-undo.ts`), never from a reply that waited
   on GitHub. The reply's `running` goes into the page's read at once (`queuedOutcomes`), a running outcome doesn't expire,
   and the worker's stop closes the queue (`PrInbox.close`): PRs that didn't start read failed (`STOPPED_BEFORE`). Every

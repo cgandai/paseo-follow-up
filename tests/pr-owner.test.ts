@@ -57,7 +57,7 @@ test("a claim whose main agent is closed stays, as needs-you Agent closed, ahead
   ]);
   // Done work with its agent closed has nothing left to do.
   const done = workspace({ prs: [pr({ snapshot: snapshot({ state: "MERGED" }) })], completion: { summary: "Shipped", declaredAt: new Date(clock).toISOString() } as never });
-  assert.deepEqual(browserWorkspaceState(done, null, clock), { group: "quiet", state: "Done · ready to archive", tone: "success" });
+  assert.deepEqual(browserWorkspaceState(done, null, clock), { group: "quiet", state: "Finished · ready to archive", tone: "success" });
   // The contract carries the closed row and its tone.
   assert.doesNotThrow(() => prWorkspacesRpc.output.parse({ tracked: true, more: 0, workspaces: view.workspaces }));
 });
@@ -74,7 +74,7 @@ test("every row carries the tone Home paints it with, so the browser never parse
   const threads = pr({ snapshot: snapshot({ threads: [{ id: "t1", updatedAt: "x" }] }) });
   const batch = { id: "b1", state: "sent", tasks: [{ id: "t", title: "Fix threads" }], attempts: 1, createdAt: new Date(clock).toISOString(), sentAt: new Date(clock).toISOString() };
   assert.deepEqual(view({ prs: [threads], batches: [batch as never] }), ["Sending · 1 thread", "accent"]);
-  assert.deepEqual(view({ prs: [pr({ snapshot: snapshot({ state: "MERGED" }) })], completion: { summary: "Shipped", declaredAt: new Date(clock).toISOString() } as never }), ["Done · ready to archive", "success"]);
+  assert.deepEqual(view({ prs: [pr({ snapshot: snapshot({ state: "MERGED" }) })], completion: { summary: "Shipped", declaredAt: new Date(clock).toISOString() } as never }), ["Finished · ready to archive", "success"]);
   // The contract's enum is the server's list; an older extension ignores the field.
   assert.deepEqual(prWorkspacesRpc.output.shape.workspaces.element.shape.tone.options, [...BROWSER_TONES]);
 });
@@ -93,5 +93,5 @@ test("the one-line state follows Follow-up's groups and the main agent's live at
   const threads = pr({ snapshot: snapshot({ threads: [{ id: "t1", updatedAt: "x" }, { id: "t2", updatedAt: "x" }, { id: "t3", updatedAt: "x" }] }) });
   const batch = { id: "b1", state: "sent", tasks: [{ id: "t", title: "Fix threads" }], attempts: 1, createdAt: new Date(clock).toISOString(), sentAt: new Date(clock).toISOString() };
   assert.equal(state({ prs: [threads], batches: [batch as never] }), "Sending · 3 threads");
-  assert.equal(state({ prs: [pr({ snapshot: snapshot({ state: "MERGED" }) })], completion: { summary: "Shipped", declaredAt: new Date(clock).toISOString() } as never }), "Done · ready to archive");
+  assert.equal(state({ prs: [pr({ snapshot: snapshot({ state: "MERGED" }) })], completion: { summary: "Shipped", declaredAt: new Date(clock).toISOString() } as never }), "Finished · ready to archive");
 });
