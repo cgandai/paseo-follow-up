@@ -626,7 +626,7 @@ function DetailSendNow({ s, theme, compact, deps }: { s: Workstream; theme: Them
   </View>;
 }
 
-// a-click-draws-in-its-frame: a select's own frame draws the highlight and the pane's title; the rest mounts right after.
+// a-click-draws-in-its-frame (invariant 1143): a select's own frame draws the highlight and the pane's title; the rest mounts right after.
 function PaneInItsFrame(props: Parameters<typeof DetailPane>[0]) {
   const { s, theme, compact } = props; const c = theme.colors; const t = text(c, compact);
   return <InItsFrame first={<View style={{ flex: 1, backgroundColor: c.surface0 }}>
