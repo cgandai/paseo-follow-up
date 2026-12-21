@@ -5,6 +5,21 @@
 - **Follow every workspace (default since 1.3.0-beta.2).** Every Paseo workspace with an agent is followed, except
   opt-outs. Settings → Following holds the switches and the per-project and per-workspace exceptions
   (`shared/settings.ts`: `followsByDefault`, `optedOut`, `migrateFollowEvery`).
+- **A workspace needs no project** (invariant `a-workspace-needs-no-project`). Paseo 0.22 makes workspaces with no
+  project (`projectId: null`, a folder Paseo manages). They are followed, enrolled and tracked like any other.
+  - Paseo hides them and their agents from a client that doesn't declare `projectless_workspaces`: lists skip them and
+    a read by id answers null. The worker's client declares it (`WORKER_CAPABILITIES`, `server/daemon.ts`). The API
+    Paseo hands a plugin's handlers can't, since Paseo opens that connection itself, so every handler gets it through
+    `wholeServer` (`server/whole-paseo.ts`): a null from an agent's or workspace's `refresh()` is asked again on the
+    worker's client, only on a host with the feature. Register handlers on that server, never on Paseo's own.
+  - Whether a workspace is followed by default reads its own project id (`projectFollowed`, `shared/settings.ts`), never
+    the project list, so a project missing from that list doesn't stop it either.
+  - They share one switch, the **No project** row last in Settings → Following (`NO_PROJECT_ID`), shown while there is
+    such a workspace or the switch was set.
+  - Rows, groups, filters and tools say "No project" (`projectLabel`, `shared/project-label.ts`), Paseo's own words.
+  - Their repository, when their folder has one, comes from the checkout.
+  - Paseo deletes such a workspace's folder when it's archived, and holds back the archive while the folder has files.
+    Follow-up never forces it (invariant 1148.3) and shows Paseo's reason.
 - **Discovery** (`server/discovery.ts`, called by `engine.tick()` through `PaseoGateway.discover`):
   - Builds `DiscoveredWorkspace` rows from the directory's root agents. `applyDiscovery` adds or updates
     workspaces, and `applyHistory` fills goal and PR candidates from the distilled history

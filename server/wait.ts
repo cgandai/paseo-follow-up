@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { AgentToolDefinition, AgentToolContext, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import { WaitJobs, waitInput, prepareInput } from "./wait-jobs";
 import type { WaitStatus } from "../shared/wait";
+import { wholePaseo } from "./whole-paseo";
 import { baseProvider, providerCaps } from "../shared/provider-support";
 
 /**
@@ -83,7 +84,7 @@ export class Wait {
         input: waitInput,
         execute: async (input, context) => {
           const started = Date.now();
-          const handle = context.paseo.agents.ref(context.agent.id);
+          const handle = wholePaseo(context.paseo).agents.ref(context.agent.id);
           let nextCheck = 0;
           // At most one agent refresh a second, and only during an active wait.
           const hasNewMessage = async () => {
