@@ -1190,8 +1190,9 @@ export default function contribute(server: PluginServerContext) {
   const wait = new Wait(join(directory, "wait"), { enabled: () => gate("wait:run"), config: async () => await paseoConfig() as WaitPaseoConfig | null, hostBackgroundWork, legacyDirectory: existsSync(dataDirs(paseoHome).legacy) ? join(dataDirs(paseoHome).legacy, "wait") : null });
   const currentWait = async () => waitStatus(await gate("wait:run"), await paseoConfig() as WaitPaseoConfig | null, await hostBackgroundWork());
   /**
-   * a-task-s-agent-updates-its-task: an agent's owner chain read from the directory the worker holds, never a fetch, so
-   * nothing wakes (`ownerChain` cuts it below the first root agent). `self` is an opening agent the directory may not
+   * a-task-s-agent-updates-its-task: an agent's owner chain read from the directory the worker holds, so nothing wakes
+   * (`ownerChain` cuts it below the first root agent). Only the root check asks Paseo for a parent the directory doesn't
+   * list, once per directory read (`parentAgent`): not listed isn't "on another host". `self` is an opening agent the directory may not
    * list yet; `roles` the tracked workspaces' root agents (scopes).
    */
   const cachedChain = (agentId: string, roles: Record<string, unknown>, self?: { workspaceId: string | null; labels: Record<string, string> }): Promise<string[]> => {
@@ -1199,7 +1200,7 @@ export default function contribute(server: PluginServerContext) {
     const lookup: ChainLookup = async id => {
       const a = id === agentId && self ? { id, workspaceId: self.workspaceId, labels: self.labels } : await find(id);
       if (!a) return null;
-      return { parent: a.labels?.["paseo.parent-agent-id"] ?? null, root: !!roles[id] || await isWorkspaceRoot({ ...a, labels: a.labels ?? {} }, find) };
+      return { parent: a.labels?.["paseo.parent-agent-id"] ?? null, root: !!roles[id] || await isWorkspaceRoot({ ...a, labels: a.labels ?? {} }, id => gateway.parentAgent(id)) };
     };
     return ownerChain(agentId, lookup);
   };

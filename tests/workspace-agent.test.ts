@@ -1,7 +1,7 @@
 import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isWorkspaceRoot, type WorkspaceAgent } from "../server/workspace-agent";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
@@ -168,4 +168,29 @@ test("a remote launch opening in a workspace not tracked yet leaves its first ag
   const { id, workspaceId, cwd, provider, labels } = f.remote;
   const rows = await f.gateway.discover(f.state, workspaceId!, undefined, { id, workspaceId: workspaceId!, cwd: cwd!, provider: provider!, labels });
   assert.equal(rows[0].mainAgentId, "local-main"); assert.deepEqual(rows[0].contributorAgentIds, ["remote-launch"]);
+});
+test("a failed parent lookup records no owner and takes no recorded one away", async t => {
+  const f = await occupied(t, "closed");
+  const live = f.gateway.directory.live.bind(f.gateway.directory);
+  let down = true;
+  f.gateway.directory.live = async (client, id) => { if (down && id === "coordinator") throw new Error("Daemon unavailable"); return live(client, id); };
+  f.main.archivedAt = "2026-01-02T00:00:00Z";
+  f.add(f.remote);
+  assert.deepEqual(await f.gateway.discover(f.state), [], "no answer is not a remote parent");
+  await assert.rejects(f.gateway.parentAgent("coordinator"));
+  down = false;
+  await f.gateway.directory.read({ fresh: true });
+  applyDiscovery(f.state, await f.gateway.discover(f.state), Date.now());
+  assert.equal(f.state.workspaces[0].mainAgentId, "remote-launch");
+  assert.equal(await f.gateway.parentAgent("coordinator"), null, "Paseo answered: not here");
+  down = true;
+  f.add({ ...agent("second-chat", "new-workspace"), createdAt: "2026-03-01T00:00:00Z" });
+  await f.gateway.directory.read({ fresh: true });
+  const [row] = await f.gateway.discover(f.state);
+  assert.equal(row.mainAgentId, "remote-launch"); assert.deepEqual(row.contributorAgentIds, ["second-chat"]);
+});
+test("the owner chain asks Paseo for a parent the directory doesn't list", async () => {
+  const source = await readFile("index.server.ts", "utf8");
+  const chain = source.slice(source.indexOf("const cachedChain ="), source.indexOf("return ownerChain(agentId, lookup);"));
+  assert.match(chain, /isWorkspaceRoot\(.*gateway\.parentAgent\(id\)\)/);
 });

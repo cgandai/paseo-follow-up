@@ -423,8 +423,20 @@ export class PaseoGateway implements Gateway {
   linkRefs: ((batch: Map<string, LinkRef[]>) => void) | null = null;
   constructor(private connect: typeof withDaemon = sharedConnect, private guard = new SessionGuard(join(paseoHome, "plugin-data/session-guard")), private compacting = compactionPending, private histories = new HistoryCache(null), private now = Date.now, readonly directory = new DaemonDirectory(connect, now)) {}
   private dirty = new Set<string>();
-  /** Parent ids the directory doesn't list and Paseo didn't know either, until the directory next re-reads. */
-  private unknownParents = new Map<string, Agent | null>();
+  /** Parents the directory doesn't list, as Paseo answered (null: no such agent here; "failed": no answer), until the directory next re-reads. */
+  private unknownParents = new Map<string, Agent | null | "failed">();
+  /**
+   * An agent's parent for `workspaceRootOrigin`: the directory's row, else one fetch_agent (it never loads an agent)
+   * kept until the directory re-reads. Throws when Paseo didn't answer: that is not "no such agent here".
+   */
+  async parentAgent(id: string): Promise<WorkspaceAgent | null> {
+    const listed = this.directory.cached(id);
+    if (listed) return listed;
+    if (!this.unknownParents.has(id)) this.unknownParents.set(id, await this.connect(client => this.directory.live(client, id)).catch(() => "failed" as const));
+    const parent = this.unknownParents.get(id);
+    if (parent === "failed") throw new Error(`Paseo didn't answer for parent agent ${id}.`);
+    return parent ?? null;
+  }
   private unknownParentsFor: DirectoryRows | null = null;
   /** The Done label as last set per workspace, so an unchanged label isn't sent every tick. */
   private labels = new Map<string, boolean>();
@@ -468,11 +480,7 @@ export class PaseoGateway implements Gateway {
     const agents = opening && !rows.agents.some(({ agent }) => agent.id === opening.id) ? [...rows.agents, { agent: openingAgent(opening) }] : rows.agents;
     if (this.unknownParentsFor !== rows) { this.unknownParents.clear(); this.unknownParentsFor = rows; }
     const parents = new Map<string, WorkspaceAgent | null>(agents.map(({ agent }) => [agent.id, agent]));
-    const findParent = async (id: string) => {
-      if (parents.has(id)) return parents.get(id);
-      if (!this.unknownParents.has(id)) this.unknownParents.set(id, await this.connect(client => this.directory.live(client, id)).catch(() => null));
-      return this.unknownParents.get(id);
-    };
+    const findParent = async (id: string) => parents.get(id) ?? this.parentAgent(id);
     const discovered: DiscoveredWorkspace[] = [];
     const scans: { row: DiscoveredWorkspace; agent: Agent; repo: string | null; kept?: Read }[] = [];
     const defaults = new Set(projects.filter(p => defaultTracking(p, state.projectDefaults, followsEvery(state))).map(p => p.projectId));
@@ -485,9 +493,12 @@ export class PaseoGateway implements Gateway {
       const roots: Agent[] = [];
       const remote = new Set<string>();
       for (const agent of candidates) {
-        const origin = await workspaceRootOrigin(agent, findParent);
-        if (origin) roots.push(agent);
-        if (origin === "remote") remote.add(agent.id);
+        let unread = false;
+        const origin = await workspaceRootOrigin(agent, id => findParent(id).catch(error => { unread = true; throw error; }));
+        // A failed parent lookup changes nothing: no new root, and a recorded main or contributor keeps its place.
+        const kept = unread && !!existing && (existing.mainAgentId === agent.id || !!existing.contributorAgentIds?.includes(agent.id));
+        if (origin || kept) roots.push(agent);
+        if (origin === "remote" || kept) remote.add(agent.id);
       }
       const recorded = existing ? roots.find(a => a.id === existing.mainAgentId) : undefined;
       const handBack = existing ? handBackMainAgent(roots, existing) : undefined;
