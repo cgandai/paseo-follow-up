@@ -105,6 +105,7 @@ export default texts(() => ({
         questions: {
           mode: ["While a question is open", "Name of the Agents setting, as listed on the settings-sync card's list of what differs."],
           secret_lifetime: ["Secrets agents ask for", "Name of the Agents setting for how long a pasted secret stays on disk, as listed on the settings-sync card's list of what differs."],
+          still_needed_after: ["Ask about tasks untouched for", "Name of the Agents setting for when an untouched task asks \"still needed?\", as listed on the settings-sync card's list of what differs."],
         },
         state: {
           enable_follow_every: ["Follow every workspace", "Name of the Following setting, as listed on the settings-sync card's list of what differs."],
@@ -275,6 +276,16 @@ export default texts(() => ({
       "secretLifetimeArchive": ["Until the workspace is archived", "Settings → Agents → With your agents. Secret lifetime option: deleted only when its workspace is archived."],
       "secretLifetimeSaved": ["Secrets: {{lifetime}}",
         "Settings → Agents → With your agents. Success toast after saving the secret lifetime. {{lifetime}} is the chosen option."],
+      "stillNeeded": ["Ask about tasks untouched for",
+        "Settings → Agents → With your agents. Select row label: after how long with no change a follow-up task joins the one \"N tasks: still needed?\" row in Needs you."],
+      "stillNeededHint": ["They join one \"still needed?\" row in Needs you, with Keep and Drop. Nothing is dropped without your answer.",
+        "Settings → Agents → With your agents. Hint under the still-needed select."],
+      "stillNeeded7d": ["1 week", "Settings → Agents → With your agents. Still-needed option."],
+      "stillNeeded14d": ["2 weeks", "Settings → Agents → With your agents. Still-needed option (the default)."],
+      "stillNeeded30d": ["30 days", "Settings → Agents → With your agents. Still-needed option."],
+      "stillNeeded60d": ["60 days", "Settings → Agents → With your agents. Still-needed option."],
+      "stillNeededSaved": ["Still needed? asks after {{after}}",
+        "Settings → Agents → With your agents. Success toast after saving the still-needed setting. {{after}} is the chosen option."],
     },
     following: {
       "defaults": ["Defaults",

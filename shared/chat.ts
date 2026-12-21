@@ -178,6 +178,8 @@ export const TOOL_PRESENTATION: Record<string, "routine" | "moment"> = {
   set_wait_for_jobs: "routine", turn_on_paseo_tools: "routine", set_feature: "routine", set_outside_runs: "routine", onboarding_status: "routine", onboarding_checks: "routine", set_onboarding: "routine", rank_status: "routine",
   // 985.5: reopening a task is bookkeeping, like waiving one.
   reopen_task: "routine",
+  // one-row-for-old-tasks: the Still needed? row read and answered, bookkeeping like waive_task.
+  still_needed: "routine", keep_or_drop_task: "routine",
   rerank_priorities: "routine", overseer_status: "routine", overseer_start: "routine", overseer_restart: "routine", overseer_ask: "routine", catch_up_deck: "routine", daily_brief: "routine", daily_message: "routine", regenerate_day: "routine", sources_scan: "routine", source_test: "routine", source_connect: "routine", source_sign_in: "routine", context_requests: "routine", ask_context: "routine", context_reply: "routine", question_action: "routine", wait_for_checks: "routine",
   request_secrets: "routine", inbox_brief: "routine", brief_action: "routine", queue_list: "routine", queue_action: "routine", inbox_act: "routine", answer_question: "routine", dismiss_question: "routine", dismiss_item: "routine", alert_action: "routine", run_recovery: "routine",
   set_workspace_spec: "routine", link_item: "routine", unlink_item: "routine", link_items: "routine", set_linked_items: "routine", set_task_trigger: "routine", waive_task: "routine", pr_controls: "routine", browser_status: "routine", trust_bypass_status: "routine",

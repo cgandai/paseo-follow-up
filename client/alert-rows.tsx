@@ -19,6 +19,8 @@ import { DismissX, RevealScope, useDismiss } from "./dismiss";
 import { runAction } from "./toast-store";
 import type { Theme } from "./kit";
 import { withAlpha } from "./theme";
+import { isStillNeeded } from "../shared/still-needed";
+import { StillNeededRow } from "./still-needed";
 
 /**
  * Other plugins' Home-level rows (shared/alerts.ts, invariant 262): what a plugin needs the developer for with no
@@ -53,6 +55,8 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
   if (!items.length) return null;
   return <PagedRows items={items} theme={theme} compact={compact} noun={tr("app.alertRows.items")} row={a => {
     const id = alertId(a);
+    // Old tasks (shared/still-needed.ts, one-row-for-old-tasks): one row, opened to Keep or Drop each task.
+    if (isStillNeeded(a)) return <StillNeededRow key={id} theme={theme} compact={compact} stacked={stacked} alert={a} onAnswered={() => onDismissed(true)} />;
     const words = alertRowWords(a, a.workspaceId ? titleOf?.(a.workspaceId) ?? null : null);
     const critical = a.severity === "critical";
     const tone = critical ? c.statusDanger : c.statusWarning;
