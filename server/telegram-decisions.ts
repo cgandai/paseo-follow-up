@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { writeFileAtomic } from "./atomic-write";
 import { OTHER } from "../shared/questions";
 import { botText } from "./telegram-text";
+import type { OutPicture } from "./telegram-pictures";
 
 /**
  * a-decision-asked-on-telegram-is-answered-there: a decision an agent opens (ask_question, a needs_you decision)
@@ -11,14 +12,17 @@ import { botText } from "./telegram-text";
  * (docs/channels.md#decisions), the agent's pick marked Recommended as on the card. A press, a reply with an option's
  * letter, or a reply in the developer's own words (the card's Something else) records the answer exactly like Paseo's
  * card does (Engine.answer, by the developer). A bare letter counts only while one decision is open in the chat; with
- * more, the bot asks which. Answered or closed anywhere else, the message says so and loses its buttons. Nothing here
- * loads before the first decision goes to Telegram.
+ * more, the bot asks which. Answered or closed anywhere else, the message says so and loses its buttons. A decision
+ * about a card with pictures (invariant 1077) sends them as one album just before the question, so the options can be
+ * compared on the phone; the buttons stay on the question. Nothing here loads before the first decision goes to Telegram.
  */
 
 /** What this needs of a Follow-up question (shared/questions.ts). */
 export type DecisionQuestion = {
   id: string; title: string; question: string; options: readonly { letter: string; label: string }[]; recommend?: string | null;
   answer?: { choice: string; words?: string } | null; closed?: unknown;
+  /** What it points at; a card's pictures go with it (`pictures`). */
+  links?: readonly { card?: string }[];
 };
 
 /** Where it goes: a chat, through the bot connected now. Kept here only; never printed. */
@@ -49,7 +53,9 @@ export type DecisionsOptions = {
   /** The connected bot, or null. A message sent by another bot is never edited or answered through this one. */
   bot: () => Promise<string | null>;
   /** Through the line's one outgoing path (filter, once per key); a reply to it threads to `agentId`. Null: not sent. */
-  send: (route: DecisionRoute, text: string, key: string, agentId: string, buttons: { text: string; data: string }[][]) => Promise<number | null>;
+  send: (route: DecisionRoute, text: string, key: string, agentId: string, buttons: { text: string; data: string }[][], pictures: readonly OutPicture[]) => Promise<number | null>;
+  /** The pictures on the card(s) the question points at, read when it is sent (none: text only). */
+  pictures?: (workspaceId: string, q: DecisionQuestion) => Promise<readonly OutPicture[]>;
   /** Rewrite a sent message (filtered), dropping its buttons. */
   edit: (chatId: number, messageId: number, text: string) => Promise<void>;
   /** Record the developer's answer, as the card's send does (Engine.answer): a letter, or OTHER with their words. Throws when it can't (already answered). */
@@ -77,7 +83,16 @@ export class TelegramDecisions {
       const token = this.o.token?.() ?? Math.random().toString(36).slice(2, 10);
       const text = botText.decision(await this.o.name(workspaceId), { title: q.title, question: q.question, options, recommend: q.recommend ?? null });
       const buttons = options.map(o => [{ text: botText.decisionButton(o, q.recommend), data: `qa:${token}:${o.letter}` }]);
-      const messageId = await this.o.send(route, text, `decision:${workspaceId}:${q.id}`, agentId, buttons).catch(error => { this.o.log?.(`telegram: a decision couldn't go to Telegram: ${String((error as Error)?.message ?? error).slice(0, 200)}`); return null; });
+      const pictures = this.o.pictures ? await this.o.pictures(workspaceId, q).catch(error => { this.o.log?.(`telegram: a decision's pictures couldn't be read: ${String((error as Error)?.message ?? error).slice(0, 200)}`); return []; }) : [];
+      const key = `decision:${workspaceId}:${q.id}`;
+      // The album failing (a network error, or anything else that throws) never keeps the question off Telegram: it
+      // goes alone under the same key (a refused album already falls back to its words inside the send).
+      const send = (with_: readonly OutPicture[]) => this.o.send(route, text, key, agentId, buttons, with_);
+      const messageId = await send(pictures).catch(error => {
+        if (!pictures.length) throw error;
+        this.o.log?.(`telegram: a decision's pictures couldn't go; the question goes alone: ${String((error as Error)?.message ?? error).slice(0, 200)}`);
+        return send([]);
+      }).catch(error => { this.o.log?.(`telegram: a decision couldn't go to Telegram: ${String((error as Error)?.message ?? error).slice(0, 200)}`); return null; });
       if (messageId === null) return false;
       const now = this.now();
       s.open = [...s.open.filter(x => x.settled === null || now - x.settled < KEEP_MS), { token, chatId: route.chatId, bot: route.bot, messageId, workspaceId, questionId: q.id, agentId, text, options, at: now, settled: null }].slice(-KEPT);
