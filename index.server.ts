@@ -240,7 +240,7 @@ import { AgentSettingsStore, enabledHarnesses, ProviderCatalog, type CatalogSour
 import { labelsFor, providerName, resolveRole, roleSummary, type AgentSettingsView } from "./shared/agent-settings";
 import type { LoadSignals } from "./shared/agent-load";
 import { OnboardingStore, ReadinessChecks, nativeAgentCount } from "./server/onboarding";
-import { type GhResult } from "./shared/onboarding";
+import { oneChangePerWorkspace, type GhResult } from "./shared/onboarding";
 import { execFile, spawn } from "node:child_process";
 import { compactHeap, watchMemory, writeHeartbeat } from "./server/memory";
 import { UpdatesStore } from "./server/updates";
@@ -1382,7 +1382,7 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.setFollowSettingsRpc, async ({ enable_follow_every, enable_auto_sends_default, activeWindowDays, maxAutoSends, workspace, workspaces }) => {
     await requireReady();
     // One write for one workspace's exception or several (`workspaces`, Settings' "Change N followed").
-    const changes = [...workspace ? [workspace] : [], ...workspaces ?? []];
+    const changes = oneChangePerWorkspace([...workspace ? [workspace] : [], ...workspaces ?? []]);
     await store.mutate(state => {
       if (activeWindowDays !== undefined) state.activeWindowDays = activeWindowDays;
       if (maxAutoSends !== undefined) state.maxAutoSends = maxAutoSends;
@@ -1401,7 +1401,8 @@ export default function contribute(server: PluginServerContext) {
         if (workspace.follow === true) state.workspaceOptOuts = (state.workspaceOptOuts ?? []).filter(id => id !== w.id);
       }
     });
-    for (const workspace of changes) if (workspace.follow === true) await engine.activate(workspace.workspaceId).catch(() => store.mutate(state => { const w = state.workspaces.find(w => w.id === workspace.workspaceId); if (w) w.enable_tracking = true; }));
+    // A failed activation still follows, unless the developer opted out meanwhile (a later Unfollow wins).
+    for (const workspace of changes) if (workspace.follow === true) await engine.activate(workspace.workspaceId).catch(() => store.mutate(state => { const w = state.workspaces.find(w => w.id === workspace.workspaceId); if (w && !state.workspaceOptOuts?.includes(w.id)) w.enable_tracking = true; }));
     if (changes.length === 1) void engine.nudge(changes[0]!.workspaceId); else void engine.nudge(undefined);
     return followSettings();
   });

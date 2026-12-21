@@ -397,6 +397,16 @@ type FollowInput = { enable_follow_every?: boolean; enable_auto_sends_default?: 
 type WorkspaceChange = { workspaceId: string; follow?: boolean; enable_auto_sends?: boolean };
 
 /** Several Following writes as one (`workspaces`): "Change N followed" and setup's Auto-send are one store write. */
+/**
+ * One change per workspace, in order, later fields over earlier ones: set-follow-settings writes and activates from the
+ * same final choice, so a follow: false after a follow: true for one workspace is never undone by the true's activation.
+ */
+export function oneChangePerWorkspace(changes: readonly WorkspaceChange[]): WorkspaceChange[] {
+  const merged = new Map<string, WorkspaceChange>();
+  for (const c of changes) merged.set(c.workspaceId, { ...merged.get(c.workspaceId), ...c });
+  return [...merged.values()];
+}
+
 export function mergeFollowWrites(inputs: readonly FollowInput[]): FollowInput {
   const out: FollowInput = {}; const list: WorkspaceChange[] = [];
   for (const { workspace, workspaces, ...rest } of inputs) { Object.assign(out, rest); if (workspace) list.push(workspace); if (workspaces) list.push(...workspaces); }
