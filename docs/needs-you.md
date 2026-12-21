@@ -875,6 +875,20 @@ card beside a question list.
 Tests: `tests/inbox.test.ts`, `tests/brief.test.ts`, `tests/decision-card.test.ts`, `tests/home.test.ts`,
 `tests/home-beta2.test.ts`, `tests/attention.test.ts`.
 
+## Every action shows at the click
+
+Every action on a Needs-you ask (Done, an option, Send answers and a partial Send, Not needed on a task, the x) changes
+what every surface draws in the click's own call, before its request, and a failed request takes it back with the
+reason (`an-ask-action-shows-at-the-click`, `tests/ask-action-at-click.test.ts`). There is one place each kind of ask
+is held, and every surface reads it: an agent's ask is held in the inbox store (`holdAnswered`, the x's patch,
+`client/inbox-store.ts`: Home, the sidebar count, Catch up, the pill), a question's answer in
+`client/pending-answers.ts` (`withPendingAnswers`), and a removed item in `client/pending-removals.ts`
+(`withPendingRemovals`). Done on an agent's Action card with no question behind it is held the moment it is pressed,
+not when its Undo window ends and the next read lands (2026-12-21, harness: 13.4 s to leave Needs you before); Undo or
+a failed send lets go. A refused x puts the row back as it was. Not needed on a task hides the task's open asks
+through the removals store, confirmed on success and dropped on a refusal. `scripts/screenshots.mjs --only
+needs-you-timing` measures click to gone for each action (card and sidebar count, in the page, every frame).
+
 ## Dismiss
 
 Every Needs-you item has one Dismiss: a small muted x in its card's top-right corner, beside its age

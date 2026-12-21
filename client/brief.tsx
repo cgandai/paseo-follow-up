@@ -631,7 +631,10 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
     const words = doneQ && notesOpen[doneQ.id] && notes[doneQ.id]?.trim() ? notes[doneQ.id].trim() : undefined;
     const card = doneQ && workspace ? { wid: workspace.id, qid: doneQ.id, asked: doneQ.question } : null;
     if (card) { setPendingAnswer(card.wid, card.qid, { choice: TASK_DONE.letter, words }); markSentHere(card.wid, card.qid); }
-    const undone = () => { setMarked(null); if (card) clearPendingAnswer(card.wid, card.qid); };
+    // an-ask-action-shows-at-the-click: a Done with no card behind it leaves Needs you on the click too (the inbox row
+    // reads answered on every surface), not when the Undo window ends and the next read lands; Undo or a failure brings it back.
+    const release = card ? null : deps.holdAnswered?.(agentId) ?? null;
+    const undone = () => { setMarked(null); if (card) clearPendingAnswer(card.wid, card.qid); release?.(); };
     const id = runUndoable(tr("home.briefCardBody.tellingTheAgentItSDone"), { label: tr("home.briefCardBody.done"), toast, run: async (): Promise<unknown> => card ? answerQuestion({ workspaceId: card.wid, questionId: card.qid, choice: TASK_DONE.letter, ...(words ? { words } : {}), ...withImages(), action: "send", asked: card.asked })
       : act({ agentId, briefId: b.id, move: "done", answerId: doneId }), success: tr("home.briefCardBody.markedDoneTheAgentHasIt"),
       failure: tr("home.briefCardBody.doneNotSent"), open: () => deps.openAgent(agentId), onSuccess: () => { setSent(true); if (card) confirmPendingAnswer(card.wid, card.qid); }, onError: e => { undone(); setError(errorText(e)); }, reconcile: e => { undone(); reconcile(e); } }, undone, `done:${b.id}`, () => deps.endDone?.(agentId));
