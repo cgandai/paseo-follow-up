@@ -82,6 +82,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   const failedChecks: string[] = [];
   const otherFailedChecks: string[] = [];
   const cancelledChecks: string[] = [];
+  const optionalCancelled = new Set<string>();
   let checksPending = false;
   let checksRunning = false;
   let checksSeen = 0;
@@ -92,6 +93,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
     // left out. Skipped: reported, not counted as seen.
     if (verdict === "cancelled") {
       if (requiredSet.has(name) && !cancelledSet.has(name)) { seen.add(name); cancelledSet.add(name); cancelledChecks.push(name); checksSeen++; }
+      else if (!requiredSet.has(name)) optionalCancelled.add(name);
       continue;
     }
     if (verdict !== "skipped") checksSeen++;
@@ -104,7 +106,12 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
     if (verdict === "running") checksPending = true;
     else if (verdict === "failed") failedChecks.push(name);
   }
-  if ([...requiredSet].some(name => !seen.has(name))) checksPending = true;
+  if ([...requiredSet].some(name => !seen.has(name))) {
+    checksPending = true;
+    // Nothing runs, a required check never reported and other checks were cancelled: the cancel is why (a job that needs
+    // a cancelled one is never listed, or only under its unexpanded name), so it is the head's result, not silent.
+    if (!checksRunning) cancelledChecks.push(...optionalCancelled);
+  }
   if (foreign) { checksPending = true; checksRunning = true; }
   return {
     title: pr.title, url: pr.url, state: pr.state, head: pr.headRefOid, mergeCommit: pr.mergeCommit?.oid ?? null, mergedAt: pr.mergedAt ?? null, closedAt: pr.closedAt ?? null, headBranch: pr.headRefName ?? "", base: pr.baseRefName, graphiteMergeStatus: null,

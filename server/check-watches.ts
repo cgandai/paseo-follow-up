@@ -10,7 +10,7 @@ import { WATCHES_PER_AGENT, checkWatchFileSchema, coveredByRepair, watchVerdict,
 
 export const WATCH_FILE = "check-watches.json";
 /** Verdicts about one head: a held one is dropped when the PR's head moved before it went out. */
-const HEAD_VERDICTS = new Set<Verdict["kind"]>(["passed", "failed", "cancelled", "conflict"]);
+const HEAD_VERDICTS = new Set<Verdict["kind"]>(["passed", "failed", "cancelled", "unreported", "conflict"]);
 export const checksItemId = (w: Pick<CheckWatch, "agentId" | "id">) => `checks:${w.agentId}:${w.id}`;
 
 /** What the channel needs to know about the agent when the message goes: nothing here loads it. */
@@ -133,7 +133,7 @@ export class CheckWatches {
     const agent = await this.deps.agent(watch.agentId).catch(() => null);
     if (agent?.archived) { this.fired.push({ watch, verdict, sent: false, why: "archived" }); return; }
     if (!this.queue) { this.fired.push({ watch, verdict, sent: false, why: "no queue" }); return; }
-    // A verdict about a head (passed, failed, a conflict) names it, so the send can tell when the PR moved on (resolve).
+    // A verdict about a head (HEAD_VERDICTS) names it, so the send can tell when the PR moved on (resolve).
     const head: Record<string, string> = HEAD_VERDICTS.has(verdict.kind) && verdict.head ? { head: verdict.head, until: watch.until } : {};
     // pr-events-go-to-the-pr-owner: a coordinator's PR says who has it, so the agent that asked doesn't fix it too.
     const route = w.prRoutes?.[watch.prKey];

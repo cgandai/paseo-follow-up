@@ -24,11 +24,12 @@ caller's own workspace (the caller is `context.agent.id`; there is no `agentId` 
    The rest are "waiting": the agent ends its turn.
 4. After that, every engine pass judges the watches of the workspaces it read (`CheckWatches.evaluate`, from
    `Engine.afterPass`). A verdict is one `checks` message on the queue (invariant 36), sent after the agent's turn:
-   - all checks passed on the current head (and whether a required check hasn't reported yet);
+   - all checks passed on the current head, every required one included;
+   - not passed: nothing runs and a required check never reported (a draft's gate, a fork's unapproved run);
    - which failed, with their names and the PR's checks link; a required check failing goes out at once, other
      failures once nothing runs;
    - merged, closed, or a merge conflict, whichever comes first;
-   - a required check cancelled with nothing newer, once nothing runs and the head has been quiet 3 minutes;
+   - a check cancelled with nothing newer, a required one or one that kept a required check from reporting, once nothing runs and the head has been quiet 3 minutes;
    - the time limit ran out (3 h by default, at most 12 h, like Wait's jobs).
 5. One-shot: a verdict, the PR leaving the workspace, or `cancel: true` ends the watch. Asking again for the same PR
    restarts its clock.
@@ -91,6 +92,14 @@ and the developer decides when those go out.
   hand-cancel) is its own answer: once nothing runs and the head has been quiet `WATCH_CANCELLED_SETTLE_MS` (3 min) the
   wait ends with "1 check cancelled on <head>: build", which names `rerun_checks`. SKIPPED and NEUTRAL are reported and
   never failed. Guarded by `tests/cancelled-checks.test.ts`.
+- **"Passed" needs every required check** (`passed-needs-every-required-check`, invariant 9999). Agents merge on this
+  message, so it never says "all checks passed" while a required check is missing on the head. When a run is cancelled,
+  the required job that needs the cancelled one is never listed under its name, so nothing runs and nothing failed. With
+  another check cancelled, `parsePr` names that one in `cancelledChecks`: rows say "Check cancelled", Rerun offers it
+  and the wait ends with "1 check cancelled". With none cancelled the wait ends with `unreported`: "not passed. A
+  required check hasn't reported". The gap between a job and the one that needs it looks the same for a few seconds, so
+  that waits for 60 s of quiet after checks were seen running on the head, 3 min when none were, and 10 min when the
+  head lists none. Guarded by `tests/cancelled-checks.test.ts`, over every mix of results.
 - **The tool call owns its own verdict.** While the call answers, its watches are `answering` and passes skip them, so a
   verdict in the reply isn't also messaged. A worker that stops mid-call clears the flag on load.
 
