@@ -40,7 +40,12 @@ let registered = false;
 const register = () => { if (!registered) { registered = true; registerLastKnown(NAME, () => latest ?? recall()); } };
 
 /** The server's read landed: this is what the next client draws first. `hosts`: the fleet's (prsPageKey), null with one host. */
-export function notePrsRead(hosts: string | null, v: PrInboxView): void { latest = { hosts, view: keptPrsView(v) }; register(); }
+export function notePrsRead(hosts: string | null, v: PrInboxView): void {
+  // No read, no claim: a worker still starting (`at` null), or an empty list beside an error or a limit, was never read.
+  // Kept, the next visit would say no PR needs the developer; and it would replace the last good copy.
+  if (v.at === null || (!v.prs.length && (v.error || v.waitUntil))) return;
+  latest = { hosts, view: keptPrsView(v) }; register();
+}
 
 /** The kept copy for this page (same hosts), marked as kept; null when none fits. One object per recall, so memos hold. */
 export function keptPrs(hosts: string | null): PrInboxView | null {

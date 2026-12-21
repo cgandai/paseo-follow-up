@@ -381,6 +381,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   const keyApprove = keyBatch("approve", targets, inbox, running);
   const ctx: RowCtx = {
     theme, compact, now, inbox, grouped, navSections, selected, outcomes, open, selecting: selecting || selected.length > 0, toggle, openRow, act, savePref, guard,
+    notice: <SteadyFloat theme={theme} hint={movedAt > 0} kept={refusedKept} waiting={0} apply={steady.apply} />,
     openGear: (id, anchor, returnTo) => setGear({ id, anchor: compact ? null : anchor, returnTo }), gearId: gear?.id ?? null,
     addSection: canAddSection(inbox, v?.sections) ? () => setForm({ field: "name" }) : null,
     editFilter: id => setForm({ id, field: "filter" }),
@@ -630,6 +631,7 @@ type RowCtx = {
   selecting: boolean; toggle: (key: string) => void; openRow: (key: string) => void; act: (action: BatchKind, keys: string[]) => void;
   /** Invariant 489: a row's own button runs through this, refused when its row just moved or another row took the press. */
   guard: (key: string, run: () => void) => void;
+  /** Why a press was just refused, above the phone's dock: its PR page has no list to say it under. */ notice: ReactNode;
   savePref: (id: string, patch: SectionPref) => void; openLink: (url: string) => void; openWorkspace?: (workspaceId: string) => void; waitingFor?: (workspaceId: string, prKey?: string) => Waiting | null; waitingForPr?: (key: string) => boolean;
   /** The keyboard's row (desktop web). */ cursor?: string | null;
   /** ⇧click: select every row from where the range started to this one. */ extendTo?: (key: string) => void;
@@ -1503,6 +1505,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
   // Phone: the actions sit in the dock, under the content.
   return <View style={{ flex: 1 }}>
     {body}
+    {ctx.notice}
     <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: 16, paddingTop: 10, backgroundColor: c.surface0, ...bottomInset(true) }}>
       <ActionsRow ctx={{ ...ctx, compact: true }} row={row} state={state} dock />
     </View>

@@ -10,5 +10,6 @@
    F6 of the same audit: Home → Pull requests drew its rows only after the page's read (203 ms at 0 ms RTT, 452 ms at
    300 ms). The page's last read is kept through the last-known seam (`client/prs-kept.ts`: only what the rows and
    header draw, per host with several) and drawn in the first frame while the read runs, with its age on the "Updated
-   … ago" line. A kept copy never acts (invariant 489): every row, batch, section and read-mark action is refused with
-   a hint until the server's read lands. Guarded by `tests/prs-last-known.test.ts`.
+   … ago" line. A kept copy never acts (invariant 489): every row, batch and section action is refused with a
+   hint until the server's read lands; a PR opened from it opens at once, and its read mark is sent when that read
+   lands. Only a list that was read is kept: never a starting worker's, nor an empty one beside an error or a limit. Guarded by `tests/prs-last-known.test.ts`.

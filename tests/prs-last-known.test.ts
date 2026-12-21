@@ -178,6 +178,50 @@ test("a-click-draws-in-its-frame: the page's read is kept small, without the act
   assert.equal(kept.isKeptPrs(view), false, "the server's read is never the kept copy");
 });
 
+test("a-click-draws-in-its-frame: only a list that was read is kept, and a failed or unfinished read leaves the last good copy", async t => {
+  const store = withStorage(t);
+  const kept = await import("../client/prs-kept");
+  const base = await baseView(t);
+  const starting: PrInboxView = { ...base, at: null, reading: true, prs: [] };
+  const failed: PrInboxView = { ...base, error: "GitHub didn't answer", prs: [] };
+  const paused: PrInboxView = { ...base, waitUntil: Date.now() + 60_000, prs: [] };
+  const bad = { starting, failed, paused };
+  for (const [name, view] of Object.entries(bad)) {
+    kept.notePrsRead(null, view);
+    seam.keepLastKnown();
+    assert.equal(store.getItem(LAST_KNOWN_PREFIX + "prs"), null, `${name}: nothing kept, so no later visit claims an empty list`);
+    assert.equal(kept.keptPrs(null), null, `${name}: nothing drawn`);
+  }
+  // A good copy from the last session survives them, and so does one read in this session.
+  store.setItem(LAST_KNOWN_PREFIX + "prs", keptRecord(base));
+  for (const session of ["the last", "this"]) {
+    kept.resetKeptPrs();
+    if (session === "this") kept.notePrsRead(null, base);
+    for (const [name, view] of Object.entries(bad)) {
+      kept.notePrsRead(null, view);
+      seam.keepLastKnown();
+      assert.equal(kept.keptPrs(null)?.prs.length, base.prs.length, `${name}: ${session} session's good copy is still drawn`);
+      assert.match(store.getItem(LAST_KNOWN_PREFIX + "prs") ?? "", /Trim the sync queue 7312/, `${name}: and still kept`);
+    }
+  }
+  // An empty list that was really read is a true one.
+  kept.notePrsRead(null, { ...base, prs: [] });
+  assert.equal(kept.keptPrs(null)?.prs.length, 0);
+});
+
+test("a-click-draws-in-its-frame: on the phone's PR page a refused press says why", async t => {
+  await withReviewers(t);
+  const store = withStorage(t);
+  const base = await baseView(t);
+  store.setItem(LAST_KNOWN_PREFIX + "prs", keptRecord({ ...base, at: Date.now() - 60_000 }));
+  const { r } = await slowPage(t, { ...base, at: Date.now() }, { compact: true, params: { item: KEY } });
+  const [add] = labelled(r, "Add reviewers");
+  assert.ok(add, `the dock draws its button: ${pageText(r).slice(0, 300)}`);
+  await act(async () => { add!.props.onPress(); });
+  assert.equal(rpcCalls.filter(c => c.name === "follow.pr-batch").length, 0, "no batch from the kept copy");
+  assert.match(pageText(r), /list from your last visit/, "the hint is on the page the press was on");
+});
+
 test("a-click-draws-in-its-frame: a session that never opened the page leaves the kept list alone", async t => {
   const store = withStorage(t);
   const base = await baseView(t);
