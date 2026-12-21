@@ -295,7 +295,10 @@ export function useHomeModel(sources: HomeSources): HomeModel {
   // Settled once Paseo confirmed and both copies dropped it (read from the stores, never the filtered inputs).
   useEffect(() => { if (archived.size) { const gone = settledArchives(pendingRemovals(), live.all(), paseo); if (gone.length) settleRemovals(gone); } }, [archived, live, paseo, b, c]);
   const deps = [inbox, live, paseo, extras, a, b, c, now, sort, priorities, overseer, hold, raised, compass, questions, agentActivity, t, archived];
-  return useMemo(() => sharedHome(deps, () => buildHome({ ...withoutArchiving({ rows: inbox.rows(), tracked: live.all(), paseo: paseo.all() }, archived), now: Date.now(), sort, priorities, hidden: overseer ? [overseer] : [], hold, compass, raised, questions, agentActivity, t })), deps);
+  return useMemo(() => sharedHome(deps, () => {
+    const { rows, tracked, paseo: workspaces } = withoutArchiving({ rows: inbox.rows(), tracked: live.all(), paseo: paseo.all() }, archived);
+    return buildHome({ rows, tracked, paseo: workspaces, now: Date.now(), sort, priorities, hidden: overseer ? [overseer] : [], hold, compass, raised, questions, agentActivity, t });
+  }), deps);
 }
 
 /**

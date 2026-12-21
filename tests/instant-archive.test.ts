@@ -165,6 +165,6 @@ test("a descriptor sent before the developer's own Archive reached Paseo never s
 test("invariant an-archive-hides-the-row-at-once: Home's one model reads its inputs through withoutArchiving", async () => {
   const src = await readFile(join(import.meta.dirname, "..", "client", "home-data.ts"), "utf8");
   const model = src.slice(src.indexOf("export function useHomeModel"), src.indexOf("export function useHomeCounts"));
-  assert.match(model, /buildHome\(\{ \.\.\.withoutArchiving\(\{ rows: inbox\.rows\(\), tracked: live\.all\(\), paseo: paseo\.all\(\) \}, archived\)/, "the model's three lists go through the overlay");
+  assert.match(model, /= withoutArchiving\(\{ rows: inbox\.rows\(\), tracked: live\.all\(\), paseo: paseo\.all\(\) \}, archived\);\s*return buildHome\(\{ rows, tracked, paseo: workspaces,/, "the model's three lists go through the overlay");
   assert.equal([...src.matchAll(/buildHome\(/g)].length, 1, "one model build in the client");
 });
