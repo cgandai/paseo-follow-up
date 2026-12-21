@@ -58,10 +58,14 @@ async function rowChipShots({ shoot, out }) {
         const first = Math.min(Math.max((title.textContent.trim().split(/\s+/)[0] ?? "").length, 4), 8);
         // Its first word and the ellipsis as the title's own font draws them.
         const ctx = document.createElement("canvas").getContext("2d"); const cs = getComputedStyle(title); ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-        const readable = ctx.measureText([...title.textContent.trim()].slice(0, first).join("") + "\u2026").width - 1;
-        return cut(title) && !cut(word) && title.clientWidth < readable ? [{ title: title.textContent.slice(0, 24), width: title.clientWidth, readable: Math.round(readable), word: word.textContent }] : [];
+        const readable = ctx.measureText([...title.textContent.trim()].slice(0, first).join("") + "\u2026").width - 0.25;
+        // The word at its least: its first three characters and the ellipsis, in its own font.
+        const ws = getComputedStyle(word); ctx.font = `${ws.fontWeight} ${ws.fontSize} ${ws.fontFamily}`;
+        const least = ctx.measureText([...word.textContent].slice(0, 3).join("") + "\u2026").width + 2;
+        const titleWidth = title.getBoundingClientRect().width;
+        return cut(title) && titleWidth < readable && (!cut(word) || word.clientWidth > least) ? [{ title: title.textContent.slice(0, 24), width: +titleWidth.toFixed(2), readable: +readable.toFixed(2), word: word.textContent, wordWidth: word.clientWidth, least: Math.round(least) }] : [];
       }));
-      check(`list ${list} px${at}: a title keeps its first word while its kind word is whole`, backwards.length === 0, { backwards });
+      check(`list ${list} px${at}: a title keeps its first word until its kind word is at its least`, backwards.length === 0, { backwards });
       // The line gives way before the kind word: a cut "Rev…" beside a line still showing "Read the s…" is the wrong way
       // round (2026-12-21, default size, list 360: the word was counted narrower than it draws).
       const wordFirst = await page.evaluate(() => [...document.querySelectorAll('[data-testid="follow-up-row-line"]')].flatMap(line => {

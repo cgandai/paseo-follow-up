@@ -407,19 +407,20 @@ const GLYPH_12: readonly (readonly [string, number])[] = [["'", 2.3], ["ijl", 2.
   ["abdeghnopquL0123456789", 6.67], ["FTZ", 7.34], ["ABEKPSVXY", 8], ["wCDHNRU", 8.67], ["GOQ", 9.34], ["mM", 10], ["W", 11.34]];
 const glyph12 = (ch: string): number => GLYPH_12.find(([set]) => set.includes(ch))?.[1] ?? 12;
 const glyphs12 = (text: string): number => [...text].reduce((sum, ch) => sum + glyph12(ch), 0);
-/** A kind word (Permission, Decision, Review…) at its widest, drawn at 12 px times the ratio: never counted narrower than it draws. */
-export const wordPx = (word: string | null, ratio = 1): number => word ? Math.ceil(glyphs12(word) * ratio) : 0;
+/** A kind word (Permission, Decision, Review…) at its widest, at the size it is drawn (12 px times the ratio, rounded: `textPx`): never counted narrower than it draws. */
+export const wordPx = (word: string | null, ratio = 1): number => word ? Math.ceil(glyphs12(word) * textPx(12, ratio) / 12) : 0;
 /** The least a kind word keeps once it gives way: its first three characters and the ellipsis. */
-export const wordMinPx = (word: string | null, ratio = 1): number => Math.min(wordPx(word, ratio), Math.ceil((glyphs12([...(word ?? "")].slice(0, 3).join("")) + 9) * ratio));
+export const wordMinPx = (word: string | null, ratio = 1): number => Math.min(wordPx(word, ratio), Math.ceil((glyphs12([...(word ?? "")].slice(0, 3).join("")) + 9) * textPx(12, ratio) / 12));
 /**
  * A title's readable floor: its first word (at least 4 and at most 8 characters) and the ellipsis, each glyph at its
- * Arial-metric width at 13 px (`GLYPH_12`; the ellipsis a whole em); never more than its `titleFloor`. 2026-12-21,
+ * Arial-metric width at the size it is drawn (13 px times the ratio, rounded: `textPx`; `GLYPH_12`; the ellipsis a whole
+ * em); never more than its `titleFloor`. At Interface size 18 the title draws at 17, not 16.7: "Search…" is 71 px. 2026-12-21,
  * Interface size 18, list 320: "S…" beside a whole "Permission" read the wrong way round (the title names the item, the
  * kind word only labels it), and a flat 7 px a character still drew "Searc…".
  */
 export const titleReadable = (title: string, ratio = 1): number => {
   const text = [...title.trim()], first = Math.min(Math.max((title.trim().split(/\s+/)[0] ?? "").length, 4), 8);
-  return Math.min(titleFloor(title, ratio), Math.ceil((glyphs12(text.slice(0, first).join("")) + 12) * 13 / 12 * ratio));
+  return Math.min(titleFloor(title, ratio), Math.ceil((glyphs12(text.slice(0, first).join("")) + 12) * textPx(13, ratio) / 12));
 };
 /** What the title's floor gives way to above its readable floor: everything that never gives way, the word whole, the red chips whole. */
 export function titleLeaves(r: RowParts, ratio = 1): number {
