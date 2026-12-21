@@ -128,12 +128,16 @@ export const RECENT_MS = 24 * 3600_000;
 /** At most this many custom sections: each is one more alias in the same search request. */
 export const CUSTOM_MAX = 6;
 
-export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix" | "rerun_checks" | "dequeue" | "fast_track" | "retarget";
+export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix" | "rerun_checks" | "dequeue" | "fast_track" | "retarget"
+  /** The Undo runs: each reads as its own pending and done words on the row (a-click-draws-in-its-frame), never nothing. */
+  | "draft" | "auto_merge_off" | "remove_reviewers" | "unretarget" | "unapprove";
 /**
  * pr_batch's actions; `draft`, `auto_merge_off` and `remove_reviewers` are also the Undo of Ready for review, Auto-merge
  * and Add reviewers, and `unapprove` (GitLab only, invariant 409) the Undo of Approve on GitLab (shared/pr-undo.ts).
  */
 /** PRs one pr_batch call takes: a screen of selected rows, never every PR the developer is on (the bar sends what is selected). */
+/** The Undo runs (shared/pr-undo.ts): a done one leaves its row free for its action again. */
+export const isUndoAction = (a: Action) => a === "draft" || a === "auto_merge_off" || a === "remove_reviewers" || a === "unretarget" || a === "unapprove";
 export const BATCH_KEYS_MAX = 100;
 export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix", "unapprove", "rerun_checks", "dequeue", "fast_track", "retarget", "unretarget"] as const;
 export type BatchKind = typeof BATCH_ACTIONS[number];
@@ -839,7 +843,7 @@ export function rowLabel(r: Row, now: number): string {
 
 // ---------- outcomes ----------
 
-const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…", send_fix: "Sending…", rerun_checks: RERUN_RUNNING, dequeue: "Removing…", fast_track: "Queueing…", retarget: "Retargeting…" };
+const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…", send_fix: "Sending…", rerun_checks: RERUN_RUNNING, dequeue: "Removing…", fast_track: "Queueing…", retarget: "Retargeting…", draft: "Moving to draft…", auto_merge_off: "Turning off…", remove_reviewers: "Taking back…", unretarget: "Retargeting…", unapprove: "Taking back…" };
 const DONE: Record<Action, { text: string; tone: Tone }> = {
   approve: { text: "Approved", tone: "approved" }, open: { text: "Opened", tone: "muted" }, merge: { text: "Merged", tone: "merged" },
   add_reviewers: { text: "Reviewers asked", tone: "muted" }, auto_merge: { text: "Auto-merge on", tone: "muted" }, ready: { text: "Ready for review", tone: "muted" },
@@ -847,6 +851,9 @@ const DONE: Record<Action, { text: string; tone: Tone }> = {
   rerun_checks: { text: RERUN_DONE, tone: "muted" },
   dequeue: { text: "Removed from merge queue", tone: "muted" }, fast_track: { text: "Added to merge queue", tone: "muted" },
   retarget: { text: "Retargeted", tone: "muted" },
+  draft: { text: "Back to draft", tone: "muted" }, auto_merge_off: { text: "Auto-merge off", tone: "muted" },
+  remove_reviewers: { text: "Review request taken back", tone: "muted" }, unretarget: { text: "Base restored", tone: "muted" },
+  unapprove: { text: "Approval taken back", tone: "muted" },
 };
 /** The row's word while an action runs or after it ran: it replaces the section's word in place. */
 export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: boolean } {
@@ -857,7 +864,7 @@ export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: bo
   return { ...DONE[o.action], running: false };
 }
 /** What the row's own action is called on its button (the section's primary words). */
-const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review", send_fix: "Send fix", rerun_checks: RERUN_SHORT, dequeue: "Remove from merge queue", fast_track: "Fast-track", retarget: "Retarget" };
+const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review", send_fix: "Send fix", rerun_checks: RERUN_SHORT, dequeue: "Remove from merge queue", fast_track: "Fast-track", retarget: "Retarget", draft: "Draft", auto_merge_off: "Auto-merge off", remove_reviewers: "Remove reviewers", unretarget: "Restore base", unapprove: "Take back approval" };
 /**
  * The row's action cell while an action runs or after it ran. The row's word already says what is happening
  * (`outcomeWord`), so the cell never says it again: running, the button keeps its own name and spins; done, the cell

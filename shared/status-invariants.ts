@@ -1,3 +1,4 @@
+import { finished } from "./finish";
 import { clipText } from "./clip-text";
 import { realPrError } from "./pr-error";
 import { baseMergedLine, landingBranch, mergeBlockers } from "./pr-actions";
@@ -743,6 +744,14 @@ export const INVARIANTS: Invariant[] = [
       // The readers back off on realPrError (server/gitlab.ts realError): the pause's line is no failed read here either.
       const backedOff = w.prs.find(p => movingReason(p.snapshot, realPrError(p.error)) && cadence(p.snapshot, realPrError(p.error), null, now) === "idle");
       return backedOff ? `${backedOff.key} (${movingReason(backedOff.snapshot, realPrError(backedOff.error))}) would back off` : null;
+    },
+  },
+  {
+    id: "finished-is-one-function",
+    why: "2026-12-21, finished workspaces leave: rows sat in Needs you as Ready to finish for weeks with every PR merged, waiting on a click that woke the agent. A workspace finished() calls finished never asks to finish; Home marks it ready to archive and every surface reads that one function.",
+    check(w, now) {
+      if (!finished(w).finished) return null;
+      return needsYou(w, now).some(i => i.kind === "finish") ? "finished, yet Needs you still shows Ready to finish" : null;
     },
   },
   {

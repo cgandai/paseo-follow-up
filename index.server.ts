@@ -47,7 +47,7 @@ import { subscription, type Cleanup } from "./server/subscription";
 import { ContextRequests, contextRecipient, noteRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, sentOnCard, type ContextVia } from "./shared/catch-up";
-import { buildHome, followUpLog, lastWorkdayEnd, raisedLeads } from "./shared/home";
+import { buildHome, followUpLog, lastWorkdayEnd, raisedLeads, type Workstream } from "./shared/home";
 import { arrangeHome, needsNow, parseHomeView } from "./shared/home-arrange";
 import { filterOf } from "./shared/filters";
 import { workspaceNow } from "./shared/now";
@@ -144,6 +144,9 @@ import { RepliedOpen, stillOpenAfterReply } from "./server/replied-open";
 import { ourSendCanceled } from "./shared/status";
 import { reopenTask, updateObligation, waiveTask } from "./server/obligations";
 import { LandedCloses, releaseReader } from "./server/landed-closes";
+import { FinishGitReader, restoreMcpConfig } from "./server/finish-git";
+import { archiveFinished, type ArchiveResult } from "./server/finish-archive";
+import { archiveAllConfirm, archiveResultLine, finished, FINISHED_WORD } from "./shared/finish";
 import { closable, closedLines } from "./shared/landed-closes";
 import { Inbox, INBOX_WRITE_MS, type GuardPause } from "./server/inbox";
 import { BriefTimeline } from "./server/brief-timeline";
@@ -552,6 +555,13 @@ export default function contribute(server: PluginServerContext) {
     },
   });
   engine.landedCloses = landedCloses;
+  // Finished workspaces leave (shared/finish.ts): the git part of `finished`, read by the worker outside any agent.
+  const finishGit = new FinishGitReader({
+    snapshot: () => store.snapshot(),
+    cwds: id => gateway.workspaceCwds.get(id) ?? [],
+    write: async (id, git) => { await store.mutate(state => { const w = state.workspaces.find(x => x.id === id); if (w) w.finishGit = git; return state; }); },
+  });
+  engine.finishGit = finishGit;
   engine.taskWakes = taskWakes;
   engine.wording = { reviewFix: repo => commandName(prWorkflow.reviewFix(repo)), reviewComments: repo => prWorkflow.reviewComments(repo) };
   actions.settleTasks = w => engine.settleTasks(w);
@@ -2588,7 +2598,7 @@ export default function contribute(server: PluginServerContext) {
   let gitlabReviewMade: Promise<import("./server/gitlab-review").GitlabReview> | null = null;
   let prInboxKept: import("./server/pr-inbox").PrInbox | null = null;
   let issueTriageMade: Promise<import("./server/issue-triage").IssueTriage> | null = null;
-  handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
+  handle(rpc.prInboxRpc, async ({ fresh, wait, settle }) => { await requireReady(); return (await prInbox()).read({ fresh, wait, settle }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
   handle(rpc.prDetailRpc, async ({ key, after, filesAfter, head }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", ...await p.threadsPage(key, after) } : filesAfter ? { key, body: "", images: {}, ...await p.filesPage(key, filesAfter) } : { ...await p.detail(key, { head }), review: await (await prReviews()).view(key) }; });
   handle(rpc.prReviewRpc, async ({ key }) => { await requireReady(); await prInbox(); return (await prReviews()).view(key); });
@@ -3990,6 +4000,47 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.reportOutcomesRpc, async ({ seen: shown }) => {
     if (shown?.length) await reportWorkspaces.seen(shown);
     return { outcomes: (await reportWorkspaces.outcomes()).map(r => ({ id: r.id, kind: r.kind, title: r.title, state: r.state, url: r.url, issueTitle: r.issueTitle, reason: r.reason, where: r.where })), open: await reportWorkspaces.openCount() };
+  });
+  // Finished workspaces leave (shared/finish.ts, finished-is-one-function): Home's model decides what is ready to
+  // archive, here as on the client, so finish_status, Archive N and archive_finished count the same rows.
+  const finishModel = async () => {
+    const [state, list, paseoList, context, me] = await Promise.all([store.snapshot(), inbox.list(), paseoWorkspaces(), contextRequests.list(), overseer ? overseer.state().catch(() => null) : null]);
+    const tracked = state.workspaces.filter(w => w.enable_tracking && !w.archived);
+    const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now: Date.now(), questions: context, hidden: me?.workspaceId ? [me.workspaceId] : [] });
+    const titles = new Map(paseoList.map(w => [w.id, w.name]));
+    // The workspace's one row (oneRowPerWorkspace), whichever key it carries (its own, or its main agent's).
+    const byWorkspace = new Map<string, Workstream>();
+    for (const s of model.byKey.values()) if (s.workspaceId && (!byWorkspace.has(s.workspaceId) || s.key === `ws:${s.workspaceId}`)) byWorkspace.set(s.workspaceId, s);
+    const rows = tracked.flatMap(w => {
+      const row = byWorkspace.get(w.id);
+      if (!row) return [];
+      const f = finished(w);
+      return [{ workspaceId: w.id, title: titles.get(w.id) ?? w.title, finished: f.finished, done: !!w.completion, readyToArchive: row.readyToArchive, line: row.readyToArchive ? FINISHED_WORD : f.stay?.line ?? row.line, w }];
+    });
+    return { rows, titles };
+  };
+  handle(rpc.finishStatusRpc, async ({ workspaceId }) => {
+    await requireReady();
+    const { rows } = await finishModel();
+    const toArchive = rows.filter(r => r.readyToArchive).length;
+    return { toArchive, confirm: archiveAllConfirm(toArchive), workspaces: rows.filter(r => !workspaceId || r.workspaceId === workspaceId).map(({ w: _w, ...r }) => r) };
+  });
+  // Archive N and archive_finished (archive-never-forces, archive-never-wakes): only rows Home shows ready to archive,
+  // each re-read right before Paseo's own archive request, never forced.
+  handle(rpc.archiveFinishedRpc, async ({ workspaceIds }, context) => {
+    await requireReady();
+    const paseo = (context as { paseo?: PaseoApi } | undefined)?.paseo ?? api;
+    if (!paseo?.workspaces || typeof paseo.workspaces.archive !== "function") throw new Error("This Paseo can't archive from a plugin; archive from Paseo's sidebar.");
+    const { rows, titles } = await finishModel();
+    const ready = rows.filter(r => r.readyToArchive && (!workspaceIds || workspaceIds.includes(r.workspaceId)));
+    const outcomes = await archiveFinished(ready.map(r => r.w), titles, {
+      readGit: w => finishGit.read(w),
+      restoreMcp: id => restoreMcpConfig(gateway.workspaceCwds.get(id) ?? []),
+      archive: id => paseo.workspaces.archive(id) as Promise<ArchiveResult>,
+    });
+    for (const id of workspaceIds ?? []) if (!ready.some(r => r.workspaceId === id)) outcomes.push({ workspaceId: id, title: titles.get(id) ?? id, outcome: "skipped", line: rows.find(r => r.workspaceId === id)?.line ?? "Not followed" });
+    gateway.directory.markDirty();
+    return { outcomes, line: archiveResultLine(outcomes) };
   });
   // Settings -> General -> Developer (invariant 470): where reports go. set_report_destination is the same handler, planned.
   handle(rpc.reportDestinationRpc, async () => { await requireReady(); return reportDestinationView(await store.snapshot()); });

@@ -1,0 +1,2 @@
+- On the Pull requests page, actions on selected PRs start at once instead of waiting for a fresh GitHub search, and a row's final word ("Auto-merge on", "Reviewers asked") shows as soon as the write is done.
+- Undo's take-backs (back to draft, auto-merge off, a review request taken back) now say what they're doing on the row while they run.

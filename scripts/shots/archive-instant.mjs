@@ -44,14 +44,23 @@ async function shots({ shoot, out }) {
       }, delay);
     });
   };
-  /** From the next click: when no visible node carries the row's label (`gone`), or one does again (`back`). */
+  /**
+   * From the next click: when no visible node carries the row's label (`gone`), or one does again (`back`); for
+   * `gone-back`, `ms` is when it left and `backMs` when it came back, both from the click.
+   */
   const arm = (page, label, want) => page.evaluate(([label, want]) => {
     const shown = () => [...document.querySelectorAll("[aria-label]")].some(e => e.getAttribute("aria-label") === label && e.checkVisibility());
-    const w = window.__ai = { t0: null, ms: null };
+    const w = window.__ai = { t0: null, ms: null, backMs: null };
     document.addEventListener("click", () => { w.t0 ??= performance.now(); }, { capture: true, once: true });
-    const look = () => { if (w.t0 != null && (want === "gone" ? !shown() : shown())) { w.ms = performance.now() - w.t0; return; } requestAnimationFrame(look); };
+    const look = () => {
+      if (w.t0 != null && w.ms == null && (want === "back" ? shown() : !shown())) { w.ms = performance.now() - w.t0; if (want !== "gone-back") return; }
+      else if (w.ms != null && shown()) { w.backMs = performance.now() - w.t0; return; }
+      requestAnimationFrame(look);
+    };
     requestAnimationFrame(look);
   }, [label, want]);
+  /** SNAP_MS after the click (not after what the drive did since): the shot is taken then, before Paseo answers. */
+  const untilSnap = page => page.waitForFunction(ms => window.__ai?.t0 != null && performance.now() - window.__ai.t0 >= ms, SNAP_MS, { timeout: 5_000, polling: "raf" }).catch(() => undefined);
   const read = async (page, ms = WAIT_MS) => { await page.waitForFunction(() => window.__ai?.ms != null, null, { timeout: ms }).catch(() => undefined); return page.evaluate(() => window.__ai?.ms ?? null); };
   const record = (what, ms) => { const r = { case: what, ms: ms == null ? null : Math.round(ms) }; results.push(r); log(`archive-instant ${what}: ${r.ms == null ? "not within the wait" : `${r.ms} ms`}`); };
   // A tall window, and every fold opened ("N more"): each case's row is on screen beside the others.
@@ -80,7 +89,7 @@ async function shots({ shoot, out }) {
     await arm(page, label, want);
     await confirm.click();
     await away(page);
-    if (wait === "snap") { await page.waitForTimeout(SNAP_MS); return null; }
+    if (wait === "snap") { await untilSnap(page); return null; }
     const ms = await read(page);
     if (want === "gone" && ms != null) log(`archive-instant ${title}: still gone once Paseo answered: ${await staysGone(page, label, `Archived ${title}`)}`);
     return ms;
@@ -94,11 +103,13 @@ async function shots({ shoot, out }) {
     const button = side.locator('[data-testid^="sidebar-workspace-archive-button-"]').first();
     await arm(page, label, "gone");
     await button.click();
-    // A workspace Paseo would lose work in asks first: confirm, still inside the timed window.
+    // A workspace Paseo would lose work in asks first: confirm, still inside the timed window. A row that already left
+    // asked nothing, so the snapshot isn't held behind the dialog's wait.
     const ask = page.getByRole("alertdialog").getByRole("button", { name: /^Archive/ });
-    if (await ask.waitFor({ timeout: 400 }).then(() => true, () => false)) await ask.click();
+    const left = page.waitForFunction(() => window.__ai?.ms != null, null, { timeout: 400, polling: "raf" }).then(() => false, () => false);
+    if (await Promise.race([ask.waitFor({ timeout: 400 }).then(() => true, () => false), left])) await ask.click();
     await away(page);
-    if (wait === "snap") { await page.waitForTimeout(SNAP_MS); return { label, ms: null }; }
+    if (wait === "snap") { await untilSnap(page); return { label, ms: null }; }
     const ms = await read(page);
     if (ms != null && wait === "settle") log(`archive-instant ${title}: still gone once Paseo answered: ${await staysGone(page, label, null, SLOW_MS)}`);
     return { label, ms };
@@ -110,12 +121,13 @@ async function shots({ shoot, out }) {
   // ... and with Paseo's answer held SLOW_MS, as a worktree's checks and teardown take.
   await shoot("ai-fu-slow", TALL, "light", async page => record(`Follow-up Archive, Paseo answers after ${SLOW_MS} ms`, await fuArchive(page, CASES.fuSlow, "gone")), o(proxy({ delay: SLOW_MS })));
   await shoot("ai-fu-slow-snap", TALL, "light", async page => { await fuArchive(page, CASES.fuSlowSnap, "gone", "snap"); }, o(proxy({ delay: SLOW_MS })));
-  // Refused: the row leaves, then comes back with the failure toast.
+  // Refused: the row leaves, then comes back with the failure toast; timed from the click until it's back (the refusal
+  // is held 1500 ms), or null if it never leaves or never comes back.
   await shoot("ai-fu-refused", TALL, "light", async page => {
-    await fuArchive(page, CASES.fuRefused, "gone", "snap");
-    const { label } = await labelOf(page, CASES.fuRefused).catch(() => ({ label: null }));
+    await fuArchive(page, CASES.fuRefused, "gone-back", "snap");
     await page.getByText(/Couldn't archive Harbor bell timer/).filter({ visible: true }).first().waitFor({ timeout: 15_000 });
-    record("Follow-up Archive refused: row back", label ? 0 : null);
+    await page.waitForFunction(() => window.__ai?.backMs != null, null, { timeout: WAIT_MS }).catch(() => undefined);
+    record("Follow-up Archive refused: row back", await page.evaluate(() => window.__ai?.ms != null ? window.__ai.backMs : null));
   }, o(proxy({ delay: 1500, refuse: "Worktree teardown failed: example teardown exited 1" })));
   // Paseo's own Archive, from its sidebar.
   await shoot("ai-paseo", TALL, "light", async page => record("Paseo's sidebar Archive", (await paseoArchive(page, CASES.paseoTimed)).ms), o(null));
