@@ -472,7 +472,10 @@ try {
     const judgedFrom = !phased ? started : full ? windowFrom : Math.max(started, ended - IDLE_MS);
     const judged = idleSamples.filter((_, i) => sampleAts[i] >= judgedFrom);
     // idle-floor-after-a-full-gc (report-only): the floor after each memory-reducing full GC in the idle phase.
-    const idleFloors = phased ? idleGcFloors(idleSamples.map((mb, i) => ({ at: sampleAts[i], mb })), [...settleAts].filter(at => at >= started && at <= ended)) : [];
+    // The loop reads the heartbeat every 5 s, so a settle it wrote near the end is read once more here, for the floor only
+    // (the restarts and the phase keep the loop's settles).
+    const lateSettles = phased ? ((await beatMemory())?.settles ?? []).map(x => x.at) : [];
+    const idleFloors = phased ? idleGcFloors(idleSamples.map((mb, i) => ({ at: sampleAts[i], mb })), [...settleAts, ...lateSettles].filter(at => at >= started && at <= ended)) : [];
     const idleRestarts = phased ? distinctSettles([...settleAts]).filter(at => at + SETTLE_CLEAR_MS > started && at <= ended).length : 0;
     const requests = ratePerMinute(requestsBefore, counter.snapshot(), "follow-up-worker", Date.now() - started);
     feedAbort.abort(); if (typeof offFeed === "function") offFeed();
