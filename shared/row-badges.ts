@@ -1,4 +1,5 @@
 import { summary } from "./model";
+import { finished, FINISHED_WORD } from "./finish";
 import type { ListWorkspace } from "./list";
 import { sendingOf, sinceWords } from "./sending";
 import { sendDecision } from "./send-decision";
@@ -13,7 +14,7 @@ export type RowBadgeTone = "muted" | "success" | "warning" | "danger" | "info";
 export type RowBadge = { icon: string; label: string; tone: RowBadgeTone; accessibilityLabel: string };
 
 /** The Show menu's id, title and icon for the Done badge. */
-export const DONE_BADGE = { id: "done", title: "Follow-up: Done", icon: "CircleCheck" } as const;
+export const DONE_BADGE = { id: "done", title: "Follow-up: Finished", icon: "CircleCheck" } as const;
 
 /**
  * Done on the row when Home shows the workspace as Done (`summary` says "done": declared, nothing blocking, nothing
@@ -22,8 +23,10 @@ export const DONE_BADGE = { id: "done", title: "Follow-up: Done", icon: "CircleC
  */
 export function doneBadge(w: ListWorkspace | undefined, now: number): RowBadge | null {
   if (!w || !w.enable_tracking || w.archived) return null;
-  if (summary(w, now).status !== "done") return null;
-  return { icon: DONE_BADGE.icon, label: "Done", tone: "success", accessibilityLabel: "Follow-up: Done" };
+  // finished-is-one-function: a declared Done or a finished workspace reads "Finished" (the id stays "done", so the
+  // developer's Show-menu choice carries over).
+  if (summary(w, now).status !== "done" && !finished(w).finished) return null;
+  return { icon: DONE_BADGE.icon, label: FINISHED_WORD, tone: "success", accessibilityLabel: `Follow-up: ${FINISHED_WORD}` };
 }
 
 /** The Show menu's id, title and icon for the Waiting badge (invariant 463). */

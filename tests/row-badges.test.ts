@@ -79,7 +79,7 @@ test("row badges are Paseo 0.17.1 and later, read from server_info's version", a
 
 test("the Done badge shows where Home shows Done, with Home's icon and tone", () => {
   const entry = (w: Workspace) => listEntry(w) as ListWorkspace;
-  assert.deepEqual(doneBadge(entry(done()), clock), { icon: "CircleCheck", label: "Done", tone: "success", accessibilityLabel: "Follow-up: Done" });
+  assert.deepEqual(doneBadge(entry(done()), clock), { icon: "CircleCheck", label: "Finished", tone: "success", accessibilityLabel: "Follow-up: Finished" });
   assert.equal(DONE_BADGE.icon, "CircleCheck");
   assert.equal(doneBadge(entry(merged()), clock), null, "not declared");
   assert.equal(doneBadge(entry(done({ hold: "Check it first" })), clock), null, "Home shows it in Needs you");

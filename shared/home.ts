@@ -1,3 +1,4 @@
+import { finished as finishState, FINISHED_WORD } from "./finish";
 import { finishLine } from "./status";
 import { prLinkOf } from "./pr-link";
 import { isOpenDraft } from "./pr-glyph";
@@ -754,11 +755,15 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const sending = group === "sending" ? sendingOf(w, now, { held }) : null;
     const state = summary(w, now);
     const live = liveLine(w, now);
+    const fin = finishState(w);
     if (sending) out.push(make({ ...base, group: "sending", tier: null, icon: sendingIcon(sending), tone: "running", word: null, line: sending.line, badges: [], pr: prChip(w), at: sending.state === "sent" ? sending.when : w.updatedAt, readyToArchive: false, sendNow: sendNowOf(sending) }));
     else if (group === "running") out.push(make({ ...base, group: "running", tier: null, icon: "LoaderCircle", tone: "running", word: null, ...agentLine(w, w.mainAgentId, undefined, now, live.text, true), badges: [], pr: prChip(w), at: w.updatedAt, readyToArchive: false }));
-    else if (state.status === "done") out.push(make({ ...base, group: "quiet", tier: null, icon: "CircleCheck", tone: "success", word: null, line: w.completion?.summary ?? "Done", badges: [], pr: prChip(w), at: w.completion?.declaredAt ?? w.updatedAt, readyToArchive: true }));
+    // finished-is-one-function: a declared Done or a finished workspace (shared/finish.ts) is ready to archive, and
+    // both read "Finished" (decided 12-21). Any other idle row says the one thing that keeps it (every-stay-has-a-reason).
+    else if (state.status === "done" || fin.finished) out.push(make({ ...base, group: "quiet", tier: null, icon: "CircleCheck", tone: "success", word: null,
+      line: state.status === "done" && w.completion?.summary ? `${FINISHED_WORD} · ${w.completion.summary}` : FINISHED_WORD, badges: [], pr: prChip(w), at: w.completion?.declaredAt ?? w.updatedAt, readyToArchive: true }));
     else if (group === "waiting") out.push(make({ ...base, group: "waiting", tier: null, icon: "Clock", tone: "muted", word: null, ...agentLine(w, w.mainAgentId, undefined, now, live.text, true), badges: badges({ headline: null, workspace: w, items }), pr: prChip(w), at: w.updatedAt, readyToArchive: false }));
-    else out.push(make({ ...base, group: "quiet", tier: null, icon: "Circle", tone: "muted", word: null, line: live.text, badges: [], pr: prChip(w), at: w.updatedAt, readyToArchive: false }));
+    else out.push(make({ ...base, group: "quiet", tier: null, icon: "Circle", tone: "muted", word: null, line: fin.stay?.line ?? live.text, badges: [], pr: prChip(w), at: w.updatedAt, readyToArchive: false }));
   }
 
   for (const p of paseo.values()) {

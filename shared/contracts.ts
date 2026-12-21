@@ -1,3 +1,4 @@
+import { archiveOutcomeSchema } from "./finish";
 import { activityPageSchema, JOB_IDS } from "./activity-page";
 import { PERIODS as USAGE_PERIODS, usageStatsSchema } from "./usage-stats";
 import { githubUsageSchema } from "./github-usage";
@@ -947,3 +948,11 @@ export const issueDecidePlanRpc = defineRpc({ name: "follow.issue-decide-plan", 
   repo: z.string().min(3).max(200), number: z.number().int().positive(), decision: decisionSchema,
   duplicateOf: z.number().int().positive().optional(), workspaceId: z.string().max(200).optional(), undo: z.boolean().optional(),
 })), output: lazySchema(() => z.object({ repo: z.string(), number: z.number(), title: z.string(), decision: decisionSchema, does: z.string().nullable(), refused: z.string().nullable() })) });
+
+// Finished workspaces leave (shared/finish.ts, docs/workspaces.md#finished-workspaces): each followed workspace's
+// finish state as Home reads it, and Archive N (the agent tool archive_finished runs the same handler, planned).
+const finishRowSchema = lazySchema(() => z.object({ workspaceId: idSchema, title: z.string(), finished: z.boolean(), done: z.boolean(), readyToArchive: z.boolean(), line: z.string() }));
+export const finishStatusRpc = defineRpc({ name: "follow.finish-status", input: lazySchema(() => z.object({ workspaceId: idSchema.optional() })),
+  output: lazySchema(() => z.object({ toArchive: z.number().int().nonnegative(), confirm: z.string(), workspaces: z.array(finishRowSchema) })) });
+export const archiveFinishedRpc = defineRpc({ name: "follow.archive-finished", input: lazySchema(() => z.object({ workspaceIds: z.array(idSchema).max(SCALE.workspaces).optional() })),
+  output: lazySchema(() => z.object({ outcomes: z.array(archiveOutcomeSchema), line: z.string() })) });

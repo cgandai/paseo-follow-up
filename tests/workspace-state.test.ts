@@ -21,7 +21,7 @@ test("a row's state is its sidebar word, in the sidebar's tone; quiet and workin
   assert.deepEqual(rowState({ group: "waiting", word: null, tone: "muted", readyToArchive: false }), S("Waiting on others", "muted"));
   assert.deepEqual(rowState({ group: "later", word: "Question", tone: "muted", readyToArchive: false }), S("Later", "muted"));
   assert.deepEqual(rowState({ group: "older", word: "Question", tone: "warning", readyToArchive: false }), S("Question", "muted"));
-  assert.deepEqual(rowState({ group: "quiet", word: null, tone: "success", readyToArchive: true }), S("Done", "success"));
+  assert.deepEqual(rowState({ group: "quiet", word: null, tone: "success", readyToArchive: true }), S("Finished", "success"));
   assert.equal(rowState({ group: "quiet", word: null, tone: "muted", readyToArchive: false }), null);
   assert.equal(rowState({ group: "running", word: null, tone: "running", readyToArchive: false }), null);
 });
@@ -37,7 +37,7 @@ test("workspace states come from the Home model: Done, Waiting on others, and no
   const waiting = workspace({ id: "w-waiting" });
   const untracked = workspace({ id: "w-untracked", enable_tracking: false });
   const states = workspaceStates(buildHome({ rows: [], tracked: [done, waiting, untracked], paseo: [{ id: "w-paseo", name: "acme", project: null, activityAt: null } as never], now: clock }));
-  assert.deepEqual(states.get("w-done"), S("Done", "success"));
+  assert.deepEqual(states.get("w-done"), S("Finished", "success"));
   assert.deepEqual(states.get("w-waiting"), S("Waiting on others", "muted"));
   assert.equal(states.has("w-untracked"), false);
   assert.equal(states.has("w-paseo"), false, "a workspace Follow-up doesn't follow is quiet: no key");

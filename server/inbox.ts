@@ -962,7 +962,15 @@ export class Inbox {
     const open = Object.values(entries).filter(e => e.brief?.state === "open" && e.brief.source === "agent");
     if (!open.length) return [];
     const ended = endedPrs(follow.workspaces);
-    return open.flatMap(({ agentId, brief }) => askExpired(brief!, ended) ? [{ agentId, event: { type: "ask_ended" as const, briefId: brief!.id } }] : []);
+    // A workspace's PRs by number, for an ask that names them only in words; a number two repositories share is left out.
+    const refs = new Map<string, Map<number, string>>();
+    for (const w of follow.workspaces) {
+      const m = new Map<number, string>(); const twice = new Set<number>();
+      for (const p of w.prs) { if (m.has(p.number) && m.get(p.number) !== p.key) twice.add(p.number); m.set(p.number, p.key); }
+      for (const n of twice) m.delete(n);
+      refs.set(w.id, m);
+    }
+    return open.flatMap(({ agentId, brief }) => askExpired(brief!, ended, brief!.workspaceId ? refs.get(brief!.workspaceId) : undefined) ? [{ agentId, event: { type: "ask_ended" as const, briefId: brief!.id } }] : []);
   }
 
   /** #8-#10 from Follow-up's own PR observations. The first pass only primes dedupe keys. */
