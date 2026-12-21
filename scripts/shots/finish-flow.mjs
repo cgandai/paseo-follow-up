@@ -56,11 +56,13 @@ async function shots({ shoot, call, seeded }) {
   };
   const quiet = async page => {
     await openHome(page);
-    const fold = page.getByRole("button", { name: /^Quiet, \d+\. (Expand|Collapse)$/i }).filter({ visible: true }).first();
-    await fold.waitFor({ timeout: 60_000 });
-    if (await fold.getAttribute("aria-expanded") !== "true") await fold.click();
+    // The strip's Quiet filter, then the app project's fold open.
+    const chip = page.getByRole("toolbar", { name: /status/i }).getByRole("button", { name: /^Quiet, \d+/ }).filter({ visible: true }).first();
+    await chip.waitFor({ timeout: 60_000 }); await chip.click();
+    const fold = page.getByRole("button", { name: /^app, \d+\. Expand$/ }).filter({ visible: true }).first();
+    await fold.waitFor({ timeout: 30_000 }); await fold.click();
     await page.getByText(/^Task open: Tell support/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
-    await fold.evaluate(el => el.scrollIntoView({ block: "start" })); await page.waitForTimeout(500);
+    await page.waitForTimeout(500);
   };
   const TALL = { width: DESKTOP.width, height: 1100 };
   for (const theme of ["light", "dark"]) {
