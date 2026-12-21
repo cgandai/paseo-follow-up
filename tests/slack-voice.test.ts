@@ -380,3 +380,44 @@ test("slack: a member changed while a send waits on its tokens stops the send un
   await channel.withApi(api => api.postMessage({ channel: "D0OTHERDM2", text: "for the member now" }), "U0OTHER0042");
   assert.equal(fake.posts().length, 1, "a send for the current member goes");
 });
+
+// CR #1114: redirects are followed by hand, a few hops at most, and only to HTTPS on a Slack file host; the token only
+// ever goes to such a host, and a body from anywhere else is never read.
+test("slack voice: a clip download follows redirects only to HTTPS on Slack's file host, a few hops at most", async t => {
+  const fake = await fakeSlack(); t.after(() => fake.close());
+  const { dir } = await connected(t, fake, []);
+  const asked: { url: string; auth: string | null }[] = [];
+  let hops: Record<string, string> = {};
+  const fetchFake = (async (input: URL | string, init: RequestInit) => {
+    const url = String(input);
+    asked.push({ url, auth: new Headers(init.headers).get("authorization") });
+    assert.equal(init.redirect, "manual", "fetch never follows on its own");
+    if (hops[url]) return new Response(null, { status: 302, headers: { location: hops[url] } });
+    return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "audio/webm" } });
+  }) as never;
+  const line = new SlackChannel({ directory: join(dir, "slack"), secretsDirectory: join(dir, "secrets"), base: fake.base, fetch: fetchFake });
+  t.after(() => line.stop());
+  const drain = async (it: AsyncIterable<Uint8Array>) => { let n = 0; for await (const p of it) n += p.length; return n; };
+  const clip = (url: string) => ({ id: "F1", url, size: 10, mimetype: "audio/webm" });
+  const start = "https://files.slack.com/files-pri/T0ACME001-F1/clip.webm";
+
+  hops = { [start]: "https://files.slack.com/files-pri/T0ACME001-F1/download/clip.webm" };
+  assert.equal(await drain(line.download(clip(start), 100_000)), 3, "a hop on the file host is followed");
+  assert.equal(asked.length, 2);
+  assert.ok(asked.every(a => a.auth === `Bearer ${fake.botToken}`), "the token goes only to the file host");
+
+  for (const away of ["https://cdn.example.net/clip.webm", "http://files.slack.com/files-pri/T0ACME001-F1/clip.webm"]) {
+    asked.length = 0; hops = { [start]: away };
+    await assert.rejects(drain(line.download(clip(start), 100_000)), /isn't Slack's/, away);
+    assert.deepEqual(asked.map(a => a.url), [start], `${away}: never asked`);
+  }
+
+  asked.length = 0; hops = { [start]: "https://acme-example.slack.com/signin?redir=files" };
+  await assert.rejects(drain(line.download(clip(start), 100_000)), MissingFilesScope, "Slack's sign-in page: the app lacks files:read");
+  assert.equal(asked.length, 1);
+
+  asked.length = 0;
+  hops = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`${start}?hop=${i}`, `${start}?hop=${i + 1}`]));
+  await assert.rejects(drain(line.download(clip(`${start}?hop=0`), 100_000)), /too many redirects/);
+  assert.ok(asked.length <= 4, "a few hops at most");
+});

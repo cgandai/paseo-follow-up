@@ -440,7 +440,9 @@ waits while it transcribes). The clip goes to text through the same dictation en
 - **Only the developer's clips.** The one-user rule runs in `SlackChannel.handle` before anything else
   (invariant 1110.2): a stranger's file is never downloaded, decoded or handed on.
 - **The download** (`SlackChannel.download`) uses the bot token, only over HTTPS from `files.slack.com` (plain HTTP
-  only to the local fake, a loopback API host), and its errors never carry the token. It is capped at 20 MB, checked
+  only to the local fake, a loopback API host), and its errors never carry the token. Redirects are followed by hand,
+  3 hops at most, each checked to be HTTPS on that host before it's asked; Slack's sign-in page means the app lacks
+  `files:read`, and anywhere else is refused unread. It is capped at 20 MB, checked
   against the size Slack declares (a larger clip is never requested) and again while it streams. A clip that stops early
   (no ffmpeg, not audio) closes its download at once.
 - **The container is read from the first bytes**, never from Slack's mimetype. WebM/Opus (a browser's recorder) is

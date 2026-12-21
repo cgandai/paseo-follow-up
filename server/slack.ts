@@ -30,6 +30,8 @@ const JOURNAL_FILE = "inbox.json";
 export class MemberChanged extends Error {
   constructor() { super("The line's member changed: nothing meant for the member before is sent."); this.name = "MemberChanged"; }
 }
+/** How many redirects a clip download follows (each one checked). */
+const CLIP_HOPS = 3;
 /** The local fake Slack's host (tests): the one place a clip may come over plain HTTP. */
 const LOOPBACK = /^(127\.0\.0\.1|localhost|\[::1\])$/;
 
@@ -143,9 +145,9 @@ export class SlackChannel {
     const url = new URL(clip.url);
     const apiHost = new URL(this.o.base ?? process.env.FOLLOW_UP_SLACK_API ?? SLACK_API).host;
     // The bot token goes only over HTTPS to Slack's file host. Plain HTTP only to the local fake (a loopback API base).
-    const fake = url.protocol === "http:" && url.host === apiHost && LOOPBACK.test(url.hostname);
-    if (url.protocol !== "https:" && !fake) throw new Error("A clip link that isn't Slack's: not downloaded.");
-    if (url.host !== "files.slack.com" && url.host !== apiHost) throw new Error("A clip link that isn't Slack's: not downloaded.");
+    const slackFile = (u: URL) => u.protocol === "https:" ? u.host === "files.slack.com" || u.host === apiHost
+      : u.protocol === "http:" && u.host === apiHost && LOOPBACK.test(u.hostname);
+    if (!slackFile(url)) throw new Error("A clip link that isn't Slack's: not downloaded.");
     const bot = await this.botToken();
     if (!bot) throw new Error("Slack isn't connected.");
     const abort = new AbortController();
@@ -153,9 +155,24 @@ export class SlackChannel {
     const stop = () => abort.abort();
     signal?.addEventListener("abort", stop, { once: true });
     try {
-    const res = await (this.o.fetch ?? fetch)(url, { headers: { authorization: `Bearer ${bot}` }, redirect: "follow", signal: abort.signal }).catch((error: unknown) => {
-      throw new Error(`Slack didn't serve the clip: ${redactAll(errorText(error), [bot]).slice(0, 200)}`);
-    });
+    // Redirects are followed here, a few hops at most, and each hop is checked before it's asked: the token only ever
+    // goes to Slack's file host. Slack's own sign-in page (an app without files:read) means the scope.
+    let at = url, res: Response;
+    for (let hop = 0; ; hop++) {
+      res = await (this.o.fetch ?? fetch)(at, { headers: { authorization: `Bearer ${bot}` }, redirect: "manual", signal: abort.signal }).catch((error: unknown) => {
+        throw new Error(`Slack didn't serve the clip: ${redactAll(errorText(error), [bot]).slice(0, 200)}`);
+      });
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (!location) break;
+      await res.body?.cancel();
+      if (hop >= CLIP_HOPS) throw new Error("Slack sent the clip through too many redirects: not downloaded.");
+      const next = new URL(location, at);
+      if (!slackFile(next)) {
+        if (next.protocol === "https:" && /(^|\.)slack\.com$/.test(next.hostname)) throw new MissingFilesScope();
+        throw new Error("A clip link that isn't Slack's: not downloaded.");
+      }
+      at = next;
+    }
     // Without files:read Slack answers with its sign-in page, not the file.
     if (res.status === 401 || res.status === 403 || (res.headers.get("content-type") ?? "").startsWith("text/html")) { await res.body?.cancel(); throw new MissingFilesScope(); }
     if (!res.ok || !res.body) { await res.body?.cancel(); throw new Error(`Slack didn't serve the clip (HTTP ${res.status}).`); }
