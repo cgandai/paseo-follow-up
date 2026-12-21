@@ -5,6 +5,11 @@
    Paseo's `isPidLockOwnerRunning` judges it (a positive integer pid that is running, a `startedAt` from this boot, or
    on Linux a matching `bootId`) and records an `ownerEndpoint` (an absolute socket path or a `\\.\pipe\` name),
    the client dials it instead, with no credential at all; Paseo admits the user's own connection there as owner.
+   A lock with a listener and a `serverId` but no `ownerEndpoint` comes from a supervisor up to 0.21.6 kept running
+   through an in-place upgrade; its 0.22 worker publishes the socket in `worker-owner-endpoint.json`, used as Paseo's
+   `withWorkerOwnerEndpoint` does: only when the record names that supervisor's pid and `serverId` and its own pid is
+   running and stamped during this boot (2026-12-21: without it, such an upgrade left every client on "Password
+   required" until Paseo restarted).
    The path is dialled literally, as Paseo's own client does (`ws://localhost/ws` over `net.connect(path)`), never
    through a `ws+unix` URL, which `ws` re-parses (a pipe name is an invalid URL; a space dials `%20`; a colon cuts the
    path). Only the `ws` package can dial it, so a client without one keeps the listener. Passwords are read only when
@@ -27,6 +32,6 @@
    only the home (`auth`), no password field and never the token: the watchdog reads the passwords from the
    environment it inherits (a `PASEO_DAEMON_URL` is carried as set, userinfo included), and `daemonOptions` carries no auth, so the owner socket is looked up again at each connect. Guarded by `tests/daemon-clients.test.ts` (the hello the worker, the generated
    bridge, the install and the move each send, on their own listener or the owner socket, across the listener, owner
-   socket (at a path with a space and a colon), stale-lock and password cases; `daemonAccess`'s and
+   socket (at a path with a space and a colon), the worker's published owner socket, stale-lock and password cases; `daemonAccess`'s and
    `daemonPasswords`' own cases, including what `ws` is handed for a pipe; the sweep of every `DaemonClient` the
    plugin builds).

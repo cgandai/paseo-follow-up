@@ -192,7 +192,10 @@ the real client against a server on every listener form.
 Each client also authenticates the way Paseo's CLI does (`daemon-clients-use-the-local-credential`), through
 `daemonAccess`. When the home's `paseo.pid` names the listener being dialled, is live (its pid running, stamped
 during this boot) and records an `ownerEndpoint` (Paseo 0.22+), the client dials that owner socket instead and sends
-no credential: Paseo admits the user's own connection there, and over TCP it now takes only a password. The socket
+no credential: Paseo admits the user's own connection there, and over TCP it now takes only a password. A lock
+written by a supervisor up to 0.21.6 that survived an in-place upgrade has no `ownerEndpoint`; its 0.22 worker
+publishes one in `worker-owner-endpoint.json`, used only while it names that supervisor and server and its own pid
+runs (Paseo's `withWorkerOwnerEndpoint`). The socket
 or pipe is dialled by its literal path (`ws://localhost/ws` over `net.connect`), as Paseo's own client does, since
 `ws` would re-parse a `ws+unix` URL. Passwords (`daemonPasswords`) are read only when the owner socket doesn't apply. Without one, `daemonAuth` sends an explicit password when one is
 set, else a `localCredential` that reads `$PASEO_HOME/local-credential` at each connect (Paseo before 0.22 accepts

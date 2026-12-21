@@ -118,13 +118,18 @@ const TOKEN = "acme".repeat(10) + "-_x";
 const LOCAL = { kind: "localCredential", token: TOKEN };
 type Hello = { clientId?: string; auth?: { kind: string; token?: string; password?: string } };
 // `owner` is the lock's ownerEndpoint; `viaOwner` says the hello must arrive on the owner socket, not the listener.
-type Case = { name: string; pid: (listen: string) => string | null; owner?: (dir: string) => string; stale?: boolean; viaOwner?: boolean; env?: (dir: string, listen: string) => NodeJS.ProcessEnv; legacy?: boolean; expect: unknown };
+// `worker` publishes the owner socket in worker-owner-endpoint.json instead, as a 0.22 worker under an older supervisor
+// does ("same" names its own supervisor, "other" another one).
+type Case = { name: string; pid: (listen: string) => string | null; owner?: (dir: string) => string; stale?: boolean; worker?: "same" | "other"; viaOwner?: boolean; env?: (dir: string, listen: string) => NodeJS.ProcessEnv; legacy?: boolean; expect: unknown };
 // A space and a colon: `ws` would dial `%20` and cut at the colon if the path went through a ws+unix URL.
 const ownerSock = (dir: string) => join(dir, "acme owner:1.sock");
 const OWNER: Listener = { listen: (_port, dir) => ownerSock(dir), bind: (server, dir) => new Promise((ok, fail) => { server.once("error", fail); server.listen(ownerSock(dir), () => ok(0)); }) };
 const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid as number;
 /** A paseo.pid Paseo would trust: a live pid stamped during this boot. */
 const liveStamp = () => ({ pid: process.pid, startedAt: new Date().toISOString(), hostname: "acme-host", uid: 501 });
+const WORKER_OWNER = "worker-owner-endpoint.json";
+/** What a 0.22 worker under a supervisor up to 0.21.6 publishes (Paseo's publishWorkerOwnerEndpoint): this process is that worker. */
+const workerRecord = (ownerEndpoint: string, supervisorPid: number, extra: Record<string, unknown> = {}) => ({ pid: process.pid, supervisorPid, serverId: "acme-server", ownerEndpoint, startedAt: new Date().toISOString(), ...extra });
 const linuxBoot = (() => { try { return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() || null; } catch { return null; } })();
 const CASES: Case[] = [
   { name: "the home's daemon listens there", pid: listen => listen, expect: LOCAL },
@@ -146,6 +151,8 @@ const CASES: Case[] = [
   { name: "paseo.pid names an owner socket for a daemon listening elsewhere", pid: () => "127.0.0.1:1", owner: ownerSock, expect: null },
   { name: "a stale paseo.pid names an owner socket", pid: listen => listen, owner: ownerSock, stale: true, expect: LOCAL },
   { name: "paseo.pid names a relative owner socket", pid: listen => listen, owner: () => "acme owner:1.sock", expect: LOCAL },
+  { name: "an older supervisor's paseo.pid has no owner socket and its worker publishes one", pid: listen => listen, owner: ownerSock, worker: "same", viaOwner: true, expect: null },
+  { name: "the published worker owner socket belongs to another supervisor", pid: listen => listen, owner: ownerSock, worker: "other", expect: LOCAL },
 ];
 
 /** HOME is `dir` and PASEO_HOME its default `.paseo`, with a local credential, a bridge and a Paseo install layout. */
@@ -193,8 +200,10 @@ for (const c of CASES) {
           await writeFile(join(home, "config.json"), JSON.stringify({ daemon: { listen: daemon.listen } }));
           const pid = c.pid(daemon.listen);
           await rm(join(home, "paseo.pid"), { force: true });
-          const owned = c.owner ? { ...liveStamp(), ...(c.stale ? { pid: deadPid() } : {}), ownerEndpoint: c.owner(dir) } : {};
+          await rm(join(home, WORKER_OWNER), { force: true });
+          const owned = c.owner && !c.worker ? { ...liveStamp(), ...(c.stale ? { pid: deadPid() } : {}), ownerEndpoint: c.owner(dir) } : c.worker ? { ...liveStamp(), serverId: "acme-server" } : {};
           if (pid !== null) await writeFile(join(home, "paseo.pid"), JSON.stringify({ pid: 1, listen: pid, ...owned }));
+          if (c.worker) await writeFile(join(home, WORKER_OWNER), JSON.stringify(workerRecord(c.owner!(dir), c.worker === "same" ? process.pid : process.pid + 1)));
           const env = hookEnv({ HOME: dir, PASEO_HOME: home });
           const child = start({ ...env, ...c.env?.(dir, daemon.listen) });
           const hello = JSON.parse((await (c.viaOwner ? owner! : daemon).reached).first) as Hello;
@@ -327,6 +336,35 @@ test("daemon-clients: the owner socket a live paseo.pid names replaces the addre
       await lock(sock, { bootId: linuxBoot, startedAt: "2001-01-01T00:00:00.000Z" });
       assert.equal(ownerEndpointFor(dir, url), sock, "on Linux this boot's bootId outranks the clock");
     }
+    // An in-place upgrade: the older supervisor's lock has no ownerEndpoint; its 0.22 worker publishes one beside it.
+    const older = (record: Record<string, unknown> | null, extra: Record<string, unknown> = {}) => Promise.all([
+      writeFile(join(dir, "paseo.pid"), JSON.stringify({ ...liveStamp(), listen: "0.0.0.0:6767", serverId: "acme-server", ...extra })),
+      record ? writeFile(join(dir, WORKER_OWNER), JSON.stringify(record)) : rm(join(dir, WORKER_OWNER), { force: true }),
+    ]);
+    await older(workerRecord(sock, process.pid));
+    assert.equal(ownerEndpointFor(dir, url), sock, "the worker's published owner socket");
+    assert.deepEqual(Object.keys(daemonAccess(WsWebSocket as never, dir, url, unread)).sort(), ["url", "webSocketFactory"], "no credential to the worker's owner socket");
+    const ignored: [string, Record<string, unknown> | null, Record<string, unknown>?][] = [
+      ["no record", null],
+      ["another supervisor's worker", workerRecord(sock, process.pid + 1)],
+      ["another server's worker", workerRecord(sock, process.pid, { serverId: "acme-other" })],
+      ["a lock without a serverId", workerRecord(sock, process.pid), { serverId: undefined }],
+      ["a worker that is gone", workerRecord(sock, process.pid, { pid: deadPid() })],
+      ["a worker from before this boot", workerRecord(sock, process.pid, { startedAt: "2001-01-01T00:00:00.000Z" })],
+      ["a record without startedAt", workerRecord(sock, process.pid, { startedAt: undefined })],
+      ["a relative worker owner socket", workerRecord("acme owner:1.sock", process.pid)],
+      ["a stale lock", workerRecord(sock, process.pid), { pid: deadPid() }],
+      ["a lock for another listener", workerRecord(sock, process.pid), { listen: "127.0.0.1:1" }],
+    ];
+    for (const [why, record, extra] of ignored) {
+      await older(record, extra);
+      assert.equal(ownerEndpointFor(dir, url), null, why);
+    }
+    await writeFile(join(dir, WORKER_OWNER), "{not json");
+    assert.equal(ownerEndpointFor(dir, url), null, "a torn record");
+    await older(workerRecord(String.raw`\\.\pipe\paseo-other`, process.pid), { ownerEndpoint: sock });
+    assert.equal(ownerEndpointFor(dir, url), sock, "the lock's own ownerEndpoint wins over the worker's");
+    await rm(join(dir, WORKER_OWNER), { force: true });
     await lock(sock, { serverId: null, desktopManaged: true, heartbeat: true });
     assert.equal(ownerEndpointFor(dir, url), sock, "Paseo's optional fields");
     await lock(sock, { listen: "127.0.0.1:1" });

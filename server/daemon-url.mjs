@@ -105,22 +105,42 @@ function linuxBootId() {
   try { return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() || null; } catch { return null; }
 }
 const optional = (value, type) => value === undefined || typeof value === type;
+/** Paseo's isStampedProcessRunning: stamped during this boot (its bootId on Linux, else the clock) and its pid running. */
+function stampedRunning(stamp) {
+  const thisBoot = linuxBootId();
+  if (typeof stamp.bootId === "string" && stamp.bootId && thisBoot) { if (stamp.bootId !== thisBoot) return false; }
+  else if (Date.parse(stamp.startedAt) < Date.now() - uptime() * 1000 - 5000) return false;
+  try { process.kill(stamp.pid, 0); return true; } catch (error) { return error?.code === "EPERM"; }
+}
 /** Paseo's parsePidLockInfo, then isPidLockOwnerRunning: a malformed lock, or one from another boot or a gone pid, is abandoned. */
 function lockOwnerRunning(lock) {
   if (!Number.isInteger(lock.pid) || lock.pid <= 0 || typeof lock.startedAt !== "string" || typeof lock.hostname !== "string") return false;
   if (typeof lock.uid !== "number" || !Number.isFinite(lock.uid) || !optional(lock.bootId, "string") || !optional(lock.ownerEndpoint, "string")) return false;
   if (!(optional(lock.serverId, "string") || lock.serverId === null) || !optional(lock.desktopManaged, "boolean") || ![undefined, true].includes(lock.heartbeat)) return false;
-  const thisBoot = linuxBootId();
-  if (typeof lock.bootId === "string" && lock.bootId && thisBoot) { if (lock.bootId !== thisBoot) return false; }
-  else if (Date.parse(lock.startedAt) < Date.now() - uptime() * 1000 - 5000) return false;
-  try { process.kill(lock.pid, 0); return true; } catch (error) { return error?.code === "EPERM"; }
+  return stampedRunning(lock);
+}
+/**
+ * Paseo's withWorkerOwnerEndpoint (0.22.0+): a supervisor up to 0.21.6 kept running through an in-place upgrade writes
+ * no ownerEndpoint, so its 0.22 worker publishes one in worker-owner-endpoint.json. Used only for a lock with a
+ * listener and a serverId and no ownerEndpoint, and only while that supervisor's worker for that server runs.
+ */
+function workerOwnerEndpoint(home, lock) {
+  if (lock.ownerEndpoint || !lock.listen || typeof lock.serverId !== "string" || !lock.serverId) return undefined;
+  try {
+    const record = JSON.parse(readFileSync(join(home, "worker-owner-endpoint.json"), "utf8"));
+    if (!record || typeof record !== "object" || typeof record.pid !== "number" || typeof record.startedAt !== "string" || !optional(record.bootId, "string")) return undefined;
+    if (record.supervisorPid !== lock.pid || record.serverId !== lock.serverId || typeof record.ownerEndpoint !== "string") return undefined;
+    return stampedRunning(record) ? record.ownerEndpoint : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
-/** The owner socket or pipe a live paseo.pid records for the daemon at `url`: absolute, taken literally, else null. */
+/** The owner socket or pipe a live paseo.pid records (or its worker publishes) for the daemon at `url`: absolute, taken literally, else null. */
 export function ownerEndpointFor(home, url) {
   const lock = lockFor(home, url);
   if (!lock || !lockOwnerRunning(lock)) return null;
-  const owner = lock.ownerEndpoint;
+  const owner = lock.ownerEndpoint || workerOwnerEndpoint(home, lock);
   return typeof owner === "string" && (owner.startsWith("/") || owner.startsWith("\\\\.\\pipe\\")) ? owner : null;
 }
 
