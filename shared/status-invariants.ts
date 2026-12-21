@@ -54,7 +54,7 @@ import { taskSchedule } from "./task-trigger";
 import { taskDue } from "./task-due";
 import { taskViewRows } from "./task-view";
 import { askRefusal } from "./reopen";
-import { ISSUES, cardRemoval, withPendingIssues, withPendingRemovals } from "./optimistic-removals";
+import { ARCHIVED, ISSUES, archivingIds, cardRemoval, withPendingIssues, withPendingRemovals, withoutArchiving } from "./optimistic-removals";
 import { cardReplyKey, decisionDraftKey, draftsToDrop, emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
@@ -90,6 +90,18 @@ const keptList = lazySchema(() => z.array(listEntrySchema));
 export const CHANGE_SAMPLE = 3;
 
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "no-task-waits-on-an-excluded-pr",
+    why: "2026-12-21, exclude_stack: a waived task that waited only on two PRs refused their exclusion, and a retry wrote the exclusion then crashed building its reply. An excluded PR never comes back, so a task still naming one waits forever: every task, open or finished, leaves an excluded PR's ref behind with it.",
+    check(w) {
+      // The list copy leaves the audit out (shared/list.ts); a whole workspace carries it.
+      const audit = (w as { excludedStacks?: { prs: { key: string }[] }[] }).excludedStacks ?? [];
+      const out = new Set(audit.flatMap(s => s.prs.map(p => p.key)));
+      if (!out.size) return null;
+      const stuck = w.obligations.find(o => o.afterPrs.some(key => out.has(key)));
+      return stuck ? `task ${stuck.id} still waits on an excluded PR` : null;
+    },
+  },
   {
     id: "filter-hides-nothing-silently",
     why: "Display's filters (2026-12-06, the developer: hide everything outside the project you're on) hide rows from Home, the sidebar view, the badge and Catch up; a hidden ask must still count, in \"N need you elsewhere\", or work outside the focus could wait unseen.",
@@ -402,6 +414,22 @@ export const INVARIANTS: Invariant[] = [
       if (decisionDraftKey(w.id, d) === decisionDraftKey(w.id, { ...d, options: [...d.options].reverse().map((o, i) => ({ ...o, letter: d.options[i].letter })) })) return "a kept pick could change meaning when the options are reordered";
       if (cardReplyKey(w.id, { kind: "review", ask: w.title, questionIds: [] }) !== cardReplyKey(w.id, { kind: "review", ask: w.title, questionIds: [] })) return "the same ask re-sent gets another Reply key";
       if (draftsToDrop({ state: "superseded", questionIds: [], decisions: [d] }, () => true).decisions.length) return "a superseded brief drops a brief-only decision's draft";
+      return null;
+    },
+  },
+  {
+    id: "an-archive-hides-the-row-at-once",
+    why: "2026-12-21, the developer: \"When archiving a workspace, it takes a while to disappear from the workspace list, make it instant and optimistic\". Follow-up's Archive waited for Paseo's whole archive, and Paseo's own Archive (hidden in Paseo on the click) waited for Follow-up's worker to see it. An archive in flight hides the whole workspace from Home's model inputs (withoutArchiving), and never reads as a removed item inside it.",
+    check(w, now) {
+      const pending = { [`${w.id}/${ARCHIVED}`]: { at: now } };
+      if (!archivingIds(pending).has(w.id)) return "an archive entry doesn't name its workspace";
+      if (withPendingRemovals(w, pending, now) !== w) return "an archive entry changed the workspace's own items";
+      const other = { id: `${w.id}-other` };
+      const lists = { rows: [{ workspaceId: w.id }, { workspaceId: other.id }, { workspaceId: null }], tracked: [w, other], paseo: [{ id: w.id }, other] };
+      const out = withoutArchiving(lists, archivingIds(pending));
+      if (out.rows.some(r => r.workspaceId === w.id) || out.tracked.some(x => x.id === w.id) || out.paseo.some(x => x.id === w.id)) return "a workspace being archived still feeds Home";
+      if (out.rows.length !== 2 || out.tracked.length !== 1 || out.paseo.length !== 1) return "an archive hid another workspace's rows";
+      if (withoutArchiving(lists, new Set()) !== lists) return "no archive must keep the lists object";
       return null;
     },
   },
