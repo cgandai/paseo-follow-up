@@ -86,7 +86,8 @@ import { PriorityStore } from "./server/priorities";
 import { freshPriorities } from "./shared/priorities";
 import { UsageReader } from "./server/usage";
 import { quotaHintOf } from "./shared/quota-stop";
-import { Engine, agentWorkspace, findWorkspace } from "./server/engine";
+import { Engine, FOLLOW_TURNED_OFF, agentWorkspace, findWorkspace } from "./server/engine";
+import { applyFollowChoices } from "./server/follow-choices";
 import { turnStarted, turnEnded, agentTrackedWorkspace, settleFromChat } from "./server/turn-events";
 import { TurnTimeline } from "./server/turn-timeline";
 import { nextMessageInfo } from "./shared/task-rows";
@@ -1390,26 +1391,20 @@ export default function contribute(server: PluginServerContext) {
     await requireReady();
     // One write for one workspace's exception or several (`workspaces`, Settings' "Change N followed").
     const changes = oneChangePerWorkspace([...workspace ? [workspace] : [], ...workspaces ?? []]);
+    let follows: { workspaceId: string; choice: number }[] = [];
     await store.mutate(state => {
       if (activeWindowDays !== undefined) state.activeWindowDays = activeWindowDays;
       if (maxAutoSends !== undefined) state.maxAutoSends = maxAutoSends;
       if (enable_follow_every !== undefined) state.enable_follow_every = enable_follow_every;
       if (enable_auto_sends_default !== undefined) state.enable_auto_sends_default = enable_auto_sends_default;
-      for (const workspace of changes) {
-        const w = state.workspaces.find(w => w.id === workspace.workspaceId && !w.archived);
-        if (!w) { if (changes.length === 1) throw new Error("This workspace is no longer available. Refresh settings."); continue; }
-        if (workspace.enable_auto_sends !== undefined) {
-          if (workspace.enable_auto_sends) turnAutoSendOn(w, Date.now()); else w.enable_auto_sends = false;
-          // An explicit choice replaces the migration's parking.
-          if (state.autoSendsParked) { state.autoSendsParked = state.autoSendsParked.filter(id => id !== w.id); if (!state.autoSendsParked.length) delete state.autoSendsParked; }
-        }
-        // Opting out stops following (discovery skips it); following again ends the opt-out below.
-        if (workspace.follow === false) { state.workspaceOptOuts = [...new Set([...state.workspaceOptOuts ?? [], w.id])]; w.enable_tracking = false; }
-        if (workspace.follow === true) state.workspaceOptOuts = (state.workspaceOptOuts ?? []).filter(id => id !== w.id);
-      }
+      // Follow on starts tracking here, with its default Auto-send, so the reply holds the choice (server/follow-choices.ts).
+      follows = applyFollowChoices(state, changes, Date.now(), id => engine.chooseFollow(id));
     });
-    // A failed activation still follows, unless the developer opted out meanwhile (a later Unfollow wins).
-    for (const workspace of changes) if (workspace.follow === true) await engine.activate(workspace.workspaceId).catch(() => store.mutate(state => { const w = state.workspaces.find(w => w.id === workspace.workspaceId); if (w && !state.workspaceOptOuts?.includes(w.id)) w.enable_tracking = true; }));
+    // Discovery fills in the rest after the reply, one workspace after another: a batch of N never holds the reply on N
+    // discoveries, and an activation a newer choice superseded stands down (engine.activate `choice`).
+    if (follows.length) void (async () => {
+      for (const { workspaceId, choice } of follows) await engine.activate(workspaceId, { choice }).catch(e => { if (!(e instanceof Error && e.message === FOLLOW_TURNED_OFF)) console.warn(`[follow-up] activating ${workspaceId} after the reply failed: ${e instanceof Error ? e.message : String(e)}`); });
+    })();
     if (changes.length === 1) void engine.nudge(changes[0]!.workspaceId); else void engine.nudge(undefined);
     return followSettings();
   });
