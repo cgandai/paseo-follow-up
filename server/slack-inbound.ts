@@ -26,6 +26,12 @@ export type SlackInboundOptions = {
   directory: string;
   /** The connected app's key (ts and ids are per workspace and app, so the state is too), or null. */
   app: () => Promise<string | null>;
+  /**
+   * The one member the line answers now (invariant `slack-answers-one-user`), or null. A DM or press from anyone else is
+   * ignored here too, and the DM answers go to is bound to this member: when it changes, nothing goes out until the new
+   * member writes (an agent's words never reach the member before).
+   */
+  member?: () => Promise<string | null>;
   /** The Web API with the kept bot token, or null when not connected. */
   withApi: <T>(fn: (api: SlackApi) => Promise<T>) => Promise<T | null>;
   /** One batch to its target, idempotent by `key`. */
@@ -48,12 +54,17 @@ export type SlackInboundOptions = {
   log?: (line: string) => void;
 };
 
-type Item = { key: string; ts: string; root: string; text: string; at: number; target: ChannelTarget; kind?: "text" | "voice"; seconds?: number; transcribing?: SlackClip };
+/** `app` and `dm`: the conversation it came from, so a batch never mixes two apps' messages. */
+type Item = { key: string; ts: string; root: string; text: string; at: number; target: ChannelTarget; kind?: "text" | "voice"; seconds?: number; transcribing?: SlackClip; app?: string | null; dm?: string };
 type Batch = { key: string; target: ChannelTarget; items: Item[] };
 type Thread = { root: string; target: ChannelTarget };
 type Sent = { key: string; ts: string };
 type State = {
   version: 1; app?: string | null; dm: string | null; items: Item[]; batches: Batch[]; lastAt: number; prevAt?: number;
+  /** The member `dm` and `last` belong to: answers go there only while it is still the line's member. */
+  member?: string | null;
+  /** Decision answers (typed or pressed) taken but not finished: a replay after a restart runs them again. */
+  acting?: string[];
   /** The developer's newest message: its ts, and the thread an answer to it goes in. */
   last: { ts: string; root: string } | null;
   seen: string[]; delivered: string[]; threads: Thread[]; sent: Sent[];
@@ -68,15 +79,42 @@ const ASSISTANT: ChannelTarget = { kind: "assistant" };
 const sameTarget = (a: ChannelTarget, b: ChannelTarget) => a.kind === b.kind && (a.kind === "assistant" || a.agentId === (b as { agentId: string }).agentId);
 const EMPTY = (): State => ({ version: 1, dm: null, items: [], batches: [], lastAt: 0, last: null, seen: [], delivered: [], threads: [], sent: [] });
 
-/** A message's blocks: its text as one section, then one row of buttons (each label at most 75 characters). */
+/** Slack's caps: a section's text, buttons in one actions block, blocks in one message. */
+export const SECTION_MAX = 3000, ROW_MAX = 25, BLOCKS_MAX = 50;
+
+/** Text cut into pieces of at most `max` characters, at a line break or a space when one is near the end. */
+export function splitText(text: string, max = SECTION_MAX): string[] {
+  const out: string[] = [];
+  let rest = text;
+  while (rest.length > max) {
+    const window = rest.slice(0, max);
+    const at = Math.max(window.lastIndexOf("\n"), window.lastIndexOf(" "));
+    const cut = at > max / 2 ? at : max;
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut).replace(/^[\n ]/, "");
+  }
+  out.push(rest);
+  return out;
+}
+
+/**
+ * A message's blocks: its whole text as sections of at most 3000 characters (never cut off), then its buttons in rows
+ * of 25 (each label at most 75 characters), so every option stays pressable. Within Slack's 50 blocks.
+ */
 export function messageBlocks(text: string, buttons: readonly SlackButton[] = []): SlackBlock[] {
-  const section: SlackBlock = { type: "section", text: { type: "mrkdwn", text: text.slice(0, 3000) } };
-  if (!buttons.length) return [section];
-  return [section, { type: "actions", elements: buttons.slice(0, 25).map((b, i) => ({ type: "button", action_id: `follow-up-${i}`, text: { type: "plain_text", text: b.text.slice(0, 75) }, value: b.data.slice(0, 2000) })) }];
+  const rows: SlackBlock[] = [];
+  for (let i = 0; i < buttons.length; i += ROW_MAX) {
+    rows.push({ type: "actions", elements: buttons.slice(i, i + ROW_MAX).map((b, j) => ({ type: "button", action_id: `follow-up-${i + j}`, text: { type: "plain_text", text: b.text.slice(0, 75) }, value: b.data.slice(0, 2000) })) });
+  }
+  const sections = splitText(text).slice(0, BLOCKS_MAX - rows.length).map((t): SlackBlock => ({ type: "section", text: { type: "mrkdwn", text: t } }));
+  return [...sections, ...rows];
 }
 
 export class SlackInbound {
   private state: State | null = null;
+  private reading: Promise<State> | null = null;
+  /** Decision answers running in this process: a duplicate envelope meanwhile is still a duplicate. */
+  private readonly running = new Set<string>();
   private lock: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -110,19 +148,25 @@ export class SlackInbound {
 
   /** The developer's DM (the socket's journal: a throw retries it, so everything is saved first). */
   async message(m: SlackMessage): Promise<void> {
+    if (!await this.isMember(m.user)) return;
     const text = m.text.trim();
     const decides = !!text && !!this.o.decide && await this.o.decide.claims(m.dm, m.threadTs, text);
     const fresh = await this.locked(async () => {
       const s = await this.current();
-      if (s.seen.includes(m.key)) return null;
+      const resumed = this.unfinished(s, m.key);
+      if (s.seen.includes(m.key) && !resumed) return null;
+      if (resumed) {
+        if (decides) { this.running.add(m.key); return { kind: "letter" as const }; }
+        s.acting = (s.acting ?? []).filter(k => k !== m.key); await this.save(); return null; // settled meanwhile
+      }
       s.seen = [...s.seen, m.key].slice(-SEEN_KEPT);
       s.dm = m.dm;
-      if (decides) { await this.save(); return { kind: "letter" as const }; }
+      if (decides) { this.begin(s, m.key); await this.save(); return { kind: "letter" as const }; }
       const root = m.threadTs ?? m.ts;
       const clip = !text && m.clip && this.o.transcribe ? m.clip : null;
       if (!text && !clip) { await this.save(); return { kind: "unsupported" as const, root }; }
       const target = (m.threadTs ? s.threads.find(t => t.root === m.threadTs)?.target : null) ?? ASSISTANT;
-      s.items.push({ key: m.key, ts: m.ts, root, text, at: m.at, target, ...(clip ? { kind: "voice" as const, transcribing: clip } : {}) });
+      s.items.push({ key: m.key, ts: m.ts, root, text, at: m.at, target, app: s.app ?? null, dm: m.dm, ...(clip ? { kind: "voice" as const, transcribing: clip } : {}) });
       s.prevAt = s.lastAt;
       s.lastAt = this.now();
       s.last = { ts: m.ts, root };
@@ -142,10 +186,14 @@ export class SlackInbound {
 
   /** A button under one of the app's messages (a decision's option). */
   async press(p: SlackPress): Promise<void> {
+    if (!await this.isMember(p.user)) return;
     const fresh = await this.locked(async () => {
       const s = await this.current();
-      if (s.seen.includes(p.key)) return false;
+      const resumed = this.unfinished(s, p.key);
+      if (s.seen.includes(p.key) && !resumed) return false;
+      if (resumed) { this.running.add(p.key); return true; }
       s.seen = [...s.seen, p.key].slice(-SEEN_KEPT);
+      if (this.o.decide && p.value.startsWith("qa:")) this.begin(s, p.key);
       await this.save();
       return true;
     });
@@ -157,11 +205,27 @@ export class SlackInbound {
     });
   }
 
+  /**
+   * A decision answer, once: marked unfinished (saved) before it runs and finished after, so a worker that exits in
+   * between runs it again when the socket replays the envelope; a throw unmarks it so the socket's retry runs it again.
+   */
   private async once(key: string, run: () => Promise<void>): Promise<void> {
     try { await run(); } catch (error) {
-      await this.locked(async () => { const s = await this.current(); s.seen = s.seen.filter(k => k !== key); await this.save(); });
+      this.running.delete(key);
+      await this.locked(async () => { const s = await this.current(); s.seen = s.seen.filter(k => k !== key); s.acting = (s.acting ?? []).filter(k => k !== key); await this.save(); });
       throw error;
     }
+    this.running.delete(key);
+    await this.locked(async () => { const s = await this.current(); s.acting = (s.acting ?? []).filter(k => k !== key); await this.save(); });
+  }
+  private begin(s: State, key: string): void { s.acting = [...(s.acting ?? []).filter(k => k !== key), key].slice(-SEEN_KEPT); this.running.add(key); }
+  private unfinished(s: State, key: string): boolean { return !!s.acting?.includes(key) && !this.running.has(key); }
+  private async isMember(user: string): Promise<boolean> {
+    if (!this.o.member) return true;
+    const member = await this.o.member().catch(() => null);
+    if (member === user) return true;
+    this.o.log?.("slack: ignored a message from someone other than the line's member");
+    return false;
   }
 
   /**
@@ -184,7 +248,8 @@ export class SlackInbound {
       s.sent = [...s.sent, { key, ts: posted.ts }].slice(-SENT_KEPT);
       const at = thread ?? posted.ts;
       s.threads = [...s.threads.filter(t => t.root !== at), { root: at, target }].slice(-THREADS_KEPT);
-      await this.save();
+      // Slack took it: it stays sent here even when the save fails (the next save writes it), so a retry never posts twice.
+      await this.save().catch(error => this.o.log?.(`slack: a sent message couldn't be saved yet: ${String((error as Error)?.message ?? error).slice(0, 200)}`));
       return { sent: true, ts: posted.ts };
     });
   }
@@ -267,14 +332,15 @@ export class SlackInbound {
       const s = await this.current();
       const due = !this.transcribing(s) && (now || this.now() >= s.lastAt + this.waitFor(s));
       if (s.items.length && due) {
-        const app = s.app ?? "app";
         const out: Batch[] = [];
+        const from = (i: Item) => `${i.app ?? s.app ?? "app"}:${i.dm ?? s.dm}`;
         for (const item of s.items) {
           const last = out[out.length - 1];
-          if (last && sameTarget(last.target, item.target)) last.items.push(item);
+          // One batch is one conversation: the same target, app and DM (an app switched meanwhile never merges).
+          if (last && sameTarget(last.target, item.target) && from(last.items[0]) === from(item)) last.items.push(item);
           else out.push({ key: "", target: item.target, items: [item] });
         }
-        for (const b of out) b.key = `slack:${app}:${s.dm}:${b.items[0].ts}-${b.items[b.items.length - 1].ts}`;
+        for (const b of out) b.key = `slack:${from(b.items[0])}:${b.items[0].ts}-${b.items[b.items.length - 1].ts}`;
         s.batches = [...s.batches, ...out];
         s.items = [];
         await this.save();
@@ -324,20 +390,29 @@ export class SlackInbound {
     this.lock = run.catch(() => undefined);
     return run;
   }
-  private async read(): Promise<State> {
-    if (this.state) return this.state;
+  /** The state, loaded once: callers that arrive while it loads share that one load (never two objects). */
+  private read(): Promise<State> {
+    if (this.state) return Promise.resolve(this.state);
+    return this.reading ??= this.load().finally(() => { this.reading = null; });
+  }
+  private async load(): Promise<State> {
+    let loaded = EMPTY();
     try {
       const s = JSON.parse(await readFile(join(this.o.directory, "inbound.json"), "utf8")) as State;
-      if (s?.version === 1 && Array.isArray(s.items)) { this.state = { ...EMPTY(), ...s }; return this.state; }
+      if (s?.version === 1 && Array.isArray(s.items)) loaded = { ...EMPTY(), ...s };
     } catch { /* none yet */ }
-    this.state = EMPTY();
-    return this.state;
+    return this.state ??= loaded;
   }
   /** The state for this app: another app's (or workspace's) ts, threads and keys mean nothing here. */
   private async current(): Promise<State> {
     const s = await this.read();
     const app = await this.o.app().catch(() => null);
-    if (app !== null && (s.app ?? null) !== app) { s.seen = []; s.threads = []; s.delivered = []; s.sent = []; s.dm = null; s.last = null; s.app = app; }
+    if (app !== null && (s.app ?? null) !== app) { s.seen = []; s.threads = []; s.delivered = []; s.sent = []; s.dm = null; s.last = null; s.app = app; s.member = null; }
+    if (this.o.member) {
+      // The DM answers go to belongs to the member who wrote it: another member set since means none until they write.
+      const member = await this.o.member().catch(() => null);
+      if ((s.member ?? null) !== member) { if ((s.member ?? null) !== null || member === null) { s.dm = null; s.last = null; s.threads = []; } s.member = member; }
+    }
     return s;
   }
   private async save(): Promise<void> {

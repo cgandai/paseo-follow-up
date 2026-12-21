@@ -36,7 +36,7 @@ export const slackText = {
   },
   decisionSent: (letter: string, label: string) => `Sent: ${letter}. ${label}`.slice(0, 190),
   decisionAlready: "Already answered.",
-  decisionWhich: (open: number) => `${open === 2 ? "Two" : open} decisions are open here. Reply in the thread of the one you're answering.`,
+  decisionWhich: (open: number) => `${open === 2 ? "Two" : open} decisions are open here. Tap the option you mean on the one you're answering.`,
   decisionNoSuchOption: (letters: readonly string[]) => `That isn't one of its options (${letters.join(", ")}). Reply with one of them, or with your own answer.`,
   quote,
 } as const;

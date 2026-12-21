@@ -291,3 +291,18 @@ for (const provider of ["claude", "codex"])
     assert.ok(!(await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "five" })).includes("Progress"), "gone, not finished: nothing");
   });
 
+
+test("the Assistant lists the same tools on the stdio bridge as natively: its direct actions, slack_send included", async () => {
+  const { withOverseer } = await import("../server/mcp.mjs");
+  const listed = toolList(false, false, true, true, true, []);
+  const assistant = withOverseer(listed, true, true, []).map(t => t[0]);
+  for (const name of ["slack_send", "telegram_send", "sources_scan"]) assert.ok(assistant.includes(name), name);
+  assert.ok(!withOverseer(listed, true, false, []).some(t => t[0] === "slack_send"), "actions need the actions lease");
+  assert.ok(!withOverseer(listed, true, true, ["slack_send"]).some(t => t[0] === "slack_send"), "a switch off takes it");
+  // One function on both paths: the bridge's tools/list and calls, the CLI, and the native attach.
+  const src = await readFile(resolve("server/mcp.mjs"), "utf8");
+  assert.match(src, /const available = withOverseer\(listed, overseeing, acting, off\);/);
+  assert.match(src, /const callable = withOverseer\(callableTools\(\.\.\.args\), overseeing, acting, off\);/);
+  assert.doesNotMatch(src, /overseerList\(listed/, "no second listing for the Assistant");
+  assert.match(await readFile(resolve("server/native-tools.ts"), "utf8"), /return withOverseer\(base, /);
+});

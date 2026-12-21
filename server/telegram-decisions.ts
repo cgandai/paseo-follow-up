@@ -46,6 +46,8 @@ type Open<C> = {
   /** The button's handle (callback data is at most 64 bytes, so never the ids themselves). */
   token: string;
   chatId: C; bot: string; messageId: C;
+  /** What a reply in its thread carries (Slack: the thread's root), when that isn't `messageId` (Telegram's reply-to). */
+  thread?: C;
   workspaceId: string; questionId: string; agentId: string;
   /** The message as first sent (before the filter), so the settled one is the same words with its ending changed. */
   text: string;
@@ -81,6 +83,11 @@ export type DecisionsOptions<C extends number | string = number> = {
   log?: (line: string) => void;
   /** What the line says (Telegram's by default) and its name in log lines. */
   text?: DecisionText;
+  /**
+   * Lines that post a decision inside a thread (Slack): what a reply there carries, the thread's root rather than the
+   * decision's own id. In such a thread only an option's letter answers; other words are a message to the agent.
+   */
+  threadOf?: (route: DecisionRoute<C>, messageId: C) => C;
   channel?: string;
 };
 
@@ -114,7 +121,7 @@ export class TelegramDecisions<C extends number | string = number> {
       }).catch(error => { this.o.log?.(`${this.line}: a decision couldn't go out: ${String((error as Error)?.message ?? error).slice(0, 200)}`); return null; });
       if (messageId === null) return false;
       const now = this.now();
-      s.open = [...s.open.filter(x => x.settled === null || now - x.settled < KEEP_MS), { token, chatId: route.chatId, bot: route.bot, messageId, workspaceId, questionId: q.id, agentId, text, options, at: now, settled: null }].slice(-KEPT);
+      s.open = [...s.open.filter(x => x.settled === null || now - x.settled < KEEP_MS), { token, chatId: route.chatId, bot: route.bot, messageId, ...(this.o.threadOf ? { thread: this.o.threadOf(route, messageId) } : {}), workspaceId, questionId: q.id, agentId, text, options, at: now, settled: null }].slice(-KEPT);
       await this.save(s);
       return true;
     });
@@ -133,9 +140,13 @@ export class TelegramDecisions<C extends number | string = number> {
   async claims(chatId: C, replyTo: C | null, text: string): Promise<boolean> {
     if (!text.trim()) return false;
     const open = await this.openIn(chatId);
-    // A reply belongs to the message it replies to: a decision's, or (anything else) not ours.
-    if (replyTo !== null) return open.some(x => x.messageId === replyTo);
     const letter = LETTER.exec(text)?.[1]?.toUpperCase();
+    // A reply belongs to the message it replies to: a decision's, or (anything else) not ours. In a thread (Slack) only
+    // an option's letter is an answer.
+    if (replyTo !== null) {
+      const here = open.filter(x => replyKey(x) === replyTo);
+      return here.some(x => x.thread === undefined || (!!letter && x.options.some(o => o.letter === letter)));
+    }
     return !!letter && open.some(x => x.options.some(o => o.letter === letter));
   }
 
@@ -147,7 +158,10 @@ export class TelegramDecisions<C extends number | string = number> {
   async typed(chatId: C, replyTo: C | null, text: string): Promise<string | null> {
     const open = await this.openIn(chatId);
     const letter = LETTER.exec(text)?.[1]?.toUpperCase() ?? null;
-    const replied = replyTo !== null ? open.find(x => x.messageId === replyTo) : undefined;
+    const here = replyTo !== null ? open.filter(x => replyKey(x) === replyTo) : [];
+    // Two open in one thread (Slack): a letter there could be either, so the line asks which (a button says it).
+    if (here.length > 1) return this.text.decisionWhich(here.length);
+    const replied = here[0];
     if (replied) {
       if (letter && replied.options.some(o => o.letter === letter)) { await this.choose(chatId, x => x.token === replied.token, letter); return null; }
       if (letter && replied.options.length) return this.text.decisionNoSuchOption(replied.options.map(o => o.letter));
@@ -226,6 +240,9 @@ export class TelegramDecisions<C extends number | string = number> {
     await writeFileAtomic(join(this.o.directory, DECISIONS_FILE), JSON.stringify(s), { mkdir: true });
   }
 }
+
+/** What a reply to this decision carries: its thread's root on a threaded line, else its own id. */
+const replyKey = <C>(x: Open<C>): C => x.thread ?? x.messageId;
 
 /** The same engine for any line (Slack passes its text, its channel and string ids). */
 export { TelegramDecisions as ChannelDecisions };
