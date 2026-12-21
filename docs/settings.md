@@ -295,7 +295,7 @@ category, not only the open tab (invariant 268, `every-setting-is-findable`).
   setting needs nothing but a static label: a label the walk can't read fails the test until it is made static or
   listed in `UNREAD_OK` with why (a data row such as a project's name, or a stand-in label). Rows drawn from a table
   come from the table (`TABLES`: the Helper agents' roles).
-- **A hint ships once** (invariant 1137, `settings-help-text-ships-once`). The index never holds a hint's words: each
+- **A hint ships once** (invariant 1130, `settings-help-text-ships-once`). The index never holds a hint's words: each
   entry's `hintRef` names where they live, a text key (`{ t: "settings.hints.…" }`), a big feature's `does`
   (`{ feature }`) or a table row's field (`{ table, row, field }`). The client reads them through its translator
   (`client/settings-hints.ts`), so search matches the words the screen shows, in the developer's language. Agents'

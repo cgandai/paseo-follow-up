@@ -1,4 +1,4 @@
-// Invariant 1137, settings-help-text-ships-once: Settings search's index names where each hint lives (`hintRef`) and
+// Invariant 1130, settings-help-text-ships-once: Settings search's index names where each hint lives (`hintRef`) and
 // never holds its words, so a settings help text is in the compiled client once. 2026-12-21: measuring #1129 found 86
 // help texts (about 11 KB) in the client twice, once where the screen shows it and once in the generated index.
 import test from "node:test";

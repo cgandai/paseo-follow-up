@@ -5,7 +5,7 @@ import { ROLE_INFO } from "../shared/agent-settings";
 import type { TextKey, Tr } from "../shared/i18n";
 
 /**
- * Settings search's hints, read from the one copy the client ships (invariant 1137, `settings-help-text-ships-once`).
+ * Settings search's hints, read from the one copy the client ships (invariant 1130, `settings-help-text-ships-once`).
  * The generated index names where each hint lives (`hintRef`) instead of holding its words, so a help text is in the
  * compiled client once: in the text layer (shared/text/settings.ts) or the registry the screen draws it from. Read in
  * the developer's language, so a translated screen is searched in its own words.

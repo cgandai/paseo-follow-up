@@ -1,7 +1,7 @@
 // Types for shared/settings-search.mjs (plain JS: scripts/build.mjs inlines it into the stdio bridge for find_action).
 export type SettingKind = "section" | "switch" | "select" | "action" | "input" | "row";
 /**
- * Where a hint's words live, so the client ships them once (invariant 1137, `settings-help-text-ships-once`): a key in
+ * Where a hint's words live, so the client ships them once (invariant 1130, `settings-help-text-ships-once`): a key in
  * the text layer (shared/text/, with its placeholders' values), a big feature's `does` (shared/features.mjs), or a
  * field of a table row (TABLES in scripts/settings-index.mjs: ROLE_INFO's `does`).
  */

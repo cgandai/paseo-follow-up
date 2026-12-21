@@ -190,7 +190,7 @@ export function closestCategory(query, index) {
 export const settingPath = entry => [settingsCategoryTitle(entry.category), entry.section, entry.label].filter(Boolean).join(" → ");
 
 /**
- * The index with each hint's words (invariant 1137, `settings-help-text-ships-once`). The generated index names where a
+ * The index with each hint's words (invariant 1130, `settings-help-text-ships-once`). The generated index names where a
  * hint lives (`hintRef`) instead of holding it, so the client ships each help text once, in the screen's own source;
  * the client reads it through its translator (client/settings-hints.ts), agents through the English copy
  * (shared/settings-agent.mjs).
