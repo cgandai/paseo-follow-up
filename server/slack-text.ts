@@ -1,0 +1,38 @@
+/**
+ * What the Slack app says in the developer's DM. Only the worker sends these, so they live here, beside the line, and
+ * never in `shared/text/` (every area there ships in the client bundle), as Telegram's do (server/telegram-text.ts).
+ * Slack mrkdwn: the developer's and an agent's words go as text (`&`, `<`, `>` escaped), never as markup.
+ */
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** An option as the decision shows it; the agent's pick says Recommended, as the card does. */
+const optionLine = (o: { letter: string; label: string }, recommend?: string | null) => `${o.letter}. ${o.label}${recommend === o.letter ? " (Recommended)" : ""}`;
+/** A quote block: each line behind `>`. */
+const quote = (t: string) => t.split("\n").map(l => `>${l}`).join("\n");
+
+export const slackText = {
+  /** A message with only a file or a clip: what reaches Follow-up on Slack for now. */
+  textOnly: "Only text reaches your Assistant from Slack for now. Voice clips need the app's files:read scope, which comes in a later version; type it, or send it on Telegram.",
+  /** A question asked on Slack, answered by the agent it went to (a-request-ends-where-it-started). */
+  relayAnswer: (name: string, answer: string) => `*${esc(name)}* answered:\n\n${esc(answer)}`,
+  relayInChat: (name: string) => `${esc(name)} answered in its own chat, and I couldn't read it from here. Open it in Paseo to see the answer.`,
+  relayFailed: (name: string, why: string) => `${esc(name)} couldn't take your question${why ? ` (${esc(why)})` : ""}. Ask again, or open it in Paseo.`,
+  relayStatus: (name: string) => `Still with ${esc(name)}. Its answer comes here as soon as it replies.`,
+  /** A decision an agent opened: its question and lettered options, and how to answer from here. */
+  decision: (name: string, q: { title: string; question: string; options: readonly { letter: string; label: string }[]; recommend?: string | null }) =>
+    [`*${esc(name)}* needs a decision: *${esc(q.title)}*`, "", esc(q.question), ...(q.options.length ? ["", ...q.options.map(o => esc(optionLine(o, q.recommend)))] : []), "",
+      q.options.length ? "Press an option, or reply in this thread with its letter or your own answer." : "Reply in this thread with your answer."].join("\n"),
+  decisionButton: (o: { letter: string; label: string }, recommend?: string | null) => optionLine(o, recommend).slice(0, 75),
+  /** The decision's message once it's settled: the question stays, the way to answer becomes who answered what. */
+  decided: (decision: string, how: { by: "here" | "paseo"; letter: string | null; label: string | null; words?: string | null } | "closed") => {
+    const head = decision.slice(0, decision.lastIndexOf("\n") + 1);
+    if (how === "closed") return `${head}Closed in Paseo.`;
+    const choice = how.letter ? `*${esc(how.letter)}. ${esc(how.label ?? "")}*` : how.words ? `_${esc(how.words)}_` : null;
+    if (how.by === "here") return how.letter ? `${head}You chose ${choice}.` : `${head}You answered: ${choice}`;
+    return `${head}${choice ? `Answered in Paseo: ${choice}${how.letter ? "." : ""}` : "Answered in Paseo."}`;
+  },
+  decisionSent: (letter: string, label: string) => `Sent: ${letter}. ${label}`.slice(0, 190),
+  decisionAlready: "Already answered.",
+  decisionWhich: (open: number) => `${open === 2 ? "Two" : open} decisions are open here. Tap the option you mean on the one you're answering.`,
+  decisionNoSuchOption: (letters: readonly string[]) => `That isn't one of its options (${letters.join(", ")}). Reply with one of them, or with your own answer.`,
+  quote,
+} as const;

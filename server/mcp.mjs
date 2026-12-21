@@ -208,6 +208,7 @@ const actionTools = [
   ["telegram_send", "Send the developer a Telegram message: text is Telegram HTML (<b>, <i>, <code>, <pre>, <a href>, <blockquote expandable>; escape <, >, & elsewhere), at most 4096 characters. images (up to 10; one goes as a photo, 2 or more as one album): each { path: a PNG, JPEG, GIF or WebP in your folder, or hash: a picture on a card (show_card's media), caption: HTML, optional }; text alone, images alone or both. A caption over 1024 characters, or a picture Telegram refuses, comes as text with a note: notes in the result name any that didn't go. key: your own id for this message; sending again with the same key sends nothing new. to: a paired person's name (default: whoever wrote last). Their reply to it comes back to you.", "follow.agent-act", { text: string, key: string, to: string, images: { type: "array", maxItems: 10, items: { type: "object", properties: { path: string, hash: string, caption: string } } } }, ["key"]],
   ["slack_status", "Read the Slack line. Connected, the workspace, the app id, the one member it answers, the open-this-DM link, dropped messages from anyone else, the connection's state. Never a token." + read, "follow.agent-act", {}, []],
   ["slack_act", "Change the Slack line. connect: ask the developer for SLACK_APP_TOKEN (the app-level xapp- token) and SLACK_BOT_TOKEN (the xoxb- bot token) with request_secrets, then pass app_token_file and bot_token_file (the paths it gave you; never read them) and, if known, user. user: the one Slack member id the line answers (in Slack: the developer's profile, the menu, Copy member ID). disconnect: deletes the kept tokens." + ask, "follow.agent-act", { action: { type: "string", enum: ["connect", "user", "disconnect"] }, app_token_file: string, bot_token_file: string, user: string, ...planned }, []],
+  ["slack_send", "Send the developer a Slack DM: text is Slack mrkdwn (*bold*, _italic_, `code`, ```block```, <url|label>; escape <, >, & elsewhere), at most 3000 characters, in the thread of their newest message. key: your own id for this message; sending again with the same key sends nothing new. Their reply in that thread comes back to you.", "follow.agent-act", { text: string, key: string }, ["text", "key"]],
   ["recommended_plugins", "The plugins setup's Works well with recommends (Navigator, Smart Session), each: id, name, line, state absent|installing|installed|unknown, detail; canInstall. Optional: Follow-up works the same without them. fresh: true skips the 10 s cache." + read, "follow.agent-act", { fresh: boolean }, []],
   ["install_recommended", "Install a recommended plugin like its Install button: pluginId paseo-switcher (Navigator) or smart-session; Paseo installs it from npm, only when absent." + ask + approve, "follow.agent-act", { pluginId: { type: "string", enum: ["paseo-switcher", "smart-session"] }, ...planned }, []],
   ["set_up_send_to_paseo", "Set up Send to Paseo, like its Install or Turn on button: action install (Paseo installs send-to-paseo from npm and starts it; only when absent) or turn-on (only when installed and turned off). Pairing with Chrome stays the developer's: it needs the extension and its token." + ask + approve, "follow.agent-act", { action: { type: "string", enum: ["install", "turn-on"] }, ...planned }, []],
@@ -241,8 +242,17 @@ const OVERSEER_SHARED = ["show_card"];
 const overseerList = (list = [], off = []) => [...overseerTools, ...tools.filter(t => OVERSEER_SHARED.includes(t[0]) && !off.includes(t[0]) && !list.some(l => l[0] === t[0]))];
 // Setup by conversation: the Overseer lists its setup actions directly (the rest stay behind find_action/run_action).
 const SETUP_ACTIONS = ["sources_scan", "source_test", "source_connect", "source_sign_in", "set_compass"];
-/** Actions the Assistant lists directly: setup by conversation, and its answer to a Telegram message. */
-const OVERSEER_ACTIONS = [...SETUP_ACTIONS, "telegram_send"];
+/** Actions the Assistant lists directly: setup by conversation, and its answer to a Telegram or Slack message. */
+const OVERSEER_ACTIONS = [...SETUP_ACTIONS, "telegram_send", "slack_send"];
+/**
+ * What the Assistant lists, on every path (the native attach and the stdio bridge alike): `list`, its own tools and the
+ * shared ones, and the actions it lists directly (those need the actions lease, as every action does), once each.
+ */
+const withOverseer = (list, overseer, acting, off = []) => {
+  if (!overseer) return list;
+  const direct = acting ? actionTools.filter(t => OVERSEER_ACTIONS.includes(t[0]) && !off.includes(t[0]) && !list.some(a => a[0] === t[0])) : [];
+  return [...list, ...overseerList(list, off), ...direct];
+};
 const actionNames = new Set(actionTools.map(t => t[0]));
 const readOnlyTools = new Set(["question_settings", "sources_scan", "source_test", "workspace_cards", "find_action", "linear_queue", "compass", "compass_find", "why_suggested", "brief_settings", "brief_plan", "brief_chat_search", "brief_sources", "dispatch_sources", "dispatch_records", "dispatch_actions", "dispatch_settings", "catch_up_deck", "daily_brief", "daily_message", "context_requests", "queue_list", "workspace_status", "workspace_now", "list_prs", "inbox_list", "workstreams", "agent_digest", "route_candidates", "workspace_about", "link_items", "agent_settings", "display_settings", "follow_settings", "project_settings", "pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_stats", "pr_stats_settings", "triage_issues", "reviewer_settings", "reviewer_suggestions", "onboarding_status", "onboarding_checks", "priorities", "rank_status", "usage", "overseer_status", "assistant_host", "settings_hosts", "inbox_brief", "pr_controls", "browser_status", "send_to_paseo_status", "recommended_plugins", "trust_bypass_status", "release_notes", "updates_status", "usage_stats", "activity", "agent_tree", "telegram_status", "slack_status"]);
 const destructiveTools = new Set(["merge"]);
@@ -631,7 +641,7 @@ async function call(method, input) {
 
 // The worker imports this file for the same tool tables, validation and receipts (1.4.0-beta.2: Follow-up's tools
 // served natively through Paseo's own MCP). Only a direct run is the CLI / stdio bridge.
-export { linkedTools, restartLead, tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
+export { linkedTools, restartLead, tools, actionTools, overseerTools, overseerList, withOverseer, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
 function isMain() {
   // 2.0's recovery shim (shared/legacy.ts) imports this file from the old data directory and asks for a bridge run.
   if (globalThis.followUpRunAsBridge === true) return true;
@@ -645,7 +655,7 @@ if (command === "list" || command === "--help" || command === "help") {
 } else if (command === "call") {
   try {
     const base = callableTools(undefined, false, await briefEnabled(), false, await actionsEnabled(), await offTools());
-    const callable = [...base, ...(await overseerEnabled() ? overseerList(base, await offTools()) : [])];
+    const callable = withOverseer(base, await overseerEnabled(), await actionsEnabled(), await offTools());
     const tool = callable.find(t => t[0] === process.argv[3]);
     if (!tool) throw new Error(await notCallable(process.argv[3]));
     const input = JSON.parse(process.argv[4] ?? "{}");
@@ -680,8 +690,8 @@ if (command === "list" || command === "--help" || command === "help") {
         const off = await offTools();
         const args = [role === "recovery", role === "contributor", brief, !role, acting, off];
         const listed = toolList(...args);
-        const available = [...listed, ...(overseeing ? overseerList(listed, args[5] ?? []) : [])];
-        const callable = [...callableTools(...args), ...(overseeing ? overseerTools : [])];
+        const available = withOverseer(listed, overseeing, acting, off);
+        const callable = withOverseer(callableTools(...args), overseeing, acting, off);
         if (request.method === "initialize") {
           initialized = true; lastScope = `${role}:${brief}:${acting}:${overseeing}:${off}`;
           result = { protocolVersion: request.params?.protocolVersion ?? "2024-11-05", capabilities: { tools: { listChanged: true } }, serverInfo: { name: "paseo-follow-up", version: "0.3.5" }, instructions: bridgeInstructions({ role, brief, acting, overseeing, workflow, off }) };

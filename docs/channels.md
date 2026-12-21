@@ -377,6 +377,44 @@ shortcut app takes this link.
 `files:read` scope. A follow-up for 2.10.0 adds both and sends clips through the same transcription path as
 Telegram's voice notes.
 
+### Slack conversation
+
+The developer's DMs go through `server/slack-inbound.ts` (`SlackInbound`), built on the line's first message or press,
+or at start when `slack/inbound.json` is there; with the switch off it never loads.
+
+- **A stream of thoughts is one input,** as on Telegram: a lone message goes after 3 s; one within 30 s of the one
+  before makes a stream that goes as one message once it's quiet. Each batch is frozen before its first try and goes
+  through the message queue once under `slack:<app>:<dm>:<first ts>-<last ts>`; everything is saved to
+  `slack/inbound.json` before the socket acks the envelope. A batch is one conversation: messages from before an app
+  switch never merge with the next app's. The state loads once, however many callers arrive while it loads.
+- **Only the member.** The one-user rule holds on every inbound path twice: the socket drops a DM or a button press from
+  anyone else (`slackSenderIs`), and `SlackInbound` ignores one too. The DM answers go to is bound to the member who
+  wrote it: when the member changes, nothing goes out (not even `slack_send`) until the new member writes.
+- **Threads.** Every answer goes in the thread of the developer's message it answers. A reply in a thread where an
+  agent answered goes to that agent; a top-level message goes to the Assistant. The text it gets says to answer with
+  `slack_send` (`channelReplyInstructions` in `shared/agent-text.mjs`).
+- **slack_send** (`follow.slack-send`, `SlackInbound.reply`): Slack mrkdwn, at most once per `key` (per sender), in the
+  thread of the developer's newest DM, through the line's outgoing filter (the tokens are always cut out). Text over
+  Slack's 3000 characters per section goes as several sections, never cut off. Once Slack took a message it counts as
+  sent, even when the save after it fails, so a retry never posts it twice. The Assistant lists it directly, natively
+  and on the stdio bridge alike (`withOverseer` in `server/mcp.mjs`); other agents reach it through `run_action`. Off
+  with the switch.
+- **Answers come back** (`a-request-ends-where-it-started`): a question the Assistant relays with a Slack origin gets
+  its answer, or why there is none, in the thread it was asked in (`server/relay-return.ts` with `channel: "slack"`,
+  its state in `slack/`): the route saved with the request, never the thread of a newer DM.
+- **Decisions** asked while handling such a question go there as a message with one Block Kit button per option
+  (value `qa:<token>:<letter>`, the same `ChannelDecisions` as Telegram's, its state in `slack/decisions.json`), in
+  rows of 25 so every option is pressable. A press or a typed letter in the request's thread answers it as the card
+  does (a reply there carries the thread's root, `threadOf`); other words in that thread go to the agent as a message.
+  With two decisions open in one thread, a letter answers neither and the line asks for a press. The message is
+  rewritten without its buttons. A press or letter is saved as unfinished until its answer is recorded, so a worker
+  that exits in between answers it when Slack replays the envelope. Slack shows no toast for a press, so a refusal
+  ("Already answered.") goes in the thread. After a restart the relay is built again for a decision, from its saved
+  routes. What the bot says lives in `server/slack-text.ts` (worker-only).
+- **Off means off.** Turning the switch off stops the line, the inbound side, the relay and its timer, and a build
+  still loading never starts; decision messages settled meanwhile are updated once it is on again.
+- **Text only for now.** A message with only a file or a clip gets one line saying so and goes nowhere.
+
 ### Tests
 
 `tests/support/fake-slack.ts` is a local fake of Slack on 127.0.0.1: `auth.test`, `apps.connections.open`,

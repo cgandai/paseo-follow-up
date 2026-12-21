@@ -1,0 +1,2 @@
+- Talk to the Assistant from a Slack DM: messages sent close together arrive as one, answers come back in the thread, and a reply in an agent's thread goes to that agent.
+- Decisions asked while it handles a question from Slack come with a button per option, and the answer to a relayed question comes back to the thread it was asked in.

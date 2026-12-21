@@ -612,6 +612,12 @@ export const slackStatusRpc = defineRpc({ name: "follow.slack-status", input: la
  * optional `user`), user (`user`: the one member id the line answers), disconnect.
  */
 export const slackActRpc = defineRpc({ name: "follow.slack-act", input: lazySchema(() => z.strictObject({ action: z.enum(["connect", "user", "disconnect"]), app_token_file: z.string().trim().min(1).max(4096).optional(), bot_token_file: z.string().trim().min(1).max(4096).optional(), user: z.string().trim().min(1).max(40).optional() })), output: slackStatusSchema });
+/**
+ * An agent's message to the developer on Slack (slack_send, docs/channels.md#slack-conversation): mrkdwn, once per
+ * `key`, in the thread of the developer's newest DM. A reply in that thread comes back to the sender.
+ */
+export const slackSendRpc = defineRpc({ name: "follow.slack-send", input: lazySchema(() => z.strictObject({ text: z.string().trim().min(1).max(3000), key: z.string().trim().min(1).max(120) })),
+  output: lazySchema(() => z.object({ sent: z.boolean(), ts: z.string().nullable(), duplicate: z.literal(true).optional(), filtered: z.literal(true).optional() })) });
 export const setUpSendToPaseoRpc = defineRpc({ name: "follow.set-up-send-to-paseo", input: lazySchema(() => z.strictObject({ action: z.enum(["install", "turn-on"]) })), output: sendToPaseoViewSchema });
 /**
  * Works well with (shared/works-well.ts): which recommended plugins this Paseo has. Read while setup's last step or

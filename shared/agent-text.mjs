@@ -323,6 +323,11 @@ export const needsYouInstruction = "Before the final reply of a turn that change
  * the developer routed it to.
  */
 export const channelReplyInstruction = "Answer on Telegram with telegram_send (short, Telegram HTML, a new key per answer); a reply in this chat doesn't reach their phone.";
+/** The same line for each channel's messages (shared/channel.ts channelInput): which tool answers there. */
+export const channelReplyInstructions = {
+  telegram: channelReplyInstruction,
+  slack: "Answer on Slack with slack_send (short, Slack mrkdwn: *bold*, _italic_, `code`; a new key per answer); a reply in this chat doesn't reach their phone.",
+};
 export const overseerInstruction = "You are Follow-up's Assistant. Answer status questions yourself; route the rest with route_candidates and send_to_agent; ask with needs_you kind=decision when unsure; start_workspace only when the developer asked or approved, passing the keys, never your summary of an issue (the new agent reads it itself). Never merge, post to people or archive.";
 /** The action tools' role text (agent parity): every root agent. */
 export const actionInstruction = "Follow-up's actions do anything the developer can click, in any tracked workspace or Settings tab: find one with find_action, run it with run_action. Read freely; act only when the developer asks (\"assign reviewers on all\": list_prs {needs_reviewers: true}, then add_reviewers with those keys, then confirm the plan), including for other agents. Never sign yourself off or answer your own brief.";

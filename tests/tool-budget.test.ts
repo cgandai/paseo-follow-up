@@ -112,7 +112,9 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   // 21,800 (2026-12-17, secret requests): request_secrets adds ~250; an action, so it costs no role's list. turn_on_paseo_tools (tools-turn-on-waits-for-a-person, landed 2026-12-17) adds ~120.
   // 22,000 (2026-12-19, landed work closes itself): reopen_task, the way back for a task closed because its PRs landed,
   // took it from ~21,800 to ~21,910; an action, so it costs no role's list.
-  assert.ok(JSON.stringify(all).length < 22_000, "the whole list stays a few thousand tokens");
+  // 22,500 (2026-12-20, the Slack line): slack_status, slack_act and slack_send, the Assistant's answer on Slack, took it
+  // to ~22,170; actions, so they cost no role's list (and none at all while the line is off).
+  assert.ok(JSON.stringify(all).length < 22_500, "the whole list stays a few thousand tokens");
   assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 4, "a contributor sees only its own four");
 });
 
@@ -289,3 +291,18 @@ for (const provider of ["claude", "codex"])
     assert.ok(!(await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "five" })).includes("Progress"), "gone, not finished: nothing");
   });
 
+
+test("the Assistant lists the same tools on the stdio bridge as natively: its direct actions, slack_send included", async () => {
+  const { withOverseer } = await import("../server/mcp.mjs");
+  const listed = toolList(false, false, true, true, true, []);
+  const assistant = withOverseer(listed, true, true, []).map(t => t[0]);
+  for (const name of ["slack_send", "telegram_send", "sources_scan"]) assert.ok(assistant.includes(name), name);
+  assert.ok(!withOverseer(listed, true, false, []).some(t => t[0] === "slack_send"), "actions need the actions lease");
+  assert.ok(!withOverseer(listed, true, true, ["slack_send"]).some(t => t[0] === "slack_send"), "a switch off takes it");
+  // One function on both paths: the bridge's tools/list and calls, the CLI, and the native attach.
+  const src = await readFile(resolve("server/mcp.mjs"), "utf8");
+  assert.match(src, /const available = withOverseer\(listed, overseeing, acting, off\);/);
+  assert.match(src, /const callable = withOverseer\(callableTools\(\.\.\.args\), overseeing, acting, off\);/);
+  assert.doesNotMatch(src, /overseerList\(listed/, "no second listing for the Assistant");
+  assert.match(await readFile(resolve("server/native-tools.ts"), "utf8"), /return withOverseer\(base, /);
+});

@@ -50,11 +50,11 @@ export const botText = {
   /** A button: the option line as the message shows it. */
   decisionButton: (o: { letter: string; label: string }, recommend?: string | null) => optionLine(o, recommend).slice(0, 60),
   /** The decision's message once it's settled: the question stays, the way to answer becomes who answered what. */
-  decided: (decision: string, how: { by: "telegram" | "paseo"; letter: string | null; label: string | null; words?: string | null } | "closed") => {
+  decided: (decision: string, how: { by: "here" | "telegram" | "paseo"; letter: string | null; label: string | null; words?: string | null } | "closed") => {
     const head = decision.slice(0, decision.lastIndexOf("\n") + 1);
     if (how === "closed") return `${head}Closed in Paseo.`;
     const choice = how.letter ? `<b>${esc(how.letter)}. ${esc(how.label ?? "")}</b>` : how.words ? `<i>${esc(how.words)}</i>` : null;
-    if (how.by === "telegram") return how.letter ? `${head}You chose ${choice}.` : `${head}You answered: ${choice}`;
+    if (how.by !== "paseo") return how.letter ? `${head}You chose ${choice}.` : `${head}You answered: ${choice}`;
     return `${head}${choice ? `Answered in Paseo: ${choice}${how.letter ? "." : ""}` : "Answered in Paseo."}`;
   },
   /** The toast on a button press. */
