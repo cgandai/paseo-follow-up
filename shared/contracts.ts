@@ -417,7 +417,7 @@ export const overseerStatusSchema = lazySchema(() => z.object({ enabled: z.boole
   /** What it runs on ("Claude · Opus 5.5") and, when Settings -> Agents changed since, what a restart would use. */
   model: z.string().nullable().default(null), restartWith: z.string().nullable().default(null), configured: z.string().nullable().default(null),
   /** Its open asks (invariant 1153): the questions its needs_you made, drawn first in its panel and answered there. */
-  asks: z.array(questionSchema).max(26).default([]) }));
+  asks: z.array(questionSchema).max(SCALE.perWorkspace).default([]) }));
 export const overseerStatusRpc = defineRpc({ name: "follow.overseer-status", input: lazySchema(() => z.object({})), output: overseerStatusSchema });
 export const overseerStartRpc = defineRpc({ name: "follow.overseer-start", input: lazySchema(() => z.object({})), output: overseerStatusSchema });
 export const overseerAskRpc = defineRpc({ name: "follow.overseer-ask", input: lazySchema(() => z.strictObject({ text: z.string().trim().min(1).max(2000), images: imageUploadsSchema.optional() })), output: overseerStatusSchema });

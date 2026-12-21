@@ -27,6 +27,7 @@ import { storedMilestoneSchema } from "./now";
 import type { ListPr, ListWorkspace } from "./list";
 import { repoSchema, fullRefOf } from "./forge";
 import { lazySchema } from "./lazy-schema";
+import { SCALE } from "./scale";
 
 /** Why a main-agent turn ended canceled (shared/status.ts cancelCause). */
 export const CANCEL_CAUSES = ["stop", "replaced", "compaction", "reload", "closed"] as const;
@@ -523,7 +524,7 @@ export const assistantRecord = (agentId: string, now: number): Workspace => work
   updatedAt: new Date(now).toISOString(), managedDoneLabel: false, runtimeReason: null, runtimeBusy: false, backgroundBusy: false, inventory: null,
 }) as Workspace;
 /** The Assistant's open asks, oldest first: open and not put off for later (shared/questions.ts deferredNow). */
-export const assistantAsks = (state: Pick<State, "assistant">, now: number): Question[] => (state.assistant?.questions ?? []).filter(q => questionOpen(q) && !deferredNow(q, now)).slice(0, 26);
+export const assistantAsks = (state: Pick<State, "assistant">, now: number): Question[] => (state.assistant?.questions ?? []).filter(q => questionOpen(q) && !deferredNow(q, now)).slice(0, SCALE.perWorkspace);
 /** Every record that holds questions: the followed workspaces, then the Assistant's own (invariant 1153). */
 export const questionHolders = (state: Pick<State, "workspaces" | "assistant">): Workspace[] => state.assistant ? [...state.workspaces, state.assistant] : state.workspaces;
 /** A workspace by id, the Assistant's record included (`assistant`). */
