@@ -916,8 +916,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   dialog, only while focus is on the page. / opens the search (below). S (or the header's keyboard icon) shows the keys sheet, which lists only
   the keys that work right now, from `PRS_KEYS`. Every key but one is plain; none is a combo Paseo binds (`PASEO_BOUND`) and
   none means something else on Home. The one modifier key, ⌘⇧C (Ctrl+Shift+C; `copyLinkKey`), copies the open PR's
-  link by pressing the pane's own Copy link (`copyPulse`: its Copied state, no toast over the header), else the
-  cursor's row's, as the row menu's Copy link does, with its toast. Paseo 0.22 binds no Shift+C combo, and its
+  link by pressing the pane's own Copy link (`copyPulse`: its Copied state), else the cursor's row's, as the row menu's
+  Copy link does. Either way a success toast says which link and which PR it copied (`copiedKeyText`: "Graphite link to
+  #42 copied", "Link to #41 copied"; 2026-12-21, the developer: "when using cmd+shift+c to copy a url, do a nice toast
+  to notify"), since the eyes are on the list, not the button; a failed copy shows the error toast. Paseo 0.22 binds no Shift+C combo, and its
   terminal pane keeps its own keys (the page isn't a terminal). On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
 - **Row menu** (invariant 371; `shared/pr-menu.ts`): a row's ⋯ (beside its action on desktop, drawn while the pointer
   or focus is on the row), right-click, the menu key or ⇧F10, and a long-press on a phone open one list
@@ -994,8 +996,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   for Slack and Linear (`copyStack`, `copyRich` in `client/row-actions.ts`, the one path every Copy stack takes, the quiet line's and the rail's). It
   only copies; agents read the stack from `pr_inbox`.
 - **Copy link** on the PR page (`PaneCopyLink`, the head's one copy button beside Open on GitHub, in `PrPane` and
-  `LinkedPane`; its tooltip names ⌘⇧C): the row menu's own copy (`copyPrLink`, quiet: no success toast, which covered the list's
-  header at 1440), then a check and the label "Link copied" for a moment, announced to screen readers; a failed copy
+  `LinkedPane`; its tooltip names ⌘⇧C): the row menu's own copy (`copyPrLink`, quiet on a click: no success toast, since the
+  button's own state says it under the pointer; ⌘⇧C's press passes `said` and toasts), then a check and the label "Link copied" for a moment, announced to screen readers; a failed copy
   still toasts.
 - **Graphite's link** (2026-12-20): in a repository whose Shipping PRs workflow is Graphite (the row's `graphite`,
   set by the worker from `PrWorkflowService.workflow`), the copy is named Copy Graphite link (`copyLinkLabel`: the row

@@ -43,7 +43,7 @@ import { UNDO_MS, UNDO_WAIT_MS, batchResults, queuedOutcomes, undoFlow, type Bat
 import { openNew } from "./new";
 import { reviewerSettingsKey } from "./reviewers";
 import { setReviewerConfig } from "../shared/reviewers";
-import { copyLinkLabel, prRowMenu, retryReviewers, sendWords } from "../shared/pr-menu";
+import { copiedKeyText, copyLinkLabel, prRowMenu, retryReviewers, sendWords } from "../shared/pr-menu";
 import { saveReviewersRpc } from "../shared/contracts";
 import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
@@ -199,7 +199,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   /** The keyboard's row (invariant 370): J/K move it, X selects it, M and A act on it when nothing is selected. */
   const [cursor, setCursor] = useState<string | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
-  /** ⌘⇧C with the pane open presses the pane's own Copy link (its Copied state, no toast over the header). */
+  /** ⌘⇧C with the pane open presses the pane's own Copy link: its Copied state, and the key's toast (copiedKeyText). */
   const [copyPulse, setCopyPulse] = useState(0);
   /** The row menu open now (invariant 371): its row, where it opens (null: the phone's sheet) and where focus goes back. */
   const [menu, setMenu] = useState<{ key: string; anchor: MenuAnchor; returnTo: DomNode | null; keyboard?: boolean } | null>(null);
@@ -414,12 +414,13 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
     onKeys: () => setKeysOpen(o => !o),
     reveal: () => undefined,
     onExtra: (e, { focused: at }) => {
-      // ⌘⇧C / Ctrl+Shift+C: the open PR's link, else the cursor's row's, as Copy link copies it (its toast too).
+      // ⌘⇧C / Ctrl+Shift+C: the open PR's link, else the cursor's row's, as Copy link copies it, and a toast that names
+      // the link and the PR (copiedKeyText): with the pane open its button also shows Copied.
       if (copyLinkKey(e, isMac())) {
         if (open) { if (!e.repeat) setCopyPulse(n => n + 1); return true; }
-        const link = copyTarget(at)?.url ?? null;
-        if (!link || e.repeat) return !!link;
-        void copyPrLink(link, tr);
+        const key = open ?? at ?? cursor; const target = copyTarget(at);
+        if (!key || !target || e.repeat) return !!target;
+        void copyPrLink(target.url, tr, { said: tr(copiedKeyText(!!target.github), { ref: prRef(key) }) });
         return true;
       }
       const k = prsKey(e, false);
@@ -1448,7 +1449,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
       {isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} fontSize={t.meta.fontSize} />}
       <View style={{ flex: 1 }} />
       <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${forge?.site ?? changeNoun([p.repo]).site}`} onPress={() => ctx.openLink(forge?.url ?? p.url)} />
-      <PaneCopyLink theme={theme} compact={compact} links={links ?? copyLinks(p)} pulse={copyPulse} />
+      <PaneCopyLink theme={theme} compact={compact} links={links ?? copyLinks(p)} prKey={row.key} pulse={copyPulse} />
       {/* The row's ⋯ menu (invariant 371): the same items and handlers, here where a phone has no row beside the pane. */}
       {!read && <MoreButton ctx={ctx} row={row} shown always />}
       {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" onPress={onClose} />}
@@ -1667,15 +1668,18 @@ const COPIED_MS = 1600;
  * Copied state: a check and "Link copied" as its label for a moment, said to screen readers (native: announce; web: a
  * polite live region, as client/dismiss.tsx). A failed copy still says so in a toast.
  */
-function CopyLinkButton({ theme, compact, url, label, icon = "Link", pulse = 0 }: { theme: Theme; compact: boolean; url: string; label: string; icon?: string; pulse?: number }) {
+function CopyLinkButton({ theme, compact, url, label, icon = "Link", pulse = 0, said }: { theme: Theme; compact: boolean; url: string; label: string; icon?: string; pulse?: number;
+  /** The key's toast (⌘⇧C, a pulse): what it copied. A click stays quiet, its Copied state under the pointer. */ said?: string }) {
   const tr = useText();
   const [copied, setCopied] = useState(false);
   useEffect(() => { if (!copied) return; const id = setTimeout(() => setCopied(false), COPIED_MS); return () => clearTimeout(id); }, [copied]);
   const done = tr("needsYou.rowActions.linkCopied");
-  const press = () => void copyPrLink(url, tr, { quiet: true }).then(ok => { if (!ok) return; setCopied(true); AccessibilityInfo.announceForAccessibility?.(done); });
-  // ⌘⇧C on the page (copyPulse): the same press, so the key copies what the button copies, with its Copied state.
+  const shown = (ok: boolean) => { if (!ok) return; setCopied(true); AccessibilityInfo.announceForAccessibility?.(done); };
+  const press = () => void copyPrLink(url, tr, { quiet: true }).then(shown);
+  // ⌘⇧C on the page (copyPulse): the same copy, so the key copies what the button copies, with its Copied state, and
+  // a toast that says so (the eyes may be on the list, not the button).
   const seen = useRef(pulse);
-  useEffect(() => { if (pulse === seen.current) return; seen.current = pulse; press(); }, [pulse]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (pulse === seen.current) return; seen.current = pulse; void copyPrLink(url, tr, { said }).then(shown); }, [pulse]); // eslint-disable-line react-hooks/exhaustive-deps
   return <View>
     {Platform.OS === "web" && <Text accessibilityLiveRegion="polite" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 }}>{copied ? done : ""}</Text>}
     <IconButton theme={theme} compact={compact} icon={copied ? "Check" : icon} color={copied ? theme.colors.statusSuccess : undefined} label={copied ? done : label}
@@ -1687,10 +1691,11 @@ function CopyLinkButton({ theme, compact, url, label, icon = "Link", pulse = 0 }
  * The head's one copy button (copyLinks): Copy Graphite link where the repository ships through Graphite, else Copy link,
  * its key in the tooltip where the page has keys. Copy GitHub link is in the pane's ⋯ menu (the row menu's item).
  */
-function PaneCopyLink({ theme, compact, links, pulse = 0 }: { theme: Theme; compact: boolean; links: { url: string; github: string | null }; pulse?: number }) {
+function PaneCopyLink({ theme, compact, links, prKey, pulse = 0 }: { theme: Theme; compact: boolean; links: { url: string; github: string | null }; prKey: string; pulse?: number }) {
   const tr = useText();
   const copy = tr(copyLinkLabel(!!links.github));
-  return <CopyLinkButton theme={theme} compact={compact} url={links.url} pulse={pulse} label={compact || Platform.OS !== "web" ? copy : `${copy} (${keyLabel("⌘⇧C", isMac())})`} />;
+  const said = tr(copiedKeyText(!!links.github), { ref: prRef(prKey) });
+  return <CopyLinkButton theme={theme} compact={compact} url={links.url} pulse={pulse} said={said} label={compact || Platform.OS !== "web" ? copy : `${copy} (${keyLabel("⌘⇧C", isMac())})`} />;
 }
 
 /**
@@ -1724,7 +1729,7 @@ function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch, onClose,
         <Text style={[t.meta, { flexShrink: 1 }]}>{`${target.repo} ${refOf(target.repo, target.number)}`}</Text>
         <View style={{ flex: 1 }} />
         <IconButton theme={theme} compact={phone} icon="ExternalLink" label={`Open on ${forge.site}`} onPress={() => ctx.openLink(forge.url)} />
-        <PaneCopyLink theme={theme} compact={phone} links={keyCopyLinks(target.key, via) ?? { url: target.url, github: null }} pulse={copyPulse} />
+        <PaneCopyLink theme={theme} compact={phone} links={keyCopyLinks(target.key, via) ?? { url: target.url, github: null }} prKey={target.key} pulse={copyPulse} />
         {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" onPress={onClose} />}
       </View>
       {d ? <>

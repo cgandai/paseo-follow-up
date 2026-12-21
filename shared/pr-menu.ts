@@ -59,6 +59,9 @@ export function stackCopy(prs: readonly StackPr[]): { text: string; html: string
 /** The first copy item's name (copyLinks): Copy Graphite link where the repository ships through Graphite, else Copy link. */
 export const copyLinkLabel = (graphite: boolean) =>
   graphite ? "needsYou.rowActions.copyGraphiteLink" as const : "needsYou.rowActions.copyLink" as const;
+/** What ⌘⇧C's toast says once it copied (copyLinks' first link): Graphite's page or the PR's own; `{{ref}}` is the PR's. */
+export const copiedKeyText = (graphite: boolean) =>
+  graphite ? "prs.copyKey.graphiteCopied" as const : "prs.copyKey.copied" as const;
 
 export function prRowMenu({ row, workspace, dispatch, noHover = false }: PrMenuInput): RowMenuItem[] {
   const p = row.pr;
