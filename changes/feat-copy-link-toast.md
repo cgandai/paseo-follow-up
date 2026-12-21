@@ -1,0 +1,1 @@
+- Cmd+Shift+C (Ctrl+Shift+C) on the Pull requests page now shows a short toast saying which link it copied.

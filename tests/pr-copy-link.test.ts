@@ -74,13 +74,13 @@ test("copy-link: Cmd+Shift+C (Ctrl+Shift+C) is the page's copy key, a combo Pase
   assert.ok(!sheet(true, null, true).includes("Copy link"));
 });
 
-test("copy-link: with the pane open the key presses the pane's own Copy link (its Copied state, no toast over the header)", async () => {
+test("copy-link: with the pane open the key presses the pane's own Copy link (its Copied state and the key's toast)", async () => {
   const { readFile } = await import("node:fs/promises");
   const src = await readFile("client/prs.tsx", "utf8");
   assert.match(src, /if \(copyLinkKey\(e, isMac\(\)\)\) \{\n\s*if \(open\) \{ if \(!e\.repeat\) setCopyPulse\(n => n \+ 1\); return true; \}/, "the open pane's button does the copy");
   assert.equal(src.match(/copyPulse=\{copyPulse\}/g)?.length, 3, "PrPane, LinkedPane and the linked PrPane get it");
-  assert.match(src, /useEffect\(\(\) => \{ if \(pulse === seen\.current\) return; seen\.current = pulse; press\(\); \}/, "the button presses itself on a bump");
-  assert.match(src, /void copyPrLink\(link, tr\);/, "a cursor row with no pane copies with the row menu's toast");
+  assert.match(src, /useEffect\(\(\) => \{ if \(pulse === seen\.current\) return; seen\.current = pulse; void copyPrLink\(url, tr, \{ said \}\)\.then\(shown\); \}/, "the button copies on a bump, with the key's toast");
+  assert.match(src, /void copyPrLink\(target\.url, tr, \{ said: /, "a cursor row with no pane copies with the key's toast (tests/pr-copy-key-toast.test.ts)");
 });
 
 test("copy-link: the pane's head has one copy button named as the menu's first copy; Copy GitHub link lives in its ⋯ menu", async () => {

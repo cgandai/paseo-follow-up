@@ -54,6 +54,12 @@ export default texts(() => ({
       "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review or merge icon on a merged pull request."],
     tipYou: ["you",
       "Stands for the developer in a list of reviewers in a status icon's tooltip (\"Review: approved by you and Dana\")."],
+    copyKey: {
+      copied: ["Link to {{ref}} copied",
+        "Success toast after Cmd+Shift+C (Ctrl+Shift+C) on the Pull requests page copies a PR's link. {{ref}} is the PR's reference, like #42 (or !42 on GitLab)."],
+      graphiteCopied: ["Graphite link to {{ref}} copied",
+        "The same toast in a repository that ships through Graphite, where the key copies the PR's Graphite page. {{ref}} as above."],
+    },
     stack: {
       name: ["{{open}} open",
         "The counts beside the Stack section's header in a PR's pane. {{open}} is how many of its PRs are still open."],
