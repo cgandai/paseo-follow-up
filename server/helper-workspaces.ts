@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { SCALE } from "../shared/scale";
 import { helperOnlyWorkspaces, seeAgent, type HelperAgentFacts, type HelperMemo } from "../shared/helper-workspaces";
 
 /** Workspaces the memo keeps, oldest seen first out. */
-export const HELPER_MEMO_MAX = 5000;
+export const HELPER_MEMO_MAX = SCALE.helperWorkspaces;
 
 /**
  * The worker's memo of helper and real agents per workspace (shared/helper-workspaces.ts), kept in
@@ -16,7 +17,7 @@ export const HELPER_MEMO_MAX = 5000;
 export class HelperWorkspaces {
   private memo: HelperMemo = {};
   private writing = Promise.resolve();
-  constructor(private directory: string | null, private onChange: () => void = () => {}, private limit = HELPER_MEMO_MAX) {
+  constructor(private directory: string | null, private onChange: () => void = () => {}, private limit: number = HELPER_MEMO_MAX) {
     if (!directory) return;
     try {
       const raw = JSON.parse(readFileSync(join(directory, "helper-workspaces.json"), "utf8")) as { workspaces?: unknown };

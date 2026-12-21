@@ -14,7 +14,7 @@ import { bundleStores, fakeHost, settle } from "./client-stores";
 import { clock, workspace } from "./fixtures";
 
 /**
- * background-only-workspaces-never-list (invariant 1221): a workspace whose agents, live or remembered archived, were all
+ * background-only-workspaces-never-list (invariant 1164): a workspace whose agents, live or remembered archived, were all
  * helpers (Paseo's background flag, or the helper label with any value) is never listed anywhere, and never Finished.
  * A workspace with one real agent is listed. Fixtures: invented ids and titles only.
  */

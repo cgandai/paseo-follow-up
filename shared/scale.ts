@@ -13,6 +13,8 @@ export const SCALE = {
   agents: 500,
   /** Workspaces named in one call or one model reply (set_priorities, the ranker). */
   workspaces: 1000,
+  /** Workspaces the helper-workspace memo keeps, and so the most Home's feed can name as never listed (invariant 1164). */
+  helperWorkspaces: 5000,
 } as const;
 
 /**

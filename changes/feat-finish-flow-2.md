@@ -1,0 +1,1 @@
+- Workspaces that only ever held another plugin's helper agents no longer show up on Home, in the sidebar, in Quiet, in counts or in search.
