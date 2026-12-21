@@ -3,8 +3,8 @@
  * switch, the rail and place every stacked row draws, and, grouped, the quiet line that opens a stack's block inside its
  * section (its name, where its other PRs sit, Copy stack).
  */
-import { useEffect, useRef } from "react";
-import { Platform, View } from "react-native";
+import { useMemo, type Ref } from "react";
+import { View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { useText } from "./i18n";
@@ -20,11 +20,9 @@ const hovered = (s: unknown) => !!(s as { hovered?: boolean }).hovered;
 const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 type Where = { name: string; refs: readonly string[] };
 
-/** The hover title on a View (React Native Web drops `title`; it goes on the DOM node, as GlyphIcon does). */
+/** The hover label on a View (invariant 1009: Follow-up draws it, never a native title), one ref per tip. */
 function useTitle(tip: string) {
-  const node = useRef<View>(null);
-  useEffect(() => { if (Platform.OS === "web" && tip) (node.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", tip); }, [tip]);
-  return node;
+  return useMemo(() => hoverTitle(tip).ref as never as Ref<View>, [tip]);
 }
 
 /** The rail's x inside a row's left padding (px): clear of the keyboard's cursor bar at 0–3. */

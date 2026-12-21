@@ -116,6 +116,6 @@ test("a-status-icon-says-what-it-is: each status icon names itself and its state
   assert.equal(tips({ autoMerge: true, mergeable: "blocked" })[2], "Merge: merges by itself when ready (auto-merge on)");
   assert.equal(tips({ decision: "required", reviewers: [{ login: "dana-l", name: "Dana Lee", state: "waiting" }] })[1], "Review: waiting on Dana");
   const src = await (await import("node:fs/promises")).readFile("client/prs.tsx", "utf8");
-  assert.match(src, /setAttribute\?\.\("title", tip\)/, "React Native Web drops title on a View: the tip is set on the DOM node");
+  assert.match(src, /hoverTitle\(tip\)\.ref/, "the tip is its hover label (hoverTitle, invariant 1009: drawn by Follow-up, never a native title)");
   assert.match(src, /accessibilityLabel=\{tip\}/);
 });

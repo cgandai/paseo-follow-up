@@ -70,9 +70,9 @@ async function prsDraftsShots({ shoot, call }) {
       const out = [];
       for (const [title, i] of tips) {
         const row = [...document.querySelectorAll('[role="button"][aria-label]')].find(el => el.getBoundingClientRect().width > 0 && el.getAttribute("aria-label").includes(title));
-        const icon = row && [...row.querySelectorAll("[title]")].filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().width <= 24)[i];
+        const icon = row && [...row.querySelectorAll("[data-hover-label]")].filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().width <= 24)[i];
         if (!icon) { out.push({ title, i, tip: null }); continue; }
-        const r = icon.getBoundingClientRect(); const tip = icon.getAttribute("title");
+        const r = icon.getBoundingClientRect(); const tip = icon.getAttribute("data-hover-label");
         const box = document.createElement("div");
         box.textContent = tip;
         Object.assign(box.style, { position: "fixed", left: `${Math.min(r.left, window.innerWidth - 360)}px`, top: `${r.bottom + 6}px`, zIndex: "99999", font: "12px system-ui, sans-serif", padding: "3px 7px", background: "#fffff6", color: "#111", border: "1px solid #767676", boxShadow: "1px 2px 4px rgba(0,0,0,.25)", whiteSpace: "nowrap", pointerEvents: "none" });

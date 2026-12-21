@@ -771,6 +771,13 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   multi-decision brief keeps one line per decision. `answer_question`, `record_answer` and `brief_action` accept
   "other" and refuse it without words. `answerLabel` in `shared/questions.ts` is the one way a surface names an
   answer. Tests: `tests/something-else.test.ts`.
+- **An answered question leaves a multi-question card at once** (`an-answered-question-leaves-the-card`). A card with
+  several decisions sends each pick as its own question answer, so a partial Send ("Send 1 of 2") leaves the brief open
+  for the rest. What the open card draws, counts ("0 of 1 picked") and sends is `stillAsked` in `shared/brief.ts`: a
+  decision with a recorded answer, from this card, another surface, the chat or an agent, leaves it; one left reads as a
+  one-question card. Once the last is answered, the answered card lists every decision with its pick. One `BriefCard`
+  draws it in the chat, Home, the side panel, the pill's sheet and on phones. Tests:
+  `tests/partial-answer-leaves-card.test.ts` and the status invariant of the same name (invariant 1140).
 - **One identity per open question.** Every path that creates a question first asks `findOpenMatch` in
   `shared/questions.ts`. That covers `ask_question`, `needs_you` decisions, and a retry after a reload.
   - The matcher is deterministic: normalized title and question tokens plus option-label overlap. It makes no model

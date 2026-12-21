@@ -13,6 +13,7 @@ import { OUTSIDE_RUNS_GUIDE, runNotice } from "../shared/outside-run";
 import { READ_WORD } from "../shared/read";
 import { Icon, SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useOptimisticSetting } from "./optimistic-setting";
 import { agentSettingsRpc, dismissUpdateNoticeRpc, installUpdateRpc, retryMoveRpc, setUpdatesRpc, updatesRpc } from "../shared/contracts";
 import { moveLine } from "../shared/plugin-move";
 import { MODE_HINT, MODE_LABEL, REINSTALL_COMMAND, UPDATE_MODES, WHATS_NEW_LABEL, channelHint, checkedText, copyCommand, selfUpdates, sourceLine, statusCopy, updatesDisabledHint, versionMark, whatsNewHint, type StatusAction, type UpdateMode, type UpdatesChange, type UpdatesView } from "../shared/updates";
@@ -236,7 +237,8 @@ export function UpdatesSections({ theme, compact, hostLabel }: { theme: Theme; c
   // What's new: every version in one scroll, opened at the newest, from the status card or Release notes.
   const [sheet, setSheet] = useKept("updates:whats-new", false);
   // The What's new gate reads the switch from the release notes view, so a change refreshes that too.
-  const save = useMutation({ mutationFn: (input: UpdatesChange) => write(input), onSuccess: (v, input) => { cache.setQueryData(updatesKey, v); if (input.enable_whats_new != null) void cache.invalidateQueries({ queryKey: releaseNotesKey }); }, onError: e => toast.error(errorText(e)) });
+  // a-click-draws-in-its-frame (invariant 1143): a switch or select here shows its new value in the click's frame.
+  const save = useOptimisticSetting({ queryKey: updatesKey, write: (input: UpdatesChange) => write(input), apply: (v: UpdatesView, input: UpdatesChange) => ({ ...v, ...input }), onSuccess: (_v, input) => { if (input.enable_whats_new != null) void cache.invalidateQueries({ queryKey: releaseNotesKey }); } });
   const view = query.data;
   if (query.isLoading) return <SettingsSkeleton rows={2} control="select" c={c} label="Loading updates" />;
   if (!view) return <SettingsSection title="Updates"><Text accessibilityRole="alert" style={{ color: c.statusDanger }}>{query.error ? errorText(query.error) : "Couldn't load updates."}</Text></SettingsSection>;
@@ -249,12 +251,12 @@ export function UpdatesSections({ theme, compact, hostLabel }: { theme: Theme; c
     <SettingsSection title={!multi ? "How Follow-up updates" : tr("settings.hosts.howEvery")}>
       <SettingsCard>
         {/* Never hidden (invariant 469): an install that can't update itself shows both, disabled, with why. */}
-        <SettingsSelect<UpdateMode> label={!multi ? "When a new version is out" : tr("settings.hosts.modeEvery")} hint={updatable ? MODE_HINT[view.mode] : updatesDisabledHint(view)} value={view.mode} disabled={!updatable || save.isPending}
+        <SettingsSelect<UpdateMode> label={!multi ? "When a new version is out" : tr("settings.hosts.modeEvery")} hint={updatable ? MODE_HINT[view.mode] : updatesDisabledHint(view)} value={view.mode} disabled={!updatable}
           options={UPDATE_MODES.map(m => ({ value: m, label: MODE_LABEL[m] }))} onValueChange={mode => save.mutate({ mode })} />
-        <SettingsSelect<Channel> label="Channel" hint={updatable ? channelHint(view) : updatesDisabledHint(view)} value={view.channel} disabled={!updatable || save.isPending}
+        <SettingsSelect<Channel> label="Channel" hint={updatable ? channelHint(view) : updatesDisabledHint(view)} value={view.channel} disabled={!updatable}
           options={[{ value: "stable", label: "Stable" }, { value: "beta", label: "Beta" }]}
           onValueChange={channel => save.mutate({ channel }, { onSuccess: () => toast.show(channel === "stable" ? "Switched to Stable. Nothing changes until a newer stable is out." : "Switched to Beta. The next check looks for betas.") })} />
-        <SettingsSwitch label={WHATS_NEW_LABEL} hint={whatsNewHint(view.enable_whats_new)} value={view.enable_whats_new} disabled={save.isPending} onValueChange={enable_whats_new => save.mutate({ enable_whats_new })} />
+        <SettingsSwitch label={WHATS_NEW_LABEL} hint={whatsNewHint(view.enable_whats_new)} value={view.enable_whats_new} onValueChange={enable_whats_new => save.mutate({ enable_whats_new })} />
         <SettingsAction label="Release notes" hint={`Every version up to ${view.version}, newest first.`} actionLabel="See all" onPress={() => setSheet(true)} />
       </SettingsCard>
     </SettingsSection>
@@ -281,7 +283,7 @@ export function UpdatesStep({ theme, compact }: { theme: Theme; compact: boolean
   const c = theme.colors; const t = text(c);
   const query = useUpdates();
   const write = useRpc(setUpdatesRpc); const cache = useQueryClient(); const toast = useToast();
-  const save = useMutation({ mutationFn: (input: { mode?: UpdateMode; channel?: Channel }) => write(input), onSuccess: v => cache.setQueryData(updatesKey, v), onError: e => toast.error(errorText(e)) });
+  const save = useOptimisticSetting({ queryKey: updatesKey, write: (input: { mode?: UpdateMode; channel?: Channel }) => write(input), apply: (v: UpdatesView, input: { mode?: UpdateMode; channel?: Channel }) => ({ ...v, ...input }) });
   const view = query.data;
   if (query.isLoading) return <SettingsSkeleton rows={1} control="none" c={c} label="Loading updates" />;
   if (!view) return <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{query.error ? errorText(query.error) : "Couldn't load updates."}</Text>;
@@ -291,10 +293,10 @@ export function UpdatesStep({ theme, compact }: { theme: Theme; compact: boolean
     {why && <Text style={t.meta}>{why}</Text>}
     <OptionList c={c} radio label="Updates">
       {SETUP_CARDS.map(card => <OptionCard key={card.mode} theme={theme} compact={compact} textRole="ui" label={MODE_LABEL[card.mode]} consequence={card.hint} recommended={updatable && card.mode === "auto"}
-        selected={view.mode === card.mode} disabled={!updatable || save.isPending} onPress={() => view.mode !== card.mode && save.mutate({ mode: card.mode })} />)}
+        selected={view.mode === card.mode} disabled={!updatable} onPress={() => view.mode !== card.mode && save.mutate({ mode: card.mode })} />)}
     </OptionList>
     <SettingsCard>
-      <SettingsSelect<Channel> label="Channel" hint={updatable ? channelHint(view) : updatesDisabledHint(view)} value={view.channel} disabled={!updatable || save.isPending}
+      <SettingsSelect<Channel> label="Channel" hint={updatable ? channelHint(view) : updatesDisabledHint(view)} value={view.channel} disabled={!updatable}
         options={[{ value: "stable", label: "Stable" }, { value: "beta", label: "Beta" }]} onValueChange={channel => save.mutate({ channel })} />
     </SettingsCard>
     {sourceLine(view) && <Text style={t.small}>{sourceLine(view)}</Text>}
