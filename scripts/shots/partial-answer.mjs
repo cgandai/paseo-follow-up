@@ -1,4 +1,4 @@
-// --only partial-answer (invariant an-answered-question-leaves-the-card): an agent's needs_you decision card holds two
+// --only partial-answer (invariant 1140, an-answered-question-leaves-the-card): an agent's needs_you decision card holds two
 // questions ("0 of 2 picked", one Send). The developer picks question 1 only and presses "Send 1 of 2". Before the fix
 // the answer was recorded but question 1 stayed in the card and the header read "0 of 2 picked"; after it, question 1
 // leaves the card at once and question 2 reads as a one-question card. `--partial-answer-before` names the shots

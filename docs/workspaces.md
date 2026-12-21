@@ -777,7 +777,7 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   decision with a recorded answer, from this card, another surface, the chat or an agent, leaves it; one left reads as a
   one-question card. Once the last is answered, the answered card lists every decision with its pick. One `BriefCard`
   draws it in the chat, Home, the side panel, the pill's sheet and on phones. Tests:
-  `tests/partial-answer-leaves-card.test.ts` and the status invariant of the same name.
+  `tests/partial-answer-leaves-card.test.ts` and the status invariant of the same name (invariant 1140).
 - **One identity per open question.** Every path that creates a question first asks `findOpenMatch` in
   `shared/questions.ts`. That covers `ask_question`, `needs_you` decisions, and a retry after a reload.
   - The matcher is deterministic: normalized title and question tokens plus option-label overlap. It makes no model
