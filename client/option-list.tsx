@@ -5,6 +5,7 @@ import { Platform, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text, copyable } from "./text";
 import { RichText } from "./rich-text";
+import { OptionLabel, optionWords } from "./option-label";
 import { focusRing } from "./kit";
 import { Spinner } from "./motion";
 import { withAlpha, type Colors } from "./theme";
@@ -55,7 +56,7 @@ export function OptionRow({ c, letter, own = false, textRole, label, consequence
   const tr = useText();
   const fine = useFinePointer();
   const m = optionMetrics({ compact, dense, fine, still });
-  const name = a11yLabel ?? `${letter ? `${letter}. ` : ""}${label}${recommended ? tr("app.optionList.recommendedSuffix") : ""}${consequence ? `. ${consequence}` : ""}`;
+  const name = a11yLabel ?? `${letter ? `${letter}. ` : ""}${optionWords(label)}${recommended ? tr("app.optionList.recommendedSuffix") : ""}${consequence ? `. ${optionWords(consequence)}` : ""}`;
   const mark = selected && check && !own ? <Icon name="Check" size={m.boxed ? 12 : 14} color={m.boxed ? c.accentForeground : c.accent} />
     : own ? <Icon name="PenLine" size={m.boxed ? 11 : 13} color={selected ? (m.boxed ? c.accentForeground : c.accent) : c.foregroundMuted} />
     : <Text style={{ color: selected ? (m.boxed ? c.accentForeground : c.accent) : muted ? c.foregroundMuted : m.boxed ? c.foreground : c.foregroundMuted, fontSize: m.boxed ? 11 : 13, lineHeight: m.boxed ? 14 : m.labelLine, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{letter}</Text>;
@@ -74,7 +75,7 @@ export function OptionRow({ c, letter, own = false, textRole, label, consequence
       <View style={{ flex: 1, minWidth: 0, justifyContent: "center" }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
           {/* Something else is Follow-up's own label (Interface size); a lettered option is the agent's words (Content). */}
-          <RichText textRole={textRole ?? (own ? "ui" : undefined)} linkColor={c.foreground} style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: compact ? 14 : 13, lineHeight: m.labelLine, fontWeight: muted ? "400" : "600" }}>{label}</RichText>
+          <OptionLabel textRole={textRole ?? (own ? "ui" : undefined)} linkColor={c.foreground} style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: compact ? 14 : 13, lineHeight: m.labelLine, fontWeight: muted ? "400" : "600" }}>{label}</OptionLabel>
           {recommended && <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600" }}>{tr("app.optionList.recommended")}</Text>}
           {!!tag && tagBusy && <Spinner size={11} color={c.foregroundMuted} />}
           {!!tag && <Text accessibilityLiveRegion="polite" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600" }}>{tag}</Text>}
