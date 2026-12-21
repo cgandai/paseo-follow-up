@@ -1,12 +1,14 @@
 import { clipText } from "../shared/clip-text";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "./atomic-write";
 import { backoffMs, channelInput, type ChannelItem, type ChannelTarget } from "../shared/channel";
 import { UnreadableVoice, type VoiceResult } from "./telegram-voice";
 import type { InboundMessage, InboundPress } from "./telegram";
-import { TelegramError, withRetries, type SendOptions, type TelegramApi } from "./telegram-api";
+import { TelegramError, withRetries, worthRetry, type SendOptions, type TelegramApi, type TgPicture } from "./telegram-api";
 import { untag } from "./telegram-html";
+import type { OutPicture } from "./telegram-pictures";
 import { botText } from "./telegram-text";
 
 /**
@@ -87,10 +89,17 @@ type Batch = { key: string; target: ChannelTarget; items: Item[]; name: string }
  */
 type Chat = { chatId: number; name: string; items: Item[]; to: ChannelTarget | null; lastAt: number; prevAt?: number; batches?: Batch[]; sendNow?: boolean; /** The developer's newest message here: what an answer quotes. */ lastMessageId?: number };
 type Thread = { chatId: number; messageId: number; target: ChannelTarget };
-type Sent = { key: string; chatId: number; messageId: number };
+/** A send done under its caller's key; `part` marks one piece of a multi-part send (never what answers for the key). */
+type Sent = { key: string; chatId: number; messageId: number; part?: string };
 type State = { version: 1; bot?: string | null; chats: Chat[]; seen: number[]; delivered: string[]; threads: Thread[]; sent: Sent[] };
 /** What an agent's send did (telegram_send): sent (or already sent under that key), or dropped by the filter. */
-export type ReplyResult = { sent: boolean; messageId: number | null; duplicate?: true; filtered?: true; plain?: true };
+export type ReplyResult = {
+  sent: boolean; messageId: number | null; duplicate?: true; filtered?: true; plain?: true;
+  /** With images: how many went, and `fallback` when one didn't (refused or unreadable; the note says which). */
+  pictures?: number; fallback?: true;
+  /** The notes sent about pictures that didn't go (the developer read them too). */
+  notes?: string[];
+};
 
 export const QUIET_MS = 30_000;
 export const FIRST_MS = 3_000;
@@ -104,6 +113,45 @@ const ACK = { received: "👀", transcribing: "✍", delivered: "👍" } as cons
 const ASSISTANT: ChannelTarget = { kind: "assistant" };
 const sameTarget = (a: ChannelTarget, b: ChannelTarget) => a.kind === b.kind && (a.kind === "assistant" || a.agentId === (b as { agentId: string }).agentId);
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Telegram's limits as the developer reads them: a caption, and a message. */
+const CAPTION_MAX = 1024;
+const TEXT_MAX = 4096;
+/** Telegram refusing the HTML (a 400 "can't parse entities"): the same words go as plain text. */
+const parseRefusal = (error: unknown) => error instanceof TelegramError && error.status === 400 && /parse entities/i.test(error.description);
+/** Parts joined by a blank line into messages of at most `max` shown characters; a part is never split. */
+function chunk(parts: readonly string[], max: number): string[] {
+  const out: string[] = [];
+  for (const p of parts.flatMap(p => split(p, max))) {
+    const last = out.at(-1);
+    if (last !== undefined && untag(`${last}\n\n${p}`).length <= max) out[out.length - 1] = `${last}\n\n${p}`; else out.push(p);
+  }
+  return out;
+}
+
+/** `cut`, moved back before an entity ("&amp;") or a tag it would land inside, so each piece is still whole HTML. */
+function outside(text: string, cut: number): number {
+  const head = text.slice(0, cut);
+  let at = cut;
+  const amp = head.lastIndexOf("&");
+  if (amp > head.lastIndexOf(";")) at = Math.min(at, amp);
+  const lt = head.lastIndexOf("<");
+  if (lt > head.lastIndexOf(">")) at = Math.min(at, lt);
+  return at > 0 ? at : cut;
+}
+
+/** One part longer than a message, in pieces that fit, cut at a line or a space where it can be; no word is lost. */
+function split(text: string, max: number): string[] {
+  const out: string[] = [];
+  let rest = text;
+  while (untag(rest).length > max) {
+    const window = rest.slice(0, max);
+    const at = Math.max(window.lastIndexOf("\n"), window.lastIndexOf(" "));
+    const cut = outside(rest, at > max / 2 ? at : max);
+    out.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).trimStart();
+  }
+  return rest ? [...out, rest] : out;
+}
 
 export class TelegramInbound {
   private state: State | null = null;
@@ -221,34 +269,133 @@ export class TelegramInbound {
    * An agent's message to the developer (telegram_send, docs/channels.md#outbound): HTML, through the filter hook, at
    * most once per `key` (a repeated call returns the first send). A reply to it goes back to `target`. Telegram
    * refusing the HTML sends the same words as plain text instead. A failed send throws, so the caller can try again.
+   *
+   * Pictures (invariant 1077): one goes as a photo, 2 to 10 as one album. Their captions pass the same filter as the
+   * text (one it drops drops the send). The text rides as the caption when no picture has its own and it fits;
+   * otherwise it goes on its own, before pictures with their own captions or after bare ones. Nothing is cut: a
+   * caption over Telegram's 1024 characters leaves its picture bare and follows as text. A picture Telegram refuses,
+   * or one that couldn't be read, is named in a note after them, with the words that rode on it: never a silent drop.
+   * Each part is recorded once sent, so a retry after a network failure sends only what's missing.
    */
-  async reply(chatId: number, text: string, key: string, target: ChannelTarget, replyTo: number | null = null, buttons: readonly (readonly { text: string; data: string }[])[] = []): Promise<ReplyResult> {
+  async reply(chatId: number, text: string, key: string, target: ChannelTarget, replyTo: number | null = null, buttons: readonly (readonly { text: string; data: string }[])[] = [], pictures: readonly OutPicture[] = []): Promise<ReplyResult> {
     return this.locked(async () => {
       const s = await this.current();
-      const done = s.sent.find(x => x.key === key);
+      const done = s.sent.find(x => x.key === key && !x.part);
       if (done) return { sent: true, messageId: done.messageId, duplicate: true as const };
-      const kept = this.o.filter ? await this.o.filter(text, "html") : text;
-      if (kept === null) return { sent: false, messageId: null, filtered: true as const };
+      // Text and captions go as HTML (parse_mode), so they are filtered as HTML; labels and notes as plain words.
+      const filter = async (body: string, mode: "html" | "plain") => this.o.filter ? await this.o.filter(body, mode) : body;
+      const filtered = { sent: false, messageId: null, filtered: true as const };
+      const kept = text.trim() ? await filter(text, "html") : "";
+      if (kept === null) return filtered;
+      const captions: (string | undefined)[] = [];
+      for (const p of pictures) {
+        const c = p.caption?.trim() ? await filter(p.caption, "html") : undefined;
+        if (c === null) return filtered;
+        captions.push(c);
+      }
       // Quoting the developer's message it answers; sent anyway if that message is gone.
       const quote = replyTo !== null ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {};
       // A button's label is outgoing text too (like the /to picker's): it passes the filter, and one it drops isn't offered.
       const rows = (await Promise.all(buttons.map(async row => (await Promise.all(row.map(async b => {
-        const label = this.o.filter ? await this.o.filter(b.text, "plain") : b.text;
+        const label = await filter(b.text, "plain");
         return label === null ? null : { text: clipText(label, 60), callback_data: b.data };
       }))).filter(b => b !== null)))).filter(row => row.length);
       const markup = rows.length ? { reply_markup: { inline_keyboard: rows } } : {};
-      const once = (body: string, html: boolean) => this.o.withApi(api => api.sendMessage(chatId, body, { ...(html ? { parse_mode: "HTML" as const } : {}), link_preview_options: { is_disabled: true }, ...quote, ...markup }));
+      const ids: number[] = [];
       let plain = false;
-      let message;
-      try { message = await once(kept, true); } catch (error) {
-        if (!(error instanceof TelegramError) || error.status !== 400 || !/parse entities/i.test(error.description)) throw error;
-        plain = true; message = await once(untag(kept), false);
+      /**
+       * One part, once: one recorded under this key and part name is never sent again. The name carries a digest of what
+       * the part sends, so a retry whose words changed (a picture's file moved meanwhile) sends the new words instead of
+       * skipping them as sent. Its replies go to `target` from the moment it's sent, so a later part failing never
+       * changes where an answer to this one goes.
+       */
+      const part = async (role: string, content: string, send: () => Promise<number[]>) => {
+        const name = `${role}:${createHash("sha256").update(content).digest("hex").slice(0, 12)}`;
+        const at = s.sent.filter(x => x.key === key && x.part === name);
+        if (at.length) { ids.push(...at.map(x => x.messageId)); return; }
+        const got = await send();
+        s.sent = [...s.sent, ...got.map(messageId => ({ key, part: name, chatId, messageId }))].slice(-SENT_KEPT);
+        s.threads = [...s.threads.filter(t => !(t.chatId === chatId && got.includes(t.messageId))), ...got.map(messageId => ({ chatId, messageId, target }))].slice(-THREADS_KEPT);
+        ids.push(...got);
+        await this.save();
+      };
+      const sendText = async (body: string, extra: Pick<SendOptions, "reply_parameters" | "reply_markup"> = {}): Promise<number[]> => {
+        const once = (b: string, html: boolean) => this.o.withApi(api => api.sendMessage(chatId, b, { ...(html ? { parse_mode: "HTML" as const } : {}), link_preview_options: { is_disabled: true }, ...extra }));
+        let message;
+        try { message = await once(body, true); } catch (error) {
+          if (!parseRefusal(error)) throw error;
+          plain = true; message = await once(untag(body), false);
+        }
+        if (!message) throw new Error("Telegram isn't connected.");
+        return [message.message_id];
+      };
+
+      if (!pictures.length) {
+        if (!kept) throw new Error("A message needs text or images.");
+        await part("text", kept, () => sendText(kept, { ...quote, ...markup }));
+      } else {
+        const ready = pictures.flatMap((p, i) => "bytes" in p ? [{ p, caption: captions[i] }] : []);
+        const missing = pictures.filter((p): p is Extract<OutPicture, { missing: string }> => "missing" in p);
+        const fits = (c?: string) => !!c && untag(c).length <= CAPTION_MAX;
+        const own = ready.some(r => r.caption);
+        // A question with buttons (a decision) goes last, as its own message: an album can't carry buttons, and the
+        // answer quotes and settles that message.
+        const asks = rows.length > 0 || replyTo !== null;
+        const ride = !asks && !own && !!kept && fits(kept) && ready.length > 0;
+        const upload = ready.map((r, i) => ({ bytes: r.p.bytes, name: r.p.name, mime: r.p.mime, caption: ride && i === 0 ? kept : fits(r.caption) ? r.caption : undefined }));
+        const after: string[] = [];
+        if (kept && !ride && !own && !asks) after.push(kept);
+        after.push(...ready.flatMap(r => r.caption && !fits(r.caption) ? [r.caption] : []));
+        if (kept && !ride && own && !asks) await part("text", kept, () => sendText(kept));
+        let refused: string | null = null;
+        let sent = 0;
+        if (upload.length) {
+          try {
+            // What the album is: each picture's bytes digest and its caption (a changed file is a new album).
+            const album = upload.map(u => `${createHash("sha256").update(u.bytes).digest("hex")}|${u.caption ?? ""}`).join("\n");
+            await part("pictures", album, async () => {
+              const go = (list: TgPicture[]) => this.o.withApi(api => list.length === 1
+                ? api.sendPhoto(chatId, list[0]).then(m => [m.message_id])
+                : api.sendMediaGroup(chatId, list).then(ms => ms.map(m => m.message_id)));
+              let got;
+              try { got = await go(upload.map(u => u.caption ? { ...u, parse_mode: "HTML" as const } : u)); } catch (error) {
+                if (!parseRefusal(error)) throw error;
+                plain = true; got = await go(upload.map(u => u.caption ? { ...u, caption: untag(u.caption) } : u));
+              }
+              if (!got) throw new Error("Telegram isn't connected.");
+              return got;
+            });
+            sent = upload.length;
+          } catch (error) {
+            // Telegram said no (a 4xx): the words come as text with a note. A network failure throws, for a retry.
+            if (!(error instanceof TelegramError) || worthRetry(error)) throw error;
+            refused = error.description;
+            after.unshift(...upload.flatMap(u => u.caption ? [u.caption] : []));
+          }
+        }
+        // A picture that couldn't be read keeps its words: its caption comes as text, before the note.
+        after.push(...pictures.flatMap((p, i) => "missing" in p && captions[i] ? [captions[i]!] : []));
+        const notes: string[] = [];
+        if (refused !== null) notes.push(botText.picturesFailed(upload.length, refused));
+        if (missing.length) notes.push(botText.picturesFailed(missing.length, missing.map(m => m.missing).join("; ")));
+        const told: string[] = [];
+        for (const n of notes) { const k = await filter(n, "plain"); if (k !== null) { after.push(escape(k)); told.push(k); } }
+        const chunks = chunk(after.filter(Boolean), TEXT_MAX);
+        for (const [i, c] of chunks.entries()) await part(`after${i}`, c, () => sendText(c));
+        let first = ids[0];
+        if (kept && asks) { await part("text", kept, () => sendText(kept, { ...quote, ...markup })); first = ids[ids.length - 1]; }
+        if (!ids.length) throw new Error("Nothing to send.");
+        s.sent = [...s.sent, { key, chatId, messageId: first }].slice(-SENT_KEPT);
+        for (const id of ids) s.threads = [...s.threads.filter(t => !(t.chatId === chatId && t.messageId === id)), { chatId, messageId: id, target }];
+        s.threads = s.threads.slice(-THREADS_KEPT);
+        await this.save();
+        return { sent: true, messageId: first, pictures: sent, ...(refused !== null || missing.length ? { fallback: true as const } : {}), ...(told.length ? { notes: told } : {}), ...(plain ? { plain: true as const } : {}) };
       }
-      if (!message) throw new Error("Telegram isn't connected.");
-      s.sent = [...s.sent, { key, chatId, messageId: message.message_id }].slice(-SENT_KEPT);
-      s.threads = [...s.threads.filter(t => !(t.chatId === chatId && t.messageId === message.message_id)), { chatId, messageId: message.message_id, target }].slice(-THREADS_KEPT);
+      const messageId = ids[0];
+      s.sent = [...s.sent, { key, chatId, messageId }].slice(-SENT_KEPT);
+      s.threads = [...s.threads.filter(t => !(t.chatId === chatId && t.messageId === messageId)), { chatId, messageId, target }].slice(-THREADS_KEPT);
       await this.save();
-      return { sent: true, messageId: message.message_id, ...(plain ? { plain: true as const } : {}) };
+      return { sent: true, messageId, ...(plain ? { plain: true as const } : {}) };
     });
   }
 
