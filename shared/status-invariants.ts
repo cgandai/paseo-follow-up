@@ -330,6 +330,19 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "a-question-never-repeats-its-title",
+    why: "2026-12-21 (invariant 1154): a short needs_you decision's title is its question, so every card drew the same words twice, the title and then the body. The body leaves out a question that only says its title again; a question with more to say keeps every word.",
+    check(w) {
+      for (const q of w.questions) {
+        const body = questionText(q.question, q.links ?? [], q.title).text;
+        const same = q.question.trim().replace(/[.!?…:;,\s]+$/u, "").replace(/\s+/g, " ").toLowerCase() === q.title.trim().replace(/[.!?…:;,\s]+$/u, "").replace(/\s+/g, " ").toLowerCase();
+        if (same && body) return `${q.id}: its body repeats its title`;
+        if (!same && body !== questionText(q.question, q.links ?? []).text) return `${q.id}: its body lost words its title doesn't say`;
+      }
+      return null;
+    },
+  },
+  {
     id: "one-question-block",
     why: "2026-12-02, the developer: \"The artifact link is also in the question and in the 'attachment'\". The question block shows a link its text names by the link's title and never again below it; every other link stays below, none is lost.",
     check(w) {

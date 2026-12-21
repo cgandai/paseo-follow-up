@@ -1,0 +1,1 @@
+- A question card no longer repeats its title as its body: a short decision reads once, then its context and options.

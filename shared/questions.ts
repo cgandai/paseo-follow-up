@@ -786,14 +786,22 @@ export function dropUnsentAnswers(w: { questions: Question[] }): string[] {
   return done;
 }
 
+/** The same words, ignoring case, spacing and a closing mark (shared/home.ts sameText reads the same way). */
+const sameWords = (a: string, b: string): boolean => {
+  const n = (x: string) => x.trim().replace(/[.!?…:;,\s]+$/u, "").replace(/\s+/g, " ").toLowerCase();
+  return !!n(a) && n(a) === n(b);
+};
+
 /**
  * A link the question's text already carries is not repeated under it, and the text shows that link's title instead
  * of the raw URL (`one-question-block`, invariant 206). 2026-12-02, the developer: "The artifact link is also in the
  * question and in the 'attachment'". A link written as Markdown keeps its own words; a bare URL with a labelled link
  * becomes `[label](url)`; links the text doesn't carry stay below it.
  */
-export function questionText<L extends { url?: string | null; label?: string | null }>(question: string, links: readonly L[]): { text: string; below: L[] } {
-  let text = question;
+export function questionText<L extends { url?: string | null; label?: string | null }>(question: string, links: readonly L[], title: string | null = null): { text: string; below: L[] } {
+  // a-question-never-repeats-its-title (invariant 1154): a question that only says its title again (a short needs_you
+  // decision, whose title is its question) has no body under the title that heads it.
+  let text = title !== null && sameWords(question, title) ? "" : question;
   const below: L[] = [];
   for (const link of links) {
     const url = link.url?.trim();

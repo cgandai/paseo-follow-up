@@ -177,7 +177,9 @@ const notSentId = (workspaceId: string, questionId: string) => `fu-not-sent-${wo
 export function QuestionBody(props: Parameters<typeof QuestionBodyBody>[0]) {
   return <LinkWorkspaceProvider workspaceId={props.workspace.id}><QuestionBodyBody {...props} /></LinkWorkspaceProvider>;
 }
-function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Date.now(), dense = false, bodyMaxHeight, openAgent, onAnswered, onDetails, onClose, inline = false, onSendReady, dictate = true, moreContext = true, dismissAt = inline ? "host" : "top", afterAsk, split = false, footSticky = false, footExtra }: {
+function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Date.now(), dense = false, bodyMaxHeight, openAgent, onAnswered, onDetails, onClose, inline = false, onSendReady, dictate = true, moreContext = true, dismissAt = inline ? "host" : "top", afterAsk, split = false, footSticky = false, footExtra, titled = true }: {
+  /** The host draws the question's title above it (every host but the card docked under a shown card): the body then leaves out a question that only says its title again (invariant 1154). */
+  titled?: boolean;
   /**
    * The new view's wide reader (client/view-r.tsx, invariant 223): two columns. The question, its context and More context on the left (they scroll
    * with the reader); the options, the field and Send on the right, sticky, so every option and Send are on the first
@@ -382,7 +384,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   // hid its mic under the click, so a pick's note could never be dictated with the mouse or Tab.
   const noteWithin = useHoverWithin();
   const [more2, setMore2] = useState(false);
-  const shown = useMemo(() => questionText(q.question, q.links ?? []), [q.question, q.links]);
+  const shown = useMemo(() => questionText(q.question, q.links ?? [], titled ? q.title : null), [q.question, q.links, q.title, titled]);
   // A disabled Send says why when hovered (desktop) or pressed (one-question-block): no hint line under the buttons.
   const sendWhy = !open || doneOnly ? null : img.blocked ? img.blocked : !answer ? other ? "Write your answer first, then Send." : "Pick an option first, then Send." : null;
   const delivery = deliveryLine(w, q, now);
@@ -435,23 +437,28 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   const askText = (words: string, top: boolean) => {
     /* Inline: the block's header carries the title, so the question reads as body text under it. */
     const question = <RichText selectable style={[inline ? text(c, compact).body : [t.body, { fontSize: dense ? 13 : 15, lineHeight: dense ? 19 : 22 }], { flex: 1, minWidth: 0 }]}>{words}</RichText>;
+    // Nothing left to say under the title (invariant 1154): only the x, where it stands at the top.
+    if (!words.trim()) return top && dismissX && dismissAt === "top" ? <View style={{ alignItems: "flex-end" }}>{dismissX}</View> : null;
     return top && dismissX && dismissAt === "top" ? <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>{question}<View style={{ marginTop: -2, marginRight: -5 }}>{dismissX}</View></View> : question;
   };
   // ask-to-run-shows-the-command: a Done card's command, after its reason (the note), verbatim with Copy and Open in
   // terminal, while it's open.
   const commandRow = open && !!q.command ? <CommandRow command={q.command} workspaceId={w.id} theme={theme} compact={compact} /> : null;
+  // The newspaper's lead is drawn above both columns, so the left column starts with the rest of the question.
+  const asked = paper ? (paper.rest ? askText(paper.rest, false) : null) : askText(shown.text, true);
+  const askedMeta = compact && !dense && !inline;
   const body = <View style={{ gap: dense ? 10 : 14 }}>
-    <View style={{ gap: 6 }}>
-      {/* The newspaper's lead is drawn above both columns, so the left column starts with the rest of the question. */}
-      {paper ? (paper.rest ? askText(paper.rest, false) : null) : askText(shown.text, true)}
+    {/* Nothing under the title (invariant 1154): no empty row, so the context starts where the question would. */}
+    {(asked || askedMeta || state) && <View style={{ gap: 6 }}>
+      {asked}
       {/* Phones: who asked and when is meta under the question, not a footnote after the buttons. */}
       {/* The foot's x comes with it (every-dismiss-can-be-seen): left in the foot, a phone drew none. */}
-      {compact && !dense && !inline && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      {askedMeta && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Text style={[t.small, { flex: 1 }]}>Asked {ago(q.askedAt, now)} by {who(w, q.askedBy)}{q.taskId && !q.options.length ? " (blocked task)" : ""}</Text>
         {dismissAt === "foot" && dismissX}
       </View>}
       {state && <StateLine state={state} theme={theme} />}
-    </View>
+    </View>}
     {afterAsk}
     {/* one-request-one-item: another plugin's item about this same ask is this card: its button, here. */}
     {open && <CardAlert workspace={w} questionId={q.id} theme={theme} compact={compact} now={now} part={carriedRow ? "notes" : "all"} />}
