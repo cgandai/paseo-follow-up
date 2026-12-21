@@ -17,12 +17,15 @@ const el = (id: number, body: Buffer) => Buffer.concat([idBytes(id), vint(body.l
 const unknown = (id: number) => Buffer.concat([idBytes(id), Buffer.from([0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff])]);
 const u = (n: number) => Buffer.from([n]);
 
-export function webmOpus(seconds: number, o: { packet?: Uint8Array; lacing?: "xiph" | "ebml" | "fixed"; head?: boolean; codec?: string; junk?: number } = {}): Buffer {
+/** `vorbis`: another audio track (number 2, Vorbis, its own CodecPrivate) before or after the Opus one. */
+export function webmOpus(seconds: number, o: { packet?: Uint8Array; lacing?: "xiph" | "ebml" | "fixed"; head?: boolean; codec?: string; junk?: number; vorbis?: "before" | "after" } = {}): Buffer {
   const packet = Buffer.from(o.packet ?? Uint8Array.of(0xf8));
   const frames = Math.round(seconds * 50);
   const opusHead = Buffer.alloc(19); opusHead.write("OpusHead", 0); opusHead[8] = 1; opusHead[9] = 1; opusHead.writeUInt16LE(312, 10); opusHead.writeUInt32LE(48_000, 12);
   const track = el(0xae, Buffer.concat([el(0xd7, u(1)), el(0x83, u(2)), el(0x86, Buffer.from(o.codec ?? "A_OPUS")), ...(o.head === false ? [] : [el(0x63a2, opusHead)]), el(0xe1, el(0x9f, u(1)))]));
-  const parts = [el(0x1a45dfa3, el(0x4282, Buffer.from("webm"))), unknown(0x18538067), el(0x1549a966, el(0x2ad7b1, Buffer.from([0x0f, 0x42, 0x40]))), el(0x1654ae6b, track)];
+  const vorbis = el(0xae, Buffer.concat([el(0xd7, u(2)), el(0x83, u(2)), el(0x86, Buffer.from("A_VORBIS")), el(0x63a2, Buffer.from([0x02, 0x1e, 0x40, 0x01, 0x76, 0x6f, 0x72, 0x62, 0x69, 0x73]))]));
+  const tracks = o.vorbis === "before" ? [vorbis, track] : o.vorbis === "after" ? [track, vorbis] : [track];
+  const parts = [el(0x1a45dfa3, el(0x4282, Buffer.from("webm"))), unknown(0x18538067), el(0x1549a966, el(0x2ad7b1, Buffer.from([0x0f, 0x42, 0x40]))), el(0x1654ae6b, Buffer.concat(tracks))];
   if (o.junk) parts.push(el(0xec, Buffer.alloc(o.junk))); // a Void element skipped by size
   for (let done = 0; done < frames;) {
     parts.push(unknown(0x1f43b675), el(0xe7, u(0)));

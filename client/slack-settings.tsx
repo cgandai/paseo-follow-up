@@ -49,7 +49,7 @@ export function SlackSettings({ theme, compact }: { theme: Theme; compact: boole
     queryFn: () => read({}),
     refetchInterval: q => {
       const s = q.state.data as SlackStatus | undefined;
-      if (s?.transport.state === "backoff") return POLL_MS;
+      if (s?.transport.state === "backoff" || (s?.connected && s.aacVoice === null)) return POLL_MS;
       return askedAt !== null && !s?.connected && Date.now() - askedAt < ASK_POLL_MS ? POLL_MS : false;
     },
   });

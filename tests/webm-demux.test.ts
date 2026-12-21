@@ -46,3 +46,12 @@ test("webm: a clip transcribes through the same engine path as a Telegram voice 
   assert.equal(result.seconds, 30);
   await assert.rejects(transcribeVoice(pieces(oggOpus(2)), { pool, engine, sleep: async () => {}, format: "webm" }), UnreadableVoice);
 });
+
+// CR #1114: only the followed Opus track's CodecPrivate is read; another codec's (Vorbis) never breaks the clip.
+test("webm: a Vorbis track before or after the Opus one is skipped, CodecPrivate and all", () => {
+  for (const vorbis of ["before", "after"] as const) {
+    const { out, head } = packets(webmOpus(2, { vorbis }), 77);
+    assert.equal(out.length, 100, vorbis);
+    assert.equal(head?.preSkip, 312, `${vorbis}: the Opus track's own OpusHead`);
+  }
+});

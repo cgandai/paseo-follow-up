@@ -2150,11 +2150,17 @@ export default function contribute(server: PluginServerContext) {
   const slackChannel = (): Promise<import("./server/slack").SlackChannel> => slackMade ??= import("./server/slack").then(({ SlackChannel }) => slackKept = new SlackChannel({
     directory: join(directory, "slack"), secretsDirectory: join(paseoHome, "secrets"), log: telegramLog,
     onMessage: async m => (await slackInbound()).message(m), onPress: async p => (await slackInbound()).press(p),
-    ffmpeg: async () => (await slackFfmpeg()).available(),
+    ffmpeg: () => slackFfmpegReady(),
   }));
   // Voice clips (docs/channels.md#slack-voice): ffmpeg for AAC, checked on first need and kept; a decoder pool of the line's own.
   let slackFfmpegMade: Promise<import("./server/slack-voice").Ffmpeg> | null = null;
   const slackFfmpeg = () => slackFfmpegMade ??= import("./server/slack-voice").then(({ ffmpegRunner }) => ffmpegRunner({ bin: process.env.FOLLOW_UP_FFMPEG_BIN || "ffmpeg" }));
+  // What a status reply says about ffmpeg: never waits on the check (null until it settles; Settings asks again).
+  let slackFfmpegKnown: boolean | null = null, slackFfmpegAsked = false;
+  const slackFfmpegReady = (): boolean | null => {
+    if (!slackFfmpegAsked) { slackFfmpegAsked = true; void slackFfmpeg().then(f => f.available()).then(ok => { slackFfmpegKnown = ok; }, () => { slackFfmpegKnown = false; }); }
+    return slackFfmpegKnown;
+  };
   let slackVoicePool: import("./server/telegram-voice").DecoderPool | null = null;
   /** The line, already built (behind its switch): what the line's own parts use, never a way to build it. */
   const slackBuilt = () => { if (!slackKept) throw new Error("The Slack line isn't on."); return slackKept; };
@@ -2176,10 +2182,10 @@ export default function contribute(server: PluginServerContext) {
       withApi: fn => line.withApi(fn),
       filter: text => line.outgoing(text),
       // Only the developer's clips reach here (the one-user rule runs in SlackChannel.handle, before onMessage).
-      transcribe: async clip => {
+      transcribe: async (clip, signal) => {
         const [{ transcribeClip, CLIP_MAX_BYTES }, voice] = await Promise.all([import("./server/slack-voice"), import("./server/telegram-voice")]);
         const pool = slackVoicePool ??= new voice.DecoderPool();
-        return transcribeClip(line.download(clip, CLIP_MAX_BYTES), { pool, engine: voice.engineTranscriber(engineLink, "follow-up-slack"), ffmpeg: await slackFfmpeg(), directory: join(directory, "slack") });
+        return transcribeClip(line.download(clip, CLIP_MAX_BYTES, signal), { pool, engine: voice.engineTranscriber(engineLink, "follow-up-slack"), ffmpeg: await slackFfmpeg(), directory: join(directory, "slack") });
       },
       deliver: async (target, text, key) => {
         let agentId: string;

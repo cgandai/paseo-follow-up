@@ -44,8 +44,13 @@ export type SlackInboundOptions = {
     claims: (dm: string, threadTs: string | null, text: string) => Promise<boolean>;
     typed: (dm: string, threadTs: string | null, text: string) => Promise<string | null>;
   };
-  /** A voice clip to text (download + server/slack-voice.ts); absent, a clip gets the text-only line. */
-  transcribe?: (clip: SlackClip) => Promise<VoiceResult>;
+  /**
+   * A voice clip to text (download + server/slack-voice.ts); absent, a clip gets the text-only line. `signal` aborts when
+   * the clip runs past `transcribeMs` (the download stops; the clip has failed by then).
+   */
+  transcribe?: (clip: SlackClip, signal: AbortSignal) => Promise<VoiceResult>;
+  /** How long one clip may take end to end before it fails and batching goes on (TRANSCRIBE_MAX_MS). */
+  transcribeMs?: number;
   write?: (path: string, text: string) => Promise<void>;
   quietMs?: number;
   firstMs?: number;
@@ -74,6 +79,8 @@ export type SlackButton = { text: string; data: string };
 
 export const QUIET_MS = 30_000;
 export const FIRST_MS = 3_000;
+/** One clip end to end (download, decode, the engine): past this it fails, so a stuck engine never holds the batches. */
+export const TRANSCRIBE_MAX_MS = 10 * 60_000;
 const SEEN_KEPT = 1000, DELIVERED_KEPT = 200, THREADS_KEPT = 500, SENT_KEPT = 500;
 const ASSISTANT: ChannelTarget = { kind: "assistant" };
 const sameTarget = (a: ChannelTarget, b: ChannelTarget) => a.kind === b.kind && (a.kind === "assistant" || a.agentId === (b as { agentId: string }).agentId);
@@ -115,6 +122,8 @@ export class SlackInbound {
   private reading: Promise<State> | null = null;
   /** Decision answers running in this process: a duplicate envelope meanwhile is still a duplicate. */
   private readonly running = new Set<string>();
+  /** Clips transcribing in this process: each saved clip still transcribing has one here, or gets one on load. */
+  private readonly clipping = new Set<string>();
   private lock: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -125,17 +134,19 @@ export class SlackInbound {
   private readonly quietMs: number;
   private readonly firstMs: number;
   private readonly retryMs: number;
+  private readonly transcribeMs: number;
   constructor(private readonly o: SlackInboundOptions) {
     this.now = o.now ?? Date.now;
     this.quietMs = o.quietMs ?? QUIET_MS;
     this.firstMs = Math.min(o.firstMs ?? FIRST_MS, this.quietMs);
     this.retryMs = o.retryMs ?? 5_000;
+    this.transcribeMs = o.transcribeMs ?? TRANSCRIBE_MAX_MS;
   }
 
   /** Resume after a start: frozen batches go again, collected ones wait out their quiet. */
   async start(): Promise<void> {
     const s = await this.read();
-    for (const item of s.items) if (item.transcribing) void this.transcribeItem(item.key);
+    for (const item of s.items) if (item.transcribing) this.clip(item.key);
     if (s.batches.length) void this.flush(false); else this.schedule();
   }
 
@@ -180,7 +191,7 @@ export class SlackInbound {
       return;
     }
     if (fresh.kind === "unsupported") { if (m.files) await this.post(m.dm, slackText.textOnly, fresh.root); return; }
-    if (fresh.kind === "clip") void this.transcribeItem(m.key);
+    if (fresh.kind === "clip") this.clip(m.key);
     this.schedule();
   }
 
@@ -261,31 +272,59 @@ export class SlackInbound {
     await this.o.withApi(api => api.update({ channel: dm, ts, text: kept, blocks: messageBlocks(kept) }));
   }
 
+  /** Start a clip's transcription unless one already runs here. It never rejects: a failure is logged, not lost. */
+  private clip(key: string): void {
+    if (this.stopped || !this.o.transcribe || this.clipping.has(key)) return;
+    this.clipping.add(key);
+    void this.transcribeItem(key)
+      .catch(error => this.o.log?.(`slack: a clip's transcription stopped: ${String((error as Error)?.message ?? error).slice(0, 200)}`))
+      .finally(() => this.clipping.delete(key));
+  }
+
   /**
    * A clip to text, then into its batch; the batch waits while any clip in it is transcribing. A clip that can't be read
-   * leaves the batch with one line in its thread saying why (no ffmpeg, no files:read scope, a bad file).
+   * leaves the batch with one line in its thread saying why (no ffmpeg, no files:read scope, a bad file, too slow). The
+   * whole run is bounded by `transcribeMs`, and settling it is saved with retries, so a clip never holds the batches.
    */
   private async transcribeItem(key: string): Promise<void> {
     const item = (await this.read()).items.find(i => i.key === key);
     if (!item?.transcribing || !this.o.transcribe) return;
     let result: VoiceResult | null = null, why: string | null = null;
-    try { result = await this.o.transcribe(item.transcribing); } catch (error) {
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const minutes = Math.max(1, Math.round(this.transcribeMs / 60_000));
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { abort.abort(); reject(new UnreadableVoice(`it took longer than ${minutes} min`)); }, this.transcribeMs);
+      (timer as { unref?: () => void }).unref?.();
+    });
+    try { result = await Promise.race([this.o.transcribe(item.transcribing, abort.signal), deadline]); } catch (error) {
       const message = String((error as Error)?.message ?? error);
       why = error instanceof NeedsFfmpeg ? slackText.clipNeedsFfmpeg : error instanceof MissingFilesScope ? slackText.clipNeedsScope
         : error instanceof UnreadableVoice ? slackText.clipUnreadable(/\((.*)\)\.$/.exec(message)?.[1] ?? message) : slackText.clipFailed(message);
       this.o.log?.(`slack: a clip couldn't be transcribed: ${message.slice(0, 200)}`);
+    } finally { clearTimeout(timer); abort.abort(); }
+    for (let attempt = 1; !this.stopped; attempt++) {
+      try {
+        const notice = await this.locked(async () => {
+          const s = await this.current();
+          const at = s.items.findIndex(i => i.key === key);
+          if (at < 0) return null;
+          const mine = s.items[at];
+          if (result && result.text) { s.items[at] = { ...mine, text: result.text, seconds: result.seconds, transcribing: undefined }; }
+          else { s.items.splice(at, 1); why ??= slackText.clipUnreadable("no words in it"); }
+          await this.save();
+          // Only to the member the clip came from, in its own DM and thread, while they're still the line's member on this
+          // app: after a change of member (current() forgets the DM) or of app, the notice goes nowhere.
+          return why && mine.dm && s.dm === mine.dm && (mine.app ?? null) === (s.app ?? null) ? { dm: mine.dm, root: mine.root } : null;
+        });
+        if (notice) await this.post(notice.dm, why!, notice.root);
+        break;
+      } catch (error) {
+        // Not saved: the result is kept here and saving goes again, so the saved clip never waits on nothing.
+        this.o.log?.(`slack: a transcribed clip couldn't be saved yet: ${String((error as Error)?.message ?? error).slice(0, 200)}`);
+        await new Promise<void>(resolve => { const t = setTimeout(resolve, backoffMs(attempt, { min: this.retryMs, max: 60_000 })); (t as { unref?: () => void }).unref?.(); });
+      }
     }
-    if (this.stopped) return;
-    const dm = await this.locked(async () => {
-      const s = await this.read();
-      const at = s.items.findIndex(i => i.key === key);
-      if (at < 0) return null;
-      if (result && result.text) { s.items[at] = { ...s.items[at], text: result.text, seconds: result.seconds, transcribing: undefined }; }
-      else { s.items.splice(at, 1); why ??= slackText.clipUnreadable("no words in it"); }
-      await this.save();
-      return s.dm;
-    });
-    if (why && dm) await this.post(dm, why, item.root);
     this.schedule(0);
   }
 
@@ -401,7 +440,11 @@ export class SlackInbound {
       const s = JSON.parse(await readFile(join(this.o.directory, "inbound.json"), "utf8")) as State;
       if (s?.version === 1 && Array.isArray(s.items)) loaded = { ...EMPTY(), ...s };
     } catch { /* none yet */ }
-    return this.state ??= loaded;
+    if (this.state) return this.state;
+    this.state = loaded;
+    // A clip saved as transcribing with nothing running here (a restart, a reload after a failed save) starts again.
+    for (const item of loaded.items) if (item.transcribing) queueMicrotask(() => this.clip(item.key));
+    return loaded;
   }
   /** The state for this app: another app's (or workspace's) ts, threads and keys mean nothing here. */
   private async current(): Promise<State> {

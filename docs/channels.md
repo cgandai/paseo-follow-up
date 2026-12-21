@@ -439,19 +439,28 @@ waits while it transcribes). The clip goes to text through the same dictation en
 
 - **Only the developer's clips.** The one-user rule runs in `SlackChannel.handle` before anything else
   (invariant 1110.2): a stranger's file is never downloaded, decoded or handed on.
-- **The download** (`SlackChannel.download`) uses the bot token, only from `files.slack.com` (or the API's own host,
-  for the local fake). It is capped at 20 MB, checked against the size Slack declares (a larger clip is never
-  requested) and again while it streams.
+- **The download** (`SlackChannel.download`) uses the bot token, only over HTTPS from `files.slack.com` (plain HTTP
+  only to the local fake, a loopback API host), and its errors never carry the token. It is capped at 20 MB, checked
+  against the size Slack declares (a larger clip is never requested) and again while it streams. A clip that stops early
+  (no ffmpeg, not audio) closes its download at once.
 - **The container is read from the first bytes**, never from Slack's mimetype. WebM/Opus (a browser's recorder) is
   demuxed in process (`server/webm-demux.ts`) and decoded by the `opus-decoder` Follow-up already ships. MP4/AAC
   (Slack's phone apps, and the copy Slack serves of a clip) goes through **ffmpeg from the host's PATH**: no AAC decoder
   ships with Follow-up, since every one on npm is GPL or LGPL. ffmpeg is checked once, on the first AAC clip or the
   first status read while the line is on, and the answer is kept. It runs with an argument array (never a shell) on a
-  0600 temp copy that is removed after, and a run past 120 s is killed. Ogg/Opus goes as a Telegram note does.
+  0600 temp copy that is removed after (a failing write, such as a full disk, fails the clip), and a run past 120 s is
+  killed. Ogg/Opus goes as a Telegram note does. WebM with another audio track (Vorbis) follows its first Opus track;
+  only that track's CodecPrivate is read.
+- **A clip never holds the batches.** Its whole run (download, decode, the engine) is bounded at 10 minutes
+  (`TRANSCRIBE_MAX_MS`): past that its download is aborted and it fails like an unreadable clip. Settling it is saved
+  with retries, and a clip saved as transcribing with nothing running (a restart, a failed save) starts again when the
+  state loads.
 - **What the developer sees.** A clip that can't be transcribed gets one line in its thread: AAC with no ffmpeg ("AAC
-  clips need ffmpeg on the host"), no `files:read` scope, or a damaged or empty file. `slack_status` reports `aacVoice`
-  (ready, or needs ffmpeg) once connected, and Settings shows a warning only when ffmpeg is missing, so it shows before
-  the first clip fails.
+  clips need ffmpeg on the host"), no `files:read` scope, a damaged or empty file, or too slow. The line goes only to
+  the member the clip came from, in their DM, while they're still the line's member on that app. `slack_status` reports
+  `aacVoice` (ready, or needs ffmpeg) once connected, null while the check runs: a status reply never waits on it, and
+  Settings asks again until it's known. Settings shows a warning only when ffmpeg is missing, so it shows before the
+  first clip fails.
   `FOLLOW_UP_FFMPEG_BIN` points at another ffmpeg.
 
 ### Tests

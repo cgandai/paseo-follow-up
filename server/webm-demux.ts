@@ -24,7 +24,8 @@ const LEAVES = new Set([TRACK_NUMBER, TRACK_TYPE, CODEC_ID, CODEC_PRIVATE, CHANN
 /** A block or header larger than this isn't a voice clip's (an Opus packet is a few KB). */
 const MAX_LEAF = 1024 * 1024;
 
-type Track = { number: number | null; type: number | null; codec: string | null; head: OpusHead | null; channels: number | null };
+/** `priv` is the track's CodecPrivate as it came: read as an OpusHead only once this is the Opus track followed. */
+type Track = { number: number | null; type: number | null; codec: string | null; priv: Uint8Array | null; channels: number | null };
 
 export class WebmOpusDemuxer {
   private buffer: Uint8Array = new Uint8Array(0);
@@ -53,7 +54,7 @@ export class WebmOpusDemuxer {
         this.started = true;
       }
       if (CONTAINERS.has(id.value)) {
-        if (id.value === TRACK_ENTRY) this.endTrack(), this.track = { number: null, type: null, codec: null, head: null, channels: null };
+        if (id.value === TRACK_ENTRY) this.endTrack(), this.track = { number: null, type: null, codec: null, priv: null, channels: null };
         if (id.value === CLUSTER) this.endTrack();
         this.buffer = b.subarray(at);
         continue;
@@ -88,7 +89,7 @@ export class WebmOpusDemuxer {
     else if (id === TRACK_TYPE) t.type = uint(body);
     else if (id === CODEC_ID) t.codec = new TextDecoder().decode(body).replace(/\0+$/, "");
     else if (id === CHANNELS) t.channels = uint(body);
-    else if (id === CODEC_PRIVATE) t.head = opusHead(body);
+    else if (id === CODEC_PRIVATE) t.priv = body.slice(); // another codec's (Vorbis) is never parsed
   }
 
   /** A track entry is complete when the next one or the first cluster starts. */
@@ -97,7 +98,7 @@ export class WebmOpusDemuxer {
     this.track = null;
     if (!t || this.audio !== null || t.codec !== "A_OPUS" || (t.type !== null && t.type !== 2) || t.number === null) return;
     this.audio = t.number;
-    this.head = t.head ?? { channels: t.channels ?? 1, preSkip: 0, inputRate: 48_000, mappingFamily: 0 };
+    this.head = t.priv ? opusHead(t.priv) : { channels: t.channels ?? 1, preSkip: 0, inputRate: 48_000, mappingFamily: 0 };
   }
 
   private *block(body: Uint8Array): Generator<Uint8Array> {

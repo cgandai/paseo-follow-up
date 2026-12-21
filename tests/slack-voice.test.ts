@@ -6,12 +6,13 @@ import assert from "node:assert/strict";
 import { spawn as nodeSpawn } from "node:child_process";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { SlackChannel, clipOf, MissingFilesScope, type SlackMessage } from "../server/slack";
 import { SlackInbound } from "../server/slack-inbound";
 import { slackApi } from "../server/slack-api";
 import { slackText } from "../server/slack-text";
-import { ffmpegRunner, NeedsFfmpeg, transcribeClip, type Ffmpeg } from "../server/slack-voice";
+import { ffmpegRunner, NeedsFfmpeg, transcribeClip, writeCapped, type Ffmpeg } from "../server/slack-voice";
 import { DecoderPool, UnreadableVoice } from "../server/telegram-voice";
 import { FAKE_DEVELOPER, dmEvent, fakeSlack, type FakeSlack } from "./support/fake-slack";
 import { fakeEngine } from "./support/fake-dictation";
@@ -141,4 +142,149 @@ test("slack voice: a clip becomes a voice item in its batch; one that can't be r
     assert.equal(fake.posts().at(-1)!.body.text, line);
   }
   assert.equal(delivered.length, 1, "an unreadable clip delivers nothing");
+});
+
+// CR #1114: the bot token goes over HTTPS only (plain HTTP just to a loopback fake), and never into an error.
+test("slack voice: a clip link over plain HTTP is refused even on Slack's own host, and a download error never carries the token", async t => {
+  const dir = await tempDir(t as never, "slack-https-");
+  let asked = 0;
+  const real = new SlackChannel({ directory: join(dir, "slack"), secretsDirectory: join(dir, "secrets"), base: "https://slack.com/api", fetch: (async () => { asked++; return new Response("x"); }) as never });
+  t.after(() => real.stop());
+  const drain = async (it: AsyncIterable<Uint8Array>) => { for await (const _ of it) { /* read */ } };
+  for (const url of ["http://slack.com/files-pri/T0ACME001-F1/clip.webm", "http://files.slack.com/files-pri/T0ACME001-F1/clip.webm"]) {
+    await assert.rejects(drain(real.download({ id: "F1", url, size: 10, mimetype: "audio/webm" }, 100_000)), /isn't Slack's/, url);
+  }
+  const plain = new SlackChannel({ directory: join(dir, "plain"), secretsDirectory: join(dir, "secrets"), base: "http://slack.example/api", fetch: (async () => { asked++; return new Response("x"); }) as never });
+  t.after(() => plain.stop());
+  await assert.rejects(drain(plain.download({ id: "F1", url: "http://slack.example/files/F1", size: 10, mimetype: "audio/webm" }, 100_000)), /isn't Slack's/, "an http base off loopback is no fake");
+  assert.equal(asked, 0, "nothing is requested");
+  const fake = await fakeSlack(); t.after(() => fake.close());
+  const { dir: line } = await connected(t, fake, []);
+  const leaky = new SlackChannel({ directory: join(line, "slack"), secretsDirectory: join(line, "secrets"), base: fake.base, fetch: (async () => { throw new Error(`socket hang up with Bearer ${fake.botToken}`); }) as never });
+  t.after(() => leaky.stop());
+  const error = await drain(leaky.download({ id: "F2", url: fake.file("F2", webmOpus(1)), size: 10, mimetype: "audio/webm" }, 100_000)).then(() => null, (e: Error) => e);
+  assert.ok(error, "the download fails");
+  assert.ok(!String(error!.message).includes(fake.botToken) && !String(error!.stack).includes(fake.botToken), "the token is cut out");
+});
+
+test("slack voice: a clip that stops early (no ffmpeg, not audio) closes its download at once", async t => {
+  const dir = await tempDir(t as never, "slack-close-");
+  const pool = new DecoderPool(); t.after(() => pool.close?.());
+  const missing: Ffmpeg = { available: async () => false, decode: () => { throw new Error("never"); } };
+  for (const bytes of [mp4(), Buffer.from("not audio at all, just words")]) {
+    let closed = false;
+    async function* download() { try { yield bytes.subarray(0, 12); yield bytes.subarray(12); yield bytes.subarray(0, 4); } finally { closed = true; } }
+    await assert.rejects(transcribeClip(download(), { pool, engine: fakeEngine(), ffmpeg: missing, directory: dir }));
+    assert.ok(closed, "the download's cleanup ran");
+  }
+});
+
+test("slack voice: a write that fails while waiting for a drain rejects (no hang, no unhandled rejection)", async t => {
+  const dir = await tempDir(t as never, "slack-write-");
+  const failing = () => new Writable({ highWaterMark: 4, write(_chunk: unknown, _enc: string, done: (e?: Error) => void) { setImmediate(() => done(Object.assign(new Error("file too large"), { code: "EFBIG" }))); } });
+  async function* bytes() { for (let i = 0; i < 4; i++) yield new Uint8Array(1024); }
+  const hung = new Promise<string>(resolve => { const timer = setTimeout(() => resolve("hung"), 2_000); timer.unref(); });
+  const outcome = await Promise.race([writeCapped(bytes(), join(dir, "clip.mp4"), 1_000_000, failing).then(() => "wrote", (e: Error) => e.message), hung]);
+  assert.equal(outcome, "file too large");
+});
+
+test("slack voice: a status reply never waits on the ffmpeg check (unknown reads as null)", async t => {
+  const fake = await fakeSlack(); t.after(() => fake.close());
+  const { dir } = await connected(t, fake, []);
+  let known: boolean | null = null;
+  const line = new SlackChannel({ directory: join(dir, "slack"), secretsDirectory: join(dir, "secrets"), base: fake.base, ffmpeg: () => known });
+  t.after(() => line.stop());
+  assert.equal((await line.status()).aacVoice, null, "still checking");
+  known = false;
+  assert.equal((await line.status()).aacVoice, "needs-ffmpeg");
+  known = true;
+  assert.equal((await line.status()).aacVoice, "ready");
+});
+
+// CR #1114: a clip never holds the batches: its whole run is bounded, and settling it is saved with retries.
+const clipMsg = (ts: string, dm = "D0ACMEDM01", user = FAKE_DEVELOPER): SlackMessage => ({ channel: "slack", key: `ev:${ts}`, dm, ts, threadTs: null, user, text: "", at: Date.now(), files: true, clip: clipOf([clipFile("F1", "http://127.0.0.1:1/api/files/F1", 10)]) });
+const textMsg = (ts: string, text: string, dm = "D0ACMEDM01", user = FAKE_DEVELOPER): SlackMessage => ({ ...clipMsg(ts, dm, user), files: false, clip: null, text });
+
+test("slack voice: a clip whose engine never answers fails at its deadline, aborts its download, and the batch goes on", async t => {
+  const fake = await fakeSlack(); t.after(() => fake.close());
+  const dir = await tempDir(t as never, "slack-in-");
+  const api = slackApi({ token: fake.botToken, base: fake.base });
+  const delivered: string[] = [];
+  let aborted = false;
+  const inbound = new SlackInbound({
+    directory: join(dir, "slack"), app: async () => "appkey1", withApi: fn => fn(api), quietMs: 50, firstMs: 10, transcribeMs: 150,
+    deliver: async (_t, text) => { delivered.push(text); },
+    transcribe: (_clip, signal) => new Promise(() => { signal.addEventListener("abort", () => { aborted = true; }); }),
+  });
+  t.after(() => inbound.stop());
+  await inbound.message(clipMsg("1700000300.000100"));
+  await inbound.message(textMsg("1700000300.000200", "and the release notes"));
+  await until(() => delivered.length === 1, "the text after the stuck clip");
+  assert.match(delivered[0], /and the release notes/);
+  assert.ok(aborted, "the clip's signal aborted");
+  assert.match(String(fake.posts().at(-1)!.body.text), /took longer than/);
+});
+
+test("slack voice: a transcribed clip whose save fails is saved again, and its batch is delivered", async t => {
+  const fake = await fakeSlack(); t.after(() => fake.close());
+  const dir = await tempDir(t as never, "slack-in-");
+  const api = slackApi({ token: fake.botToken, base: fake.base });
+  const delivered: string[] = [];
+  let release!: () => void; const ready = new Promise<void>(r => { release = r; });
+  let failNext = false;
+  const inbound = new SlackInbound({
+    directory: join(dir, "slack"), app: async () => "appkey1", withApi: fn => fn(api), quietMs: 50, firstMs: 10, retryMs: 20,
+    deliver: async (_t, text) => { delivered.push(text); },
+    write: async (path, text) => { if (failNext && !text.includes('"transcribing"')) { failNext = false; throw new Error("disk full"); } await writeFile(path, text); },
+    transcribe: async () => { await ready; return { text: "deploy the acme widget", seconds: 3, parts: 1 }; },
+  });
+  t.after(() => inbound.stop());
+  await mkdir(join(dir, "slack"), { recursive: true });
+  await inbound.message(clipMsg("1700000400.000100"));
+  failNext = true; release();
+  await until(() => delivered.length === 1, "the clip's batch after a failed save");
+  assert.match(delivered[0], /deploy the acme widget/);
+});
+
+test("slack voice: a clip saved as transcribing starts again on load, so it never holds the batches", async t => {
+  const dir = await tempDir(t as never, "slack-in-");
+  const fake = await fakeSlack(); t.after(() => fake.close());
+  const api = slackApi({ token: fake.botToken, base: fake.base });
+  const make = (transcribe: () => Promise<{ text: string; seconds: number; parts: number }>, delivered: string[]) => new SlackInbound({
+    directory: join(dir, "slack"), app: async () => "appkey1", withApi: fn => fn(api), quietMs: 50, firstMs: 10,
+    deliver: async (_t, text) => { delivered.push(text); }, transcribe,
+  });
+  const first = make(() => new Promise(() => {}), []);
+  await first.message(clipMsg("1700000500.000100"));
+  first.stop();
+  const delivered: string[] = [];
+  const second = make(async () => ({ text: "rotate the acme keys", seconds: 2, parts: 1 }), delivered);
+  t.after(() => second.stop());
+  await second.message(textMsg("1700000500.000200", "after that")); // loads the saved clip, never calls start()
+  await until(() => delivered.length === 1, "both, in one batch");
+  assert.match(delivered[0], /rotate the acme keys/);
+  assert.match(delivered[0], /after that/);
+});
+
+test("slack voice: a late clip notice goes nowhere once the member changed (never to the one before, never in another's DM)", async t => {
+  const fake = await fakeSlack(); t.after(() => fake.close());
+  const dir = await tempDir(t as never, "slack-in-");
+  const api = slackApi({ token: fake.botToken, base: fake.base });
+  let member = FAKE_DEVELOPER;
+  const delivered: string[] = [];
+  let fail!: () => void; const failed = new Promise<void>((_, reject) => { fail = () => reject(new UnreadableVoice("no audio in it")); });
+  failed.catch(() => undefined);
+  const inbound = new SlackInbound({
+    directory: join(dir, "slack"), app: async () => "appkey1", member: async () => member, withApi: fn => fn(api), quietMs: 50, firstMs: 10,
+    deliver: async (_t, text) => { delivered.push(text); }, transcribe: () => failed as never,
+  });
+  t.after(() => inbound.stop());
+  await inbound.message(clipMsg("1700000600.000100"));
+  member = "U0OTHER0042";
+  await inbound.message(textMsg("1700000600.000200", "hello from the new member", "D0OTHERDM2", member));
+  fail();
+  // The new member's text goes once the clip has settled (its notice, if any, is sent before the batch is scheduled).
+  await until(() => delivered.length === 1, "the clip settled and the new member's text went");
+  assert.match(delivered[0], /hello from the new member/);
+  assert.equal(fake.posts().length, 0, "no notice to the member before, nor in the new member's DM");
 });

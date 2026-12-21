@@ -26,6 +26,8 @@ export const APP_TOKEN_FILE = "app-token";
 export const BOT_TOKEN_FILE = "bot-token";
 const LINE_FILE = "line.json";
 const JOURNAL_FILE = "inbox.json";
+/** The local fake Slack's host (tests): the one place a clip may come over plain HTTP. */
+const LOOPBACK = /^(127\.0\.0\.1|localhost|\[::1\])$/;
 
 type Line = {
   version: 1;
@@ -67,8 +69,8 @@ export type SlackChannelOptions = {
   open?: (url: string) => SocketLike;
   onMessage?: (message: SlackMessage) => Promise<void>;
   onPress?: (press: SlackPress) => Promise<void>;
-  /** Whether ffmpeg runs on this host (AAC clips), asked on the first status read and then kept. */
-  ffmpeg?: () => Promise<boolean>;
+  /** Whether ffmpeg runs on this host (AAC clips), or null while unknown: it returns at once and starts the one check. */
+  ffmpeg?: () => boolean | null;
   log?: (line: string) => void;
   now?: () => number;
   socket?: { backoff?: { min: number; max: number }; helloMs?: number };
@@ -120,18 +122,24 @@ export class SlackChannel {
    * local fake), at most `max` bytes by its declared size and again while it streams. Only the developer's clips get
    * here (the one-user rule runs in handle, before onMessage).
    */
-  async *download(clip: SlackClip, max: number): AsyncGenerator<Uint8Array> {
+  async *download(clip: SlackClip, max: number, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
     if (clip.size > max) throw new UnreadableVoice(`larger than ${Math.round(max / 1024 / 1024)} MB`);
     const url = new URL(clip.url);
     const apiHost = new URL(this.o.base ?? process.env.FOLLOW_UP_SLACK_API ?? SLACK_API).host;
-    if (url.protocol !== "https:" && url.host !== apiHost) throw new Error("A clip link that isn't Slack's: not downloaded.");
+    // The bot token goes only over HTTPS to Slack's file host. Plain HTTP only to the local fake (a loopback API base).
+    const fake = url.protocol === "http:" && url.host === apiHost && LOOPBACK.test(url.hostname);
+    if (url.protocol !== "https:" && !fake) throw new Error("A clip link that isn't Slack's: not downloaded.");
     if (url.host !== "files.slack.com" && url.host !== apiHost) throw new Error("A clip link that isn't Slack's: not downloaded.");
     const bot = await this.botToken();
     if (!bot) throw new Error("Slack isn't connected.");
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 120_000);
+    const stop = () => abort.abort();
+    signal?.addEventListener("abort", stop, { once: true });
     try {
-    const res = await (this.o.fetch ?? fetch)(url, { headers: { authorization: `Bearer ${bot}` }, redirect: "follow", signal: abort.signal });
+    const res = await (this.o.fetch ?? fetch)(url, { headers: { authorization: `Bearer ${bot}` }, redirect: "follow", signal: abort.signal }).catch((error: unknown) => {
+      throw new Error(`Slack didn't serve the clip: ${redactAll(errorText(error), [bot]).slice(0, 200)}`);
+    });
     // Without files:read Slack answers with its sign-in page, not the file.
     if (res.status === 401 || res.status === 403 || (res.headers.get("content-type") ?? "").startsWith("text/html")) { await res.body?.cancel(); throw new MissingFilesScope(); }
     if (!res.ok || !res.body) { await res.body?.cancel(); throw new Error(`Slack didn't serve the clip (HTTP ${res.status}).`); }
@@ -142,7 +150,10 @@ export class SlackChannel {
       if (total > max) throw new UnreadableVoice(`larger than ${Math.round(max / 1024 / 1024)} MB`);
       yield piece;
     }
-    } finally { clearTimeout(timer); abort.abort(); }
+    } catch (error) {
+      if (error instanceof Error) { error.message = redactAll(error.message, [bot]); if (error.stack) error.stack = redactAll(error.stack, [bot]); }
+      throw error;
+    } finally { clearTimeout(timer); signal?.removeEventListener("abort", stop); abort.abort(); }
   }
 
   /** The connected app's key (the inbound state is per app), or null. */
@@ -161,7 +172,7 @@ export class SlackChannel {
     return {
       connected, team: connected ? l.team : null, app: connected ? l.app : null, user: l.user,
       dmLink: connected ? slackDmLink(l.team?.id, l.app) : null, dropped: l.dropped.count,
-      aacVoice: connected && this.o.ffmpeg ? (await this.o.ffmpeg().catch(() => false)) ? "ready" : "needs-ffmpeg" : null,
+      aacVoice: aacVoice(connected ? this.o.ffmpeg?.() ?? null : null),
       setup: !connected || transport.state === "unauthorized" ? { manifest: slackManifest(), ask: slackConnectAsk } : null,
       // The reason as the plain-words key Settings says (slackBackoffReason), or null: Slack's own words stay in lastError.
       transport: connected ? { ...transport, reason: slackBackoffReason(transport.reason) } : { ...TRANSPORT_OFF, state: "off" },
@@ -292,4 +303,6 @@ export class SlackChannel {
 }
 
 const memberHelp = "That isn't a Slack member id (U or W, then letters and digits). In Slack: your profile, the menu, Copy member ID.";
+/** Never waits on the ffmpeg check (a status reply is fast): unknown reads as null until it settles. */
+const aacVoice = (ready: boolean | null): SlackStatus["aacVoice"] => ready === null ? null : ready ? "ready" : "needs-ffmpeg";
 const errorText = (error: unknown) => error instanceof SlackError ? error.code : String((error as Error)?.message ?? error);

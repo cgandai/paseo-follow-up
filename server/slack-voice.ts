@@ -13,9 +13,11 @@
  * Only the line's one member's clips get here: the one-user rule runs before anything is downloaded (invariant 1110.2).
  */
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
+import type { Writable } from "node:stream";
 import { ChunkCutter, floatToPcm16, pcm16ToFloat, SAMPLE_RATE } from "./dictation-audio";
 import { engineText, transcribeVoice, UnreadableVoice, type DecoderPool, type Transcriber, type VoiceResult } from "./telegram-voice";
 import { looksLikeWebm } from "./webm-demux";
@@ -105,8 +107,13 @@ export type ClipDeps = { pool: DecoderPool; engine: Transcriber; ffmpeg: Ffmpeg;
 
 /** One clip's bytes (as they download) to text, by what its first bytes say it is. */
 export async function transcribeClip(bytes: AsyncIterable<Uint8Array>, deps: ClipDeps): Promise<VoiceResult> {
-  const max = deps.maxBytes ?? CLIP_MAX_BYTES;
   const it = bytes[Symbol.asyncIterator]();
+  // However it ends (no ffmpeg, a format it can't read, a bad file), the download is closed now, not at its deadline.
+  try { return await readClip(it, deps); } finally { await it.return?.()?.catch(() => undefined); }
+}
+
+async function readClip(it: AsyncIterator<Uint8Array>, deps: ClipDeps): Promise<VoiceResult> {
+  const max = deps.maxBytes ?? CLIP_MAX_BYTES;
   const first: Uint8Array[] = [];
   let have = 0, done = false;
   while (have < 12) {
@@ -138,16 +145,21 @@ export async function transcribeClip(bytes: AsyncIterable<Uint8Array>, deps: Cli
   throw new UnreadableVoice("not an audio clip Follow-up can read (WebM, MP4 or Ogg)");
 }
 
-async function writeCapped(bytes: AsyncIterable<Uint8Array>, file: string, max: number): Promise<void> {
-  const out = createWriteStream(file, { mode: 0o600 });
-  const closed = new Promise<void>((resolve, reject) => { out.on("close", resolve); out.on("error", reject); });
+/** The clip to a capped file. A failing write (disk full, a size limit) rejects: it never waits for a drain that won't come. */
+export async function writeCapped(bytes: AsyncIterable<Uint8Array>, file: string, max: number, open: (file: string) => Writable = f => createWriteStream(f, { mode: 0o600 })): Promise<void> {
+  const out = open(file);
+  let failed: Error | null = null;
+  const closed = new Promise<void>((resolve, reject) => { out.on("close", resolve); out.on("error", error => { failed ??= error; reject(error); }); });
+  closed.catch(() => undefined); // observed here, awaited below: a write error is never an unhandled rejection
   let total = 0;
   try {
     for await (const piece of bytes) {
+      if (failed) throw failed;
       total += piece.length;
       if (total > max) throw new UnreadableVoice(`larger than ${Math.round(max / 1024 / 1024)} MB`);
-      if (!out.write(piece)) await new Promise<void>(resolve => out.once("drain", () => resolve()));
+      if (!out.write(piece)) await Promise.race([once(out, "drain"), closed]);
     }
+    if (failed) throw failed;
   } finally {
     out.end();
     await closed;
