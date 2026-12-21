@@ -139,3 +139,49 @@ test("a ToastHost inside a card never hosts long-press labels", async () => {
   }
   assert.ok(seen > 0, "a card mounts a ToastHost (the PRs card)");
 });
+
+// 2026-12-21, the developer on 2.10.0-beta.3: hovering the Assistant's source icons "shows nothing". The words were a
+// native `title`, which Paseo's desktop window never draws; Follow-up now draws them itself, the same label a phone's
+// long-press shows, and leaves no native title behind (a browser would draw a second box).
+test("desktop web: resting the pointer on a hoverTitle control draws its words against it; leaving hides them", async () => {
+  const { Platform } = await import("react-native");
+  const { hoverTitle } = await import("../client/hover-title");
+  const { HOVER_ATTR, HOVER_DELAY_MS } = await import("../shared/hover-title");
+  const { doc, order } = fakeDoc();
+  const g = globalThis as { matchMedia?: (q: string) => { matches: boolean }; document?: unknown; innerWidth?: number; innerHeight?: number };
+  const was = { os: Platform.OS, mm: g.matchMedia, doc: g.document, w: g.innerWidth, h: g.innerHeight };
+  const attrs = new Map<string, string>([["title", "stale"]]);
+  const on = new Map<string, (e: { pointerType?: string }) => void>();
+  const node = {
+    setAttribute: (k: string, v: string) => void attrs.set(k, v), removeAttribute: (k: string) => void attrs.delete(k), getAttribute: (k: string) => attrs.get(k) ?? null,
+    addEventListener: (k: string, f: (e: { pointerType?: string }) => void) => void on.set(k, f), removeEventListener: (k: string) => void on.delete(k),
+    getBoundingClientRect: () => ({ left: 300, top: 200, right: 326, bottom: 226, width: 26, height: 26 }), matches: () => false, isConnected: true,
+  };
+  const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+  try {
+    (Platform as { OS: string }).OS = "web";
+    g.matchMedia = q => ({ matches: q !== "(hover: none)" });
+    g.document = doc; g.innerWidth = 1440; g.innerHeight = 900;
+    const words = "Kestrel: not read yet. Preview to see what it would add.";
+    hoverTitle(words).ref(node);
+    assert.equal(attrs.has("title"), false, "no native title: the desktop window never draws one");
+    assert.equal(attrs.get(HOVER_ATTR), words);
+    on.get("pointerenter")!({ pointerType: "mouse" });
+    await wait(HOVER_DELAY_MS + 60);
+    const el = order.find(e => e.id === LABEL_ID);
+    assert.ok(el, "the label is drawn on hover");
+    assert.equal(el!.textContent, words);
+    assert.equal(el!.style.opacity, "1");
+    const top = Number(/top:(-?[\d.]+)px/.exec(el!.style.cssText)?.[1]);
+    assert.ok(top >= 226 && top <= 226 + 4, `stands right under the control: ${el!.style.cssText}`);
+    await wait(2600);
+    assert.equal(el!.style.opacity, "1", "a hover label stays while the pointer rests (no long-press fade)");
+    on.get("pointerleave")!({ pointerType: "mouse" });
+    assert.equal(el!.style.opacity, "0", "leaving hides it");
+    on.get("pointerenter")!({ pointerType: "touch" });
+    await wait(HOVER_DELAY_MS + 60);
+    assert.equal(el!.style.opacity, "0", "a touch never shows the hover label (the long-press does)");
+  } finally {
+    (Platform as { OS: string }).OS = was.os; g.matchMedia = was.mm; g.document = was.doc; g.innerWidth = was.w; g.innerHeight = was.h;
+  }
+});

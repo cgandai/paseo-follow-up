@@ -1,14 +1,62 @@
 /**
  * The DOM side of client/hover-title.ts (an icon-only control says what it is on hover), pure so it is tested without a
- * renderer: a control's text becomes its node's `title`; no text takes the title away, so a stale one never lingers.
+ * renderer. The words go on the node as `data-hover-label` (what a scene or a test reads back) and Follow-up draws them
+ * itself on hover (wireHoverLabel), never as a native `title`: Paseo's desktop window draws no tooltip for one (2026-12-21,
+ * the developer on 2.10.0-beta.3: hovering the Assistant's source icons "shows nothing"), and Paseo's own controls draw
+ * their own Tooltip too. A stale native title is taken away, so a browser never draws a second box. No text takes the
+ * words away, so a stale one never lingers.
  */
 export type TitleNode = { setAttribute?(k: string, v: string): void; removeAttribute?(k: string): void; getAttribute?(k: string): string | null };
+export const HOVER_ATTR = "data-hover-label";
 
 export function applyTitle(node: TitleNode | null | undefined, text: string | null | undefined): void {
   if (!node) return;
   const t = text?.trim();
-  if (t) { if (node.getAttribute?.("title") !== t) node.setAttribute?.("title", t); }
-  else node.removeAttribute?.("title");
+  if (node.getAttribute?.("title") != null) node.removeAttribute?.("title");
+  if (t) { if (node.getAttribute?.(HOVER_ATTR) !== t) node.setAttribute?.(HOVER_ATTR, t); }
+  else node.removeAttribute?.(HOVER_ATTR);
+}
+
+/** How long a pointer rests on a control before its label shows, as a native tooltip waits. */
+export const HOVER_DELAY_MS = 450;
+type PointerLike = { pointerType?: string };
+export type HoverNode = TitleNode & {
+  addEventListener?(type: string, f: (e: PointerLike) => void): void;
+  removeEventListener?(type: string, f: (e: PointerLike) => void): void;
+  getBoundingClientRect?(): { left: number; top: number; right: number; bottom: number };
+  matches?(selector: string): boolean;
+  isConnected?: boolean;
+};
+export type HoverTimers = { set(f: () => void, ms: number): unknown; clear(id: unknown): void };
+const REAL_TIMERS: HoverTimers = { set: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id as ReturnType<typeof setTimeout>) };
+
+const rectOf = (n: HoverNode): LabelRect | null => {
+  const r = n.getBoundingClientRect?.();
+  return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+};
+const safeMatches = (n: HoverNode, q: string) => { try { return !!n.matches?.(q); } catch { return false; } };
+
+/**
+ * Shows a control's words against it while a pointer rests on it (after HOVER_DELAY_MS) or while it has keyboard focus,
+ * and hides them when the pointer leaves, presses, scrolls or the focus moves on. A touch never shows them here (the
+ * long-press does). Returns the cleanup: it stops listening and, a tick later, hides the words unless the control is
+ * still on screen under the pointer (a re-render hands the same node to a fresh wiring, which keeps the label up).
+ */
+export function wireHoverLabel(node: HoverNode, text: string, show: (text: string, box: LabelRect | null) => void, hide: (text: string) => void, timers: HoverTimers = REAL_TIMERS): () => void {
+  let wait: unknown = null;
+  const cancel = () => { if (wait != null) { timers.clear(wait); wait = null; } };
+  const later = () => { cancel(); wait = timers.set(() => { wait = null; show(text, rectOf(node)); }, HOVER_DELAY_MS); };
+  const enter = (e: PointerLike) => { if (e?.pointerType !== "touch") later(); };
+  const leave = () => { cancel(); hide(text); };
+  const focus = () => { if (safeMatches(node, ":focus-visible")) { cancel(); show(text, rectOf(node)); } };
+  const on: [string, (e: PointerLike) => void][] = [["pointerenter", enter], ["pointerleave", leave], ["pointerdown", leave], ["pointercancel", leave], ["wheel", leave], ["focus", focus], ["blur", leave]];
+  for (const [k, f] of on) node.addEventListener?.(k, f);
+  if (safeMatches(node, ":hover")) later();
+  return () => {
+    cancel();
+    for (const [k, f] of on) node.removeEventListener?.(k, f);
+    timers.set(() => { if (node.isConnected === false || !safeMatches(node, ":hover")) hide(text); }, 0);
+  };
 }
 
 /** The DOM a long-press label needs: a body to hang one element on, last, so it sits above every open layer. */

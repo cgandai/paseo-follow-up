@@ -12,7 +12,8 @@ import { FloatingSurface } from "./floating-surface";
 // the answer flow is the shared one, never a fork (one-answer-flow-for-every-question). The deck's order and every
 // move are the pure session in shared/catch-up.ts (context-never-blocks-the-deck, the-card-on-screen-never-moves).
 import { usePagedList } from "./paged-list";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { hoverTitle } from "./hover-title";
 import { Animated, PanResponder, Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import { useRoutedRpc as useRpc } from "./fleet";
@@ -683,10 +684,9 @@ const catchUpSections = (dictation: boolean, tr: Tr = english): readonly KeySect
   { title: tr("home.catchUpSections.inTheQueue"), keys: CATCH_UP_KEYS.filter(k => k.when === "rail") },
 ];
 
-/** A desktop hover title on any control (react-native-web drops `title` on a Pressable; IconButton does the same). */
+/** A desktop hover label on any control (hoverTitle, invariant 1009: drawn by Follow-up, never a native title). */
 function Tip({ label, children }: { label: string; children: ReactNode }) {
-  const ref = useRef<View>(null);
-  useEffect(() => { if (Platform.OS === "web") (ref.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", label); }, [label]);
+  const ref = useMemo(() => hoverTitle(label).ref as never as Ref<View>, [label]);
   return Platform.OS === "web" ? <View ref={ref}>{children}</View> : <>{children}</>;
 }
 
