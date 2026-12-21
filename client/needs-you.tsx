@@ -287,22 +287,26 @@ function QuestionState({ workspace: w, questionId, theme }: { workspace: Workspa
  * a question becomes that question's section, which shows only the question; a brief that points at none keeps its own
  * card (`briefCard`, drawn bare inside the frame). Questions answer in place through follow.answer-question.
  */
-export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brief = null, briefCard = null, style, fold = false, permissions = null }: {
+export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brief = null, briefCard = null, style, fold = false, permissions = null, agentId = null }: {
   workspace: Workspace; theme: Theme; compact: boolean; actions: NeedActions; now: number;
   /** The agent's open brief this surface shows, or null. */ brief?: Pick<Brief, "questionIds" | "context" | "kind" | "moves" | "source" | "factsPr" | "ask"> | null;
   /** That brief's own card, drawn when it points at no open question. */ briefCard?: ReactNode; style?: StyleProp<ViewStyle>;
   /** The workspace panel's section: it folds (client/fold.tsx), and folded its header names the first ask. */ fold?: boolean;
   /** The agents' pending permissions with Allow and Deny (client/agent-card.tsx), first in the block and in its count. */
   permissions?: { count: number; node: ReactNode } | null;
+  /** A contributor's chat: only that agent's own items (the main agent's chat shows the panel's whole block). */
+  agentId?: string | null;
 }) {
   const tr = useText();
   useReviewerSettings(); // re-renders on a No review change, so the block's rows and count drop the asks at once
   // Held before grouping: a clicked reviewers row keeps its place (in its group too), and the brief it folds stays folded.
-  const live = ungroupedNeeds(w, now);
+  const mine = (i: NeedItem) => !agentId || agentId === w.mainAgentId || ("agentId" in i && i.agentId === agentId);
+  const live = ungroupedNeeds(w, now).filter(mine);
   const flat = useHeldNeeds(w.id, live);
   const all = groupNeeds(flat);
   // The open row's copy may be the lite list form: its link forms say which questions ended (askEnded).
-  const block = needsYouBlock(all, brief && briefCard ? brief : null, { ...w, questions: allQuestions(w) });
+  // The brief is the main agent's on the panel and Home, the chat's own agent's in a chat.
+  const block = needsYouBlock(all, brief && briefCard ? { ...brief, agentId: agentId ?? w.mainAgentId } : null, { ...w, questions: allQuestions(w) });
   // The count is the rows still open or still in flight; a row whose every member is held with its request done is
   // drawn as a receipt, not counted. Mid-run the number matches the rows on screen; once every held row is done the card says so.
   const liveKeys = new Set(live.map(i => i.key));
@@ -313,7 +317,7 @@ export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brie
   const asked = !count && held.length > 0 && held.every(i => i.kind === "reviewers");
   // An accordion: one question open at a time (the block's first by default); its header closes it again.
   const [openId, setOpenId] = useState<string | null | undefined>(undefined);
-  const waiting = waitingOnOthers(w, now);
+  const waiting = waitingOnOthers(w, now).filter(mine);
   if (!block.count && !asks) return waiting.length ? <WaitingOnOthers workspace={w} items={waiting} theme={theme} compact={compact} actions={actions} now={now} style={style} /> : null; // held rows keep the block drawn after its last ask is done
   // In Later the block stays (its moves still work) but reads Later, without the attention border.
   const later = workspaceSnoozed(w, all, now) && w.snooze ? laterLabel(w.snooze.until, now) : null;

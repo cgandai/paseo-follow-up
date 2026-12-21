@@ -33,7 +33,8 @@ export type AskCard =
 export type NeedsBlock = { cards: AskCard[]; rows: NeedItem[]; count: number; /** The row a folded brief rides on (its Send or reviewers row): it carries the brief's context. */ foldedInto?: string };
 
 /** `items`: needsYou(w) (or the snooze-aware activeNeeds). `brief`: the agent's open brief this surface would show, or null. */
-export type BlockBrief = { questionIds: readonly string[]; kind?: string; prKey?: string; moves?: readonly { kind: string; prKey?: string | null }[]; source?: string; factsPr?: string | null; ask?: string };
+export type BlockBrief = { questionIds: readonly string[]; kind?: string; prKey?: string; moves?: readonly { kind: string; prKey?: string | null }[]; source?: string; factsPr?: string | null; ask?: string;
+  /** The agent whose ask it is: a secret ask folds only into that agent's own secret row. */ agentId?: string | null };
 /**
  * `copy`: the questions this surface holds, as the workspace copy (lite or whole) or its question list; required, so a
  * caller can't drop briefs by omitting it. null: no question data (a check over items alone), nothing has ended.
@@ -51,7 +52,8 @@ export function needsYouBlock(items: readonly NeedItem[], brief: BlockBrief | nu
   // A reviewers row folded into a group (alike-asks-are-one-row) takes the brief with it: the group asks that PR too.
   const asksReviewers = (i: NeedItem): boolean => (i.kind === "reviewers" && i.prKey === reviewersPr) || (i.kind === "group" && i.members.some(asksReviewers));
   const into = (reviewersPr ? items.find(asksReviewers) : undefined)
-    ?? (repairPrs ? items.find(i => i.kind === "send" && (i.prKeys ?? []).some(repairPrs)) : undefined);
+    ?? (repairPrs ? items.find(i => i.kind === "send" && (i.prKeys ?? []).some(repairPrs)) : undefined)
+    ?? (brief?.kind === "action" ? items.find(i => namesSecret(brief, i)) : undefined);
   const folded = !!into;
   const cards: AskCard[] = brief && !linked.length && !resolving && !folded ? [{ kind: "brief" }] : [];
   const order = [...linked, ...open.filter(id => !linked.includes(id))];
@@ -59,6 +61,14 @@ export function needsYouBlock(items: readonly NeedItem[], brief: BlockBrief | nu
   const rows = items.filter(i => i.kind !== "question");
   return { cards, rows, count: cards.length + rows.length, ...(into && !linked.length && !resolving ? { foldedInto: into.key } : {}) };
 }
+
+/**
+ * an-open-secret-shows-its-field-wherever-its-agent-asks: an action ask that names an open secret request
+ * ("Paste STRIPE_SECRET_KEY …") is that secret's row, whose masked field and Write are the move; the row carries it.
+ */
+const namesSecret = (brief: BlockBrief, i: NeedItem) => i.kind === "alert" && i.key.startsWith("alert:follow-up/secret:")
+  && !!brief.agentId && i.agentId === brief.agentId
+  && new RegExp(`(^|[^\\w])${i.title.split(" · ")[0]}($|[^\\w])`).test(brief.ask ?? "");
 
 /**
  * The invariant's check: every open question appears once among the cards and never as a row, for any brief this

@@ -184,6 +184,8 @@ export function askReply(asked: string[], open: string[], declined: string[]): s
   if (open.length) parts.push(`Already asked and still open: ${list(open)}.`);
   if (declined.length) parts.push(`The developer removed the request for ${list(declined)} without writing it; don't ask for ${declined.length === 1 ? "it" : "them"} again unless they ask you to.`);
   if (asked.length || open.length) parts.push("When one is written you get a message with its file's path. Keep working on what doesn't need it, and never ask for the value in chat.");
+  // an-open-secret-shows-its-field-wherever-its-agent-asks: an action naming the secret folds into its row (shared/needs-block.ts).
+  if (asked.length || open.length) parts.push(`Its row (field and Write) is the ask, in your chat and the sidebar. To stop and wait on it, end the turn with needs_you kind=action ask="Write ${[...asked, ...open][0]}", never a restatement.`);
   return parts.join(" ");
 }
 

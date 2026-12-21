@@ -34,6 +34,7 @@ import { optionWords } from "./option-label";
 import { QuestionContextBlock } from "./question-context";
 import { CardAlert } from "./card-alert";
 import { QuestionBody } from "./questions";
+import { NeedsYouBlock } from "./needs-you";
 import { OTHER, OTHER_LABEL, OWN_ANSWER_HINT, briefAnswerStatus, isDoneOnly, isOpen, isOther, TASK_DONE, type Question } from "../shared/questions";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
 import { useAnswerRead, useDetailGate, useWorkspace } from "./workspace-data";
@@ -800,9 +801,25 @@ const BARE = { marginVertical: 0, borderWidth: 0, borderRadius: 0, backgroundCol
 const moveHints = (tr: Tr = english): Partial<Record<BriefMove["kind"], string>> => ({ done: tr("home.moveHints.tellsTheAgentYouDidThisUndoFor") });
 const MOVE_ICON: Record<BriefMove["kind"], string> = { merge: "GitMerge", open_pr: "ExternalLink", sign_off_next: "ArrowRight", retry: "RotateCcw", copy_error: "Copy", open_subagent: "SquareArrowOutUpRight", add_reviewers: "UserPlus", done: "Check" };
 
+/**
+ * an-open-secret-shows-its-field-wherever-its-agent-asks: the agent's open ask in its chat is the panel's Needs you
+ * block (NeedsYouBlock: the same asks, rows, fields and buttons), its card drawn bare inside, so the chat never draws a
+ * narrower copy. A past card in the history keeps its own small card.
+ */
+function ChatAsk(props: BriefCardProps) {
+  const { item: { data: b }, agentId, deps, theme, layout } = props;
+  const readBrief = useRpc(inboxBriefRpc);
+  const live = useQuery({ queryKey: liveBriefKey(agentId), queryFn: () => readBrief({ agentId }), enabled: b.state === "open" && !!agentId, refetchInterval: LIVE_BRIEF_POLL_MS, staleTime: 5_000 });
+  const w = b.workspaceId ? deps.workspace(b.workspaceId) : undefined;
+  // Only a real ask (briefAsks' rule, as the panel and Home): a done brief or "No ask stated" keeps its quiet card, never "Needs you · 1".
+  if (!w || b.state !== "open" || b.kind === "done" || b.source === "none" || liveBrief(live.data?.brief)?.id !== b.id) return <BriefCard {...props} />;
+  return <NeedsYouBlock workspace={w} theme={theme} compact={layout.compact} now={Date.now()} brief={b} briefCard={<BriefCard {...props} bare />} agentId={agentId}
+    actions={{ openAgent: deps.openAgent }} style={{ marginHorizontal: 0, marginVertical: 10 }} />;
+}
+
 export function contributeBrief(client: PluginClientContext, deps: BriefDeps) {
   // Cards in chats off (off-means-fully-off): a card the worker appended before stays in the timeline, drawn as nothing.
   // Inside the Chat section's embedded chat (#683) it draws nothing: Follow-up's own body leaves it out too.
-  const Component = (props: PluginTimelineItemProps<Brief>) => { const on = useChatCardsOn(); const inSection = useInChatSection(); return on && !inSection ? <BriefCard {...props} deps={deps} /> : null; };
+  const Component = (props: PluginTimelineItemProps<Brief>) => { const on = useChatCardsOn(); const inSection = useInChatSection(); return on && !inSection ? <ChatAsk {...props} deps={deps} /> : null; };
   return client.addTimelineRenderer({ kind: BRIEF_KIND, version: BRIEF_VERSION, schema: briefSchema, Component });
 }
