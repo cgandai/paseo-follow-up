@@ -365,3 +365,9 @@ test("a source read says whose it is: a developer's Ask preview on the agent rea
   const developer = await askSource(deps, ISSUES, { since: now - 86_400_000, now, timeZone: "UTC", plan, trigger: "developer" });
   assert.equal(developer.error, null, "the developer's preview is theirs, not the background budget's");
 });
+
+test("a signed-out CLI's refusal is the reader's error in its own words, not \"success\" (2026-12-20)", () => {
+  const s = parseReaderStream(JSON.stringify({ type: "result", subtype: "success", is_error: true, result: "Not logged in · Please run /login" }));
+  assert.equal(s.error, "Not logged in · Please run /login");
+  assert.equal(parseReaderStream(JSON.stringify({ type: "result", subtype: "error_max_turns", is_error: true })).error, "error_max_turns");
+});

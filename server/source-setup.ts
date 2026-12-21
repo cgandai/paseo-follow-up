@@ -6,7 +6,7 @@ import { cacheAge } from "../shared/cache-age";
 import { fitArgs, rangeArgs, sourceId, type RecipeId, type SourcesChange, type SourcesView } from "../shared/brief-sources";
 import type { Alert } from "../shared/alerts";
 import {
-  checkCallback, connectCommand, CONNECTORS_URL, countRead, explainLines, INVITE_DETAIL, INVITE_KEY, INVITE_TITLE, inviteShown, LOGIN_TTL_MS, loginLink, scanCard, serverLabel, testLine,
+  checkCallback, connectCommand, CONNECTORS_URL, countRead, explainLines, INVITE_DETAIL, INVITE_KEY, INVITE_TITLE, inviteShown, LOGIN_TTL_MS, loginLink, NO_TERMINAL, plainTerminalText, scanCard, serverLabel, testLine,
   type ConnectInput, type FoundRow, type TestOutcome,
 } from "../shared/source-setup";
 import { JsonFileStore } from "./json-file-store";
@@ -60,16 +60,33 @@ export class SourceSetupStore extends JsonFileStore<SetupFile> {
 /** A login Follow-up started: its output, its input and its end. Tests pass a fake. */
 export type LoginProcess = { onOutput(cb: (text: string) => void): void; write(text: string): void; exited: Promise<number | null>; kill(): void };
 export type SpawnLogin = (command: string, args: string[]) => LoginProcess;
+/**
+ * Claude Code's `mcp login --no-browser` exits at once without a terminal ("this isn't an interactive terminal"), so
+ * the login runs under a pseudo-terminal from Python's standard `pty` module, an argument array end to end. Without
+ * python3 (or on Windows) it runs directly, and signIn reports a login that ended instead of handing over a dead link.
+ */
+const PTY_RUNNER = "import os,pty,sys\ns=pty.spawn(sys.argv[1:])\nsys.exit(os.waitstatus_to_exitcode(s) if hasattr(os,'waitstatus_to_exitcode') else s>>8)";
+export function loginArgv(command: string, args: string[], platform: NodeJS.Platform = process.platform): { command: string; args: string[]; pty: boolean } {
+  return platform === "win32" ? { command, args, pty: false } : { command: "python3", args: ["-c", PTY_RUNNER, command, ...args], pty: true };
+}
 export const liveSpawnLogin: SpawnLogin = (command, args) => {
-  // An argument array, never a shell.
-  const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, BROWSER: "none" } });
   const listeners: ((t: string) => void)[] = [];
-  const emit = (b: Buffer) => { const t = b.toString("utf8"); for (const l of listeners) l(t); };
-  child.stdout.on("data", emit); child.stderr.on("data", emit);
+  let child!: ReturnType<typeof spawn>;
+  let resolveExit!: (code: number | null) => void;
+  const exited = new Promise<number | null>(r => { resolveExit = r; });
+  const start = (argv: { command: string; args: string[]; pty: boolean }) => {
+    // An argument array, never a shell.
+    child = spawn(argv.command, argv.args, { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, BROWSER: "none", TERM: process.env.TERM || "dumb" } });
+    const emit = (b: Buffer) => { const t = b.toString("utf8"); for (const l of listeners) l(t); };
+    child.stdout?.on("data", emit); child.stderr?.on("data", emit);
+    child.on("exit", code => resolveExit(code));
+    child.on("error", e => { if (argv.pty && (e as NodeJS.ErrnoException).code === "ENOENT") start({ command, args, pty: false }); else resolveExit(null); });
+  };
+  start(loginArgv(command, args));
   return {
     onOutput: cb => { listeners.push(cb); },
-    write: text => { child.stdin.write(text); },
-    exited: new Promise(resolve => { child.on("exit", code => resolve(code)); child.on("error", () => resolve(null)); }),
+    write: text => { child.stdin?.write(text); },
+    exited,
     kill: () => { child.kill(); },
   };
 };
@@ -89,7 +106,7 @@ export type SourceSetupDeps = {
   store: SourceSetupStore;
   tools: SourceDirectory;
   /** The brief's sources (server/brief-sources.ts): the rows, a check, a preview. */
-  sources: { view(opts?: { check?: boolean }): Promise<SourcesView>; check(opts?: { list?: "none" | "wanted" | "all" }): Promise<void>; set(change: SourcesChange): Promise<SourcesView>; settled(): Promise<void> };
+  sources: { view(opts?: { check?: boolean }): Promise<SourcesView>; check(opts?: { list?: "none" | "wanted" | "all"; renew?: boolean }): Promise<void>; set(change: SourcesChange): Promise<SourcesView>; settled(): Promise<void> };
   /** The agent reader (null on an mcpproxy host): connectors, and one server's listing turn. */
   reader: () => AgentReader | null;
   run: CliRun;
@@ -144,7 +161,14 @@ export class SourceSetup {
     if (!row) throw new Error(`${server} isn't one of the servers your agent CLI lists. Run sources_scan for the names.`);
     if (row.via === "codex") return done({ ok: false, error: "Reads need Claude Code or mcpproxy." });
     if (row.via === "pi") return done({ ok: false, error: piOnly() });
-    if (row.health === "sign-in") return done({ ok: false, signIn: true });
+    if (row.health === "sign-in") {
+      // The health may predate a sign-in made outside Follow-up (/mcp in Claude Code): ask the CLI again first,
+      // after any check already running (its health may be from before the sign-in).
+      await this.d.sources.check({ list: "none", renew: true });
+      view = await this.d.sources.view();
+      row = view.sources.find(s => s.server === server) ?? row;
+      if (row.health === "sign-in") return done({ ok: false, signIn: true });
+    }
     const reader = this.d.reader();
     if (reader && this.d.tools.host() === "agent" && row.kind === "skipped") {
       await reader.listServers([server], "developer");
@@ -160,7 +184,9 @@ export class SourceSetup {
       const asked = (await this.d.sources.view()).sources.find(s => s.id === row!.id)?.asked;
       return done(asked?.error ? { ok: false, error: asked.error } : { ok: true, count: asked?.items.length ?? null, noun: "items" });
     }
-    if (!m?.recipe) return done({ ok: false, error: row.detail ?? "It has no tools Follow-up can read" });
+    // A listing turn that failed says why (a signed-out CLI, a timeout), never "no tools".
+    const listError = row.kind === "skipped" && /^Couldn't list its tools/.test(row.adds) ? row.adds.replace(/\.$/, "") : null;
+    if (!m?.recipe) return done({ ok: false, error: listError ?? row.detail ?? "It has no tools Follow-up can read" });
     const props = (name: string) => discovery.tools.find(t => t.server === server && t.name === name)?.props ?? [];
     const plan = testCall(m.recipe, props(m.roles.events ?? ""), this.now(), this.d.timeZone?.() ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
     const tool = m.roles[plan.role];
@@ -176,7 +202,8 @@ export class SourceSetup {
     const p = connectCommand(input);
     if (!p.ok) throw new Error(p.error);
     const view = await this.d.sources.view();
-    if (view.sources.some(s => s.server === p.name)) throw new Error(`${p.name} is already connected. Test it with source_test, or pick another name.`);
+    // Only a name Claude Code (or mcpproxy) lists collides: a Codex-only server of that name is Codex's config, not Claude Code's.
+    if (view.sources.some(s => s.server === p.name && s.via !== "codex")) throw new Error(`${p.name} is already connected. Test it with source_test, or pick another name.`);
     return { name: p.name, command: p.command, scope: p.scope };
   }
 
@@ -216,12 +243,21 @@ export class SourceSetup {
     const command = found.host === "codex" ? "codex" : this.d.claude ?? "claude";
     const proc = (this.d.spawnLogin ?? liveSpawnLogin)(command, ["mcp", "login", "--no-browser", server]);
     let out = "";
+    let ended = false;
+    void proc.exited.then(() => { ended = true; });
     const link = await new Promise<ReturnType<typeof loginLink>>(resolve => {
       const timer = setTimeout(() => resolve(null), 20_000);
       proc.onOutput(t => { out += t; const l = loginLink(out); if (l) { clearTimeout(timer); resolve(l); } });
       void proc.exited.then(() => { clearTimeout(timer); resolve(loginLink(out)); });
     });
-    if (!link) { proc.kill(); throw new Error(`The sign-in for ${label} printed no link: ${out.trim().split("\n").at(-1)?.slice(0, 160) || "it ended"}.`); }
+    const last = () => plainTerminalText(out).trim().split("\n").at(-1)?.trim().slice(0, 160) || "it ended";
+    if (!link) { proc.kill(); throw new Error(`The sign-in for ${label} printed no link: ${last()}.`); }
+    // A login that already ended (no terminal) can't take the pasted address: say so rather than hand over its link.
+    if (link.port !== null) await Promise.race([proc.exited, new Promise(r => setTimeout(r, 300))]);
+    if (link.port !== null && (ended || NO_TERMINAL.test(plainTerminalText(out)))) {
+      proc.kill();
+      throw new Error(`The sign-in for ${label} ended before it could take the address (${NO_TERMINAL.test(plainTerminalText(out)) ? "it needs a terminal" : last()}). Run \`claude mcp login ${server}\` in a terminal, or /mcp in Claude Code.`);
+    }
     if (link.port === null) { proc.kill(); return { server, label, url: link.url, paste: false, connector: false, line: "Open this on your laptop or phone and sign in." }; }
     this.sessions.set(server, { server, label, url: link.url, port: link.port, path: link.path, proc, at: this.now() });
     void proc.exited.then(() => { const s = this.sessions.get(server); if (s?.proc === proc) this.sessions.delete(server); });
@@ -236,7 +272,8 @@ export class SourceSetup {
     if (!check.ok) throw new Error(check.error);
     // Single use: recorded before it goes anywhere, and only its hash is kept.
     this.used.add(digest(check.url));
-    s.proc.write(`${check.url}\n`);
+    // Enter for a terminal's raw input (the login runs under a pty).
+    s.proc.write(`${check.url}\r`);
     const code = await Promise.race([s.proc.exited, new Promise<"slow">(r => setTimeout(() => r("slow"), 60_000))]);
     this.sessions.delete(server);
     if (code === "slow") { s.proc.kill(); throw new Error("The sign-in didn't finish. Start it again for a new link."); }
