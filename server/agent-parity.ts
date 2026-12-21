@@ -276,6 +276,10 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ action: z.enum(["connect", "pair", "unpair", "disconnect", "redaction", "reactions", "questions"]).optional(), secret_file: z.string().trim().min(1).max(4096).optional(), who: z.string().trim().min(1).max(80).optional(), enable_redaction: z.boolean().optional(), enable_reactions: z.boolean().optional(), enable_questions: z.boolean().optional(), rules: z.array(redactionRuleSchema).max(REDACTION_RULES_MAX).optional(), ...confirm }) },
   // An agent's message to the developer, text and images (audited like every write; once per key, so a retry never sends twice).
   { name: "telegram_send", rpc: "follow.telegram-send", kind: "write", input: telegramSendInputSchema },
+  // The Slack channel (docs/channels.md#slack): two tokens from request_secrets' files, the one member, disconnect.
+  { name: "slack_status", rpc: "follow.slack-status", kind: "read", input: none },
+  { name: "slack_act", rpc: "follow.slack-act", kind: "planned", before: { rpc: "follow.slack-status" },
+    input: z.strictObject({ action: z.enum(["connect", "user", "disconnect"]).optional(), app_token_file: z.string().trim().min(1).max(4096).optional(), bot_token_file: z.string().trim().min(1).max(4096).optional(), user: z.string().trim().min(1).max(40).optional(), ...confirm }) },
   // Works well with: setup's last step and Settings -> General (shared/works-well.ts)
   { name: "recommended_plugins", rpc: "follow.works-well", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
   { name: "install_recommended", rpc: "follow.install-recommended", kind: "planned", before: { rpc: "follow.works-well", input: () => ({}) },

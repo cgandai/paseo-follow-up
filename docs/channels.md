@@ -1,7 +1,7 @@
 # Channels: outside chat lines into the Assistant
 
 A channel is a chat line to the Assistant from outside Paseo. The developer writes there, the Assistant gets the
-message marked with its channel, and it answers there through a tool. Telegram is the first channel. Everything
+message marked with its channel, and it answers there through a tool. Telegram is the first channel, Slack the second. Everything
 channel-neutral lives in `shared/channel.ts` (`CHANNELS`, `TransportStatus`, `backoffMs`). Each channel adds its own
 transport files and nothing else, so another channel fits later without new concepts.
 
@@ -312,3 +312,74 @@ The developer chose (Q315, 2026-12-16): the Assistant's words go to Telegram eve
 `tests/support/fake-telegram.ts` is a local fake of the Bot API on 127.0.0.1. It serves `getMe`, a real long-polling
 `getUpdates` that answers early when a test pushes an update, and `sendMessage`. It can also fail calls on purpose and serve files (`addFile`) for `getFile` and the download. `tests/support/ogg.ts` builds real OGG/Opus notes of any length without an encoder (each packet a 20 ms frame of silence). `tests/support/fake-dictation.ts` is a fake engine that counts the parts it gets.
 Tests and CI never call the real API. Every name and number in them is invented.
+
+## Slack
+
+The Assistant in a Slack DM (Tom, 2026-12-20: "is it possible to have the telegram assistant experience in slack
+instead", for "telegram impersonation concerns" and "sensitive work stuff on my paseo"). The developer makes their own
+Slack app from a manifest Follow-up shows; Follow-up talks to it only over Socket Mode, so the host needs no public URL.
+Telegram is untouched, and both lines can run at once.
+
+### Off by default
+
+The line is a feature switch, `slack` (Display `enable_slack`, off), per machine: the tokens are kept on the host that
+connected, so the switch is never copied to another host. While it is off (invariant 1110,
+`slack-off-means-zero`) there is no Slack section in Settings, agents are not offered `slack_status` or `slack_act` (a
+call by name gets the switch's words), and the worker never loads `server/slack*.ts`, reads `slack/` or calls Slack.
+Turning it on starts the connection when the tokens are there; turning it off closes it. The kept tokens and the
+member stay while off.
+
+### Transport
+
+- **Socket Mode.** The app-level token (`xapp-`, scope `connections:write`) asks `apps.connections.open` for a
+  WebSocket URL, and Slack sends every event over that socket (`server/slack-socket.ts`, `SlackSocket`). The bot
+  token (`xoxb-`) sends messages over HTTPS (`server/slack-api.ts`). There is no webhook, port or tunnel. One socket
+  per worker; with no token nothing runs.
+- **States.** `connected` once Slack says hello, `backoff` while (re)connecting after a failure (1 s doubling to 60 s
+  with jitter, Slack's Retry-After when longer), `unauthorized` when Slack refuses the token (nothing runs until it
+  changes), `off` with no token. Slack's `disconnect` (it refreshes connections every few hours) reconnects at once
+  and isn't a failure. A socket that doesn't say hello within 15 s counts as failed.
+- **Nothing lost, nothing twice.** Each envelope goes to a journal, `slack/inbox.json`, before it is acked. A retry of
+  the same event (Slack sends a new envelope with the same `event_id` when an ack is late) is recognised and handled
+  once; a press by its `trigger_id`. A handler that throws leaves its envelope pending for another try with backoff;
+  after 5 tries it is set aside so the rest go on.
+- **Tokens never leave the line.** They ride the Authorization header, never a URL; the socket's URL carries a
+  ticket and is cut out of errors too. Every error, log line and status goes through `redactAll`.
+
+### The tokens
+
+Connect takes two secret files, never a value: the Assistant asks the developer for `SLACK_APP_TOKEN` and
+`SLACK_BOT_TOKEN` with `request_secrets` (two masked Needs-you rows), then calls `slack_act` `connect` with the paths
+it got back. The worker reads each file once (only a regular file under Paseo's secrets folder, in the token's
+shape), checks the bot token with `auth.test` (which names the workspace and the bot user, with no scope) and the
+app token with `apps.connections.open`, and keeps its own 0600 copies, `slack/app-token` and `slack/bot-token`. No
+RPC, tool, status, log line or error carries them; they stay out of settings sync, workspace transfer and Report an
+issue. Disconnect deletes them.
+
+### One user
+
+The line answers exactly one member of one workspace (invariant 1110.2, `slack-answers-one-user`, `slackSenderIs` in
+`shared/slack.ts`): the member id set in Settings or with `slack_act` `user` (in Slack: their profile, the menu, Copy
+member ID), in the workspace `auth.test` named, in a DM with the app. Anything else (another member, another
+workspace, a channel or group DM, a bot, an edit) gets no reply and no processing; only `dropped` counts it. Before a
+member is set, nobody is answered. The app's own messages echo back as events and are skipped without counting.
+
+### The app
+
+Settings shows a generic manifest (`slackManifest`): Socket Mode and interactivity on, the App Home's Messages tab on
+and writable, the bot subscribed to `message.im`, and two bot scopes, `chat:write` and `im:history`. No channel,
+user, file or search scope: the app reads nothing but the DMs sent to it. The app id comes from Socket Mode's hello
+and the workspace id from `auth.test`, so the "open this DM" link, `slack://app?team=<team>&id=<app>&tab=messages`
+(`slackDmLink`), is filled in once connected. Android has no built-in pin for a Slack conversation; a home-screen
+shortcut app takes this link.
+
+**Voice.** Not yet: Slack's clips are webm or AAC (Follow-up decodes only Ogg/Opus today) and reading them needs the
+`files:read` scope. A follow-up for 2.10.0 adds both and sends clips through the same transcription path as
+Telegram's voice notes.
+
+### Tests
+
+`tests/support/fake-slack.ts` is a local fake of Slack on 127.0.0.1: `auth.test`, `apps.connections.open`,
+`chat.postMessage` and `chat.update`, and a Socket Mode WebSocket (a minimal RFC 6455 server, no dependency) that
+says hello, sends envelopes, records acks and can ask for a refresh, drop the socket, withhold hello or revoke the
+tokens. Tests and CI never call the real Slack; every id, name and token in them is invented.

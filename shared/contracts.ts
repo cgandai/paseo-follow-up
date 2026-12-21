@@ -33,7 +33,7 @@ import { CONTEXT_ANSWER_MAX, CONTEXT_TARGETS, NOTE_STATES, contextRequestSchema,
 import { HISTORY_FILTERS, QUESTION_ACTIONS } from "./your-questions";
 import { ONBOARDING_ACTIONS, stepSchema, checksSchema, onboardingViewSchema } from "./onboarding";
 import { sendToPaseoViewSchema } from "./send-to-paseo";
-import { REDACTION_RULES_MAX, redactionRuleSchema, telegramStatusSchema } from "./channel";
+import { REDACTION_RULES_MAX, redactionRuleSchema, slackStatusSchema, telegramStatusSchema } from "./channel";
 import { WORKS_WELL_IDS, worksWellViewSchema } from "./works-well";
 import { z } from "zod";
 import { HISTORY_KINDS, pageInput } from "./paged";
@@ -605,6 +605,13 @@ export const telegramSendInputSchema = lazySchema(() => z.strictObject({
 }).refine(i => !!i.text || !!i.images?.length, "Send text, images or both."));
 export const telegramSendRpc = defineRpc({ name: "follow.telegram-send", input: telegramSendInputSchema,
   output: lazySchema(() => z.object({ sent: z.boolean(), messageId: z.number().int().nullable(), duplicate: z.literal(true).optional(), filtered: z.literal(true).optional(), plain: z.literal(true).optional(), pictures: z.number().int().optional(), fallback: z.literal(true).optional(), notes: z.array(z.string()).optional() })) });
+/** The Slack channel (docs/channels.md#slack): its state, never a token. Refused while the line is off (shared/features.mjs `slack`). */
+export const slackStatusRpc = defineRpc({ name: "follow.slack-status", input: lazySchema(() => z.object({})), output: slackStatusSchema });
+/**
+ * connect (`app_token_file`, `bot_token_file`: the files request_secrets wrote for SLACK_APP_TOKEN and SLACK_BOT_TOKEN;
+ * optional `user`), user (`user`: the one member id the line answers), disconnect.
+ */
+export const slackActRpc = defineRpc({ name: "follow.slack-act", input: lazySchema(() => z.strictObject({ action: z.enum(["connect", "user", "disconnect"]), app_token_file: z.string().trim().min(1).max(4096).optional(), bot_token_file: z.string().trim().min(1).max(4096).optional(), user: z.string().trim().min(1).max(40).optional() })), output: slackStatusSchema });
 export const setUpSendToPaseoRpc = defineRpc({ name: "follow.set-up-send-to-paseo", input: lazySchema(() => z.strictObject({ action: z.enum(["install", "turn-on"]) })), output: sendToPaseoViewSchema });
 /**
  * Works well with (shared/works-well.ts): which recommended plugins this Paseo has. Read while setup's last step or

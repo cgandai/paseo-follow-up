@@ -16,9 +16,10 @@ export { CHANNELS, CHANNEL_NAMES, type ChannelId };
  * A channel's transport, as its status line shows it. `off`: not configured (no token), nothing runs. `polling`: one
  * request open, waiting for messages. `backoff`: the last request failed, the next waits `retryInMs`. `conflict`:
  * something else reads this bot's messages (another poller or a webhook). `unauthorized`: the service refused the
- * credentials; nothing runs until they change.
+ * credentials; nothing runs until they change. `connected`: a socket is open and the service said hello (Slack's
+ * Socket Mode); messages arrive on it.
  */
-export type TransportState = "off" | "polling" | "backoff" | "conflict" | "unauthorized";
+export type TransportState = "off" | "polling" | "connected" | "backoff" | "conflict" | "unauthorized";
 
 export type TransportStatus = {
   state: TransportState;
@@ -95,6 +96,30 @@ export const telegramStatusSchema = lazySchema(() => z.object({
   /** What the chat is: Telegram bot chats are cloud chats, not end-to-end encrypted (Settings shows it as written). */
   privacy: z.string(),
 }));
+
+/**
+ * The Slack channel as Settings and agents see it (docs/channels.md#slack): never a token. `team` and `app` are the
+ * workspace and app ids Slack reported, `user` the one member the line answers, `dmLink` the "open this DM" link
+ * (filled in once both ids are known), `dropped` how many messages from anyone else were counted and ignored.
+ */
+export const slackStatusSchema = lazySchema(() => z.object({
+  connected: z.boolean(),
+  team: z.object({ id: z.string(), name: z.string() }).nullable(),
+  app: z.string().nullable(),
+  user: z.string().nullable(),
+  dmLink: z.string().nullable(),
+  dropped: z.number(),
+  transport: z.object({ state: z.enum(["off", "connected", "backoff", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable() }),
+}));
+export type SlackStatus = {
+  connected: boolean;
+  team: { id: string; name: string } | null;
+  app: string | null;
+  user: string | null;
+  dmLink: string | null;
+  dropped: number;
+  transport: TransportStatus & { state: "off" | "connected" | "backoff" | "unauthorized" };
+};
 
 /** Where a channel's messages go: the Assistant, or one agent (a workspace's main agent, picked with `/to`). */
 export type ChannelTarget = { kind: "assistant" } | { kind: "agent"; agentId: string; label: string };

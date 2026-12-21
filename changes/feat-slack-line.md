@@ -1,0 +1,1 @@
+- The Assistant on Slack, a second line next to Telegram (off by default): your own Slack app over Socket Mode, so the machine needs no public address, answering only you in one workspace.
