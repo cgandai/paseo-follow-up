@@ -104,9 +104,12 @@ if (DRIFT) {
     await stepped(`main's test:scale judged peak moved ${p.shiftMb > 0 ? "up" : "down"} ${Math.abs(p.shiftMb)} MB from the budget's median (peak-follows-main). Find what ${p.shiftMb > 0 ? "grew and fix it" : "shrank"}, or, when it is an intended cost, re-derive CI_PEAK_P50_MB and its fixtures (tests/fixtures/ci-judged-peak.txt, ci-peak-rss.txt) in scripts/scale-budget.mjs. Cross-runner level alone can read this: a release confirms with a same-runner paired probe first (node scripts/scale-probe.mjs --release-check).`);
   }
 } else {
-  for (const r of all) console.log(`${r.at} ${r.sha} idle ${r.idleMb} MB peak ${r.peakMb ?? "-"} MB [${r.image ?? "image unknown"}]${r.cpu ? ` (${r.cpu})` : ""}`);
+  for (const r of all) console.log(`${r.at} ${r.sha} idle ${r.idleMb} MB${"floorMb" in r ? ` floor ${r.floorMb ?? "none"}` : ""} peak ${r.peakMb ?? "-"} MB [${r.image ?? "image unknown"}]${r.cpu ? ` (${r.cpu})` : ""}`);
   const mean = idle.reduce((n, x) => n + x, 0) / (idle.length || 1);
   const sd = Math.sqrt(idle.reduce((n, x) => n + (x - mean) ** 2, 0) / (idle.length || 1));
+  // idle-floor-after-a-full-gc (report-only): how many readings carry a floor, and how often none landed (step 2's input).
+  { const said = read.filter(r => "floorMb" in r); const floors = said.map(r => r.floorMb).filter(x => typeof x === "number");
+    if (said.length) console.log(`idle floor: ${floors.length} of ${said.length} readings${floors.length ? `, median ${median(floors)} MB, robust SD ${robustSdMb(floors).toFixed(2)}` : ""}; no floor ${said.length - floors.length} (${Math.round((said.length - floors.length) / said.length * 100)} %)`); }
   console.log(`${idle.length} readings: median ${median(idle)} MB, SD ${sd.toFixed(2)}, spread above the median ${upperSpreadMb(idle).toFixed(2)}, robust SD ${robustSdMb(idle).toFixed(2)}, a ${DRIFT_WINDOW}-reading median's spread ${medianSpreadMb(idle, DRIFT_WINDOW).toFixed(2)} (now CI_IDLE_P50_MB ${CI_IDLE_P50_MB}, CI_IDLE_UPPER_SD_MB ${CI_IDLE_UPPER_SD_MB}, CI_IDLE_MIX_WINDOW_SD_MB ${CI_IDLE_MIX_WINDOW_SD_MB})`);
   // Per runner image (idle-is-judged-per-runner-image): an image with at least MIN_READINGS gets its own entry in CI_IDLE_IMAGES.
   const images = [...new Set(all.map(r => r.image))];
