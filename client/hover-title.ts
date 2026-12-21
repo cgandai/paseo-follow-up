@@ -1,12 +1,13 @@
 import type { Ref } from "react";
 import { Platform } from "react-native";
-import { applyTitle, type LabelRect, type TitleNode } from "../shared/hover-title";
-import { showLabel } from "./label-store";
+import { applyTitle, wireHoverLabel, type HoverNode, type LabelRect } from "../shared/hover-title";
+import { hideLabel, showLabel } from "./label-store";
 
 /**
  * Invariant 1009 (`an-icon-says-what-it-is`): an icon-only control says what it is on hover. Spread it on the control,
- * `<Pressable {...hoverTitle(label)} accessibilityLabel={label} …>`: the text becomes the node's DOM `title` on desktop
- * (React Native Web drops a `title` prop on a Pressable or View, so it is set on the node), and a long-press shows the
+ * `<Pressable {...hoverTitle(label)} accessibilityLabel={label} …>`: on the web Follow-up draws the text against the
+ * control while a pointer rests on it or it has keyboard focus (wireHoverLabel; never a native `title`, which Paseo's
+ * desktop window doesn't draw: 2026-12-21, the Assistant's source icons "show nothing" on hover), and a long-press shows the
  * same text (showLabel: above any dialog, never in the toast list) where there is no hover (phones, touch screens). Not a hook, so it works in a list's map and
  * in a row helper. Nothing is drawn or taken away on hover, so it can never hide a control under the pointer
  * (invariant 287). `outer`: a ref the control already has (a dialog's Close that takes focus), filled as well; a
@@ -15,13 +16,17 @@ import { showLabel } from "./label-store";
  */
 export function hoverTitle<T = unknown>(text: string | null | undefined, outer?: Ref<T>): { ref: (node: unknown) => void; onLongPress?: () => void } {
   let held: unknown = null;
+  let unwire: (() => void) | null = null;
+  const t = text?.trim();
   const ref = (node: unknown) => {
+    unwire?.(); unwire = null;
     held = node;
     if (typeof outer === "function") outer(node as T);
     else if (outer && typeof outer === "object") (outer as { current: unknown }).current = node;
-    if (Platform.OS === "web") applyTitle(node as TitleNode | null, text);
+    if (Platform.OS !== "web") return;
+    applyTitle(node as HoverNode | null, text);
+    if (node && t) unwire = wireHoverLabel(node as HoverNode, t, (words, box) => showLabel(words, box, { stay: true }), hideLabel);
   };
-  const t = text?.trim();
   // An onLongPress, even an empty one, makes a held press skip onPress. So none without words (a labeled button), and
   // none where there is hover (a held click on Close still closes); decided when the control renders. The label stands
   // against the pressed control (labelPlace), so it reads as that control's.

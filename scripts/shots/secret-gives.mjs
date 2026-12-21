@@ -64,16 +64,9 @@ async function shots({ shoot: shootAny, call, seeded }) {
   };
   const copy = page => page.getByRole("button", { name: `Copy ${NAME}` }).filter({ visible: true }).first();
   await shoot("sg-copy-tip-1440-light", { ...DESKTOP, height: BASE_DESKTOP.height }, "light", async page => {
-    await openPanel(page); await settle(page, "sg-copy-tip-1440-light"); await copy(page).hover();
-    const tip = await copy(page).evaluate(button => {
-      const host = button.closest("[title]"); const tip = host?.getAttribute("title");
-      if (!tip) return null;
-      const r = button.getBoundingClientRect(); const box = document.createElement("div");
-      box.textContent = tip;
-      Object.assign(box.style, { position: "fixed", left: `${Math.min(r.left, window.innerWidth - 120)}px`, top: `${r.bottom + 6}px`, zIndex: "99999", font: "12px system-ui, sans-serif", padding: "3px 7px", background: "#fffff6", color: "#111", border: "1px solid #767676", boxShadow: "1px 2px 4px rgba(0,0,0,.25)", whiteSpace: "nowrap", pointerEvents: "none" });
-      document.body.appendChild(box);
-      return tip;
-    });
+    await openPanel(page); await settle(page, "sg-copy-tip-1440-light"); page.keepPointer = true; await copy(page).hover();
+    // Follow-up draws the hover label itself (invariant 1009), so the shot shows the real one.
+    const tip = await hoverLabelText(page);
     log(`secret-gives: Copy's tooltip ${JSON.stringify(tip)}`);
     if (tip !== "Copy value") failures.push(`secret-gives: Copy's tooltip is ${JSON.stringify(tip)}, not "Copy value"`);
   });
@@ -107,4 +100,10 @@ async function shots({ shoot: shootAny, call, seeded }) {
       });
     }
   }
+}
+
+/** The words of the hover label Follow-up draws (invariant 1009), once it shows; null when none shows. */
+async function hoverLabelText(page) {
+  return await page.waitForFunction(() => { const el = document.getElementById("follow-up-label-tip"); return el && el.style.opacity === "1" ? el.textContent : null; }, null, { timeout: 5_000 })
+    .then(h => h.jsonValue()).catch(() => null);
 }

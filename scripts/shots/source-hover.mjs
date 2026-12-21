@@ -18,26 +18,23 @@ export default {
 /** Servers no product or recipe matches: before, each wore the same database icon and said nothing on hover. */
 export const EXTRA = ["kestrel", "orbit-store", "tidepool", "acme-wiki"];
 
-/**
- * The browser draws a `title` as its own tooltip, outside the page, so a screenshot never shows it. The shot reads the
- * hovered control's DOM title back and draws it beside the control, marked as the harness's drawing; a control with
- * no title fails the shot.
- */
+/** Rests the pointer on a control and reads back the hover label Follow-up draws for it (invariant 1009); none fails the shot. */
 async function drawTitle(page, locator) {
+  // Follow-up draws the hover label itself (invariant 1009; Paseo's desktop window draws no native title), so the shot
+  // shows the real label: the pointer rests on the control, and the words must be the ones the control under it carries.
   const box = await locator.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.waitForTimeout(400);
-  const title = await locator.evaluate(n => n.closest("[title]")?.getAttribute("title") ?? null);
-  if (!title) throw new Error("source-hover: the hovered icon has no title");
-  await page.evaluate(({ title, x, y }) => {
-    const tip = document.createElement("div");
-    tip.setAttribute("data-harness", "drawn-title");
-    tip.textContent = title;
-    Object.assign(tip.style, { position: "fixed", left: `${Math.max(8, Math.min(x, innerWidth - 300))}px`, top: `${y}px`, maxWidth: "290px", padding: "4px 8px", font: "12px system-ui, sans-serif",
-      color: "#1f1f1f", background: "#f7f7f7", border: "1px solid #a0a0a0", borderRadius: "3px", boxShadow: "0 2px 6px rgba(0,0,0,0.25)", zIndex: 99999, pointerEvents: "none" });
-    document.body.appendChild(tip);
-  }, { title, x: box.x + box.width / 2 + 6, y: box.y + box.height + 8 });
-  return title;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  page.keepPointer = true; // the capture leaves the pointer resting here, so the label stays up
+  await page.mouse.move(x, y);
+  const shown = await page.waitForFunction(() => { const el = document.getElementById("follow-up-label-tip"); return el && el.style.opacity === "1" ? el.textContent : null; }, null, { timeout: 5_000 })
+    .then(h => h.jsonValue()).catch(() => null);
+  const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("[data-hover-label]")?.getAttribute("data-hover-label") ?? null, { x, y });
+  if (!shown || shown !== under) {
+    const why = `hover shows ${JSON.stringify(shown)}, the control under the pointer says ${JSON.stringify(under)}`;
+    throw new Error(`source-hover: ${why}`);
+  }
+  await page.waitForTimeout(200);
+  return shown;
 }
 
 async function sourceHoverShots({ shoot, call, home }) {
@@ -62,11 +59,11 @@ async function sourceHoverShots({ shoot, call, home }) {
   await shoot("source-hover-desktop-light", DESKTOP, "light", async page => {
     await open(null)(page);
     await drawTitle(page, await chip(page));
-  }, { noWide: true });
+  });
   await shoot("source-hover-connect-desktop-light", DESKTOP, "light", async page => {
     await open(null)(page);
     await drawTitle(page, visible(page.getByTestId("follow-up-source-row").getByRole("button", { name: /^Connect a source/ })));
-  }, { noWide: true });
+  });
   // A phone has no hover: a long-press on the mark shows the same words as a label (a real touch, held).
   await shoot("source-hover-phone-dark", PHONE, "dark", async page => {
     await open(PHONE)(page);

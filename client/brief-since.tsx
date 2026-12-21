@@ -4,9 +4,9 @@ import { useFeatureOn } from "./features";
 import { useRoutedRpc } from "./fleet";
 import { queueMoved } from "../shared/linear-queue";
 import { RichText } from "./rich-text";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PagedRows } from "./paged-list";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { dispatchActionsRpc, dispatchRpc, linearQueueRpc, sweepQueueRpc } from "../shared/contracts";
@@ -175,10 +175,9 @@ const queueFilters = (tr: Tr = english): { id: Filter; label: string; count: (v:
   { id: "changed", label: tr("home.queueFilters.changed"), count: v => v.counts.changed },
 ];
 
-/** "opened by Dana · 12 days ago", with the exact time as the desktop tooltip (React Native Web drops `title`, so it goes on the node). */
+/** "opened by Dana · 12 days ago", with the exact time as its hover label (hoverTitle, invariant 1009). */
 function OpenedText({ text: words, tooltip }: { text: string; tooltip: string }) {
-  const ref = useRef<View | null>(null);
-  useEffect(() => { if (Platform.OS === "web") (ref.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", tooltip); }, [tooltip]);
+  const ref = useMemo(() => hoverTitle(tooltip).ref, [tooltip]);
   return <Text ref={ref as never}>{words}</Text>;
 }
 

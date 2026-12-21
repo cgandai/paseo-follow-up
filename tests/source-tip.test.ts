@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { sourceFace, sourceTip } from "../shared/source-display";
-import { applyTitle } from "../shared/hover-title";
+import { applyTitle, HOVER_ATTR, wireHoverLabel } from "../shared/hover-title";
 import type { BriefSource } from "../shared/brief-sources";
 
 // an-icon-says-what-it-is: each icon in the Assistant's row of sources says what it is and what the Assistant reads
@@ -30,14 +30,36 @@ test("the tip names the source, its server when different, and what the Assistan
   assert.equal(sourceTip(known, "failed"), "Linear: reads your issue queue, swept each workday morning. Isn't answering.");
 });
 
-test("a hover title is set on the node, and taken away with its text", () => {
-  const attrs = new Map<string, string>();
+test("a hover label's words are set on the node, never as a native title, and taken away with their text", () => {
+  const attrs = new Map<string, string>([["title", "stale"]]);
   const node = { setAttribute: (k: string, v: string) => void attrs.set(k, v), removeAttribute: (k: string) => void attrs.delete(k), getAttribute: (k: string) => attrs.get(k) ?? null };
   applyTitle(node, "Close");
-  assert.equal(attrs.get("title"), "Close");
+  assert.equal(attrs.get(HOVER_ATTR), "Close");
+  assert.equal(attrs.has("title"), false, "Paseo's desktop window never draws a native title; Follow-up draws its own label");
   applyTitle(node, null);
-  assert.equal(attrs.has("title"), false);
+  assert.equal(attrs.has(HOVER_ATTR), false);
   applyTitle(null, "x");
+});
+
+test("a re-render keeps a shown hover label up; an unmount or a pointer gone hides it", async () => {
+  const shown: string[] = [];
+  const hidden: string[] = [];
+  const fns = new Map<string, (e: { pointerType?: string }) => void>();
+  let hovered = false;
+  let connected = true;
+  const node = { addEventListener: (k: string, f: (e: { pointerType?: string }) => void) => void fns.set(k, f), removeEventListener: (k: string) => void fns.delete(k), matches: (q: string) => q === ":hover" && hovered, get isConnected() { return connected; } };
+  const queue: (() => void)[] = [];
+  const timers = { set: (f: () => void) => { queue.push(f); return queue.length; }, clear: () => {} };
+  const flush = () => { while (queue.length) queue.shift()!(); };
+  const show = (t: string) => void shown.push(t);
+  const hide = (t: string) => void hidden.push(t);
+  let off = wireHoverLabel(node, "Kestrel", show, hide, timers);
+  fns.get("pointerenter")!({ pointerType: "mouse" }); hovered = true; flush();
+  assert.deepEqual(shown, ["Kestrel"]);
+  off(); off = wireHoverLabel(node, "Kestrel", show, hide, timers); flush();
+  assert.deepEqual(hidden, [], "the same node, still under the pointer: the label stays");
+  connected = false; off(); flush();
+  assert.deepEqual(hidden, ["Kestrel"], "unmounted: the label goes with it");
 });
 
 test("the fallback letter is a whole code point, not half of a surrogate pair", () => {
