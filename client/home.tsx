@@ -626,14 +626,11 @@ function DetailSendNow({ s, theme, compact, deps }: { s: Workstream; theme: Them
   </View>;
 }
 
-// a-click-draws-in-its-frame (invariant 1143): a select's own frame draws the highlight and the pane's title; the rest mounts right after.
+// a-click-draws-in-its-frame (invariant 1143): a select's own frame draws the row's highlight and the pane's bare surface;
+// the pane mounts right after. The first frame draws no header of its own, so nothing in the pane shifts when the real
+// one lands (Home's agent header and the workspace view's head differ in layout).
 function PaneInItsFrame(props: Parameters<typeof DetailPane>[0]) {
-  const { s, theme, compact } = props; const c = theme.colors; const t = text(c, compact);
-  return <InItsFrame first={<View style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <View style={compact ? { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: c.border } : { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
-      <Text accessibilityRole="header" numberOfLines={compact ? 3 : 2} style={compact ? t.title : [t.title, { fontSize: 16 }]}><RichText plain>{s.title}</RichText></Text>
-    </View>
-  </View>}>{() => <DetailPane {...props} />}</InItsFrame>;
+  return <InItsFrame first={<View style={{ flex: 1, backgroundColor: props.theme.colors.surface0 }} />}>{() => <DetailPane {...props} />}</InItsFrame>;
 }
 
 function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask, onBack, openAgent, navigation }: {
