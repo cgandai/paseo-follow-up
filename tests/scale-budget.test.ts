@@ -982,3 +982,38 @@ test("idle client: opens before the drain, and only the window's answers are jud
   assert.match(check, /idleFeedVerdict\(feedEvents, started,/, "the feed is judged on the window's answers only");
   assert.match(check, /!worker\.feed\.answered\)/, "'never answered' asks whether the client answered at all, not inside the window");
 });
+
+test("idle-floor-after-a-full-gc: the floor is the median of FLOOR_SAMPLES samples FLOOR_SETTLE_MS after each full GC; none landed is no floor", async () => {
+  const { idleGcFloors, idleFloorMb, settleDrops, FLOOR_SETTLE_MS, FLOOR_SAMPLES, scaleDiagReadings } = await import("../scripts/scale-budget.mjs");
+  // The definition step 2's budget will be derived under: changing either is a new measure, not a tweak.
+  assert.equal(FLOOR_SETTLE_MS, 1_000);
+  assert.equal(FLOOR_SAMPLES, 4);
+  // A generated sawtooth, 500 ms samples: a level of `top`, a full GC at `gcAt` drops it by `drop`, then it regrows
+  // 1 MB per 2 s from 3 s after the drop (a median over any window reads a phase of this; the floor doesn't).
+  const saw = (top: number, gcAt: number, drop: number, untilMs: number) => Array.from({ length: untilMs / 500 }, (_, i) => {
+    const at = i * 500; const since = at - gcAt;
+    return { at, mb: since < 0 ? top : top - drop + Math.max(0, (since - 3_000) / 2_000) };
+  });
+  const timed = saw(234, 40_000, 21, 120_000);
+  const [gc] = settleDrops(timed);
+  assert.equal(gc, 40_000, "the drop detector sees the GC");
+  // Samples at 41.0-42.5 s: all on the floor (regrowth starts at 43 s).
+  assert.deepEqual(idleGcFloors(timed, [gc]), [{ at: 40_000, mb: 213 }]);
+  assert.equal(idleFloorMb(idleGcFloors(timed, [gc])), 213);
+  // The same floor whichever top the sawtooth regrew to before the GC: the phase-free part.
+  assert.equal(idleFloorMb(idleGcFloors(saw(247, 40_000, 34, 120_000), [40_000])), 213);
+  // Two GCs: the median of their floors. A heartbeat settle and the drop scale-check saw 2 s later are one GC.
+  const two = [...saw(234, 20_000, 21, 60_000), ...saw(236, 20_000, 21, 60_000).map(t => ({ at: t.at + 60_000, mb: t.mb + 2 }))];
+  assert.deepEqual(idleGcFloors(two, [20_000, 22_000, 80_000]).map(f => f.mb), [213, 217]);
+  assert.equal(idleFloorMb(idleGcFloors(two, [20_000, 22_000, 80_000])), 215);
+  // A GC too close to the idle phase's end for FLOOR_SAMPLES samples after the delay gives none.
+  assert.deepEqual(idleGcFloors(saw(234, 117_500, 21, 120_000), [117_500]), []);
+  // No full GC in the idle phase: no floor, never the median or a minimum instead.
+  assert.deepEqual(idleGcFloors(saw(234, 200_000, 21, 120_000), []), []);
+  assert.equal(idleFloorMb([]), null);
+  // CI's readings carry it: a number, null when none landed, absent on lines from before it.
+  const line = (extra: object) => `scale-diag ${JSON.stringify({ idleMedianMb: 236, ...extra })}`;
+  assert.equal(scaleDiagReadings(line({ idleFloorMb: 213 }))[0].floorMb, 213);
+  assert.equal(scaleDiagReadings(line({ idleFloorMb: null }))[0].floorMb, null);
+  assert.equal("floorMb" in scaleDiagReadings(line({}))[0], false);
+});

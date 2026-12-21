@@ -33,7 +33,7 @@ import { seedProgressRuns } from "./scale-progress.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { fakeGithub } from "./fake-github.mjs";
 import { scaleGh } from "./scale-github.mjs";
-import { budgetLine, ACK_READ_MS, distinctSettles, IDLE_EXTRA_WINDOWS, IDLE_SETTLE_WAIT_MS, idleSettleState, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState, idleFeedVerdict, idleWindowEvents } from "./scale-budget.mjs";
+import { budgetLine, ACK_READ_MS, distinctSettles, idleFloorMb, idleGcFloors, IDLE_EXTRA_WINDOWS, IDLE_SETTLE_WAIT_MS, idleSettleState, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState, idleFeedVerdict, idleWindowEvents } from "./scale-budget.mjs";
 
 import { linkRuntimeDeps } from "./plugin-deps.mjs";
 import { deadline } from "./deadline.mjs";
@@ -471,6 +471,8 @@ try {
     const ended = Date.now(); const full = ended - windowFrom >= IDLE_MS / 2;
     const judgedFrom = !phased ? started : full ? windowFrom : Math.max(started, ended - IDLE_MS);
     const judged = idleSamples.filter((_, i) => sampleAts[i] >= judgedFrom);
+    // idle-floor-after-a-full-gc (report-only): the floor after each memory-reducing full GC in the idle phase.
+    const idleFloors = phased ? idleGcFloors(idleSamples.map((mb, i) => ({ at: sampleAts[i], mb })), [...settleAts].filter(at => at >= started && at <= ended)) : [];
     const idleRestarts = phased ? distinctSettles([...settleAts]).filter(at => at + SETTLE_CLEAR_MS > started && at <= ended).length : 0;
     const requests = ratePerMinute(requestsBefore, counter.snapshot(), "follow-up-worker", Date.now() - started);
     feedAbort.abort(); if (typeof offFeed === "function") offFeed();
@@ -491,6 +493,9 @@ try {
     const hostRss = rows.filter(r => tree.has(r.pid) && r.pid !== pid && /plugin-process/.test(r.args)).map(r => r.rssMb);
     if (cycleDiag) { await cycleDiag.readBeat(); console.log(`scale-burst-diag ${JSON.stringify({ edges: cycleDiag.edges, idleS: Math.round((started - cycleDiag.from) / 1000), gapsMb: cycles.map(c => c.gapSamplesMb), settles: [...cycleDiag.settles.values()], beats: [...cycleDiag.beats.values()] })}`); }
     worker = { pid, idleWindow: { from: judgedFrom, to: ended }, idleWindows: 1 + idleRestarts, idleWaitS: Math.round((judgedFrom - started) / 1000), memory: memoryIdle, memoryAfterGc, hostPluginBaselineMb: hostRss.length ? Math.min(...hostRss) : null, rssMb: Math.round(await rss()), idleMedianRssMb: idleVerdict(judged, 0).medianMb, idlePeakRssMb: idleVerdict(judged, 0).peakMb, idleSamplesMb: judged.map(Math.round), lifetimePeakRssMb: Math.round(await rss("VmHWM")), cpuPct, idleSeconds: IDLE_MS / 1000, ...(BUSY_MS > 0 ? { busy: { seconds: BUSY_MS / 1000, turns: busyTurns, ...busyVerdict(busySamples, 0), samplesMb: busySamples.map(Math.round) } } : {}), drain, ...(appBurst ? { appBurst: { ...appBurst, beforeMedianMb: idleVerdict(idleSamples.slice(0, appBurst.startSample), 0).medianMb, afterMedianMb: idleVerdict(idleSamples.slice(appBurst.endSample + 60), 0).medianMb } } : {}), ...(cycles ? { cycles: { spec: arg("cycles"), each: cycles.map(c => ({ k: c.k, turns: c.turns, rpcs: c.rpcs, rpcFailed: c.rpcFailed, asked: c.asked, answered: c.answered, burstPeakMb: Math.max(...c.burstSamplesMb), gapMedianMb: idleVerdict(c.gapSamplesMb, 0).medianMb, burstCpuS: c.burstCpuS, gapCpuS: c.gapCpuS, burstSamplesMb: c.burstSamplesMb, gapSamplesMb: c.gapSamplesMb })), ...burstReturnVerdict(cycles.map(c => c.gapSamplesMb), { baselineMb: cycleDiag ? burstBaselineMb([...cycleDiag.settles.values()], [...cycleDiag.beats.values()]) : null, settleMb: cycleDiag?.edges.length ? burstSettleMb([...cycleDiag.settles.values()], cycleDiag.edges.at(-1).gapS, cycleDiag.edges.at(-1).gapMs) : null, growthBudgetMb: budget.burstGrowthMb }) } } : {}), feed, stateWrites: writes, stateBytesBefore, stateBytesAfter: statSync(statePath).size, daemonRequestsPerMin: requests };
+    // idle-floor-after-a-full-gc (report-only): null when no full GC landed in the idle phase.
+    worker.idleFloorMb = phased ? idleFloorMb(idleFloors) : null;
+    worker.idleFloors = idleFloors.map(f => ({ s: Math.round((f.at - started) / 1e3), mb: f.mb }));
     // The idle reading's phase (idle-reading-names-its-settles): the worker's HeapSettler drops RSS ~40 MB when it runs,
     // so a settle before or inside the window moves the median. Each settle the heartbeat reports, in seconds from the
     // window's start (negative: before it), rides the scale-diag line so CI's readings say which phase they read.
@@ -546,7 +551,7 @@ try {
     const first = trace.coldPeakMb ?? worker.lifetimePeakRssMb; const later = [];
     for (let k = 1; k < COLD_STARTS; k++) { phase = `cold start ${k + 1} of ${COLD_STARTS}`; later.push(await laterColdStart()); }
     worker.coldPeaks = peakVerdict([first, ...later], budget.rssMb);
-    console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, cpuPct: worker.cpuPct, idleSettles: worker.idleSettles, idleInPhase: worker.idleInPhase, idleSettle: worker.idleSettle, idleWindows: worker.idleWindows, idleWaitS: worker.idleWaitS, idleWindowS: worker.idleWindowS, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner, youngCapMb: YOUNG_CAP_MB || null })}`);
+    console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, cpuPct: worker.cpuPct, idleSettles: worker.idleSettles, idleInPhase: worker.idleInPhase, idleSettle: worker.idleSettle, idleWindows: worker.idleWindows, idleWaitS: worker.idleWaitS, idleWindowS: worker.idleWindowS, idleFloorMb: worker.idleFloorMb, idleFloors: worker.idleFloors, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner, youngCapMb: YOUNG_CAP_MB || null })}`);
   }
   // The peak budget judges the cold starts' median (coldPeaks, below), start-up tick included: 2026-11-12's spike was over before idle began.
   // The idle budget judges the window's median (a GC sawtooth's one spike decides nothing); the peak is reported.

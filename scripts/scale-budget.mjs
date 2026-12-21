@@ -254,7 +254,7 @@ export function scaleDiagReadings(logText) {
     if (typeof d.idleMedianMb !== "number") continue;
     // inPhase: scale-check's own verdict, else the settles' (lines from before it judged the phase); null: unknown.
     const inPhase = typeof d.idleInPhase === "boolean" ? d.idleInPhase : idleInPhase(d.idleSettles, d.idleWindowS ?? IDLE_WINDOW_S);
-    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, roundPeakMb: roundPeakMb(d), cpu: d.runner?.model ?? null, image: runnerImage(d.runner), youngCapMb: typeof d.youngCapMb === "number" ? d.youngCapMb : null, ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}), ...(inPhase === null ? {} : { inPhase }) });
+    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, roundPeakMb: roundPeakMb(d), cpu: d.runner?.model ?? null, image: runnerImage(d.runner), youngCapMb: typeof d.youngCapMb === "number" ? d.youngCapMb : null, ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}), ...(inPhase === null ? {} : { inPhase }), ...("idleFloorMb" in d ? { floorMb: typeof d.idleFloorMb === "number" ? d.idleFloorMb : null } : {}) });
   }
   return out;
 }
@@ -339,6 +339,32 @@ export function settleDrops(timed) {
 /** Settles closer than 5 s are one (the heartbeat's time and the drop scale-check saw). */
 export function distinctSettles(ats) {
   return [...ats].filter(Number.isFinite).sort((a, b) => a - b).filter((at, i, all) => i === 0 || at - all[i - 1] >= 5_000);
+}
+
+/**
+ * idle-floor-after-a-full-gc (report-only, 2026-12-21): the worker's idle RSS is a sawtooth, not a level. V8's memory
+ * reducer runs a pair of full GCs (flag ALL_EXTERNAL_MEMORY, ~600 ms apart) that drop heapTotal and RssAnon 18-20 MB
+ * together (RssFile and external flat: not a malloc trim), then the heap grows back over 2-3 minutes to 233-248 MB
+ * (diag/idle-drops, scale-probe run 50725155134). A median over any window samples one phase of that, so the floor
+ * after a memory-reducing full GC is read beside it: for each one in the idle phase (a settleDrops trigger or a
+ * heartbeat settle, merged by distinctSettles), the median of FLOOR_SAMPLES samples from FLOOR_SETTLE_MS after it
+ * (regrowth starts 2.5-6 s after the drop). A GC too close to the phase's end for those samples gives none. No full GC
+ * in the idle phase: no floor (null), never another quantity; scale-readings counts how often that happens.
+ */
+export const FLOOR_SETTLE_MS = 1_000;
+export const FLOOR_SAMPLES = 4;
+/** The floor after each full GC (`gcAts`) in `timed` ({ at, mb }, 500 ms apart): [{ at, mb }], in time order. */
+export function idleGcFloors(timed, gcAts) {
+  const out = [];
+  for (const at of distinctSettles(gcAts)) {
+    const after = timed.filter(t => t.at >= at + FLOOR_SETTLE_MS).slice(0, FLOOR_SAMPLES);
+    if (after.length === FLOOR_SAMPLES) out.push({ at, mb: Math.round(median(after.map(t => t.mb)) * 10) / 10 });
+  }
+  return out;
+}
+/** The reading's floor: the median of its full GCs' floors, or null when none landed in the idle phase. */
+export function idleFloorMb(floors) {
+  return floors.length ? Math.round(median(floors.map(f => f.mb)) * 10) / 10 : null;
 }
 
 /**
@@ -657,7 +683,13 @@ export const PAIR_SDS = 3;
 // with one collection before the first tick every start takes one path, and the same-runner SD of the cold-start mean
 // is 2.02 (df 24, the fixture's fix-* rows: #1022's tree, 8 probe runners and 2 planted ones), limit 6.1.
 //   Idle is not that cause: its same-runner SD reads 4.63 (df 24) on the same reads with the fix as without it, against
-//   the 2.31 here. Not widened: its cause is still open.
+//   the 2.31 here. Not widened.
+// 2026-12-21, idle's cause (idle-floor-after-a-full-gc, above): the idle median samples a sawtooth. V8's memory reducer
+//   drops the heap 18-20 MB and it regrows over 2-3 minutes to 233-248; settleDrops restarts the window on that drop,
+//   so a reading lands early on the regrowth (first window, ~285 s after the settle: 227-237, n 11) or late (after a
+//   restart: 239-251, n 12; one read 251 on unchanged main). Same-tree probes of main (scale-probe runs 50694339487,
+//   50694342253, 50716300757; 12 jobs, 24 reads) put only 2 same-runner pairs at one phase (deltas 6 and 0). Held at
+//   2.31: the fix is a measure that doesn't depend on the phase (the floor, reported beside the median), not a wider SD.
 export const CI_SAME_RUNNER_IDLE_SD_MB = 2.31;
 export const CI_SAME_RUNNER_PEAK_SD_MB = 2.02;
 export const PAIRED_IDLE_LIMIT_MB = Math.round(PAIR_SDS * CI_SAME_RUNNER_IDLE_SD_MB * 10) / 10;
