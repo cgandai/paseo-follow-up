@@ -58,7 +58,7 @@ test("snappy keep: what a surface's steps changed is put back before the next pa
 
 test("snappy steps: a surface whose steps change the server puts it back or says why it runs once", () => {
   const changes = /Stop following|Rename|Auto-send|Auto-merge|Mark important|Pin to top/;
-  for (const s of steps as { surface: string; keep?: string[]; once?: string; steps: [string][] }[]) {
+  for (const s of steps) {
     if (!s.steps.some(([label]) => changes.test(label))) continue;
     assert.ok(s.keep?.length || s.once, `${s.surface}: list the workspaces its steps change in keep, or say in once why it can't be put back`);
   }

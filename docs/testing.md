@@ -479,7 +479,8 @@ PLAYWRIGHT_CORE=<playwright-core dir> CHROMIUM=<chromium binary> ~/paseo-harness
   lists the workspaces they change in `keep`, put back before every surface pass (`scripts/snappy/keep.mjs`: followed,
   title, Auto-send), or says in `once` why it can't be (the Pull requests page: the worker keeps an Auto-merge outcome
   10 minutes), and is then measured in the first pass only. A final state that never shows is a FAIL with `doneError`
-  on its result, never a quiet `done: null`. A review tool for now; the 2026-12-21 audit's numbers came from it.
+  on its result, never a quiet `done: null`. Each of these scripts has its types beside it (`scripts/snappy/probe.d.mts`,
+  `keep.d.mts`, `gh-delay.d.mts`, `steps.d.mts`) for `tests/snappy-audit-tools.test.ts`. A review tool for now; the 2026-12-21 audit's numbers came from it.
 - **Compression.** Both scripts source `scripts/shots-optimiser.sh`: with no `pngquant` or `oxipng` on PATH and uv's
   `uvx` available, a shim runs PyPI's `pngquant-cli`, so shots are taken at 2× and compressed.
 - **Demo video v2.** A take recorded and edited from one shot list, in Remotion (`video/`, its own package: never in
