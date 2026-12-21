@@ -6,4 +6,4 @@
    stays in the row menu) and the agent tools `finish_status` and `archive_finished` all read it; a declared Done is
    ready to archive too, and both read "Finished". The worker builds the same Home model for the tools. 2026-12-21,
    the developer: workspaces whose PRs had all merged sat in Ready to finish and Quiet for weeks ("not stacking
-   forever"; Q363 = C). Guarded by `tests/finish.test.ts` and the `finished-is-one-function` status invariant.
+   forever"). Finished never archives anything by itself: only Archive N or a confirmed `archive_finished` does. Guarded by `tests/finish.test.ts` and the `finished-is-one-function` status invariant.

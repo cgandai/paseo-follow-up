@@ -47,7 +47,7 @@ import { subscription, type Cleanup } from "./server/subscription";
 import { ContextRequests, contextRecipient, noteRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, sentOnCard, type ContextVia } from "./shared/catch-up";
-import { buildHome, followUpLog, lastWorkdayEnd, raisedLeads } from "./shared/home";
+import { buildHome, followUpLog, lastWorkdayEnd, raisedLeads, type Workstream } from "./shared/home";
 import { arrangeHome, needsNow, parseHomeView } from "./shared/home-arrange";
 import { filterOf } from "./shared/filters";
 import { workspaceNow } from "./shared/now";
@@ -3974,8 +3974,11 @@ export default function contribute(server: PluginServerContext) {
     const tracked = state.workspaces.filter(w => w.enable_tracking && !w.archived);
     const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now: Date.now(), questions: context, hidden: me?.workspaceId ? [me.workspaceId] : [] });
     const titles = new Map(paseoList.map(w => [w.id, w.name]));
+    // The workspace's one row (oneRowPerWorkspace), whichever key it carries (its own, or its main agent's).
+    const byWorkspace = new Map<string, Workstream>();
+    for (const s of model.byKey.values()) if (s.workspaceId && (!byWorkspace.has(s.workspaceId) || s.key === `ws:${s.workspaceId}`)) byWorkspace.set(s.workspaceId, s);
     const rows = tracked.flatMap(w => {
-      const row = model.byKey.get(`ws:${w.id}`);
+      const row = byWorkspace.get(w.id);
       if (!row) return [];
       const f = finished(w);
       return [{ workspaceId: w.id, title: titles.get(w.id) ?? w.title, finished: f.finished, done: !!w.completion, readyToArchive: row.readyToArchive, line: row.readyToArchive ? FINISHED_WORD : f.stay?.line ?? row.line, w }];

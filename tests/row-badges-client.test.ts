@@ -34,19 +34,19 @@ test("a Paseo with row badges gets a Done item that shows only on Done rows, and
   let removed = 0;
   const store = liveStore([done, open]);
   const remove = contributeRowBadges({ addWorkspaceRowBadgeItem: (c: never) => { items.push(c); return () => { removed++; }; } } as never, store as never);
-  assert.deepEqual(items.map(({ id, title, icon }) => ({ id, title, icon })), [{ id: "done", title: "Follow-up: Done", icon: "CircleCheck" }, { id: "waiting", title: "Follow-up: Waiting", icon: "Clock" }]);
+  assert.deepEqual(items.map(({ id, title, icon }) => ({ id, title, icon })), [{ id: "done", title: "Follow-up: Finished", icon: "CircleCheck" }, { id: "waiting", title: "Follow-up: Waiting", icon: "Clock" }]);
   const Done = items[0].Component as never;
   const badges = (r: ReturnType<typeof create>) => r.root.findAll(n => typeof n.type === "string" && n.props.testID === "row-badge").map(n => n.props.accessibilityLabel);
   let a!: ReturnType<typeof create>, b!: ReturnType<typeof create>, c!: ReturnType<typeof create>;
   t.after(() => act(() => { for (const r of [a, b, c]) r?.unmount(); }));
   await act(() => { a = create(createElement(Done, { workspaceId: "w-done" })); b = create(createElement(Done, { workspaceId: "w-open" })); c = create(createElement(Done, { workspaceId: "not-followed" })); });
-  assert.deepEqual(badges(a), ["Follow-up: Done"]);
+  assert.deepEqual(badges(a), ["Follow-up: Finished"]);
   assert.deepEqual(badges(b), []);
   assert.deepEqual(badges(c), []);
   // The store's next push (the worker's feed) moves the badge with no read of its own.
   await act(() => { store.set([{ ...done, completion: null }, { ...open, prs: done.prs, completion: done.completion }]); });
   assert.deepEqual(badges(a), []);
-  assert.deepEqual(badges(b), ["Follow-up: Done"]);
+  assert.deepEqual(badges(b), ["Follow-up: Finished"]);
   remove();
   assert.equal(removed, 2, "both items removed");
 });
