@@ -1,8 +1,7 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { archiveAllConfirm, archiveResultLine, finished, FINISHED_WORD, type FinishGit } from "../shared/finish";
 import { buildHome } from "../shared/home";
@@ -12,6 +11,7 @@ import { FinishGitReader, readFinishGit, statusPaths } from "../server/finish-gi
 import { archiveFinished } from "../server/finish-archive";
 import type { Batch, Workspace } from "../shared/model";
 import { clock, pr, snapshot, workspace } from "./fixtures";
+import { tempDir } from "./support/store-temp-dir";
 
 /**
  * Finished workspaces leave (shared/finish.ts). Invariants: finished-is-one-function, finished-fails-closed,
@@ -78,8 +78,7 @@ test("finished-is-one-function: Home's mark, its line and Needs you's Ready to f
 });
 
 async function git(t: TestContext) {
-  const root = await mkdtemp(join(tmpdir(), "finish-git-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "finish-git-");
   const run = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "Dana", GIT_AUTHOR_EMAIL: "dana@example.com", GIT_COMMITTER_NAME: "Dana", GIT_COMMITTER_EMAIL: "dana@example.com" } });
   const remote = join(root, "remote.git"), work = join(root, "work");
   run(root, "init", "-q", "--bare", "-b", "main", remote);

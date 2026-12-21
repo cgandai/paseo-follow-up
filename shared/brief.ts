@@ -286,7 +286,7 @@ export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "que
   if (brief.state !== "open" || brief.source !== "agent" || (brief.kind !== "review" && brief.kind !== "action") || brief.questionIds.length) return false;
   const prs = brief.links.flatMap(l => l.pr ? [l.pr] : []);
   if (!prs.length && refs && brief.ask) {
-    const named = [...new Set([...brief.ask.matchAll(/(?<![\w/])#(\d+)\b/g)].map(m => Number(m[1])))];
+    const named = [...new Set(refsIn(brief.ask).map(r => Number(r.number)))];
     // Every number must be one of the workspace's PRs: a ref Follow-up can't place keeps the ask.
     if (named.length && named.every(n => refs.has(n))) prs.push(...named.map(n => refs.get(n)!));
   }

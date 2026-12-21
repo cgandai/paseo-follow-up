@@ -99,9 +99,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ workspaceId: id.nullable().optional(), ...confirm }), toRpc: a => ({ workspaceId: a.workspaceId ?? null }) },
   // Finished workspaces leave (shared/finish.ts): Home's finish state and Archive N, the same handlers.
   { name: "finish_status", rpc: "follow.finish-status", kind: "read", input: z.strictObject({ workspaceId: id.optional() }),
-    view: (out: { toArchive: number; workspaces: { workspaceId: string; title: string; readyToArchive: boolean; done: boolean; line: string }[] }) => ({ toArchive: out.toArchive,
-      ready: out.workspaces.filter(w => w.readyToArchive).slice(0, 200).map(w => ({ workspaceId: w.workspaceId, title: w.title, ...(w.done ? { done: true } : {}) })),
-      stays: out.workspaces.filter(w => !w.readyToArchive).slice(0, 200).map(w => ({ workspaceId: w.workspaceId, title: w.title, why: w.line })) }) },
+    view: (out: { toArchive: number; workspaces?: { workspaceId: string; title: string; readyToArchive: boolean; done: boolean; line: string }[] }) => ({ toArchive: out.toArchive ?? 0,
+      ready: (out.workspaces ?? []).filter(w => w.readyToArchive).slice(0, 200).map(w => ({ workspaceId: w.workspaceId, title: w.title, ...(w.done ? { done: true } : {}) })),
+      stays: (out.workspaces ?? []).filter(w => !w.readyToArchive).slice(0, 200).map(w => ({ workspaceId: w.workspaceId, title: w.title, why: w.line })) }) },
   { name: "archive_finished", rpc: "follow.archive-finished", kind: "planned", before: { rpc: "follow.finish-status" },
     input: z.strictObject({ workspaceIds: z.array(id).min(1).max(SCALE.workspaces).optional(), ...confirm }), toRpc: a => a.workspaceIds ? { workspaceIds: a.workspaceIds } : {} },
   { name: "project_settings", rpc: "follow.project-settings", kind: "read", input: none },
