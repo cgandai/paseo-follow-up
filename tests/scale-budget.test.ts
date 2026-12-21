@@ -70,6 +70,17 @@ test("scale settle: a run that settles at 301 s, inside its schedule, passes; on
   assert.equal(settleState([{ atMs: 60_000, open: 0 }, { atMs: 65_000, open: 1 }, { atMs: 70_000, open: 0 }], settleBoundMs()).settled, false);
 });
 
+test("the-send-phase-ends-after-it-began: nothing open yet never counts as settled on a seed that sends", async () => {
+  const quiet = [{ atMs: 55_000, open: 0 }, { atMs: 60_000, open: 0 }];
+  // 2026-12-19: the worker was held for 437 s, the phase ended here, and its sends were read as idle requests.
+  assert.equal(settleState(quiet, settleBoundMs(), { awaitOpen: true }).settled, false, "no message seen yet");
+  assert.equal(settleState(quiet, settleBoundMs()).settled, true, "a seed that sends nothing still settles");
+  const late = [...quiet, { atMs: 440_000, open: 140 }, { atMs: 520_000, open: 0 }, { atMs: 525_000, open: 0 }];
+  assert.deepEqual(settleState(late, settleBoundMs(), { awaitOpen: true }), { settled: true, expired: false, atMs: 525_000 });
+  assert.deepEqual(settleState([...quiet, { atMs: settleBoundMs() + 1, open: 0 }], settleBoundMs(), { awaitOpen: true }), { settled: false, expired: true }, "a worker that never starts fails the check");
+  assert.match(await readFile("scripts/scale-check.mjs", "utf8"), /settleState\(settleTicks, SETTLE_BOUND_MS, \{ awaitOpen: REALISTIC && !DATA_FROM && AWAKE > 0 \}\)/);
+});
+
 test("the busy window is judged on growth: last fifth's median over the first fifth's, one spike decides nothing", async () => {
   const { busyVerdict, BUSY_GROWTH_BUDGET_MB } = await import("../scripts/scale-budget.mjs");
   const flat = Array.from({ length: 360 }, (_, i) => 220 + (i % 7) + (i === 200 ? 80 : 0));

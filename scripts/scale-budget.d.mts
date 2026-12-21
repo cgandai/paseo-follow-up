@@ -8,7 +8,7 @@ export const ACK_READ_MS: number;
 export const SETTLE_MARGIN_MS: number;
 export const QUIET_POLLS: number;
 export function settleBoundMs(o?: { rounds?: number; readMs?: number; settleMs?: number; marginMs?: number }): number;
-export function settleState(polls: readonly { atMs: number; open: number }[], boundMs: number): { settled: boolean; expired: boolean; atMs?: number };
+export function settleState(polls: readonly { atMs: number; open: number }[], boundMs: number, opts?: { awaitOpen?: boolean }): { settled: boolean; expired: boolean; atMs?: number };
 export const BUSY_TURNS_PER_MIN: number;
 export const BUSY_TURN_ITEMS: number;
 export const BUSY_ITEM_BYTES: number;

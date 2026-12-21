@@ -277,7 +277,7 @@ try {
     if (lockPid > 0) { const t = await cpuTicks().catch(() => lastTicks); peakCpu = Math.max(peakCpu, Math.round((t - lastTicks) / hzSend / ((Date.now() - lastAt) / 1000) * 1000) / 10); lastTicks = t; lastAt = Date.now(); }
     still = open(JSON.parse(await readFile(stateFile, "utf8").catch(() => "{\"workspaces\":[]}")), Date.now());
     settleTicks.push({ atMs: Date.now() - seedLoadedAt(), open: still.length, first: still[0] ?? null });
-    settle = settleState(settleTicks, SETTLE_BOUND_MS);
+    settle = settleState(settleTicks, SETTLE_BOUND_MS, { awaitOpen: REALISTIC && !DATA_FROM && AWAKE > 0 });
   }
   const settledState = JSON.parse(await readFile(stateFile, "utf8"));
   const runBatches = settledState.workspaces.flatMap(w => w.batches.filter(b => b.sentAt && Date.parse(b.sentAt) > installedAt && !b.tasks.some(t => t.kind === "inventory")));
@@ -286,6 +286,7 @@ try {
     requestsPerMin: ratePerMinute(sendPhaseRequests, counter.snapshot(), "follow-up-worker", Date.now() - installedAt), peakCpuPct: peakCpu, settled: settle.settled, boundSeconds: SETTLE_BOUND_MS / 1000, seedLoadedAfterInstallS: Math.round((seedLoadedAt() - installedAt) / 1000),
     ticks: settleTicks.map(t => ({ s: Math.round(t.atMs / 1000), open: t.open, ...(t.first ? { first: t.first } : {}) })),
     batches: runBatches.map(b => ({ state: b.state, tasks: b.tasks.map(t => t.kind), created: Math.round((Date.parse(b.createdAt) - installedAt) / 1000), sent: Math.round((Date.parse(b.sentAt) - installedAt) / 1000), settled: b.settledAt ? Math.round((Date.parse(b.settledAt) - installedAt) / 1000) : null })) };
+  if (!sendPhase.settled && !settleTicks.some(t => t.open)) console.error("The worker never prepared a message in the send phase (paused by a busy machine?), so there is no idle reading to trust.");
   if (!sendPhase.settled) { console.error(`Follow-up's sends didn't settle within ${SETTLE_BOUND_MS / 1000} s of the worker loading the seed; open: ${still.slice(0, 10).join("; ")}`); process.exitCode = 1; }
   // The worker: its pid is in the lock it holds. RSS now, CPU and state.json writes over an idle window.
   const pid = Number((await readFile(join(home, "plugin-data/follow-up/worker.lock"), "utf8").catch(() => "")).split(":")[0]);
