@@ -391,3 +391,29 @@ type FollowRow = { id: string; enable_tracking: boolean; enable_auto_sends: bool
 export function autoSendWrites(value: boolean, workspaces: readonly FollowRow[]): { enable_auto_sends_default?: boolean; workspace?: { workspaceId: string; enable_auto_sends: boolean } }[] {
   return [{ enable_auto_sends_default: value }, ...workspaces.filter(w => w.enable_tracking && !w.optedOut && w.enable_auto_sends !== value).map(w => ({ workspace: { workspaceId: w.id, enable_auto_sends: value } }))];
 }
+
+type FollowInput = { enable_follow_every?: boolean; enable_auto_sends_default?: boolean; activeWindowDays?: number; maxAutoSends?: number;
+  workspace?: WorkspaceChange; workspaces?: WorkspaceChange[] };
+type WorkspaceChange = { workspaceId: string; follow?: boolean; enable_auto_sends?: boolean };
+
+/** Several Following writes as one (`workspaces`): "Change N followed" and setup's Auto-send are one store write. */
+export function mergeFollowWrites(inputs: readonly FollowInput[]): FollowInput {
+  const out: FollowInput = {}; const list: WorkspaceChange[] = [];
+  for (const { workspace, workspaces, ...rest } of inputs) { Object.assign(out, rest); if (workspace) list.push(workspace); if (workspaces) list.push(...workspaces); }
+  return list.length ? { ...out, workspaces: list } : out;
+}
+
+/**
+ * The Following copy as it will be once a write lands (a-click-draws-in-its-frame, invariant 1143): the switch shows its
+ * new value in the click's frame. The worker's reply replaces it; a refusal reads the server's copy again.
+ */
+export function applyFollowChange<D extends { enable_follow_every: boolean; enable_auto_sends_default: boolean; activeWindowDays?: number; maxAutoSends?: number; workspaces: (FollowRow & { optedOut: boolean })[] }>(data: D, input: FollowInput): D {
+  const changes = new Map([...input.workspace ? [input.workspace] : [], ...input.workspaces ?? []].map(w => [w.workspaceId, w]));
+  const pick = <K extends keyof FollowInput & keyof D>(k: K) => (input[k] !== undefined ? { [k]: input[k] } : {});
+  return { ...data, ...pick("enable_follow_every"), ...pick("enable_auto_sends_default"), ...pick("activeWindowDays"), ...pick("maxAutoSends"),
+    workspaces: changes.size ? data.workspaces.map(w => {
+      const c = changes.get(w.id); if (!c) return w;
+      return { ...w, ...c.enable_auto_sends !== undefined ? { enable_auto_sends: c.enable_auto_sends } : {},
+        ...c.follow === false ? { optedOut: true, enable_tracking: false } : c.follow === true ? { optedOut: false, enable_tracking: true } : {} };
+    }) : data.workspaces };
+}

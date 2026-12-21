@@ -353,6 +353,13 @@ First, pick where it lives:
      `changes/<branch>.md`.
 - **Following, projects or per-workspace settings** go in `state.json`, through `follow.set-follow-settings` and
   `shared/settings.ts`.
+- **A setting's control shows its new value in the click's frame** (`a-click-draws-in-its-frame`). Write it through
+  `useOptimisticSetting` (`client/optimistic-setting.ts`, the logic in `client/setting-mutation.ts`) with an `apply`
+  that writes the change into the cached copy. The control is never disabled while its write is out. A quick second
+  change is never undone by the first's reply, and a refusal shows a toast and reads the server's copy again. Several
+  workspaces' exceptions go in one `follow.set-follow-settings` call (`workspaces`, `mergeFollowWrites`), never one
+  call each. Settings → Following, Projects and Developer, Updates, the Wait switch and setup's Choose page use it so
+  far.
 
 ## Getting started (onboarding)
 

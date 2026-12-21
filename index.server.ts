@@ -1379,27 +1379,30 @@ export default function contribute(server: PluginServerContext) {
         .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)) };
   };
   handle(rpc.followSettingsRpc, async () => { await requireReady(); return followSettings(); });
-  handle(rpc.setFollowSettingsRpc, async ({ enable_follow_every, enable_auto_sends_default, activeWindowDays, maxAutoSends, workspace }) => {
+  handle(rpc.setFollowSettingsRpc, async ({ enable_follow_every, enable_auto_sends_default, activeWindowDays, maxAutoSends, workspace, workspaces }) => {
     await requireReady();
+    // One write for one workspace's exception or several (`workspaces`, Settings' "Change N followed").
+    const changes = [...workspace ? [workspace] : [], ...workspaces ?? []];
     await store.mutate(state => {
       if (activeWindowDays !== undefined) state.activeWindowDays = activeWindowDays;
       if (maxAutoSends !== undefined) state.maxAutoSends = maxAutoSends;
       if (enable_follow_every !== undefined) state.enable_follow_every = enable_follow_every;
       if (enable_auto_sends_default !== undefined) state.enable_auto_sends_default = enable_auto_sends_default;
-      if (!workspace) return;
-      const w = state.workspaces.find(w => w.id === workspace.workspaceId && !w.archived);
-      if (!w) throw new Error("This workspace is no longer available. Refresh settings.");
-      if (workspace.enable_auto_sends !== undefined) {
-        if (workspace.enable_auto_sends) turnAutoSendOn(w, Date.now()); else w.enable_auto_sends = false;
-        // An explicit choice replaces the migration's parking.
-        if (state.autoSendsParked) { state.autoSendsParked = state.autoSendsParked.filter(id => id !== w.id); if (!state.autoSendsParked.length) delete state.autoSendsParked; }
+      for (const workspace of changes) {
+        const w = state.workspaces.find(w => w.id === workspace.workspaceId && !w.archived);
+        if (!w) { if (changes.length === 1) throw new Error("This workspace is no longer available. Refresh settings."); continue; }
+        if (workspace.enable_auto_sends !== undefined) {
+          if (workspace.enable_auto_sends) turnAutoSendOn(w, Date.now()); else w.enable_auto_sends = false;
+          // An explicit choice replaces the migration's parking.
+          if (state.autoSendsParked) { state.autoSendsParked = state.autoSendsParked.filter(id => id !== w.id); if (!state.autoSendsParked.length) delete state.autoSendsParked; }
+        }
+        // Opting out stops following (discovery skips it); following again ends the opt-out below.
+        if (workspace.follow === false) { state.workspaceOptOuts = [...new Set([...state.workspaceOptOuts ?? [], w.id])]; w.enable_tracking = false; }
+        if (workspace.follow === true) state.workspaceOptOuts = (state.workspaceOptOuts ?? []).filter(id => id !== w.id);
       }
-      // Opting out stops following (discovery skips it); following again ends the opt-out below.
-      if (workspace.follow === false) { state.workspaceOptOuts = [...new Set([...state.workspaceOptOuts ?? [], w.id])]; w.enable_tracking = false; }
-      if (workspace.follow === true) state.workspaceOptOuts = (state.workspaceOptOuts ?? []).filter(id => id !== w.id);
     });
-    if (workspace?.follow === true) await engine.activate(workspace.workspaceId).catch(() => store.mutate(state => { const w = state.workspaces.find(w => w.id === workspace.workspaceId); if (w) w.enable_tracking = true; }));
-    void engine.nudge(workspace?.workspaceId);
+    for (const workspace of changes) if (workspace.follow === true) await engine.activate(workspace.workspaceId).catch(() => store.mutate(state => { const w = state.workspaces.find(w => w.id === workspace.workspaceId); if (w) w.enable_tracking = true; }));
+    if (changes.length === 1) void engine.nudge(changes[0]!.workspaceId); else void engine.nudge(undefined);
     return followSettings();
   });
   // The agents tree's lines (sources 1-5): the store and the transcript tail on disk, stat-cached (server/agent-tree-lines.ts).

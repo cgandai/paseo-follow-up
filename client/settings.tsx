@@ -23,7 +23,8 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 import { followSettingsRpc, projectSettingsRpc, reportDestinationRpc, setFollowSettingsRpc, setProjectTrackingRpc, setReportDestinationRpc } from "../shared/contracts";
 import { DEFAULT_MAX_AUTO_SENDS, MAX_AUTO_SENDS_RANGE } from "../shared/send-decision";
 import { Button, Switch, bottomInset, errorText, space, text, type Theme } from "./kit";
-import { autoSendWrites } from "../shared/onboarding";
+import { applyFollowChange, autoSendWrites, mergeFollowWrites } from "../shared/onboarding";
+import { useOptimisticSetting } from "./optimistic-setting";
 import { AgentDisplaySwitches, DisplaySections, LanguageSection } from "./display";
 import { WorksWellSection } from "./works-well";
 import { ReviewerSettings } from "./reviewers";
@@ -105,11 +106,8 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
   const c = theme.colors; const t = text(c, compact);
   const read = useRpc(followSettingsRpc); const write = useRpc(setFollowSettingsRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: followKey, queryFn: () => read({}), refetchInterval: 30000 });
-  const change = useMutation({
-    mutationFn: (input: Parameters<typeof write>[0]) => write(input),
-    onSuccess: value => { cache.setQueryData(followKey, value); void cache.invalidateQueries({ queryKey: settingsKey }); },
-    onError: error => toast.error(errorText(error)),
-  });
+  // a-click-draws-in-its-frame (invariant 1143): every switch here shows its new value in the click's frame.
+  const change = useOptimisticSetting({ queryKey: followKey, write, apply: (data: Awaited<ReturnType<typeof read>>, input: Parameters<typeof write>[0]) => applyFollowChange(data, input), onSuccess: () => void cache.invalidateQueries({ queryKey: settingsKey }) });
   const data = query.data;
   // The switch just changed: ask whether the workspaces followed now change too (one auto-send control, 2.9).
   const [ask, setAsk] = useState<boolean | null>(null);
@@ -118,20 +116,20 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
       {query.isPending && <SettingsSkeleton rows={2} c={c} label={tr("settings.following.loadingFollowingSettings")} />}
       {query.error && <SettingsCard><SettingsAction label={tr("settings.following.couldnTLoadFollowingSettings")} hint={errorText(query.error)} actionLabel={tr("settings.following.retry")} onPress={() => void query.refetch()} /></SettingsCard>}
       {data && <SettingsCard>
-        <SettingsSwitch label={tr("settings.following.followEveryWorkspace")} hint={tr("settings.following.newAndExistingWorkspacesExceptTheOnes")} value={data.enable_follow_every} disabled={change.isPending}
+        <SettingsSwitch label={tr("settings.following.followEveryWorkspace")} hint={tr("settings.following.newAndExistingWorkspacesExceptTheOnes")} value={data.enable_follow_every}
           onValueChange={value => change.mutate({ enable_follow_every: value })} />
-        <SettingsSwitch label={tr("settings.following.sendFixesToAgentsOnTheirOwn")} hint={tr("settings.following.reviewCommentsConflictsAndFailedChecksGo")} value={data.enable_auto_sends_default} disabled={change.isPending}
+        <SettingsSwitch label={tr("settings.following.sendFixesToAgentsOnTheirOwn")} hint={tr("settings.following.reviewCommentsConflictsAndFailedChecksGo")} value={data.enable_auto_sends_default}
           onValueChange={value => { change.mutate({ enable_auto_sends_default: value }); setAsk(value); }} />
         {ask !== null && <AlsoForFollowed theme={theme} compact={compact} value={ask} workspaces={data.workspaces} busy={change.isPending} done={() => setAsk(null)}
-          apply={inputs => { for (const input of inputs) change.mutate(input); setAsk(null); }} />}
+          apply={inputs => { change.mutate(mergeFollowWrites(inputs)); setAsk(null); }} />}
       </SettingsCard>}
     </SettingsSection>
     <ProjectsFold theme={theme} compact={compact} />
     {data && (data.workspaces.length
-      ? <WorkspacesFold theme={theme} compact={compact} all={data.workspaces} autoDefault={data.enable_auto_sends_default} busy={change.isPending}
+      ? <WorkspacesFold theme={theme} compact={compact} all={data.workspaces} autoDefault={data.enable_auto_sends_default} busy={false}
         set={(workspace, label) => change.mutate({ workspace }, { onSuccess: () => { if (label) toast.show(label, { variant: "success" }); } })} />
       : <Text style={t.meta}>{tr("settings.following.workspacesAppearHereOnceTheyHaveAn")}</Text>)}
-    {data && <AdvancedSection data={data} busy={change.isPending} set={input => change.mutate(input)} />}
+    {data && <AdvancedSection data={data} busy={false} set={input => change.mutate(input)} />}
   </>;
 }
 
@@ -184,15 +182,14 @@ function ProjectsFold({ theme, compact }: { theme: Theme; compact: boolean }) {
   const c = theme.colors; const t = text(c, compact);
   const read = useRpc(projectSettingsRpc); const write = useRpc(setProjectTrackingRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: settingsKey, queryFn: () => read({}), refetchInterval: 15000 });
-  const change = useMutation({
-    mutationFn: (input: Parameters<typeof write>[0]) => write(input),
+  const change = useOptimisticSetting({
+    queryKey: settingsKey, write,
+    apply: (data: Awaited<ReturnType<typeof read>>, input: Parameters<typeof write>[0]) => ({ ...data, projects: data.projects.map(p => p.id === input.projectId ? { ...p, enable_default_tracking: input.enable_default_tracking } : p) }),
     onSuccess: (value, input) => {
-      cache.setQueryData(settingsKey, value);
       const project = value.projects.find(p => p.id === input.projectId);
       toast.show(input.enable_default_tracking ? tr("settings.projects.followingSWorkspaces", { project: project?.name ?? tr("settings.projects.theProject") }) : tr("settings.projects.newWorkspacesWonTBeFollowed", { project: project?.name ?? tr("settings.projects.project") }), { variant: "success" });
       void cache.invalidateQueries({ queryKey: ["follow-up", "overview"] }); void cache.invalidateQueries({ queryKey: ["follow-up", "workspace"] }); void cache.invalidateQueries({ queryKey: followKey });
     },
-    onError: error => toast.error(errorText(error)),
   });
   const projects = query.data?.projects;
   // A shared host lists hundreds of projects: pages (client/paged-list.tsx).
@@ -205,7 +202,7 @@ function ProjectsFold({ theme, compact }: { theme: Theme; compact: boolean }) {
       <View style={{ padding: 8 }}><SettingsCard>
         {page.shown.map(project => <SettingsSwitch key={project.id} label={project.name}
           hint={project.key.startsWith("remote:") ? project.key.slice(7) : project.path.split("/").filter(Boolean).slice(-2).join("/")}
-          value={project.enable_default_tracking} disabled={change.isPending}
+          value={project.enable_default_tracking}
           onValueChange={value => change.mutate({ projectId: project.id, enable_default_tracking: value })} />)}
         {page.footer}
       </SettingsCard></View>
@@ -335,10 +332,10 @@ function DeveloperSection() {
   const tr = useText();
   const read = useRpc(reportDestinationRpc); const write = useRpc(setReportDestinationRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: reportDestinationKey, queryFn: () => read({}) });
-  const change = useMutation({
-    mutationFn: (workspaceId: string | null) => write({ workspaceId }),
-    onSuccess: value => { cache.setQueryData(reportDestinationKey, value); toast.show(value.workspaceId ? tr("settings.developer.reportsGoTo", { workspace: value.title ?? tr("settings.developer.thatWorkspace") }) : tr("settings.developer.reportsGoToGitHubIssues"), { variant: "success" }); },
-    onError: error => toast.error(errorText(error)),
+  const change = useOptimisticSetting({
+    queryKey: reportDestinationKey, write: (workspaceId: string | null) => write({ workspaceId }),
+    apply: (data: Awaited<ReturnType<typeof read>>, workspaceId: string | null) => ({ ...data, workspaceId, available: true, title: data.workspaces.find(w => w.id === workspaceId)?.title ?? null }),
+    onSuccess: value => { toast.show(value.workspaceId ? tr("settings.developer.reportsGoTo", { workspace: value.title ?? tr("settings.developer.thatWorkspace") }) : tr("settings.developer.reportsGoToGitHubIssues"), { variant: "success" }); },
   });
   const v = query.data;
   if (!v) return null;
@@ -352,7 +349,7 @@ function DeveloperSection() {
       : tr("settings.developer.isnTFollowedAnyMoreSoReports", { workspace: v.title ?? tr("settings.developer.theWorkspaceYouPicked") });
   return <SettingsSection title={tr("settings.developer.developer")}>
     <SettingsCard>
-      <SettingsSelect label={tr("settings.developer.sendFollowUpReportsTo")} hint={hint} value={value} disabled={change.isPending}
+      <SettingsSelect label={tr("settings.developer.sendFollowUpReportsTo")} hint={hint} value={value}
         options={options} onValueChange={next => change.mutate(next === GITHUB ? null : next)} />
     </SettingsCard>
   </SettingsSection>;
