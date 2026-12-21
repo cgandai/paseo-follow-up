@@ -1,0 +1,1 @@
+- Following a workspace again brings back its merge conflict, failed checks or review threads when they still hold, instead of staying quiet until the PR changes.

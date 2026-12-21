@@ -1003,6 +1003,7 @@ export class Inbox {
     if (pruned.length) await this.store.mutate(s => { for (const id of pruned) if (s.entries[id]) s.entries[id] = pruneNotified(s.entries[id], tracked); });
     // Then withdraw the flags (and Follow-up's PR cards) whose fact ended since: merged, fixed, reviewed, or the agent is on it.
     const live = liveFacts(follow, events);
+    const unfollowed = unfollowedPrs(follow, live);
     const asked = reviewersAskedOn(follow.workspaces);
     // Only the open reviewers card's own PR rides on the event, never every request on record.
     const requestedFor = (agentId: string) => { const b = entries[agentId]?.brief; return b?.state === "open" && b.kind === "reviewers" ? b.moves.flatMap(m => m.kind === "add_reviewers" && m.prKey && asked.has(m.prKey) ? [m.prKey] : []) : []; };
@@ -1015,7 +1016,10 @@ export class Inbox {
       return !!e.needs?.reasons.some(r => dead(r.reason)) || card && (e.brief!.kind === "reviewers" ? dead("reviewers") : dead("ci") && dead("review"));
     });
     await this.apply([
-      ...stale.map(([agentId, facts]) => { const requested = requestedFor(agentId); return { agentId, event: { type: "facts_live" as const, live: facts, ...(requested.length ? { requested } : {}) } }; }),
+      ...stale.map(([agentId, facts]) => {
+        const requested = requestedFor(agentId); const off = unfollowed.get(agentId);
+        return { agentId, event: { type: "facts_live" as const, live: facts, ...(requested.length ? { requested } : {}), ...(off?.length ? { unfollowed: off } : {}) } };
+      }),
       ...this.prAskExpiry(follow, entries),
     ]);
   }
@@ -1517,6 +1521,21 @@ export function liveFacts(follow: FollowState, events: { agentId: string; event:
   for (const { agentId, event } of events) {
     const live = out.get(agentId);
     if (live && FACT_REASONS.includes(event.type as Reason) && !("suppressed" in event && event.suppressed) && !live.includes(event.type as Reason)) live.push(event.type as Reason);
+  }
+  return out;
+}
+
+/**
+ * Per agent whose facts all ended because its workspace isn't followed (liveFacts gave it []), the PRs it had there:
+ * the withdrawal forgets their notified checks, threads and conflict, so following again flags a still-current one.
+ */
+export function unfollowedPrs(follow: FollowState, live: Map<string, Reason[] | null>): Map<string, string[]> {
+  const followed = new Set(follow.workspaces.filter(w => w.enable_tracking && !w.archived).flatMap(w => [w.mainAgentId, ...w.prs.map(p => p.registeredAgentId ?? w.mainAgentId)]));
+  const out = new Map<string, string[]>();
+  for (const w of follow.workspaces.filter(w => !w.enable_tracking && !w.archived)) for (const pr of w.prs) {
+    const agentId = pr.registeredAgentId ?? w.mainAgentId;
+    if (!agentId || followed.has(agentId) || live.get(agentId)?.length !== 0) continue;
+    out.set(agentId, [...out.get(agentId) ?? [], pr.key]);
   }
   return out;
 }
