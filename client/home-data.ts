@@ -62,6 +62,12 @@ const fromHost = (w: HostWorkspace): Descriptor => ({ id: w.id, projectId: w.pro
  */
 export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAdd?: (id: string) => void; onRemove?: (id: string) => void } = {}) {
   const map = new Map<string, PaseoWorkspaceLite>();
+  /**
+   * background-only-workspaces-never-list: workspaces that only ever held helper agents (the worker's memo, on the
+   * home feed). Kept in the map (Paseo's updates still land) but never handed out: every list, count and search that
+   * reads `all` or `get` leaves them out.
+   */
+  let hidden: ReadonlySet<string> = new Set();
   let version = 0;
   let stopped = false;
   let release: (() => Promise<void>) | null = null;
@@ -167,9 +173,14 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
   return {
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     version: () => version,
-    all: () => [...map.values()],
+    all: () => hidden.size ? [...map.values()].filter(w => !hidden.has(w.id)) : [...map.values()],
     listed: () => listedAll,
-    get: (id: string) => map.get(id),
+    get: (id: string) => hidden.has(id) ? undefined : map.get(id),
+    /** The workspaces never listed (the home feed's `helperOnly`); a change redraws every list. */
+    hide(ids: readonly string[]) {
+      if (ids.length === hidden.size && ids.every(id => hidden.has(id))) return;
+      hidden = new Set(ids); emit();
+    },
     adopt,
     /** A row's archive facts, read now if the host's state drew it alone (the row menu, before its Archive confirm). */
     details,

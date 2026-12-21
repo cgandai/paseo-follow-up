@@ -1,9 +1,10 @@
+import { isHelperAgent } from "../shared/helper-workspaces";
 export type WorkspaceAgent = {
   id: string;
   workspaceId?: string | null;
   archivedAt?: string | null;
   labels: Record<string, string>;
-  /** Paseo 0.16: a helper another plugin runs for itself. Never a root (server/background-agents.ts). */
+  /** Paseo 0.16: a helper another plugin runs for itself (or one with the helper label). Never a root (server/background-agents.ts). */
   background?: boolean;
 };
 
@@ -12,7 +13,7 @@ export async function isWorkspaceRoot(
   agent: WorkspaceAgent,
   findParent: (id: string) => Promise<WorkspaceAgent | null | undefined>,
 ): Promise<boolean> {
-  if (!agent.workspaceId || agent.archivedAt || agent.background === true) return false;
+  if (!agent.workspaceId || agent.archivedAt || isHelperAgent(agent)) return false;
   const parentId = agent.labels["paseo.parent-agent-id"];
   if (!parentId) return true;
   if (parentId === agent.id) return false;

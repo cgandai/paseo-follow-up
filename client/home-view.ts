@@ -98,6 +98,8 @@ export function createHomeExtras(client: PluginClientContext) {
   let queue: QueueNeeds = NO_QUEUE;
   /** Each workspace's first live Compass note as one line (Home rows, Catch up), from the worker with the priorities. */
   let compass: Record<string, string> = {};
+  /** Workspaces that only ever held helper agents (background-only-workspaces-never-list), from the home feed. */
+  let helperOnly: readonly string[] = [];
   const setCompass = (next: Record<string, string> | undefined) => { if (!next || JSON.stringify(next) === JSON.stringify(compass)) return false; compass = next; return true; };
   const setQueue = (next: QueueNeeds | undefined) => {
     if (!next || JSON.stringify(next) === JSON.stringify(queue)) return false;
@@ -155,14 +157,14 @@ export function createHomeExtras(client: PluginClientContext) {
   const seedKept = (kept: z.output<typeof keptHome>) => {
     priorities = kept.priorities; rank = kept.rank; overseer = kept.overseer;
     context = kept.context ?? []; notes = kept.notes ?? []; dispatches = kept.dispatches ?? []; prStatsOn = kept.prStats ?? false;
-    queue = kept.queue ?? NO_QUEUE; alerts = kept.alerts ?? []; compass = kept.compass ?? {}; if (kept.usage) usage = kept.usage;
+    queue = kept.queue ?? NO_QUEUE; alerts = kept.alerts ?? []; compass = kept.compass ?? {}; if (kept.usage) usage = kept.usage; helperOnly = kept.helperOnly ?? [];
   };
   // On the phone the records arrive a moment later (invariant 873): drawn then, unless the feed answered first.
   const recalled = recallLastKnown("home", keptHome, kept => { if (stopped || heard) return; heard = true; seedKept(kept); emit(); });
   let heard = !!recalled.value;
   if (recalled.value) seedKept(recalled.value);
   const offKeep = registerLastKnown("home", () => heard
-    ? { priorities, rank, overseer, usage, usageLive: true, context, notes, dispatches, prStats: prStatsOn, queue, alerts: [...alerts], compass } : null);
+    ? { priorities, rank, overseer, usage, usageLive: true, context, notes, dispatches, prStats: prStatsOn, queue, alerts: [...alerts], compass, helperOnly: [...helperOnly] } : null);
 
   // One pending timer per poll (it used to append one per run and never drop it: about 8 a minute for an open Home).
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -242,6 +244,8 @@ export function createHomeExtras(client: PluginClientContext) {
       if (event.prStats !== undefined) prStatsOn = event.prStats;
       // A feed value is whole: no queue or Compass lines is none (Compass turned off, invariant 242), never "keep the last".
       setQueue(event.queue ?? NO_QUEUE); setAlerts(event.alerts); setCompass(event.compass ?? {});
+      // An older worker sends none: nothing is hidden (fail toward listing).
+      helperOnly = event.helperOnly ?? [];
       if (event.usage) usage = { ...event.usage, resources: usage.resources };
       if (!event.rank.running) { for (const done of rankWaiters) done(); rankWaiters.clear(); }
       // Smart Session's files can't be watched: read the meters once a minute instead.
@@ -431,6 +435,8 @@ export function createHomeExtras(client: PluginClientContext) {
     alerts: readAlerts,
     /** Each workspace's first live Compass note as one line. */
     compass: () => compass,
+    /** Workspaces never listed (background-only-workspaces-never-list); the Paseo list leaves them out (client/home-data.ts). */
+    helperOnly: () => helperOnly,
     /** A dismissal on a 0.15 host (or with the feed down): read the answer once now; the feed pushes it itself. */
     refreshQueue: (force = false) => { if (home && !homePolls && !force) return; void client.rpc(prioritiesRpc, {}).then(a => { if (stopped) return; const q = setQueue(a.queue ?? NO_QUEUE), al = setAlerts(a.alerts); if (q || al) emit(); }).catch(() => undefined); },
     /** Reads the asks once (Catch up opening or moving on, so a 0.15 host or a dropped feed is never stale for long). */

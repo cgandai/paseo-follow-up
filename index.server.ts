@@ -80,6 +80,7 @@ import { handoffsWaiting } from "./shared/coordination";
 import { loadLine } from "./shared/agent-text.mjs";
 import { isWorkspaceRoot, type WorkspaceAgent } from "./server/workspace-agent";
 import { BackgroundAgents, backgroundAgentsFile } from "./server/background-agents";
+import { HelperWorkspaces } from "./server/helper-workspaces";
 import { mayEnroll, recordedRecoveryAgent } from "./server/tasks";
 import { Store } from "./server/store";
 import { PriorityStore } from "./server/priorities";
@@ -656,6 +657,16 @@ export default function contribute(server: PluginServerContext) {
     enabled: async () => (await inboxSettings()).enable_chat_cards !== false,
   });
   gateway.directory.onAgentsChanged = () => { void briefTimeline.changed(); void dayTimeline.changed(); void toolsOffCards.changed(); };
+  // background-only-workspaces-never-list: every agent the directory sees (helpers too) tells the memo its workspace's
+  // kind; a helper-only workspace leaves Home, the sidebar, counts, search and the Assistant's lists (Home's feed).
+  const helperWorkspaces = new HelperWorkspaces(directory, () => feeds.home());
+  gateway.directory.onAgentsSeen = agents => helperWorkspaces.see(agents);
+  /** The workspaces never listed now: from the memo, the directory's live agents and the workspaces Follow-up tracks. */
+  const helperOnlyNow = async (): Promise<string[]> => {
+    const rows = gateway.directory.snapshot();
+    const tracked = (await store.snapshot()).workspaces.filter(w => !w.archived).map(w => w.id);
+    return helperWorkspaces.hidden(rows?.agents.map(r => r.agent) ?? [], tracked);
+  };
   // heartbeat.json's `directory`: whether a re-read is owed, written when it flips (the-idle-window-starts-with-a-clean-directory).
   gateway.directory.onPending = pending => { void writeHeartbeat(join(directory, "heartbeat.json"), { directory: { pending, at: Date.now() } }).catch(() => undefined); };
   let catalogKicked = false;
@@ -2655,7 +2666,8 @@ export default function contribute(server: PluginServerContext) {
     // The shared directory: the Overseer's own tool calls may ask for a fresh read, at most every 10 s.
     if (fresh && Date.now() - lastFreshDescriptors > 10_000) { lastFreshDescriptors = Date.now(); gateway.directory.markDirty(); }
     const rows = (await gateway.directory.read()).workspaces as Descriptor[];
-    return rows.filter(w => !w.archivingAt).map(w => ({ id: w.id, name: w.title || w.name || "Workspace", project: w.projectCustomName || w.projectDisplayName || null, projectId: w.projectId ?? null, activityAt: w.activityAt ?? null,
+    const helperOnly = new Set(await helperOnlyNow());
+    return rows.filter(w => !w.archivingAt && !helperOnly.has(w.id)).map(w => ({ id: w.id, name: w.title || w.name || "Workspace", project: w.projectCustomName || w.projectDisplayName || null, projectId: w.projectId ?? null, activityAt: w.activityAt ?? null,
       branch: w.gitRuntime?.currentBranch ?? null, pr: w.githubRuntime?.pullRequest?.title ? { number: w.githubRuntime.pullRequest.number ?? null, title: w.githubRuntime.pullRequest.title } : null,
       // Display's filters and Show background read these (shared/filters.ts, arrangeHome), as the client's lists do.
       labels: w.labels ?? [], background: !!w.background }));
@@ -4205,6 +4217,8 @@ export default function contribute(server: PluginServerContext) {
       // The worker's live resources change every tick: the client reads those once when Home opens (follow.usage).
       const meters = governor.allowsExtras() ? await withOwn(await usage.read()) : NO_USAGE;
       return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts, ...(meters.own ? { own: meters.own } : {}), activity: await activityDot() }, usageLive: !!usageWatch, context: await contextRequests.list(), notes: await contextRequests.notes(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines(), day: await daySignalNow(),
+        // background-only-workspaces-never-list: the client's Paseo list leaves these out (client/home-data.ts).
+        helperOnly: await helperOnlyNow(),
         // The installed version: a reconnected or reloaded app learns of an update from the first value (invariant 198).
         version: await selfInstall().then(s => s.version, () => undefined) };
     },
@@ -4454,7 +4468,12 @@ export default function contribute(server: PluginServerContext) {
   const background = new BackgroundAgents(() => saveBackground());
   saveBackground = backgroundAgentsFile(directory, () => background.ids);
   try { background.seed(JSON.parse(readFileSync(join(directory, "background-agents.json"), "utf8"))?.agents); } catch { /* none yet */ }
-  const isBackground = (agentId: string, paseo: PluginHandlerContext["paseo"]) => background.check(agentId, async id => (await paseo.agents.ref(id).refresh())?.agent as { background?: unknown } | undefined);
+  const isBackground = (agentId: string, paseo: PluginHandlerContext["paseo"]) => background.check(agentId, async id => {
+    const agent = (await paseo.agents.ref(id).refresh())?.agent as { background?: unknown; workspaceId?: string | null; labels?: Record<string, string> } | undefined;
+    // The snapshot also tells the helper-workspace memo this agent's workspace and kind.
+    if (agent) helperWorkspaces.see([agent]);
+    return agent;
+  });
   // Paseo 0.17 (features.checkoutWorktreeList marks 0.17.0+, the first host whose session-open result takes
   // appendSystemPrompt; 0.16's schema is strict and refuses it): the static session text goes in the system prompt
   // and the hook leaves it out (server/session-prompt.ts). Codex takes it from 0.121.
