@@ -1,6 +1,7 @@
 import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isWorkspaceRoot, type WorkspaceAgent } from "../server/workspace-agent";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
@@ -24,6 +25,31 @@ test("unknown, malformed and self parent references cannot grant root scope", as
   for (const parent of [null, { id: "wrong", workspaceId: "other", labels: {} }, { id: "creator", labels: {} }] as (WorkspaceAgent | null)[]) assert.equal(await isWorkspaceRoot(caller, async () => parent), false);
   assert.equal(await isWorkspaceRoot(caller, async () => { throw new Error("Directory unavailable"); }), false);
   assert.equal(await isWorkspaceRoot(agent("self", "new-workspace", "self"), async () => caller), false);
+});
+
+test("only an explicit parent on another host establishes independent ownership without a lookup", async t => {
+  const home = await tempDir(t, "follow-remote-parent-");
+  t.after(() => { delete process.env.PASEO_HOME; delete process.env.PASEO_SERVER_ID; });
+  process.env.PASEO_HOME = home;
+  const child = agent("created", "new-workspace", "creator");
+  const labels = { ...child.labels, "paseo.parent-server-id": "srv_remote" };
+  const remote = { ...child, labels };
+  let lookups = 0;
+  const missing = async () => { lookups++; return null; };
+  assert.equal(await isWorkspaceRoot(remote, missing), false, "no local identity");
+  await writeFile(join(home, "server-id"), "srv_local\n");
+  assert.equal(await isWorkspaceRoot(remote, missing), true);
+  assert.equal(lookups, 0, "a remote parent cannot be resolved in the local directory");
+  assert.equal(await isWorkspaceRoot({ ...remote, background: true }, missing), false);
+  assert.equal(await isWorkspaceRoot({ ...remote, archivedAt: "now" }, missing), false);
+  assert.equal(await isWorkspaceRoot({ ...remote, workspaceId: null }, missing), false);
+  assert.equal(await isWorkspaceRoot({ ...remote, id: "creator" }, missing), false);
+  for (const id of ["srv_local", " srv_local ", " "]) {
+    const local = { ...child, labels: { ...labels, "paseo.parent-server-id": id } };
+    assert.equal(await isWorkspaceRoot(local, missing), false);
+    assert.equal(await isWorkspaceRoot(local, async () => agent("creator", "new-workspace")), false);
+    assert.equal(await isWorkspaceRoot(local, async () => agent("creator", "other-workspace")), true);
+  }
 });
 
 async function fixture(t: any, enableDefault = true, parentIndexed = true) {
@@ -73,4 +99,25 @@ test("targeted startup and Track discovery skip transcript reads; background dis
   assert.equal(rows[0].mainAgentId, f.created.id); assert.equal(f.timelineCalls(), 0);
   assert.equal(rows[0].history, undefined);
   await f.gateway.discover(f.state); assert.equal(f.timelineCalls(), 1);
+});
+
+test("discover a remote launch on first open and keep its local helpers out of tracking", async t => {
+  process.env.PASEO_SERVER_ID = "srv_developer";
+  t.after(() => { delete process.env.PASEO_SERVER_ID; });
+  const f = await fixture(t, true, false);
+  const labels = { "paseo.parent-agent-id": "remote-owner", "paseo.parent-server-id": "srv_coordinator" };
+  f.created.labels = labels;
+  const opening = { id: f.created.id, workspaceId: "new-workspace", cwd: "/fixture", provider: "fixture", labels };
+  const rows = await f.gateway.discover(f.state, opening.workspaceId, undefined, opening);
+  assert.deepEqual(rows.map(row => row.mainAgentId), [f.created.id]);
+  f.populate();
+  for (const id of [f.created.id, "same-workspace-child"]) {
+    await f.gateway.directory.agentCreated({ id, workspaceId: opening.workspaceId, provider: opening.provider, cwd: opening.cwd, title: null });
+  }
+  applyDiscovery(f.state, await f.gateway.discover(f.state), Date.now());
+  const [workspace] = f.state.workspaces;
+  assert.equal(workspace.mainAgentId, f.created.id);
+  assert.equal(workspace.enable_tracking, true);
+  assert.deepEqual(workspace.contributorAgentIds, []);
+  assert.deepEqual(f.created.labels, { "paseo.parent-agent-id": "remote-owner", "paseo.parent-server-id": "srv_coordinator" });
 });

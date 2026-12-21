@@ -40,9 +40,11 @@
 ## Root agents, subagents and roles
 
 - **Root vs subagent** (`server/workspace-agent.ts`, `isWorkspaceRoot`). A parent-agent label alone doesn't
-  identify a workspace subagent. Resolve the parent's workspace: a launch into a different workspace is an eligible
-  root, while a same-workspace child stays excluded. Unknown parent membership grants no new scope. Use this module
-  everywhere: discovery, tool access and recovery handoff. Packed tests cover workspace-first agent creation.
+  identify a workspace subagent. When `paseo.parent-server-id` differs from the local daemon ID, the agent can
+  own its local workspace. Follow-up keeps the parent labels and leaves Paseo's completion subscriptions intact.
+  For a local parent or an absent server label, resolve the parent's workspace. Only a different workspace
+  qualifies. An unresolved local parent or an explicit host without a known local ID grants no new scope.
+  Discovery, tool access and recovery handoff use this same check.
 - **Background agents** (`server/background-agents.ts`). On Paseo 0.16 another plugin can run a helper with
   `background: true` (no tab, no notifications, left out of Paseo's agent lists). Such an agent is never a root:
   - no action tools, no `needs_you` and no Stop-hook nudge at session open;
