@@ -101,7 +101,10 @@ export function trainAllowed({ env = process.env, readEvent = path => JSON.parse
  */
 export async function judgeMaybeTrain({ root, env = process.env, readEvent, found, head, base, baseBroken = null, cap, baseCap = null, reasons = [], sizeAt }) {
   const verdict = judgeClientSize({ head, base, baseBroken, cap, baseCap, reasons });
-  if (!verdict.overGrowth || !found?.tip || !found.base) return { ...verdict, note: [] };
+  // The gate is the bare growth against the plain GROWTH_ALLOWANCE, before any reason file's credit: a file the train's
+  // own commits added must never lift the sum under the allowance and wave a member through past its own (review).
+  const grew = base && ["raw", "gzip"].some(k => head[k] - base[k] > GROWTH_ALLOWANCE[k]);
+  if (!grew || !found?.tip || !found.base) return { ...verdict, note: [] };
   const members = trainMembers(root, found.base, found.tip);
   if (!members) return { ...verdict, note: [] };
   const allowed = trainAllowed({ env, ...(readEvent ? { readEvent } : {}) });
@@ -226,10 +229,13 @@ export function capAt(root, commit) {
   try { return parseCap(git(root, ["show", `${commit}:${CAP_FILE}`])); } catch { return null; }
 }
 
-/** Reason files this PR adds (present in HEAD, absent in the base). */
-export function addedReasons(root, base, head = "HEAD") {
-  const names = git(root, ["diff", "--name-only", "--diff-filter=A", base, head, "--", REASONS_DIR]).split("\n").filter(n => n.endsWith(".md") && !n.endsWith("/README.md"));
-  const text = n => { try { return git(root, ["show", `${head}:${n}`]); } catch { return existsSync(join(root, n)) ? readFileSync(join(root, n), "utf8") : ""; } };
+/** Reason files this PR adds (present in `head`, default HEAD read from the working tree; absent in the base). */
+export function addedReasons(root, base, head) {
+  const names = git(root, ["diff", "--name-only", "--diff-filter=A", base, head ?? "HEAD", "--", REASONS_DIR]).split("\n").filter(n => n.endsWith(".md") && !n.endsWith("/README.md"));
+  // A named revision (a train member's merge) reads that commit's file; with none, the working tree, so an uncommitted
+  // edit to a reason file counts on a local run, as the client it judges is the working tree's too.
+  const fromTree = n => existsSync(join(root, n)) ? readFileSync(join(root, n), "utf8") : "";
+  const text = n => { if (!head) return fromTree(n); try { return git(root, ["show", `${head}:${n}`]); } catch { return ""; } };
   return names.map(n => ({ name: n, ...parseReason(n, text(n)) }));
 }
 

@@ -209,6 +209,43 @@ test("only a same-repo train/ branch is judged per member: a fork's made-up merg
   assert.deepEqual(trainAllowed({ env: run, readEvent: () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); } }), { ok: false, why: "the event can't be read (ENOENT)" });
 });
 
+test("a train's own reason file never lifts the sum past the per-member gate (2026-12-21 review)", async t => {
+  // The review's example: members grow 1,200 and GROWTH_ALLOWANCE + 2,500 raw, the train's own commit adds a file for
+  // 9,000 raw. As one sum with every file it passes; before, that one-sum pass skipped the members and #52 went through
+  // without its own reason file.
+  const { execFileSync } = await import("node:child_process");
+  const dir = await tempDir(t, "follow-up-train-file-");
+  const g = (...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.com" } }).trim();
+  const put = async (raw: number, gzip: number, msg: string, files: Record<string, string> = {}) => {
+    await writeFile(join(dir, "size.json"), JSON.stringify({ raw, gzip }));
+    for (const [f, text] of Object.entries(files)) { await mkdir(join(dir, f, ".."), { recursive: true }); await writeFile(join(dir, f), text); }
+    g("add", "-A"); g("commit", "-qm", msg);
+  };
+  g("init", "-q", "-b", "main"); await put(1_000, 30, "main");
+  const baseCommit = g("rev-parse", "HEAD");
+  const bigRaw = GROWTH_ALLOWANCE.raw + 2_500;
+  g("checkout", "-qb", "train/acme");
+  g("checkout", "-qb", "part-51"); await put(1_000 + 1_200, 40, "part 51");
+  g("checkout", "-q", "train/acme"); g("merge", "-q", "--no-ff", "part-51", "-m", "Merge pull request #51 from acme/part-51");
+  g("checkout", "-qb", "part-52"); await put(1_000 + 1_200 + bigRaw, 50, "part 52");
+  g("checkout", "-q", "train/acme"); g("merge", "-q", "--no-ff", "part-52", "-m", "Merge pull request #52 from acme/part-52");
+  await put(1_000 + 1_200 + bigRaw, 50, "test: client growth file for train acme", { "tests/client-growth/train-acme.md": "raw: 9000\ngzip: 0\n\nA made-up train file that tries to cover a member." });
+  const found = { base: baseCommit, tip: g("rev-parse", "HEAD") };
+  const reasons = addedReasons(dir, baseCommit, found.tip);
+  assert.deepEqual(reasons.map(r => r.name), ["tests/client-growth/train-acme.md"]);
+  const event = { pull_request: { head: { ref: "train/acme", repo: { full_name: "acme/app" } }, base: { repo: { full_name: "acme/app" } } } };
+  const head = { raw: 1_000 + 1_200 + bigRaw, gzip: 50 }, base = { raw: 1_000, gzip: 30 }, cap = { raw: 99_999, gzip: 99_999 };
+  assert.equal(judgeClientSize({ head, base, cap, reasons }).ok, true, "as one sum, the train file covers it all");
+  const v = await judgeMaybeTrain({ root: dir, env: { GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: "/made-up/event.json" }, readEvent: () => event,
+    found, head, base, cap, reasons, sizeAt: async (c: string) => ({ size: JSON.parse(g("show", `${c}:size.json`)) as { raw: number; gzip: number } }) });
+  assert.equal(v.ok, false, "member #52 is over its own allowance and the train's file can't cover it");
+  assert.match(v.lines.join("\n"), /Member #52 .*: over\./);
+  // A local run (no head named) reads reason files from the working tree, so an uncommitted edit counts.
+  await writeFile(join(dir, "tests/client-growth/train-acme.md"), "raw: 9500\ngzip: 0\n\nThe same made-up train file, edited and not committed yet.");
+  assert.equal(addedReasons(dir, baseCommit)[0]!.raw, 9_500);
+  assert.equal(addedReasons(dir, baseCommit, found.tip)[0]!.raw, 9_000, "a named revision reads that commit's file");
+});
+
 test("a PR that raises CLIENT_BUDGET is judged against its own cap, at most main + CAP_HEADROOM", () => {
   const oldCap = { raw: 2_000_000, gzip: 600_000 };
   const base = { raw: 2_000_000, gzip: 600_500 }, head = { raw: 2_000_100, gzip: 600_520 };
