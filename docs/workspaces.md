@@ -11,7 +11,8 @@
     a read by id answers null. The worker's client declares it (`WORKER_CAPABILITIES`, `server/daemon.ts`). The API
     Paseo hands a plugin's handlers can't, since Paseo opens that connection itself, so every handler gets it through
     `wholeServer` (`server/whole-paseo.ts`): a null from an agent's or workspace's `refresh()` is asked again on the
-    worker's client, only on a host with the feature. Register handlers on that server, never on Paseo's own.
+    worker's client, only on a host with the feature. If that second look fails, the read throws: no answer is
+    never "none", which would make a parent look like it runs on another host. Register handlers on that server, never on Paseo's own.
   - Whether a workspace is followed by default reads its own project id (`projectFollowed`, `shared/settings.ts`), never
     the project list, so a project missing from that list doesn't stop it either.
   - They share one switch, the **No project** row last in Settings → Following (`NO_PROJECT_ID`), shown while there is

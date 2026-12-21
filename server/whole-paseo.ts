@@ -33,9 +33,22 @@ function withMembers<T extends object>(target: T, members: Record<string, unknow
   });
 }
 
-/** Asks on the worker's connection, only where the host can have a workspace without a project; undefined: not asked, or no answer. */
-const asked = <T>(connect: Connect, read: (client: ProjectlessClient) => Promise<T>): Promise<T | undefined> =>
-  connect(async client => (client as ProjectlessClient).getLastServerInfoMessage?.()?.features?.projectlessWorkspaces === true ? read(client as ProjectlessClient) : undefined).catch(() => undefined);
+/** Whether the host can have a workspace without a project, as learned on each connection. */
+const projectless = new WeakMap<Connect, boolean>();
+/**
+ * Asks on the worker's connection, only where the host can have a workspace without a project. Throws when Paseo didn't
+ * answer: that is not "none" (`workspaceRootOrigin` would read a missing parent as one on another host).
+ */
+async function asked(connect: Connect, id: string, read: (client: ProjectlessClient) => Promise<unknown>): Promise<unknown> {
+  if (projectless.get(connect) === false) return null;
+  try {
+    return await connect(async client => {
+      const has = (client as ProjectlessClient).getLastServerInfoMessage?.()?.features?.projectlessWorkspaces === true;
+      projectless.set(connect, has);
+      return has ? await read(client as ProjectlessClient) : null;
+    });
+  } catch (cause) { throw new Error(`Paseo didn't answer for ${id}. Try again.`, { cause }); }
+}
 
 const wrapped = new WeakMap<object, object>();
 /** The plugin API, with the agents and workspaces it leaves out. One wrapper per API object. */
@@ -44,14 +57,14 @@ export function wholePaseo<P extends object>(paseo: P, connect: Connect = withDa
   if (known) return known as P;
   const api = paseo as unknown as Api;
   // A ref never says "none" for an agent or workspace the worker's own connection can see.
-  const ref = (inner: Refreshed, find: (client: ProjectlessClient) => Promise<unknown>) =>
-    withMembers(inner, { refresh: async (...args: unknown[]) => await inner.refresh(...args) ?? await asked(connect, find) ?? null });
+  const ref = (id: string, inner: Refreshed, find: (client: ProjectlessClient) => Promise<unknown>) =>
+    withMembers(inner, { refresh: async (...args: unknown[]) => await inner.refresh(...args) ?? await asked(connect, id, find) ?? null });
   const members: Record<string, unknown> = {};
   if (api.agents) members.agents = withMembers(api.agents, {
-    ref: (id: string) => ref(api.agents.ref(id), client => client.fetchAgent(id)),
+    ref: (id: string) => ref(id, api.agents.ref(id), client => client.fetchAgent(id)),
   });
   if (api.workspaces?.ref) members.workspaces = withMembers(api.workspaces, {
-    ref: (id: string) => ref(api.workspaces!.ref!(id), async client => await client.findWorkspace?.(id)),
+    ref: (id: string) => ref(id, api.workspaces!.ref!(id), async client => await client.findWorkspace?.(id)),
   });
   const whole = withMembers(paseo, members);
   wrapped.set(paseo, whole); wrapped.set(whole, whole);

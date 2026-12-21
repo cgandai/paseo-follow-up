@@ -5,6 +5,7 @@ import { PaseoGateway, workerClientOptions, type Agent, type Daemon, type withDa
 import { applyDiscovery } from "../server/discovery";
 import { Engine } from "../server/engine";
 import { Store } from "../server/store";
+import { isWorkspaceRoot } from "../server/workspace-agent";
 import { wholePaseo, wholeServer } from "../server/whole-paseo";
 import { followsByDefault, NO_PROJECT_ID } from "../shared/settings";
 import { NO_PROJECT, projectLabel } from "../shared/project-label";
@@ -98,12 +99,16 @@ test("the plugin API's none is asked again on the worker's connection", async ()
   assert.equal(worker.requests.fetchAgent, asked, "an agent the plugin API has costs no second read");
 });
 
-test("a Paseo without the feature is never asked twice, and a lost connection keeps the first answer", async () => {
+test("a Paseo without the feature is never asked twice, and a failed second look is no answer, never none", async () => {
   const old = paseo(false, false);
   assert.equal(await wholePaseo(paseo(false).api, old.connect).agents.ref("notes-main").refresh(), null); assert.equal(old.requests.fetchAgent, 0);
   const down = (async () => { throw new Error("Paseo is down"); }) as typeof withDaemon;
   const api = wholePaseo(paseo(false).api, down);
-  assert.equal(await api.agents.ref("notes-main").refresh(), null);
+  await assert.rejects(api.agents.ref("notes-main").refresh(), /didn't answer for notes-main/);
+  assert.equal((await api.agents.ref("app-main").refresh())?.agent.id, "app-main", "an agent the plugin API has needs no second look");
+  // A parent nobody answered for grants nothing, whatever host its label names.
+  const child = { id: "child", workspaceId: "ws-app", labels: { "paseo.parent-agent-id": "notes-main", "paseo.parent-server-id": "srv-elsewhere" } };
+  assert.equal(await isWorkspaceRoot(child, async id => (await api.agents.ref(id).refresh())?.agent as never), false);
 });
 
 test("every handler the worker registers gets the whole API", async () => {
