@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
 import { bareRef } from "./forge";
-import { NEW_NAME } from "./new-name";
 
 /**
  * Issue triage: the Pull requests page's Issues view (docs/prs.md#issues). One repository's open issues nobody has
@@ -27,21 +26,14 @@ export type DecisionSpec = {
   needs?: "issue";
   /** What Undo sends: unassign, reopen, or nothing on GitHub (the hand-off's workspace stays; Undo only puts the issue back). */
   undo: "unassign" | "reopen" | "none";
-  /** On hover: what the decision does, in the developer's words. */
-  tip: string;
 };
 
 export const DECISION: Record<Decision, DecisionSpec> = {
-  mine: { label: "Mine", done: "You follow up", key: "F", icon: "UserCheck", forge: { kind: "assign" }, undo: "unassign",
-    tip: "Keep it open and assign it to you, so it leaves the queue and waits on you." },
-  duplicate: { label: "Duplicate…", done: "Duplicate", key: "D", icon: "Copy", forge: { kind: "close", reason: "DUPLICATE" }, needs: "issue", undo: "reopen",
-    tip: "Close it as a duplicate of another issue. GitHub links the two." },
-  not_planned: { label: "Not planned", done: "Not planned", key: "N", icon: "CircleSlash", forge: { kind: "close", reason: "NOT_PLANNED" }, undo: "reopen",
-    tip: "Close it as not planned: obsolete, won't do, or can't reproduce." },
-  completed: { label: "Done", done: "Closed as done", key: "C", icon: "CircleCheck", forge: { kind: "close", reason: "COMPLETED" }, undo: "reopen",
-    tip: "Close it as completed: it was fixed or done elsewhere." },
-  agent: { label: "To an agent", done: "Handed to an agent", key: "H", icon: "Bot", forge: { kind: "none" }, undo: "none",
-    tip: `Start a workspace for it, the way ${NEW_NAME} starts work from an issue. The issue stays open.` },
+  mine: { label: "Mine", done: "You follow up", key: "F", icon: "UserCheck", forge: { kind: "assign" }, undo: "unassign" },
+  duplicate: { label: "Duplicate…", done: "Duplicate", key: "D", icon: "Copy", forge: { kind: "close", reason: "DUPLICATE" }, needs: "issue", undo: "reopen" },
+  not_planned: { label: "Not planned", done: "Not planned", key: "N", icon: "CircleSlash", forge: { kind: "close", reason: "NOT_PLANNED" }, undo: "reopen" },
+  completed: { label: "Done", done: "Closed as done", key: "C", icon: "CircleCheck", forge: { kind: "close", reason: "COMPLETED" }, undo: "reopen" },
+  agent: { label: "To an agent", done: "Handed to an agent", key: "H", icon: "Bot", forge: { kind: "none" }, undo: "none" },
 };
 
 /** The order the decision bar and the keys sheet list them. */

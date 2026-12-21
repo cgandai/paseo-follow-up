@@ -12,7 +12,7 @@ import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useSettings } from "@getpaseo/plugin/client";
 import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
-import { ADDS, UNDO_LINE } from "./setup-dialog";
+import { ADDS } from "./setup-dialog";
 import { openLink } from "./open-link";
 import { DATA_ACCESS_URL } from "../shared/github-setup";
 import { ScrollView } from "./keyboard";
@@ -21,7 +21,6 @@ import { SECRET_LIFETIMES, secretLifetimeOf, type SecretLifetime } from "../shar
 const SECRET_LIFETIME_KEYS = { "1d": "settings.questions.secretLifetime1d", "7d": "settings.questions.secretLifetime7d", "30d": "settings.questions.secretLifetime30d", archive: "settings.questions.secretLifetimeArchive" } as const;
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { followSettingsRpc, projectSettingsRpc, reportDestinationRpc, setFollowSettingsRpc, setProjectTrackingRpc, setReportDestinationRpc } from "../shared/contracts";
-import { REPORT_HINT, reportHint } from "../shared/report-send";
 import { DEFAULT_MAX_AUTO_SENDS, MAX_AUTO_SENDS_RANGE } from "../shared/send-decision";
 import { Button, Switch, bottomInset, errorText, space, text, type Theme } from "./kit";
 import { autoSendWrites } from "../shared/onboarding";
@@ -300,7 +299,7 @@ function GeneralCategory({ theme, compact, setup, openReport, hostLabel }: { the
     <LanguageSection theme={theme} />
     <UpdatesSections theme={theme} compact={compact} hostLabel={hostLabel} />
     {/* What it changes and how to undo it (setup-says-what-it-changes, invariant 436): the welcome page's words, here for good. */}
-    <SettingsSection title={tr("settings.general.whatFollowUpChanges")} info={UNDO_LINE}>
+    <SettingsSection title={tr("settings.general.whatFollowUpChanges")} info={tr("settings.hints.undoLine")}>
       <SettingsCard>
         <SettingsRow label={tr("settings.general.toYourAgents")} hint={ADDS[0].line} />
         <SettingsRow label={tr("settings.general.toYourChats")} hint={ADDS[1].line} />
@@ -323,7 +322,7 @@ function HelpCard({ openReport }: { openReport: () => void }) {
   const read = useRpc(reportDestinationRpc);
   const v = useQuery({ queryKey: reportDestinationKey, queryFn: () => read({}) }).data;
   const to = v?.workspaceId && v.available ? v.title : null;
-  return <SettingsCard><SettingsAction label={tr("settings.help.reportAnIssue")} hint={!to ? REPORT_HINT : reportHint(to)} actionLabel={tr("settings.help.report")} onPress={openReport} /></SettingsCard>;
+  return <SettingsCard><SettingsAction label={tr("settings.help.reportAnIssue")} hint={!to ? tr("settings.hints.report") : tr("settings.hints.reportTo", { to })} actionLabel={tr("settings.help.report")} onPress={openReport} /></SettingsCard>;
 }
 const GITHUB = "github";
 /**

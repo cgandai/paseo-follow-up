@@ -4,6 +4,8 @@ import { isLight, withAlpha, type Theme } from "./theme";
 type Colors = Theme["colors"];
 import type { SettingEntry } from "../shared/settings-search.mjs";
 import { SETTINGS_INDEX } from "../shared/settings-index.mjs";
+import { settingEntry } from "./settings-hints";
+import { textNow } from "./i18n";
 
 const OTHER_LABELS = SETTINGS_INDEX.flatMap(e => [e.label, ...(e.also ?? [])]);
 
@@ -27,7 +29,7 @@ export const isPending = (p: { entry: SettingEntry; at: number }) => pending ===
  * scrolled to and marked. An id the index doesn't hold opens the category its id starts with.
  */
 export function openSettingAt(id: string, open: (category: SettingsCategory) => void, unfold: (id: string) => void) {
-  const entry = SETTINGS_INDEX.find(e => e.id === id);
+  const entry = settingEntry(id, textNow());
   if (entry) pickSetting(entry, open, unfold); else open(id.split(".")[0] as SettingsCategory);
 }
 

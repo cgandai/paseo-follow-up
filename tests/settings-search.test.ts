@@ -4,8 +4,9 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, cpSync, writeFileSync } from "node:fs";
 import { TABLES, buildSettingsIndex, renderSettingsIndex, OUT } from "../scripts/settings-index.mjs";
-import { SETTINGS_INDEX, SETTINGS_INDEX_CATEGORIES } from "../shared/settings-index.mjs";
-import { SYNONYMS, closestCategory, groupSettingHits, searchSettings, settingPath, settingsForAgent } from "../shared/settings-search.mjs";
+import { SETTINGS_INDEX_CATEGORIES } from "../shared/settings-index.mjs";
+import { SYNONYMS, closestCategory, groupSettingHits, searchSettings, settingPath } from "../shared/settings-search.mjs";
+import { ENGLISH_SETTINGS, ENGLISH_SETTINGS as SETTINGS_INDEX, settingsForAgent } from "../shared/settings-agent.mjs";
 import { SETTINGS_CATEGORIES, readOpen, writeOpen } from "../shared/settings-nav";
 import { ROOT_ID, findSettingRow, holdReveal, pickSetting, revealPending } from "../client/settings-reveal";
 import { callableTools, findActions } from "../server/mcp.mjs";
@@ -15,8 +16,8 @@ import { until } from "./support/until";
 // (scripts/settings-index.mjs), never a hand-kept list, and every setting it holds is found by the words people use.
 
 const built = buildSettingsIndex();
-const top = (q: string) => searchSettings(q)[0]?.entry;
-const labels = (q: string, n = 5) => searchSettings(q).slice(0, n).map(h => h.entry.label);
+const top = (q: string) => searchSettings(q, ENGLISH_SETTINGS)[0]?.entry;
+const labels = (q: string, n = 5) => searchSettings(q, ENGLISH_SETTINGS).slice(0, n).map(h => h.entry.label);
 
 test("the built index is the one the screens build, and the walk read every label", () => {
   assert.equal(readFileSync(new URL(`../${OUT}`, import.meta.url), "utf8"), renderSettingsIndex(built), "run node scripts/settings-index.mjs");
@@ -74,10 +75,10 @@ test("forgiving matching: case, word order, partial words, a typo, words people 
 });
 
 test("Shipping PRs' workflows: 'workflow' and 'review' land on the workflow rows", () => {
-  const workflow = searchSettings("workflow").map(h => settingPath(h.entry));
+  const workflow = searchSettings("workflow", ENGLISH_SETTINGS).map(h => settingPath(h.entry));
   assert.equal(workflow[0], "Pull requests → Shipping PRs → Workflows");
   for (const row of ["Ship with", "Merge method", "Review", "Review comments"]) assert.ok(workflow.includes(`Pull requests → Workflows → ${row}`), `workflow finds ${row}`);
-  const review = searchSettings("review").slice(0, 3).map(h => settingPath(h.entry));
+  const review = searchSettings("review", ENGLISH_SETTINGS).slice(0, 3).map(h => settingPath(h.entry));
   assert.ok(review.includes("Pull requests → Workflows → Review"), JSON.stringify(review));
   assert.ok(review.includes("Pull requests → Workflows → Review comments"), JSON.stringify(review));
   assert.equal(top("graphite")?.label, "Workflows");
@@ -88,7 +89,7 @@ test("action words are optional and lift switches: 'turn off the pill' finds the
   assert.equal(top("disable trust bypass")?.label, "Approve prompts for agents in Bypass or Full access");
   assert.equal(top("enable auto-send")?.kind, "switch");
   // A query of only such words still searches them.
-  assert.ok(searchSettings("show").length > 0);
+  assert.ok(searchSettings("show", ENGLISH_SETTINGS).length > 0);
 });
 
 test("a big feature's one switch is findable by its name (invariant 242, FeatureSwitch)", () => {
@@ -97,36 +98,36 @@ test("a big feature's one switch is findable by its name (invariant 242, Feature
     assert.equal(hit?.id, id, q); assert.equal(hit?.kind, "switch", q);
   }
   // Bare "Dispatch" is also Agents' Dispatch agent row: both carry the exact name, so the switch is among the first two.
-  assert.ok(searchSettings("Dispatch").slice(0, 2).some(h => h.entry.id === "new.dispatch"));
+  assert.ok(searchSettings("Dispatch", ENGLISH_SETTINGS).slice(0, 2).some(h => h.entry.id === "new.dispatch"));
 });
 
 test("a query reaches across categories, grouped in the tabs' order with the best hit's group first", () => {
-  const hits = searchSettings("auto-send");
+  const hits = searchSettings("auto-send", ENGLISH_SETTINGS);
   const cats = new Set(hits.map(h => h.entry.category));
   assert.ok(cats.size >= 1);
-  const groups = groupSettingHits(searchSettings("review"));
+  const groups = groupSettingHits(searchSettings("review", ENGLISH_SETTINGS));
   assert.ok(groups.length >= 2, "review is in Following and Reviewers");
-  assert.equal(groups[0].hits[0].entry.id, searchSettings("review")[0].entry.id);
+  assert.equal(groups[0].hits[0].entry.id, searchSettings("review", ENGLISH_SETTINGS)[0].entry.id);
   for (const g of groups) assert.ok(g.hits.every(h => h.entry.category === g.category));
 });
 
 test("matches are marked in the label, and a match elsewhere says where", () => {
-  const hit = searchSettings("repairs once")[0];
+  const hit = searchSettings("repairs once", ENGLISH_SETTINGS)[0];
   assert.deepEqual(hit.labelRanges, [[0, 7], [11, 15]]);
-  const via = searchSettings("hotkey").find(h => h.entry.label === "Search from anywhere")!;
+  const via = searchSettings("hotkey", ENGLISH_SETTINGS).find(h => h.entry.label === "Search from anywhere")!;
   assert.equal(via.via?.label, "Also called");
 });
 
 test("no match says so, and points at the closest category when its words are there", () => {
-  assert.deepEqual(searchSettings("xyzzy plover"), []);
-  assert.equal(closestCategory("xyzzy plover"), null);
-  assert.deepEqual(searchSettings("composer workdays"), []);
-  assert.ok(closestCategory("composer workdays"), "each word alone is somewhere");
-  assert.deepEqual(searchSettings("   "), []);
+  assert.deepEqual(searchSettings("xyzzy plover", ENGLISH_SETTINGS), []);
+  assert.equal(closestCategory("xyzzy plover", ENGLISH_SETTINGS), null);
+  assert.deepEqual(searchSettings("composer workdays", ENGLISH_SETTINGS), []);
+  assert.ok(closestCategory("composer workdays", ENGLISH_SETTINGS), "each word alone is somewhere");
+  assert.deepEqual(searchSettings("   ", ENGLISH_SETTINGS), []);
 });
 
 test("numbers never fuzz", () => {
-  assert.deepEqual(searchSettings("4123"), []);
+  assert.deepEqual(searchSettings("4123", ENGLISH_SETTINGS), []);
 });
 
 test("a pick opens the setting's folds and switches to its category", () => {

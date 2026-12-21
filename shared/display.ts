@@ -354,4 +354,3 @@ export function legacyProjectSort(values: { home_sort?: unknown; sidebar_sort?: 
  */
 /** Setup's one-sentence version: the cost, without the per-provider detail Settings gives (BRIEF_NUDGE_HINT). */
 export const BRIEF_NUDGE_SETUP_HINT = "When an agent ends a turn without saying what it needs from you, Follow-up asks it once: one extra short turn, only then.";
-export const BRIEF_NUDGE_HINT = "An agent that ends a turn without saying what you need is asked once to state it: one short extra turn, only when it skipped that. Claude Code and Codex are asked as the turn ends; other providers get one message after a turn you started.";

@@ -1,6 +1,6 @@
 import { withLayouts } from "./layout-swap/index.mjs";
 import { queryTokens, tokenize, tokenMatch } from "./match.mjs";
-import { SETTINGS_INDEX, SETTINGS_INDEX_CATEGORIES } from "./settings-index.mjs";
+import { SETTINGS_INDEX_CATEGORIES } from "./settings-index.mjs";
 
 /**
  * Settings search (invariant 268, `every-setting-is-findable`). Pure, over the index the build reads from the settings
@@ -99,11 +99,11 @@ const merge = ranges => {
  * (`layoutQuery` on those; invariant 283): גשט finds "day". `physical`: the query rebuilt from the keys pressed (web).
  * An empty query matches nothing.
  * @param {string} query
- * @param {readonly import("./settings-search.d.mts").SettingEntry[]} [index]
+ * @param {readonly import("./settings-search.d.mts").SettingEntry[]} index
  * @param {string | null} [physical]
  * @returns {import("./settings-search.d.mts").SettingHit[]}
  */
-export function searchSettings(query, index = SETTINGS_INDEX, limit = 50, physical = null) {
+export function searchSettings(query, index, limit = 50, physical = null) {
   return withLayouts(query, q => searchTyped(q, index), { keyOf: h => h.entry.id, physical })
     .map(r => r.layoutQuery ? { ...r.hit, layoutQuery: r.layoutQuery } : r.hit).slice(0, limit);
 }
@@ -176,7 +176,7 @@ export function groupSettingHits(hits) {
  * somewhere useful when the words are right but don't all sit on one setting.
  * @param {string} query
  */
-export function closestCategory(query, index = SETTINGS_INDEX) {
+export function closestCategory(query, index) {
   const qs = queryTokens(query);
   if (!qs.length) return null;
   const count = new Map();
@@ -190,10 +190,14 @@ export function closestCategory(query, index = SETTINGS_INDEX) {
 export const settingPath = entry => [settingsCategoryTitle(entry.category), entry.section, entry.label].filter(Boolean).join(" → ");
 
 /**
- * What find_action adds for a query: the settings it names, with where they live, so an agent can point the
- * developer at one or pick the tool that reads or changes it (each tool says which Settings screen it covers).
- * @param {string} query
+ * The index with each hint's words (invariant 1130, `settings-help-text-ships-once`). The generated index names where a
+ * hint lives (`hintRef`) instead of holding it, so the client ships each help text once, in the screen's own source;
+ * the client reads it through its translator (client/settings-hints.ts), agents through the English copy
+ * (shared/settings-agent.mjs).
+ * @param {readonly import("./settings-search.d.mts").IndexEntry[]} index
+ * @param {(ref: import("./settings-search.d.mts").HintRef, entry: import("./settings-search.d.mts").IndexEntry) => string | null} hintOf
+ * @returns {import("./settings-search.d.mts").SettingEntry[]}
  */
-export function settingsForAgent(query, limit = 5) {
-  return searchSettings(query, SETTINGS_INDEX, limit).map(h => ({ setting: `Settings → ${settingPath(h.entry)}`, ...(h.entry.hint ? { hint: h.entry.hint.length > 160 ? `${h.entry.hint.slice(0, 159)}…` : h.entry.hint } : {}) }));
+export function withHints(index, hintOf) {
+  return index.map(({ hintRef, ...entry }) => ({ ...entry, hint: hintRef ? hintOf(hintRef, { hintRef, ...entry }) || null : null }));
 }

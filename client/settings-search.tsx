@@ -16,6 +16,7 @@ import { layoutHint } from "../shared/layout-swap/index.mjs";
 import { closestCategory, groupSettingHits, searchSettings, type SettingHit } from "../shared/settings-search.mjs";
 import { excerpt } from "../shared/search";
 import { hoverTitle } from "./hover-title";
+import { settingsIndex } from "./settings-hints";
 
 /**
  * Settings search (invariant 268, docs/settings.md#search): one field on top of every settings category that searches
@@ -55,7 +56,8 @@ export function SettingsSearch({ theme, compact, category, open, children }: {
   const field = useRef<FieldRef>(null);
   // Typed on the wrong keyboard layout still finds it (invariant 283): typed matches first, then the converted ones.
   const [physical, onLayoutQuery] = usePhysicalQuery(query);
-  const hits = useMemo(() => searchSettings(query, undefined, 50, physical), [query, physical]);
+  const index = settingsIndex(tr);
+  const hits = useMemo(() => searchSettings(query, index, 50, physical), [query, index, physical]);
   const hint = useMemo(() => layoutHint(hits), [hits]);
   const groups = useMemo(() => groupSettingHits(hits), [hits]);
   // Rows in the order drawn, so the arrows walk what's on screen.
@@ -98,7 +100,7 @@ export function SettingsSearch({ theme, compact, category, open, children }: {
     }
   };
 
-  const near = searching && !hits.length ? closestCategory(query) : null;
+  const near = searching && !hits.length ? closestCategory(query, index) : null;
   const height = compact ? 44 : 34;
   return <View style={{ gap: 12 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: height, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>

@@ -34,7 +34,6 @@ export function shippingInfo(view: PrWorkflowView | undefined): string {
   const graphite = !!view && (view.gt.installed || view.repos.some(r => r.effective === "graphite" || r.detected === "graphite"));
   return graphite ? `${base} It picks Graphite where the gt CLI is signed in and the repository is initialised, and only reads files to decide.` : base;
 }
-const BUILTIN_HINT = "Agents read the open threads with gh, fix them and push.";
 
 /** Where a nested fold's title starts (Disclosure: 36 in, 14 chevron, 8 gap) less a settings row's own 16 padding. */
 const REPO_INSET = 36 + 14 + 8 - 16;
@@ -52,6 +51,7 @@ function viewRules(v: PrWorkflowView) {
  * every repository with its workflow picker. Invariant a-no-review-repo-never-asks-for-review-or-merge.
  */
 export function ShippingSettings({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const read = useRpc(prWorkflowRpc); const write = useRpc(setPrWorkflowRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: shippingKey, queryFn: () => read({}), staleTime: 60_000 });
@@ -83,7 +83,7 @@ export function ShippingSettings({ theme, compact }: { theme: Theme; compact: bo
         <SettingsSelect<string> label="Your own repositories" hint={ruleHint(data.logins)} value={data.rule.own} disabled={busy}
           options={data.workflows.map(w => ({ value: w.id, label: w.name }))}
           onValueChange={id => change.mutate({ rule: { own: id }, toast: `Your own repositories: ${nameOf(data, id)}` })} />
-        <SettingsSelect<string> label="Other repositories" hint="Work and org repositories, and anything not under your accounts." value={data.rule.other} disabled={busy}
+        <SettingsSelect<string> label="Other repositories" hint={tr("settings.hints.otherRepositories")} value={data.rule.other} disabled={busy}
           options={data.workflows.map(w => ({ value: w.id, label: w.name }))}
           onValueChange={id => change.mutate({ rule: { other: id }, toast: `Other repositories: ${nameOf(data, id)}` })} />
       </SettingsCard>
@@ -133,6 +133,7 @@ function repoHint(row: RepoWorkflowView): string {
 
 /** One workflow's settings, flat inside its fold, then Rename, Duplicate and Delete. */
 function WorkflowFields({ w, view, theme, compact, busy, change }: { w: WorkflowView; view: PrWorkflowView; theme: Theme; compact: boolean; busy: boolean; change: (input: Write, label: string) => void }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const edit = (patch: Omit<NonNullable<Write["edit"]>, "workflow">, label: string) => change({ edit: { workflow: w.id, ...patch } }, `${w.name}: ${label}`);
   const [naming, setNaming] = useState(false);
@@ -148,7 +149,7 @@ function WorkflowFields({ w, view, theme, compact, busy, change }: { w: Workflow
       options={PR_WORKFLOWS.map(s => ({ value: s, label: PR_WORKFLOW_LABELS[s].label }))}
       onValueChange={v => edit({ ship: v }, `ship with ${PR_WORKFLOW_LABELS[v].label}`)} />
     {w.ship !== "graphite" && <View>{rule}<SettingsSelect<"default" | MergeMethod> label="Merge method" disabled={busy}
-      hint="On GitHub. A repository that doesn't allow it, or merges through a queue, uses its own."
+      hint={tr("settings.hints.mergeMethod")}
       value={w.mergeMethod ?? "default"}
       options={[{ value: "default", label: "Repository default" }, ...MERGE_METHODS.map(m => ({ value: m, label: MERGE_METHOD_LABELS[m] }))]}
       onValueChange={v => edit({ mergeMethod: v === "default" ? null : v }, v === "default" ? "each repository's default merge method" : MERGE_METHOD_LABELS[v])} /></View>}
@@ -202,13 +203,14 @@ function ReviewCommentsSelect({ value, inherited, busy, onChange }: { value: Rev
  * inherited row (`inherited` set) adds "Same as default".
  */
 function ReviewFixSelect({ label, value, inherited, theme, compact, busy, onSave }: { label: string; value: ReviewFix | null; inherited?: ReviewFix; theme: Theme; compact: boolean; busy: boolean; onSave: (fix: ReviewFix | null) => void }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const current = value ? value.kind : inherited ? "inherit" : "builtin";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value && commandName(value) || "");
   const valid = /^\/?[\w:.-]{1,80}$/.test(draft.trim());
   const shown = editing ? "command" : current;
-  const hint = shown === "inherit" ? `Uses the default: ${reviewFixLabel(inherited!)}.` : shown === "builtin" ? BUILTIN_HINT : value?.kind === "command" && !editing ? `Agents run ${commandName(value)} for review comments.` : "The skill or slash command agents run for review comments, such as /fix-pr.";
+  const hint = shown === "inherit" ? `Uses the default: ${reviewFixLabel(inherited!)}.` : shown === "builtin" ? tr("settings.hints.reviewFixBuiltin") : value?.kind === "command" && !editing ? `Agents run ${commandName(value)} for review comments.` : "The skill or slash command agents run for review comments, such as /fix-pr.";
   return <View>
     <SettingsSelect<"inherit" | "builtin" | "command"> label={label} hint={hint} value={shown} disabled={busy}
       options={[...(inherited ? [{ value: "inherit" as const, label: `Default · ${reviewFixLabel(inherited)}` }] : []), { value: "builtin" as const, label: "Built-in steps" }, { value: "command" as const, label: value?.kind === "command" ? commandName(value)! : "A skill or command…" }]}

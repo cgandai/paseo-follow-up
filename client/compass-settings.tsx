@@ -76,6 +76,7 @@ function useCompassChange() {
  * `set_compass` runs, and Read now through `read_compass`.
  */
 export function CompassSection({ theme, compact, after }: { theme: Theme; compact: boolean; after?: ReactNode }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const readNow = useRoutedRpc(readCompassRpc);
   const cache = useQueryClient(); const toast = useToast();
@@ -89,7 +90,7 @@ export function CompassSection({ theme, compact, after }: { theme: Theme; compac
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const data = query.data;
   const full = !!data && data.settings.sources.length >= COMPASS.sources;
-  return <SettingsSection title="What sets your priorities" info="Everything AI priority, Needs you and the brief read, in one list. The people you add are read each workday morning, and during the day while Follow-up is open: Follow-up keeps a note of each priority with their words, and AI priority ranks your work by it. Only the people you pick are read, only through read-only tools, and a fast model with no tools reads them. Nothing is ever posted. Agents can set it up too.">
+  return <SettingsSection title="What sets your priorities" info={tr("settings.hints.compassSources")}>
     {query.isPending && <SettingsSkeleton rows={2} c={c} label="Loading your sources" />}
     {query.error && <Text style={[t.meta, { color: c.statusWarning }]}>{`Couldn't load your sources: ${errorText(query.error)}`}</Text>}
     {data?.blocked && <Line icon="TriangleAlert" tone={c.statusWarning} text={data.blocked} theme={theme} compact={compact} />}
@@ -120,10 +121,11 @@ export function CompassSection({ theme, compact, after }: { theme: Theme; compac
 
 /** Settings → Compass → How to read your Compass: the words every source is read with, and the glossary. */
 export function CompassReading({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const tr = useText();
   const query = useCompassView(); const change = useCompassChange();
   const data = query.data;
   if (!data) return null;
-  return <SettingsSection title="How to read your sources" info="Words every source is read with; each source's own How to read this comes after them. They change how messages are understood, never what is read.">
+  return <SettingsSection title="How to read your sources" info={tr("settings.hints.compassReading")}>
     <ReadingNotes value={data.settings.instructions} busy={change.isPending} theme={theme} compact={compact} onSave={v => change.mutate({ instructions: v })} />
     <Glossary entries={data.settings.glossary} busy={change.isPending} theme={theme} compact={compact} onSave={g => change.mutate({ glossary: g })} />
   </SettingsSection>;
@@ -139,14 +141,15 @@ const ROUTING_LABEL: Record<CompassSettings["routing"]["suggestions"], string> =
  * `set_compass` change an agent sends ({ cadence }, { routing }).
  */
 export function CompassWhen({ theme, compact, part }: { theme: Theme; compact: boolean; part: "cadence" | "routing" }) {
+  const tr = useText();
   const query = useCompassView(); const change = useCompassChange();
   const data = query.data;
   if (!data || !data.settings.sources.length) return null;
   const s = data.settings;
   // One row each, so the settings card draws its divider between them.
-  if (part === "cadence") return <SettingsSelect label="During the day" hint={s.cadence === "off" ? "Read once, at the morning read. Read now reads at once." : "While Follow-up is open, on workdays from 08:00 to 20:00. Each read takes only what's new, and nothing is read while the app is closed."}
+  if (part === "cadence") return <SettingsSelect label="During the day" hint={s.cadence === "off" ? tr("settings.hints.cadenceOff") : tr("settings.hints.cadenceOn")}
     value={s.cadence} disabled={change.isPending} options={CADENCES.map(v => ({ value: v, label: CADENCE_LABEL[v] }))} onValueChange={cadence => change.mutate({ cadence: cadence as CompassSettings["cadence"] })} />;
-  return <SettingsSelect label="Issues nobody's on" hint={s.routing.suggestions === "off" ? "Notes still reorder AI priority; none suggests an issue." : s.routing.suggestions === "new-only" ? `Listed first in ${NEW_OF} My issues, with why.` : `A strong ask due within ${s.routing.urgentWithinWorkdays} workdays goes to Needs you, from a source with Needs you on. The rest are first in ${NEW_NAME}.`}
+  return <SettingsSelect label="Issues nobody's on" hint={s.routing.suggestions === "off" ? tr("settings.hints.routingOff") : s.routing.suggestions === "new-only" ? `Listed first in ${NEW_OF} My issues, with why.` : `A strong ask due within ${s.routing.urgentWithinWorkdays} workdays goes to Needs you, from a source with Needs you on. The rest are first in ${NEW_NAME}.`}
     value={s.routing.suggestions} disabled={change.isPending} options={(Object.keys(ROUTING_LABEL) as CompassSettings["routing"]["suggestions"][]).map(v => ({ value: v, label: ROUTING_LABEL[v] }))}
     onValueChange={suggestions => change.mutate({ routing: { suggestions: suggestions as CompassSettings["routing"]["suggestions"] } })} />;
 }

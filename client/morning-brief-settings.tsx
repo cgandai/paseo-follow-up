@@ -25,6 +25,7 @@ import {
 } from "../shared/morning-brief";
 import { Field } from "./field";
 import { EndpointFold } from "./mcp-endpoint";
+import { useText } from "./i18n";
 
 export const briefSettingsKey = ["follow-up", "brief-settings"];
 export const briefSourcesKey = ["follow-up", "brief-sources"];
@@ -87,6 +88,7 @@ type SourcesState = ReturnType<typeof useSourcesView>;
  * Servers no recipe fits follow under "Other servers", for Ask.
  */
 function InputRows({ view, sources, theme, compact }: { view: BriefSettingsView; sources: SourcesState; theme: Theme; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const writeQueue = useRoutedRpc(setBriefSettingsRpc); const cache = useQueryClient(); const toast = useToast();
   const { query, change } = sources;
@@ -107,9 +109,9 @@ function InputRows({ view, sources, theme, compact }: { view: BriefSettingsView;
     if (row.recipe === "linear") return { line: q.states.map(queueStateLabel).join(", "), body: <ChipGroup label="Counts as the queue" hint="Issues assigned to you in these states. At least one."
       options={QUEUE_STATE_TYPES.map(st => ({ value: st, label: queueStateLabel(st) }))} value={q.states} disabled={windows.isPending}
       onChange={states => windows.mutate({ states: states as typeof q.states })} theme={theme} compact={compact} /> };
-    if (row.recipe === "chat") return { line: `last ${q.chatHours} h`, body: <SettingsCard><SettingsSelect label="AI priority reads chat from" hint="How far back AI priority reads your DMs and mentions." value={String(q.chatHours)} disabled={windows.isPending}
+    if (row.recipe === "chat") return { line: `last ${q.chatHours} h`, body: <SettingsCard><SettingsSelect label="AI priority reads chat from" hint={tr("settings.hints.chatWindow")} value={String(q.chatHours)} disabled={windows.isPending}
       options={[24, 48, 72].map(h => ({ value: String(h), label: `Last ${h} h` }))} onValueChange={v => windows.mutate({ chatHours: Number(v) as 24 | 48 | 72 })} /></SettingsCard> };
-    if (row.recipe === "calendar") return { line: q.calendarDays === 2 ? "today and tomorrow" : "today", body: <SettingsCard><SettingsSelect label="AI priority reads meetings for" hint="Which meetings AI priority reads." value={String(q.calendarDays)} disabled={windows.isPending}
+    if (row.recipe === "calendar") return { line: q.calendarDays === 2 ? "today and tomorrow" : "today", body: <SettingsCard><SettingsSelect label="AI priority reads meetings for" hint={tr("settings.hints.meetingsWindow")} value={String(q.calendarDays)} disabled={windows.isPending}
       options={[{ value: "1", label: "Today" }, { value: "2", label: "Today and tomorrow" }]} onValueChange={v => windows.mutate({ calendarDays: Number(v) as 1 | 2 })} /></SettingsCard> };
     return null;
   };
@@ -138,6 +140,7 @@ function InputRows({ view, sources, theme, compact }: { view: BriefSettingsView;
  * servers it can't read (folded), and Check sources again.
  */
 function ConnectionsSection({ sources, theme, compact }: { sources: SourcesState; theme: Theme; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const { query, change } = sources;
   const data = query.data;
@@ -145,7 +148,7 @@ function ConnectionsSection({ sources, theme, compact }: { sources: SourcesState
   if (!data) return null;
   const notRead = data.sources.filter(r => r.kind === "skipped");
   const checking = !!data.checking || !!(change.isPending && change.variables?.check);
-  return <SettingsSection title="Connections" info="What your MCP servers (Claude Code's and claude.ai's connectors) and GitHub let Follow-up read. Each source is found by the tools it offers, never by its name, and only its read-only tools are ever called.">
+  return <SettingsSection title="Connections" info={tr("settings.hints.connections")}>
     {/* Each input's own failure is on its row above; Connections says only what no row can: the host itself failing. */}
     {data.error ? <Warning text={data.error} theme={theme} compact={compact} /> : <Text style={t.meta}>{connectionsLine(data.sources)}</Text>}
     {notRead.length > 0 && <View style={{ gap: 6 }}>
@@ -319,6 +322,7 @@ function usePlanChange() {
  * it), A link, or Off. Who posts it is a source above, never a picker here (one-place-for-priority-inputs).
  */
 function PlanSection({ view, theme, compact }: { view: BriefSettingsView; theme: Theme; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const plan = view.plan;
   const change = usePlanChange();
@@ -334,7 +338,7 @@ function PlanSection({ view, theme, compact }: { view: BriefSettingsView; theme:
   };
   const reading = !!plan.url && !plan.read && change.isSuccess;
   const card = planCard({ ...plan, mode }, Date.now(), view.clock.timeZone, reading);
-  return <SettingsSection title="This week's plan" info="AI priority ranks your work with it, and the brief shows it. A source with Posts the plan brings it: the newest claude.ai artifact they share, read as soon as Follow-up sees it. Agents can set it too.">
+  return <SettingsSection title="This week's plan" info={tr("settings.hints.weekPlan")}>
     {env
       ? <Text style={t.meta}>Set by the environment (FOLLOW_UP_PLAN_URL), which wins over these settings. Unset it to choose here.</Text>
       : <Segmented<PlanMode> label="Where the plan comes from" value={mode} options={PLAN_MODES.map(m => ({ value: m, label: MODE_LABEL[m] }))} onChange={choose} disabled={change.isPending} theme={theme} compact={compact} />}
@@ -412,6 +416,7 @@ const SWEEP_TIMES = ["05:00", "05:30", "06:00", "06:30", "07:00", "07:30", "08:0
  * morning read, the queue's sweep and the sources check all run once a workday at this time (the-brief-has-one-timer).
  */
 function WhenSection({ view, theme, compact }: { view: BriefSettingsView; theme: Theme; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const write = useRoutedRpc(setBriefSettingsRpc); const cache = useQueryClient(); const toast = useToast();
   const change = useMutation({
@@ -423,13 +428,13 @@ function WhenSection({ view, theme, compact }: { view: BriefSettingsView; theme:
   const times = [...new Set([...SWEEP_TIMES, q.sweepAt])].sort();
   const zoneFrom = view.clock.zoneFrom === "setting" ? "set here" : view.clock.zoneFrom === "device" ? "this device's" : "the host's";
   const usual = defaultWorkdays(view.clock.timeZone);
-  return <SettingsSection title="When" info="The morning read: your sources are read, the Linear queue is swept and your MCP servers are checked again, once each workday at this time. During the day they are read again while Follow-up is open. The brief's changes are counted from your last read.">
+  return <SettingsSection title="When" info={tr("settings.hints.when")}>
     <SettingsCard>
       <SettingsSelect label="Morning read at" hint={`On workdays, in ${view.clock.timeZone}.`} value={q.sweepAt} disabled={change.isPending}
         options={times.map(v => ({ value: v, label: v }))} onValueChange={sweepAt => change.mutate({ sweepAt })} />
       <CompassWhen theme={theme} compact={compact} part="cadence" />
       <CompassWhen theme={theme} compact={compact} part="routing" />
-      <SettingsSelect label="Changes since" hint={q.since === "read" ? "What moved since you last read the brief; before your first read, since the last workday's sweep." : "What moved since the last workday's sweep, however often you look."}
+      <SettingsSelect label="Changes since" hint={q.since === "read" ? tr("settings.hints.sinceRead") : tr("settings.hints.sinceWorkday")}
         value={q.since} disabled={change.isPending} options={[{ value: "read", label: "Your last read" }, { value: "workday", label: "Your last workday" }]} onValueChange={since => change.mutate({ since })} />
     </SettingsCard>
     <ZoneField view={view} zoneFrom={zoneFrom} busy={change.isPending} onChange={timeZone => change.mutate({ timeZone })} theme={theme} compact={compact} />
