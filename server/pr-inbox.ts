@@ -524,8 +524,18 @@ export class PrInbox {
     if (this.cache?.waitUntil && this.cache.waitUntil > this.now() && !this.cache.gitlabLogins?.length) return Promise.resolve(this.cache);
     return this.inflight ??= this.searchNow(o.gitlab ?? true).finally(() => { this.inflight = null; });
   }
+  /**
+   * Counts the writes that mark the copy stale. A search that started before one of them lands still stale, so a
+   * search a batch started behind its saved copy never passes off the pre-write rows as fresh (fu-378's read again).
+   */
+  private staleMarks = 0;
+  private markStale(extra: Partial<Cache> = {}) {
+    this.staleMarks++;
+    if (this.cache) this.cache = { ...this.cache, ...extra, stale: true };
+  }
   private async searchNow(withGitlab: boolean): Promise<Cache> {
     const prev = this.cache;
+    const marks = this.staleMarks;
     const since = this.now() - 24 * 3600_000;
     const hosts = withGitlab ? await this.gitlabHosts() : [];
     // GitLab first, host by host: a host that fails keeps the rows it had and says so (a failed read never blanks).
@@ -552,7 +562,7 @@ export class PrInbox {
     for (const p of gitlab) await this.owner(p);
     const logins = [...new Set([...github.logins, ...gitlabLogins])];
     this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, customErrors: github.customErrors ?? {}, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil,
-      ...!withGitlab ? { partial: true } : {}, ...github.githubFailure !== undefined ? { githubFailure: github.githubFailure } : {} };
+      ...!withGitlab ? { partial: true } : {}, ...marks !== this.staleMarks ? { stale: true } : {}, ...github.githubFailure !== undefined ? { githubFailure: github.githubFailure } : {} };
     void this.prune(prs);
     this.persisting = this.persist(this.cache).catch(() => undefined);
     return this.cache;
@@ -825,7 +835,7 @@ export class PrInbox {
     this.sectionsValue = parsed; this.sectionsStore!.set(parsed);
     // A new or changed filter is one more alias in the next search: read again on the page's next ask (the page asks
     // right after the save), keeping the last read's time on screen rather than "Not read yet".
-    if (filtersChanged(before, parsed) && this.cache) this.cache = { ...this.cache, stale: true };
+    if (filtersChanged(before, parsed)) this.markStale();
     return parsed;
   }
 
@@ -971,7 +981,7 @@ export class PrInbox {
       if (!given) results.push({ key: r.key, state, result });
     }
     // Read again on the next ask, keeping the last read's time on screen (never "Not read yet" after an action).
-    if (this.cache) this.cache = { ...this.cache, stale: true };
+    this.markStale();
     return { results, refused: plan.refused };
   }
 
@@ -1088,7 +1098,7 @@ export class PrInbox {
   reviewSent(key: string, event?: ReviewEvent) {
     this.details.delete(key);
     if (event) this.reviewed.set(key, { state: REVIEW_STATE[event], at: this.now() });
-    if (this.cache) this.cache = { ...this.cache, stale: true, prs: this.withReviewed(this.cache.prs, this.cache.logins) };
+    if (this.cache) this.markStale({ prs: this.withReviewed(this.cache.prs, this.cache.logins) });
   }
   /** The next page of a PR's review threads, on ask only (the pane's "Show more", pr_detail's threads_after). */
   async threadsPage(key: string, after: string): Promise<Pick<PrDetail, "threads" | "threadsTotal" | "threadsCursor" | "images">> {
@@ -1227,7 +1237,7 @@ export class PrInbox {
     const kept = this.details.get(key);
     if (kept) kept.value = { ...kept.value, threads: kept.value.threads.map(x => x.id === id ? next : x) };
     // Read again on the next ask, keeping the last read's time on screen (never "Not read yet" after an action).
-    if (this.cache) this.cache = { ...this.cache, stale: true };
+    this.markStale();
     return next;
   }
 

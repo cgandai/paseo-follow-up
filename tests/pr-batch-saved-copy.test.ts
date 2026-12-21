@@ -73,6 +73,33 @@ test("a-click-draws-in-its-frame: the page's settle read answers once the queued
   await inbox.close();
 });
 
+test("a-click-draws-in-its-frame: a search the batch started behind its saved copy lands stale when a write ran meanwhile (fu-378)", async t => {
+  const dir = await tempDir(t, "pr-batch-saved-");
+  const before = reviewerConfig(); t.after(() => setReviewerConfig(before));
+  setReviewerConfig({ ...emptyReviewerConfig(), repos: { "example/app": [{ login: "rin-q", name: null }] } });
+  let release!: () => void; let held = false; let searches = 0;
+  const gate = new Promise<void>(r => { release = r; });
+  let now = NOW;
+  const deps: PrInboxDeps = {
+    dir, now: () => now, on: () => true, workspaceOf: async () => null,
+    repoApi: checkedApi({ graphql: async () => { throw new Error("no GitHub read expected"); } }),
+    api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => { searches++; if (held) await gate; return answer(); } }),
+    act: async () => ({ state: "submitted", result: "", asked: ["rin-q"] }),
+  };
+  const inbox = trackPersistence(dir, new PrInbox(deps));
+  await inbox.read({ wait: true });
+  now += OPEN_MS + 1; held = true;
+  // The batch acts on the saved copy; the due search starts behind it and lands only after the write.
+  await inbox.batch("add_reviewers", KEYS);
+  assert.equal(searches, 2, "the due search started behind the batch");
+  release();
+  await until(() => !inbox.last()?.reading, "the held search landed");
+  held = false;
+  const after = await inbox.read({});
+  assert.equal(after.reading, true, "the pre-write search never passes for fresh: the page reads again");
+  await inbox.close();
+});
+
 test("a-click-draws-in-its-frame: every action a page batch runs, Undo's included, reads as pending and done on its row", () => {
   for (const action of BATCH_ACTIONS) {
     const running = outcomeWord({ action, phase: "running" });
