@@ -250,8 +250,10 @@ Paseo's reason. Paseo's own Archive hides the row the same way: Paseo drops it f
 the list (`watchHost` in `client/home-data.ts`, which reads every change of that state, not only the first) hides a
 workspace that leaves it and shows it again when it comes back (Undo, a refusal); Paseo's descriptor saying
 `archivingAt` does the same for an archive started anywhere else (an agent, another client). The entry settles once
-Paseo confirmed and both copies dropped the workspace (`settledArchives`), at most `CONFIRMED_KEEP_MS` after the
-confirm. Agents archive with Paseo's own `archive_workspace` tool (the `ROW_ACTIONS` exemption). Follow-up never
+Paseo confirmed and every copy the model's sources hold dropped the workspace, its inbox rows included
+(`settledArchives`), at most `CONFIRMED_KEEP_MS` after the confirm; only sources that had it settle it
+(`ownedArchives`). The removal store lives on the page, shared by every host's copy of Follow-up, so the fleet's
+merged lists hide an archive any host saw start. Agents archive with Paseo's own `archive_workspace` tool (the `ROW_ACTIONS` exemption). Follow-up never
 archives by itself (invariants 6 and 87, `tests/archive-on-click.test.ts`).
 
 The same menu opens from the workspace panel header's More button (`client/panel-menu.tsx`, the workspace's own
@@ -280,7 +282,9 @@ The counts are `arrangedCounts` (`shared/home-arrange.ts`): Display's filters ap
 group, raised issues in Needs you, so each equals the rows its tap lists (`ArrangedHome.byGroup`, which the filter
 lists from too); Home's strip reads the same counts (`tests/status-badges.test.ts`). Home's strip also makes
 "N to archive" a filter (`HomeFilter` "archivable"): the rows ready to archive from the same `byGroup`, under a
-"Ready to archive" header that folds under its own key (`ARCHIVABLE_FOLD`), never Quiet's. Its Sort
+"Ready to archive" header that folds under its own key (`ARCHIVABLE_FOLD`), never Quiet's. The header carries
+Archive N (`client/archive-all.tsx`, also on a phone): one confirm under the header, then `follow.archive-finished`
+([workspaces.md](workspaces.md#finished-workspaces)). Rows there read "Finished"; other Quiet rows say why they stay. Its Sort
 page ends with one footer line,
 `rankFooter` in `shared/ranker.ts`: when the ranking last ran ("Ranked 1h ago"), "Not ranked yet", "Ranking now" before
 the first run, or a failed run's short reason. It never shows a run's cost (agents read it from `rank_status`).

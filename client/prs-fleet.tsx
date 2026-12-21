@@ -22,7 +22,7 @@ type BatchReply = { results: { key: string; state: string; result: string; revie
 export type PrsFleet = {
   /** The hosts it merges (sorted ids): part of the page's query key, so a merged read never shares a cache entry with one host's. */
   hosts: string;
-  read(input: { fresh?: boolean; wait?: boolean }): Promise<PrInboxView>;
+  read(input: { fresh?: boolean; wait?: boolean; settle?: boolean }): Promise<PrInboxView>;
   batch(input: BatchInput): Promise<BatchReply>;
   seen(input: { key: string; updatedAt: number }): Promise<{ ok: boolean }>;
   saveSections(input: unknown): Promise<unknown>;

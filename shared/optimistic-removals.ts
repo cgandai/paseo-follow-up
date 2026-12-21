@@ -213,15 +213,30 @@ export function withoutArchiving<I extends HomeLists>(input: I, ids: ReadonlySet
   return rows === input.rows && tracked === input.tracked && paseo === input.paseo ? input : { ...input, rows, tracked, paseo };
 }
 
+type ArchiveCopies = { rows: readonly { workspaceId: string | null }[]; tracked: readonly { id: string; archived?: boolean }[]; paseo: { get(id: string): unknown } };
+const holds = (id: string, c: ArchiveCopies) => !!c.paseo.get(id) || c.tracked.some(w => w.id === id && !w.archived) || c.rows.some(r => r.workspaceId === id);
+
 /**
- * Archives the client's copies have settled: Paseo confirmed the archive and neither Follow-up's list (an active
- * record) nor Paseo's list still has the workspace. Until then the entry keeps hiding it, so nothing flickers back.
+ * The archives in flight these sources hold a copy of now (a raw list still has the workspace). A model remembers them
+ * (useHomeModel), so only sources that had the workspace settle its archive: one host's model, whose lists never had
+ * another host's workspace, never releases the merged fleet's hide. Pure.
  */
-export function settledArchives(pending: Pending, tracked: readonly { id: string; archived?: boolean }[], paseo: { get(id: string): unknown }): string[] {
+export function ownedArchives(ids: ReadonlySet<string>, copies: ArchiveCopies): Set<string> {
+  const out = new Set<string>();
+  for (const id of ids) if (holds(id, copies)) out.add(id);
+  return out;
+}
+
+/**
+ * Archives these sources' copies have settled: Paseo confirmed the archive, the sources had the workspace (`owned`),
+ * and none of their copies still has it: Paseo's list, Follow-up's list (an active record) or the inbox feed (its
+ * agents' rows, which apply on their own). Until then the entry keeps hiding it, so nothing flickers back.
+ */
+export function settledArchives(pending: Pending, copies: ArchiveCopies, owned: ReadonlySet<string>): string[] {
   const out: string[] = [];
   for (const id of archivingIds(pending)) {
     const k = `${id}${ARCHIVE_SUFFIX}`;
-    if (!pending[k]?.confirmed || paseo.get(id) || tracked.some(w => w.id === id && !w.archived)) continue;
+    if (!pending[k]?.confirmed || !owned.has(id) || holds(id, copies)) continue;
     out.push(k);
   }
   return out;

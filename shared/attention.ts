@@ -7,6 +7,7 @@ import { deliveryStatus } from "./queue";
 import { sentence } from "./errors";
 import { completionCheck, liveWorkingTask, quotaHold, statusKnown, summary, type Task, type Status } from "./model";
 import { finishedPr, prState } from "./finished";
+import { finished } from "./finish";
 import type { ListBatch as Batch, ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { BASELINE_REASON, backlogOnly, MAIN_CLOSED_FINISH, MAIN_CLOSED_SEND, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, repairable, reviewAsks, stuckBatch } from "./send-decision";
 import { mainClosed } from "./main-closed";
@@ -526,7 +527,9 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   // Repairs Auto won't send (an agent the developer hasn't messaged within the active window) wait on you just like hand-sent ones (shared/status.ts).
   const view = batchView(w, now);
   const idleWait = (b: Batch) => view?.batch.id === b.id && view.phase === "queued" && view.waitingOn === "you" && !w.hold && !w.goneAgent && !w.dormant;
-  for (const b of pendingSends(w).filter(b => completionCheck(b) ? !w.completion : !w.enable_auto_sends || idleWait(b))) {
+  // finished-is-one-function: a finished workspace skips Ready to finish and goes to Ready to archive (Ask to finish
+  // stays in the row menu).
+  for (const b of pendingSends(w).filter(b => completionCheck(b) ? !w.completion && !finished(w).finished : !w.enable_auto_sends || idleWait(b))) {
     items.push(completionCheck(b)
       ? { kind: "finish", key: `send:${b.id}`, batchId: b.id, blocker: sendBlocker(w, b), title: FINISH_LINE, detail: mainClosed(w) ? MAIN_CLOSED_FINISH : null }
       : { kind: "send", key: `send:${b.id}`, batchId: b.id, tasks: b.tasks.map(t => t.title), what: sendItems(b.tasks), blocker: sendBlocker(w, b),

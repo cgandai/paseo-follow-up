@@ -3,5 +3,7 @@
    `closedAt` (never Follow-up's own `mergedAt`): the brief closes as "No longer needed · the PR moved on" and the
    finish it flagged leaves Needs you. An ask about PRs that had already ended ("Check production after #12") stays, as
    does one whose close time GitHub hasn't given yet. An unread or open PR keeps the ask; a link that is no PR neither
-   blocks nor expires it. Decisions and asks with questions settle through their own lifecycle. Guarded by
+   blocks nor expires it. An ask that links no PR but names its workspace's PRs in its words ("Merge PR #12") counts
+   those PRs, when every number it names is one PR of its workspace (2026-12-21, the finish flow: such asks sat in Needs
+   you long after their PRs merged). Decisions and asks with questions settle through their own lifecycle. Guarded by
    `tests/ask-expires-with-pr.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md)).
