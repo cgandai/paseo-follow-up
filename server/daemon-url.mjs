@@ -106,10 +106,12 @@ function linuxBootId() {
 }
 const optional = (value, type) => value === undefined || typeof value === type;
 /** Paseo's isStampedProcessRunning: stamped during this boot (its bootId on Linux, else the clock) and its pid running. */
+// pid 0 or below would probe a process group; an unparseable startedAt (NaN) must fail the boot check, not pass it.
 function stampedRunning(stamp) {
+  if (!Number.isInteger(stamp.pid) || stamp.pid <= 0) return false;
   const thisBoot = linuxBootId();
   if (typeof stamp.bootId === "string" && stamp.bootId && thisBoot) { if (stamp.bootId !== thisBoot) return false; }
-  else if (Date.parse(stamp.startedAt) < Date.now() - uptime() * 1000 - 5000) return false;
+  else if (!(Date.parse(stamp.startedAt) >= Date.now() - uptime() * 1000 - 5000)) return false;
   try { process.kill(stamp.pid, 0); return true; } catch (error) { return error?.code === "EPERM"; }
 }
 /** Paseo's parsePidLockInfo, then isPidLockOwnerRunning: a malformed lock, or one from another boot or a gone pid, is abandoned. */
