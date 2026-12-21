@@ -22,8 +22,14 @@ export function excludeStack(w: Workspace, stack: string, reason: string, obliga
     if (earlier) return earlier;
   } else {
     const fresh = only!.filter(key => !excludedKeys.has(key));
-    // Asked again for PRs already out: the earlier record answers.
-    if (!fresh.length) return w.excludedStacks.find(s => s.prs.some(p => only!.includes(p.key)))!;
+    // Asked again for PRs already out: the record that call wrote answers. That is the newest of this stack whose PRs
+    // are all among the asked ones: an earlier call for some of them wrote an older record, a call for others one
+    // that holds a key not asked. Keys taken out some other way (a whole stack, another slug) answer with their record.
+    if (!fresh.length) {
+      const asked = new Set(only!);
+      return w.excludedStacks.findLast(s => s.name === stack && s.prsOnly && s.prs.every(p => asked.has(p.key)))
+        ?? w.excludedStacks.find(s => s.prs.some(p => asked.has(p.key)))!;
+    }
     only = fresh;
   }
   if (partial) for (const key of only!) if (!w.prs.some(p => p.key === key && p.stack === stack)) throw new Error(`${key} is not registered in stack "${stack}". Give its key as workspace_status lists it.`);

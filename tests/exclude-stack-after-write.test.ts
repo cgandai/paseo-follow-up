@@ -96,3 +96,19 @@ test("status invariant: no task waits on an excluded PR", () => {
   w.obligations[0].afterPrs.push(a.key);
   assert.match(inv.check(w, Date.now()) ?? "", /old-check/);
 });
+
+// CodeRabbit on the 2.10 train: a retry of [A,B] after A was taken out on its own returned A's record (the first one
+// holding any asked key), with A's reason, instead of the record the [A,B] call wrote.
+test("an identical exclude_stack retry answers with the record that call wrote", () => {
+  const a = pr({ key: "acme/web#31", repo: "acme/web", number: 31, stack: "acme-stack" });
+  const b = pr({ key: "acme/web#32", repo: "acme/web", number: 32, stack: "acme-stack" });
+  const keep = pr({ key: "acme/web#33", repo: "acme/web", number: 33, stack: "acme-stack" });
+  const w = workspace({ prs: [a, b, keep] });
+  const first = excludeStack(w, "acme-stack", "A alone", [], "t1", [a.key]);
+  const second = excludeStack(w, "acme-stack", "A and B", [], "t2", [a.key, b.key]);
+  assert.deepEqual(second.prs.map(p => p.key), [b.key]);
+  const retry = excludeStack(w, "acme-stack", "A and B", [], "t3", [a.key, b.key]);
+  assert.equal(retry, second, "the retry answers with the [A,B] call's record");
+  assert.equal(w.excludedStacks.length, 2, "and writes nothing");
+  assert.equal(excludeStack(w, "acme-stack", "A alone", [], "t4", [a.key]), first);
+});
