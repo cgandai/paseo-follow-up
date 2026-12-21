@@ -30,6 +30,7 @@ import { ImageField, useImageAttachments, type ImageAttachments } from "./image-
 import { errorText, mootNote } from "../shared/errors";
 import { PRIMARY_FORM } from "./dock";
 import { OptionList, OptionRow as SharedOptionRow } from "./option-list";
+import { optionWords } from "./option-label";
 import { QuestionContextBlock } from "./question-context";
 import { CardAlert } from "./card-alert";
 import { QuestionBody } from "./questions";
@@ -156,7 +157,8 @@ function OptionRow({ option, recommended, sending, disabled, tight, open, onTogg
     <Icon name="Send" size={12} color={c.accent} />
     <Text numberOfLines={1} style={{ color: c.accent, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{tr("home.optionRow.sendWithNote", { letter: option.letter })}</Text>
   </View> : null;
-  const label = noted ? tr("home.optionRow.sendWithYourNote", { letter: option.letter, option: option.label, recommendation: recommended ? tr("home.optionRow.recommended") : "" }) : other ? `${option.label}${readonly ? `: ${option.consequence ?? ""}` : tr("home.optionRow.writeYourOwnAnswer")}` : mode === "select" ? `${option.letter}: ${option.label}${recommended ? tr("home.optionRow.recommended") : ""}` : readonly ? `${option.letter}: ${option.label}${selected ? tr("home.optionRow.yourAnswer2") : ""}` : tr("home.optionRow.answer", { letter: option.letter, option: option.label, recommendation: recommended ? tr("home.optionRow.recommended") : "" });
+  const words = optionWords(option.label);
+  const label = noted ? tr("home.optionRow.sendWithYourNote", { letter: option.letter, option: words, recommendation: recommended ? tr("home.optionRow.recommended") : "" }) : other ? `${words}${readonly ? `: ${optionWords(option.consequence)}` : tr("home.optionRow.writeYourOwnAnswer")}` : mode === "select" ? `${option.letter}: ${words}${recommended ? tr("home.optionRow.recommended") : ""}` : readonly ? `${option.letter}: ${words}${selected ? tr("home.optionRow.yourAnswer2") : ""}` : tr("home.optionRow.answer", { letter: option.letter, option: words, recommendation: recommended ? tr("home.optionRow.recommended") : "" });
   const radio = mode === "select" || other && !readonly;
   return <SharedOptionRow c={c} letter={other ? undefined : option.letter} own={other} label={option.label} consequence={showDetail ? option.consequence : null}
     recommended={recommended && !readonly} selected={marked} check disabled={disabled} still={readonly} muted={muted} dim={dim} compact={compact}

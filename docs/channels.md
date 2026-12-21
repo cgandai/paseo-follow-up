@@ -182,6 +182,25 @@ until a message arrives and reaches whichever agent the developer routed to.
   it goes to that agent (the Assistant's to the Assistant).
 - **Audited and the same hook.** It's a `write` tool, so every send is in the agent's activity, and the text goes
   through the same `filter` hook as everything else the line sends.
+- **Pictures (invariant 1077).** `images` takes up to 10, each a `path` in the sender's own folder (resolved like
+  `show_card`'s, never outside it; the Assistant has no folder, so it passes card pictures only) or a `hash` of a
+  picture on a card (`workspace_cards` lists each card's `pictures`), with an optional HTML `caption`
+  (`server/telegram-pictures.ts`). PNG, JPEG, GIF or WebP by their first bytes, at most 10 MB (Telegram's photo
+  limit). One goes with `sendPhoto`, 2 to 10 as one album with `sendMediaGroup`, uploaded as multipart.
+  - **Captions are text.** Every caption passes the `filter` hook like the text; one it drops drops the send.
+  - **Where the text goes.** When no picture has its own caption and the text fits, it rides as the first picture's
+    caption (one message). Otherwise it goes on its own: before pictures that have captions, after bare ones.
+  - **Nothing cut, nothing silently dropped.** A caption over 1024 characters (as shown) leaves its picture bare and
+    follows as text. A picture Telegram refuses (a 4xx) or one that couldn't be read is named in a note after the
+    pictures, with the words that rode on it (`botText.picturesFailed`), and so is the caption of one that couldn't
+    be read; a note longer than a message is split, never cut. The result says `fallback`, `pictures` (how many went)
+    and `notes` (every note sent). A network failure throws; each part (text, pictures, the words after) is recorded
+    once sent under the key and a digest of what it sent, so the retry under the same key sends only what's missing,
+    and words that changed meanwhile go instead of being skipped. A part's record never answers for a caller's key.
+  - **The tool keeps its own image shape.** An agent tool's `images` are read as local files only when the tool takes
+    the shared path list (`imagePaths`); `telegram_send`'s objects reach its handler as given.
+  - **Replies come back** from any picture of an album, like from the text, from the moment each part is sent (a later
+    part failing never changes where an answer to an earlier one goes).
 
 ### Answers come back
 
@@ -238,6 +257,13 @@ A decision asked while the developer is on Telegram is answered there (`a-decisi
   "(Recommended)" as on the card, through `TelegramInbound.reply` (the filter, once per key
   `decision:<workspace>:<question>`, quoting the developer's message when it answers a request); every button label
   passes the filter too. A button carries a short handle (`qa:<token>:<letter>`), never ids.
+- **The card's pictures with it** (invariant 1077). A question that points at a card (`links: [{ card }]`) with
+  images sends them first, as one photo or one album (at most 10, by hash, as `telegram_send`'s card pictures are, each
+  captioned with its label and caption; a before/after pair is two), then the question as its own message: an album
+  can't carry buttons, and a press settles that message. Videos stay on the card. A picture that can't be read or
+  that Telegram refuses is named in a note before the question, never dropped silently; a before image goes even when
+  its after is missing. When the album can't go at all (a network failure), the question still goes, alone, under the
+  same key.
 - **Answered like the card.** A press, a reply with an option's letter, or a reply in the developer's own words (the
   card's Something else, `other` with those words) calls `Engine.answer` as the developer: recorded and sent through
   the message queue exactly as Paseo's card sends it. Only a paired person's press counts. The message keeps the
@@ -344,7 +370,8 @@ member is set, nobody is answered. The app's own messages echo back as events an
 
 ### The app
 
-Settings shows a generic manifest (`slackManifest`): Socket Mode and interactivity on, the App Home's Messages tab on
+Settings shows a generic manifest (`slackManifest`, served in the status's `setup` while the line isn't connected, so
+agents read it from `slack_status` too and it never ships in the client): Socket Mode and interactivity on, the App Home's Messages tab on
 and writable, the bot subscribed to `message.im`, and three bot scopes, `chat:write`, `im:history` and `files:read` (only to fetch the developer's voice clips). No
 channel, user or search scope: the app reads nothing but the DMs sent to it and their clips. The app id comes from Socket Mode's hello
 and the workspace id from `auth.test`, so the "open this DM" link, `slack://app?team=<team>&id=<app>&tab=messages`
@@ -359,7 +386,8 @@ the scope added under OAuth & Permissions and a reinstall (until then a clip get
 Settings → Agents → Slack (`client/slack-settings.tsx`, text in `shared/text/slack.ts`): the switch, then, while on, the
 line's status (connected to the workspace, reconnecting with the reason, or tokens refused; who it answers; how many
 messages from others were ignored), the setup steps with the manifest and a Copy button, **Connect with the
-Assistant** (it sends the Assistant `slackConnectAsk` from `shared/agent-text.mjs`: request both tokens with
+Assistant** (it sends the Assistant `slackConnectAsk` from `shared/agent-text.mjs`, which comes with the status's
+`setup`: request both tokens with
 `request_secrets`, then `slack_act connect` with the paths, so a token is never typed into Settings or a chat), the
 member id field (`slack_act user`), and once connected the DM link with Copy and Disconnect. The status is read on open
 and on focus, and every 5 s only while the line reconnects or for 10 minutes after Connect was asked.

@@ -548,7 +548,10 @@ export function peakDriftVerdict(readings, { p50Mb = CI_PEAK_P50_MB, limitMb = P
 // release. The peak budget describes #1022's one-path tree, which v2.9.0 lacks: main reads about 12 MB lower there, a
 // `lower` verdict (allowed, with the down alert), so a real peak step up to that size stays hidden, as it already was
 // against beta.8 (no worse). The first release cut at or after 5fe48553 holds both budgets' trees and closes that gap.
-export const SCALE_PROBE_BASE = "v2.9.0";
+// 2026-12-20 later: v2.10.0-beta.0, the first release cut holding #1022's merge (5fe48553) and the 12-19 idle code, so
+// one tree describes both budgets: main's peak and idle read at the base's level, and a peak step reads as a step
+// again (the interim's hidden-peak gap is closed).
+export const SCALE_PROBE_BASE = "v2.10.0-beta.0";
 export const PROBE_PAIRS = 4;
 /** At least this many complete pairs (both trees read on the runner) decide; fewer is inconclusive. */
 export const PROBE_MIN_PAIRS = 3;
