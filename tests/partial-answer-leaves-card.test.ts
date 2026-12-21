@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { briefStep, briefQuestionsEvent, pastRows, pickedCount, askedDecisions, selectsFirst, sendBar, shownBrief, stillAsked, type Brief, type BriefContent } from "../shared/brief";
 import type { Question } from "../shared/questions";
+import { foldedAsk } from "../shared/needs-block";
 
 // an-answered-question-leaves-the-card (2026-12-21, the developer): a Needs-you decision card held two questions
 // ("0 of 2 picked", one "Send answers"). Picking only question 1 and sending it ("Send 1 of 2") recorded the answer,
@@ -22,7 +23,7 @@ const content = {
 } as unknown as BriefContent;
 const brief: Brief = briefStep(null, { type: "create", id: "brief:t1", turnId: "t1", content, flagged: true, seq: 1, questionIds: ["Q41", "Q42"] }, T0).brief!;
 const question = (id: string, answer: string | null): Question => ({
-  id, title: id, question: brief.decisions.find(d => d.id === id)!.question, options: brief.decisions.find(d => d.id === id)!.options,
+  id, title: brief.decisions.find(d => d.id === id)!.question, question: brief.decisions.find(d => d.id === id)!.question, options: brief.decisions.find(d => d.id === id)!.options,
   recommend: null, big: null, background: null, links: [], prKey: null, taskId: null, taskRevision: null, askedBy: "a1", askedAt: T0, mode: "stop",
   answer: answer ? { choice: answer, words: null, at: T0, by: "developer", delivery: { state: "sent", to: "a1", messageId: "m1", at: T0, reason: null } } : null,
   closed: null, via: "ask",
@@ -66,4 +67,23 @@ test("the card draws, counts and sends only what is still asked, on every surfac
   assert.doesNotMatch(source, /selectsFirst\(b\)|pickedCount\(b,|<SendBar b=\{b\}|sendBar\(b, sendable/, "no open-card path reads the whole brief");
   // Only the past (read-only) card draws the whole brief: every decision with what was picked.
   assert.deepEqual([...source.matchAll(/<BriefBody b=\{b\}[^\n]*/g)].map(m => /mode="readonly"/.test(m[0])), [true]);
+});
+
+test("the reduced card draws exactly as a card asked with that one question from the start", () => {
+  const questions = [question("Q41", "B"), question("Q42", null)];
+  // A native one-question card: the agent asked Q42 alone; the server names it by its question (foldedAsk).
+  const nativeContent = { ...content, ask: "When should the cache turn on", decisions: [brief.decisions[1]] } as unknown as BriefContent;
+  const native: Brief = briefStep(null, { type: "create", id: "brief:t2", turnId: "t2", content: nativeContent, flagged: true, seq: 2, questionIds: ["Q42"] }, T0).brief!;
+  const nativeShown = stillAsked(shownBrief(native, { brief: native }, [question("Q42", null)]).brief);
+  const reduced = stillAsked(shownBrief(brief, { brief }, questions).brief);
+  // The same title (the client folds the reduced card's ask exactly as the server names a one-question brief) …
+  assert.equal(foldedAsk(reduced.ask, reduced.questionIds, questions), "When does it turn on?");
+  assert.equal(foldedAsk(native.ask, native.questionIds, [question("Q42", null)]), "When does it turn on?");
+  // … the same one decision, and the same branch: one-tap QuestionBody, not the multi-question form.
+  assert.deepEqual(reduced.decisions, nativeShown.decisions);
+  assert.equal(selectsFirst(reduced), selectsFirst(nativeShown));
+  assert.equal(selectsFirst(reduced), false);
+  const source = readFileSync(new URL("../client/brief.tsx", import.meta.url), "utf8");
+  assert.match(source, /const titled = open !== b && workspace \? \{ \.\.\.b, ask: foldedAsk\(b\.ask, b\.questionIds, workspace\.questions\) \} : b;/);
+  assert.match(source, /const askText = briefCardAsk\(titled,/);
 });

@@ -20,6 +20,7 @@ import { deliveryStatus } from "../shared/queue";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { wholeBrief, BRIEF_KIND, briefCardAsk, BRIEF_VERSION, askedDecisions, stillAsked, cardPicks, decisionQuestion, notedCount, pickedCount, briefSchema, collapsedLine, outcomeLabel, extrasFit, hasOriginal, nothingNeededLine, quietDone, isTight, pastRows, pastTone, selectsFirst, sendBar, shownBrief, pastAsk, liveBrief, newAnswerId, answeredOutcome, type Brief, type BriefDecision, type BriefMove } from "../shared/brief";
 import { needsYou } from "../shared/attention";
+import { foldedAsk } from "../shared/needs-block";
 import { age, briefOutlived } from "../shared/inbox";
 import { noReviewReposVersion, onNoReviewRepos } from "../shared/pr-workflow";
 import { briefKey, HEADLINE_WORD } from "../shared/headline";
@@ -460,7 +461,13 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const b = shown.brief;
   // One predicate decides whether the brief's own words draw (briefCardShown, inside briefCardAsk): beside what Needs you
   // holds, a brief without an ask points at it instead (a-brief-without-an-ask-never-sits-beside-needs-you).
-  const askText = briefCardAsk(b, agentId ? deps.row?.(agentId) : null, workspace ? needsYou(workspace, Date.now()) : []);
+  // an-answered-question-leaves-the-card: a decision whose question is answered (a partial Send, another surface, the
+  // chat) leaves this open card at once; the count, the Send bar and a lone question left read only what still asks.
+  const open = stillAsked(b);
+  // One question left draws exactly as a card asked with that one question from the start: titled by the question
+  // (foldedAsk, the rule the server names a one-question brief by), not by the ask that covered several.
+  const titled = open !== b && workspace ? { ...b, ask: foldedAsk(b.ask, b.questionIds, workspace.questions) } : b;
+  const askText = briefCardAsk(titled, agentId ? deps.row?.(agentId) : null, workspace ? needsYou(workspace, Date.now()) : []);
   // A refusal that means "already answered or replaced" isn't a failure: re-read, and the card shows what happened.
   const reconcile = (e?: unknown) => { if (e !== undefined) notice(mootNote(e), toast); setError(null); void cache.invalidateQueries({ queryKey: liveBriefKey(agentId) }); if (row.workspaceId) void cache.invalidateQueries({ queryKey: workspaceKey(row.workspaceId) }); };
   const now = useNow(60_000);
@@ -664,9 +671,6 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
 
   const tight = isTight(b, compact, height);
   const pad = compact ? 14 : 16;
-  // an-answered-question-leaves-the-card: a decision whose question is answered (a partial Send, another surface, the
-  // chat) leaves this open card at once; the count, the Send bar and a lone question left read only what still asks.
-  const open = stillAsked(b);
   const multi = selectsFirst(open);
   // One open question behind a one-decision card: the question block answers it (one-question-block).
   const asked = !multi && open.decisions.length === 1 && workspace && !doneQ ? (() => { const q = decisionQuestion(b, open.decisions[0].id, workspace.questions); return q && isOpen(q) && !isDoneOnly(q) ? q : null; })() : null;
