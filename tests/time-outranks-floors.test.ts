@@ -16,49 +16,65 @@ const resolve = (css: string | number, w: number): number => typeof css === "num
 /** Paseo's rounding of a written size at a ratio (client/type-scale.tsx scaleSize). */
 const scaled = (size: number, k: number) => k === 1 ? size : Math.max(1, Math.round(size * k));
 
-// The rows from the 2026-12-21 render, plus one with every part (word, mark, Read) and a long title.
+// The rows from the 2026-12-21 renders, one with a red PR chip, and one with every part (word, mark, Read).
+const RED = { badges: [], pr: { label: "#142", tone: "open", checks: { text: "✗ 1", tone: "danger" }, url: null } } as never;
 const ROWS = [
-  { title: "Search filters", word: "Permission", line: "Accept or deny: Run the staging migration", mark: "1 running", hidden: 2, read: false },
-  { title: "Push settings", word: null, line: "Decision · Default for new accounts", mark: null, hidden: 1, read: false },
-  { title: "acme-order-export-to-the-warehouse", word: "Merged", line: "Order export runs nightly at 01:00", mark: "2 running", hidden: 3, read: true },
+  { title: "Search filters", word: "Permission", line: "Accept or deny: Run the staging migration", mark: "1 running", hidden: 2, read: false, red: false },
+  { title: "Push settings", word: null, line: "Decision · Default for new accounts", mark: null, hidden: 1, read: false, red: false },
+  { title: "Billing retries", word: "Decision", line: "Retry card_declined twice", mark: null, hidden: 1, read: false, red: true },
+  { title: "acme-order-export-to-the-warehouse", word: "Merged", line: "Order export runs nightly at 01:00", mark: "2 running", hidden: 3, read: true, red: false },
 ];
 
-for (const base of [14, 18, 21]) test(`at Interface size ${base} a row's floors fit beside the time, down to what can't give way`, () => {
-  assert.equal(typeof h.titleFloorCss, "function", "the title's floor gives way as CSS (titleFloorCss)");
-  assert.equal(typeof h.morePx, "function", "the \"+N\" count's width is shared (morePx)");
+for (const base of [14, 18, 21]) test(`at Interface size ${base} a row's floors give way in order and fit beside the time`, () => {
   const k = base / 14;
   for (const r of ROWS) {
-    const parts = { word: r.word, mark: r.mark, rail: true, sendNow: false, read: r.read };
+    const holds = r.red ? h.railHolds(RED, k) : 0;
+    const parts = { word: r.word, mark: r.mark, rail: true, sendNow: false, read: r.read, holds };
     const reserve = (mark: string | null) => h.rowReserve({ title: r.title, ...parts, mark }, k);
-    const leaves = h.titleLeaves(parts, k);
-    // What can't give way, as drawn: the word (about 6 px a character at 12 px: 5.75 measured, "Permission" at 74 px at Interface size 18), the mark's spinner, "+N", Read, and
-    // the row's 10 px gaps around the line (always there, if empty) and each part.
-    const word = r.word ? Math.ceil(r.word.length * 6 * k) : 0;
+    const readable = h.titleReadable(r.title, k), whole = h.wordPx(r.word, k), least = h.wordMinPx(r.word, k);
+    // "+N" keeps the width it draws (6.4 px a character at 11 px, generous).
     const more = h.morePx(r.hidden, k);
     const drawnMore = 6 + Math.ceil((1 + String(r.hidden).length) * 6.4 * scaled(11, k) / 11);
     assert.ok(more >= drawnMore, `size ${base}: "+${r.hidden}" keeps ${more} px for the ${drawnMore} it draws`);
-    // The row's 10 px gaps, as drawn: the line takes back the one after a word (-10), and the mark sits 6 px in.
+    // What never gives way, as drawn: the row's 10 px gaps (the line takes back the one after a word, -10; the mark
+    // sits 6 px in), the mark's spinner, "+N", the Read pill.
     const gaps = 10 * (1 + (r.mark ? 1 : 0) + 1 + (r.read ? 1 : 0)) - (r.mark ? 6 : 0);
     const pill = r.read ? 8 + 59 : 0;
     const spinner = r.mark ? 8 + 4 + scaled(12, k) : 0;
-    const fixed = word + spinner + more + pill + gaps;
-    for (let w = Math.ceil(fixed); w <= 480; w += 4) {
+    for (let w = Math.ceil(spinner + more + pill + gaps + least); w <= 480; w += 2) {
       const natural = Math.ceil(r.title.length * 6.6 * k);
-      const title = Math.min(Math.max(natural, resolve(h.titleFloorCss(r.title, leaves, k), w)), Math.max(resolve(h.titleMaxCss(r.title, h.titleRoom({ ...parts, line: r.line }, k), k, leaves), w), resolve(h.titleFloorCss(r.title, leaves, k), w)));
+      const floor = resolve(h.titleFloorCss(r.title, parts, k), w);
+      const title = Math.min(Math.max(natural, floor), Math.max(resolve(h.titleMaxCss(r.title, h.titleRoom({ ...parts, line: r.line }, k), k, parts), w), floor));
+      const word = r.word ? Math.min(whole, resolve(h.wordMaxCss(r.word, r.title, parts, k), w)) : 0;
+      const held = holds ? resolve(h.holdsCss(holds, h.holdReserve(r.title, parts, k)), w) : 0;
+      const folded = holds > 0 && held < holds - 0.5;
       const line = resolve(h.lineFloorCss(r.line, reserve(r.mark), k), w);
       const mark = r.mark ? resolve(h.markFloorCss(r.mark, scaled(12, k), reserve(null)), w) : 0;
-      const drawn = title + word + line + mark + more + pill + gaps;
-      assert.ok(drawn <= w + 0.5, `size ${base}, ${r.title}: a ${w} px middle draws ${Math.round(drawn)} px of floors, onto the time`);
+      const drawn = title + word + line + (mark ? mark - spinner : 0) + spinner + (holds && !folded ? holds + 6 : 0) + more + pill + gaps;
+      const at = `size ${base}, ${r.title}, a ${w} px middle`;
+      assert.ok(drawn <= w + 0.5, `${at}: ${Math.round(drawn)} px of floors, onto the time`);
+      // The order (2026-12-21, the orchestrator on "S…" beside a whole "Permission"): the title keeps its readable
+      // floor until the kind word is at its least and the red chips have folded; a red chip folds only once the title
+      // is down to its readable floor and the word to its least; the word gives way only once the title is readable-short.
+      if (title < Math.min(readable, natural) - 0.5) assert.ok(word <= least + 0.5 && (!holds || folded), `${at}: the title (${title}) went below ${readable} first`);
+      if (folded) assert.ok(title <= readable + 0.5 && word <= least + 0.5, `${at}: a red chip folded beside title ${title}, word ${word}`);
+      if (r.word && word < whole - 0.5) assert.ok(title <= readable + 0.5, `${at}: the word gave way (${word}) beside title ${title}`);
     }
-    // With room, nothing changes: the title keeps its whole floor.
-    assert.equal(resolve(h.titleFloorCss(r.title, leaves, k), 2000), h.titleFloor(r.title, k));
+    // With room, nothing changes: the title keeps its whole floor, the word is whole, the red chips whole.
+    assert.equal(resolve(h.titleFloorCss(r.title, parts, k), 2000), h.titleFloor(r.title, k));
+    if (r.word) assert.equal(resolve(h.wordMaxCss(r.word, r.title, parts, k), 2000), whole);
   }
+  assert.equal(h.titleReadable("Search filters", k), Math.ceil(7 * 7 * k), "\"Search\" and the ellipsis");
+  assert.equal(h.titleReadable("acme-order-export-to-the-warehouse", k), Math.ceil(9 * 7 * k), "a long first word: 8 characters");
 });
 
 test("the row draws the title's floor and the \"+N\" through them, at the surface's ratio", async () => {
   const src = await readFile(join(import.meta.dirname, "..", "client/home-list.tsx"), "utf8");
-  assert.match(src, /minWidth: Platform\.OS === "web" \? titleFloorCss\(titleText, titleLeaves\(\{[^}]*\}, scale\), scale\) as unknown as number : titleFloor\(titleText, scale\)/, "the title's floor gives way on the web");
-  assert.match(src, /titleMaxCss\(titleText, titleRoom\(\{[^}]*\}, scale\), scale, titleLeaves\(\{[^}]*\}, scale\)\)/, "its max-width never holds it above the room either");
+  assert.match(src, /minWidth: Platform\.OS === "web" \? titleFloorCss\(titleText, parts, scale\) as unknown as number : titleFloor\(titleText, scale\)/, "the title's floor gives way on the web");
+  assert.match(src, /const parts: RowParts = \{ word: [^}]*holds: railHolds\(rail, scale\) \};/, "one set of parts, the red chips' hold in it");
+  assert.match(src, /maxWidth: Platform\.OS === "web" \? wordMaxCss\(s\.word, titleText, parts, scale\)/, "the kind word gives way with an ellipsis");
+  assert.match(src, /<ChipRail s=\{rail\} c=\{c\} dim=\{older\} reserve=\{holdReserve\(titleText, parts, scale\)\} \/>/, "the red chips give way to the readable title and the least word only");
+  assert.match(src, /titleMaxCss\(titleText, titleRoom\(\{[^}]*\}, scale\), scale, parts\)/, "its max-width never holds it above the room either");
   assert.match(src, /morePx\(hidden\.size, ratio\)/, "\"+N\" keeps its width at the surface's Interface size");
   assert.doesNotMatch(src, /const morePx =/, "one morePx, in shared/home.ts");
   // At the default size every width is what it was.

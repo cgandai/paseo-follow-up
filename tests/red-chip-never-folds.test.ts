@@ -54,7 +54,7 @@ test("the hold never takes the room the row's title, word and time need: it caps
   const rail = src.slice(src.indexOf("const ChipRail = memo("), src.indexOf("\n}, (a, b)", src.indexOf("const ChipRail = memo(")));
   assert.match(rail, /holdsCss\(holds, reserve\)/, "on the web the rail's hold is capped by the row's reserve");
   const row = src.slice(src.indexOf("const Row = memo("));
-  assert.match(row, /<ChipRail s=\{rail\} c=\{c\} dim=\{older\} reserve=\{rowReserve\(\{[^}]*\}, scale\)\} \/>/, "the row hands its rail the reserve");
+  assert.match(row, /<ChipRail s=\{rail\} c=\{c\} dim=\{older\} reserve=\{holdReserve\(titleText, parts, scale\)\} \/>/, "the row hands its rail what outranks a red chip: the title readable, the word at its least, what never gives way (invariant 1126)");
 });
 
 test("the rail folds by where its chips are now, not where they last changed size", () => {

@@ -9,7 +9,7 @@ import { scaleSize, useTypeScale } from "./type-scale";
 import { OVERSEER_TITLE } from "../shared/overseer";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
 import { firstDrawRows } from "../shared/first-paint";
-import {type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, boxesWithin, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, morePx, titleFloorCss, titleLeaves, titleMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, holdsCss, metaChips, railChips, railHolds, railKeeps, runningMark, type RailChip, IMPORTANT_STAR} from "../shared/home";
+import {type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, boxesWithin, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, holdReserve, morePx, type RowParts, titleFloorCss, titleMaxCss, wordMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, holdsCss, metaChips, railChips, railHolds, railKeeps, runningMark, type RailChip, IMPORTANT_STAR} from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow } from "./home-chrome";
 import { PriorityLine } from "./priority-line";
@@ -583,6 +583,8 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   const why = s.priority?.reason ? { reason: s.priority.reason, source: s.priority.source } : s.compass ? { reason: s.compass, source: { kind: "compass" as const, label: "Sources" } } : null;
   // Send now: outlined (filled is only for what waits on the developer), and only where the server would take it.
   const sendNow = s.sendNow && onSendNow && !dense ? <SendNowButton s={s} theme={theme} touch={touch} onSendNow={onSendNow} /> : null;
+  // What sits beside a wide row's title, for the floors that give way in turn (the-time-outranks-every-floor).
+  const parts: RowParts = { word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow, read: !!readChip, holds: railHolds(rail, scale) };
   // A Later row says when it comes back on screen; the label also keeps how long it has waited.
   const wake = s.group === "later" && s.wakeAt ? wakeLabel({ until: s.wakeAt, at: s.at ?? new Date().toISOString() }, Date.now()) : "";
   const waited = s.group === "later" && s.at ? age(s.at, Date.now()) : "";
@@ -639,9 +641,9 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           title never flex-shrinks (beside Send now it does): its max-width is the room the rest of the row leaves
           (titleMaxCss), since any shrink factor loses it a pixel and an ellipsis. The line (100000) gives way before the
           rail (10000), and the running mark keeps its whole width until the row lacks room (markFloorCss). */}
-      <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: Platform.OS === "web" ? titleFloorCss(titleText, titleLeaves({ word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow, read: !!readChip }, scale), scale) as unknown as number : titleFloor(titleText, scale), maxWidth: Platform.OS === "web" ? titleMaxCss(titleText, titleRoom({ word: !via && leads(s.group) ? s.word : null, line: lineText(s, hit), mark: runningMark(s), rail: railChips(rail).length > 0, holds: railHolds(rail, scale), sendNow: !!sendNow, read: !!readChip }, scale), scale, titleLeaves({ word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow, read: !!readChip }, scale)) as unknown as number : "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
+      <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: Platform.OS === "web" ? titleFloorCss(titleText, parts, scale) as unknown as number : titleFloor(titleText, scale), maxWidth: Platform.OS === "web" ? titleMaxCss(titleText, titleRoom({ word: !via && leads(s.group) ? s.word : null, line: lineText(s, hit), mark: runningMark(s), rail: railChips(rail).length > 0, holds: railHolds(rail, scale), sendNow: !!sendNow, read: !!readChip }, scale), scale, parts) as unknown as number : "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
       {/* A Needs-you row's word (Permission, Question…) is why it's there: it keeps its place, the chips yield first. */}
-      {!via && s.word && leads(s.group) ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
+      {!via && s.word && leads(s.group) ? <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: Platform.OS === "web" ? wordMaxCss(s.word, titleText, parts, scale) as unknown as number : undefined, color, fontSize: 12 }}>{s.word}</Text> : null}
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so
           "Permission · Accept…" reads as one line, and the dot goes with the line when there's no room for it. */}
       {/* the-line-wins-the-width: the line starts at its own width up to LINE_KEEPS (never flex: 1's 0); chips past the
@@ -659,7 +661,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
         </Text>
       </View>
       {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight reserve={rowReserve({ title: titleText, word: leads(s.group) ? s.word : null, mark: null, rail: railChips(rail).length > 0, holds: railHolds(rail, scale), sendNow: !!sendNow, read: !!readChip }, scale)} />}
-      <ChipRail s={rail} c={c} dim={older} reserve={rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: true, sendNow: !!sendNow, read: !!readChip }, scale)} />
+      <ChipRail s={rail} c={c} dim={older} reserve={holdReserve(titleText, parts, scale)} />
       {sendNow}
       {readChip && <ReadPill c={c} label={`Mark read: ${titleText}`} onPress={() => onChip!(s, readChip)} />}
     </View>{detail?.meta && <View style={{ paddingRight: 40 }}><MetaLine d={detail} chips={[]} c={c} touch={false} dim={older} /></View>}

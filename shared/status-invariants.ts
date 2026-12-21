@@ -21,7 +21,7 @@ import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEven
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary, type Pr } from "./model";
 import { isDismissedNeed, liveLine, liveNeedItems, needsYou, needsYouShown, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
-import { HOME_GROUPS, homeCounts, lineFloor, markWhole, morePx, prChip, rowReserve, titleFloor, titleLeaves, trackedGroup, type HomeModel, type Workstream } from "./home";
+import { HOME_GROUPS, holdReserve, homeCounts, lineFloor, markWhole, morePx, prChip, rowFixed, rowReserve, textPx, titleFloor, titleLeaves, titleReadable, trackedGroup, wordMinPx, wordPx, type HomeModel, type Workstream } from "./home";
 import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW, rowDetail } from "./home-arrange";
 import { filteredModel, filterKeeps } from "./filters";
 import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, CHIP_SLOP_DOWN, TOUCH_TARGET, chipLineTop } from "./row-chips";
@@ -225,22 +225,28 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "the-time-outranks-every-floor",
-    why: "2026-12-21, rowchips at Interface size 18, list 320: a narrow Home row drew \"+N\" over its time. Its floors (the title's, the word, the running mark, \"+N\") are sized to text and grow with the Interface size, and the title's never gave way. Every floor gives way in one order (line, mark to its spinner, then the title) against one reserve, so at any size their sum fits the row's middle down to what can't give way.",
+    why: "2026-12-21, rowchips at Interface size 18, list 320: a narrow Home row drew \"+N\" over its time. Its floors (the title's, the word, the running mark, \"+N\", a red chip's hold) are sized to text and grow with the Interface size, and the title's never gave way. Every floor gives way in one order against what outranks it, and the time outranks all: the line, the mark to its spinner, the title to a readable floor, the kind word to a few characters, the red chips (they outrank the title's floor), then the title below its readable floor.",
     check() {
-      const rows = [{ title: "Search filters", word: "Permission" as string | null, mark: "1 running" as string | null, read: false }, { title: "Push settings", word: null, mark: null, read: false }, { title: "acme-order-export-to-the-warehouse", word: "Merged", mark: "2 running", read: true }];
+      const rows = [{ title: "Search filters", word: "Permission" as string | null, mark: "1 running" as string | null, read: false, holds: 0 }, { title: "Push settings", word: null, mark: null, read: false, holds: 0 }, { title: "Billing retries", word: "Decision", mark: null, read: false, holds: 87 }, { title: "acme-order-export-to-the-warehouse", word: "Merged", mark: "2 running", read: true, holds: 0 }];
+      const cap = (floor: number, w: number, reserve: number, least = 0) => Math.min(floor, Math.max(least, w - reserve));
       for (const base of [12, 14, 16, 18, 21]) {
-        const k = base / 14, size = k === 1 ? 12 : Math.max(1, Math.round(12 * k));
+        const k = base / 14, size = textPx(12, k);
         for (const r of rows) {
-          const parts = { word: r.word, rail: true, sendNow: false, read: r.read };
-          const word = r.word ? Math.ceil(r.word.length * 6 * k) : 0, more = morePx(3, k), spinner = r.mark ? 8 + 4 + size : 0;
+          const parts = { word: r.word, mark: r.mark, rail: true, sendNow: false, read: r.read, holds: r.holds };
+          const fixed = rowFixed(parts, k), readable = titleReadable(r.title, k), whole = wordPx(r.word, k), least = wordMinPx(r.word, k);
+          const word0 = r.word ? Math.ceil(r.word.length * 5.75 * k) : 0, more = morePx(3, k), spinner = r.mark ? 8 + 4 + size : 0;
           const gaps = 10 * (2 + (r.mark ? 1 : 0) + (r.read ? 1 : 0)) - (r.mark ? 6 : 0), pill = r.read ? 67 : 0;
-          const cap = (floor: number, w: number, reserve: number, least = 0) => Math.min(floor, Math.max(least, w - reserve));
-          for (let w = Math.ceil(word + spinner + more + pill + gaps); w <= 480; w += 2) {
-            const title = cap(titleFloor(r.title, k), w, titleLeaves({ ...parts, mark: r.mark }, k));
-            const line = cap(lineFloor("x".repeat(80), k), w, rowReserve({ title: r.title, ...parts, mark: r.mark }, k));
+          for (let w = Math.ceil(spinner + more + pill + gaps + least); w <= 480; w += 2) {
+            const title = Math.min(titleFloor(r.title, k), Math.max(Math.min(readable, Math.max(0, w - fixed - least)), w - titleLeaves(parts, k)));
+            const word = Math.min(word0, whole, Math.max(Math.min(least, Math.max(0, w - fixed)), w - fixed - readable - r.holds));
+            const held = r.holds ? cap(r.holds, w, holdReserve(r.title, parts, k)) : 0, folded = r.holds > 0 && held < r.holds - 0.5;
+            const line = cap(lineFloor("x".repeat(80), k), w, rowReserve({ title: r.title, ...parts }, k));
             const mark = r.mark ? cap(markWhole(r.mark, size), w, rowReserve({ title: r.title, ...parts, mark: null }, k), spinner) : 0;
-            const drawn = title + word + line + mark + more + pill + gaps;
-            if (drawn > w + 0.5) return `Interface size ${base}, ${r.title}: ${Math.round(drawn)} px of floors in a ${w} px middle`;
+            const drawn = title + word + line + mark + (r.holds && !folded ? r.holds + 6 : 0) + more + pill + gaps;
+            const at = `Interface size ${base}, ${r.title}, a ${w} px middle`;
+            if (drawn > w + 0.5) return `${at}: ${Math.round(drawn)} px of floors`;
+            if (title < readable - 0.5 && (word > least + 0.5 || (r.holds && !folded))) return `${at}: the title went below its readable floor first`;
+            if (folded && (title > readable + 0.5 || word > least + 0.5)) return `${at}: a red chip folded before the title and the word gave way`;
           }
         }
       }

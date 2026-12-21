@@ -376,31 +376,56 @@ export function titleRoom(r: { word: string | null; line: string; mark: string |
  * a pixel to its line ("acme-split-shipme…" at 1440), and a min-width from an estimate padded short titles with blank
  * room (2026-12-04); a max-width does neither: a title that fits is drawn at its own width.
  */
-export const titleMaxCss = (title: string, others: number, ratio = 1, leaves?: number): string => `max(${leaves === undefined ? `${titleFloor(title, ratio)}px` : titleFloorCss(title, leaves, ratio)}, min(55%, 100% - ${others}px))`;
+export const titleMaxCss = (title: string, others: number, ratio = 1, parts?: RowParts): string => `max(${parts === undefined ? `${titleFloor(title, ratio)}px` : titleFloorCss(title, parts, ratio)}, min(55%, 100% - ${others}px))`;
+/** What sits beside a wide row's title: its word, its running mark, whether it has a rail, Send now, Read, its red chips' hold. */
+export type RowParts = { word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number };
 /**
- * the-time-outranks-every-floor (invariant 34 at every Interface size): what stays beside a wide row's title however
- * narrow the row is: the word, the running mark down to its spinner, the rail at "+N", Send now, Read, and the gaps
- * (the line's included, empty or not). All of it is sized to text, so it takes the ratio.
+ * the-time-outranks-every-floor (invariant 1126): a narrow wide row gives way in one order, and the time outranks all
+ * of it: the line, then the running mark down to its spinner (both against `rowReserve`), then the title down to a
+ * readable floor (`titleReadable`), then the kind word down to a few characters with an ellipsis (`wordMinPx`), then
+ * the red chips fold into "+N" (they outrank the title's floor, invariant 344), and only then the title below its
+ * readable floor. Each floor is CSS against what outranks it, so they never overrun together.
+ *
+ * `rowFixed` is what never gives way, counted as drawn, not generously (a wide estimate shortens the title with room
+ * to spare; 2026-12-21, titles at the default size shortened by up to 40 px at list 300): the row's 10 px gaps between
+ * the title, the line, the mark and the rail (a word's own gap is the one the line takes back with its -10), the mark
+ * at its spinner (it sits 6 px in), the rail at "+N" (`morePx`), Send now and Read as `rowReserve` counts them.
  */
-export function titleLeaves(r: { word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean }, ratio = 1): number {
-  // As drawn, not generously: the title's floor is the last to give way, so an estimate that's too wide shortens it
-  // with room to spare (2026-12-21: titles at the default size shortened by up to 40 px at list 300). The row's 10 px
-  // gaps between the title, the word, the line, the mark and the rail (the line takes back the one after a word, -10;
-  // the mark sits 6 px in, -6); the word (5.75 px a character measured at 12 px, 6 here); the mark at its spinner; the
-  // rail at "+N" (`morePx`); Send now and Read as `rowReserve` counts them, gaps included. The line and the mark give
-  // way first, against `rowReserve`, which is wider than this at every size.
+export function rowFixed(r: RowParts, ratio = 1): number {
   const size = textPx(12, ratio), grow = Math.max(1, ratio);
-  // title|line, line|mark, mark|rail; a word's own gap is the one the line takes back.
   const gaps = 10 * (1 + (r.mark ? 1 : 0) + (r.rail ? 1 : 0));
-  return gaps + (r.word ? Math.ceil(r.word.length * 6 * ratio) : 0) + (r.mark ? 8 + 4 + size - 6 : 0) + (r.rail ? morePx(9, ratio) : 0)
-    + (r.sendNow ? Math.ceil(100 * grow) : 0) + (r.read ? Math.ceil(READ_PX * grow) : 0);
+  // A rail holding red chips adds its 6 px gap before "+N" once more (`ChipRail`'s least: the hold, 6, `morePx`).
+  return gaps + (r.mark ? 8 + 4 + size - 6 : 0) + (r.rail ? morePx(9, ratio) + (r.holds ? 6 : 0) : 0) + (r.sendNow ? Math.ceil(100 * grow) : 0) + (r.read ? Math.ceil(READ_PX * grow) : 0);
+}
+/** A kind word (Permission, Decision, Review…) as drawn at 12 px: 5.75 px a character measured, 6 here. */
+export const wordPx = (word: string | null, ratio = 1): number => word ? Math.ceil(word.length * 6 * ratio) : 0;
+/** The least a kind word keeps once it gives way: about three characters and the ellipsis. */
+export const wordMinPx = (word: string | null, ratio = 1): number => Math.min(wordPx(word, ratio), Math.ceil(4 * 6 * ratio));
+/**
+ * A title's readable floor: its first word, at least 4 and at most 8 characters, and the ellipsis, at 7 px a character
+ * at 13 px; never more than its `titleFloor`. 2026-12-21, Interface size 18, list 320: "S…" beside a whole
+ * "Permission" read the wrong way round: the title names the item, the kind word only labels it.
+ */
+export const titleReadable = (title: string, ratio = 1): number =>
+  Math.min(titleFloor(title, ratio), Math.ceil((Math.min(Math.max(title.trim().split(/\s+/)[0]?.length ?? 0, 4), 8) + 1) * 7 * ratio));
+/** What the title's floor gives way to above its readable floor: everything that never gives way, the word whole, the red chips whole. */
+export function titleLeaves(r: RowParts, ratio = 1): number {
+  return rowFixed(r, ratio) + wordPx(r.word, ratio) + (r.holds ?? 0);
 }
 /**
- * The title's floor as CSS: `titleFloor` while the row has `leaves` beside it, less below, so the floor gives way
- * before anything runs onto the time. 2026-12-21, rowchips at Interface size 18, list 320: a fixed 103 px floor beside
- * "Permission", the mark and "+2" overran its row by 44 px and drew "+2" over "1h".
+ * The title's floor as CSS: `titleFloor` while the row has `titleLeaves` beside it; then down to its readable floor;
+ * below that only once the word is at its least and the red chips have folded (`rowFixed` and `wordMinPx` beside it).
  */
-export const titleFloorCss = (title: string, leaves: number, ratio = 1): string => `min(${titleFloor(title, ratio)}px, max(0px, 100% - ${leaves}px))`;
+export const titleFloorCss = (title: string, r: RowParts, ratio = 1): string =>
+  `min(${titleFloor(title, ratio)}px, max(min(${titleReadable(title, ratio)}px, max(0px, 100% - ${rowFixed(r, ratio) + wordMinPx(r.word, ratio)}px)), 100% - ${titleLeaves(r, ratio)}px))`;
+/**
+ * The kind word's width as CSS (its max-width; it never flex-shrinks): whole while the row has the title's readable
+ * floor and the red chips beside it, then down to `wordMinPx` with an ellipsis, and below that only for the time.
+ */
+export const wordMaxCss = (word: string, title: string, r: RowParts, ratio = 1): string =>
+  `min(${wordPx(word, ratio)}px, max(min(${wordMinPx(word, ratio)}px, max(0px, 100% - ${rowFixed(r, ratio)}px)), 100% - ${rowFixed(r, ratio) + titleReadable(title, ratio) + (r.holds ?? 0)}px))`;
+/** The red chips' hold gives way to what outranks it (`holdsCss`): what never gives way, the title's readable floor, the word at its least. */
+export const holdReserve = (title: string, r: RowParts, ratio = 1): number => rowFixed(r, ratio) + titleReadable(title, ratio) + wordMinPx(r.word, ratio);
 /**
  * The rail's least width once it says "+N": the 6 px gap and the count whole at 11 px (8 px a character, generous), at
  * the surface's Interface size, so a larger count never runs onto the time.

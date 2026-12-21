@@ -49,6 +49,17 @@ async function rowChipShots({ shoot, out }) {
           .map(b => ({ row: (rail.closest('[id^="follow-up-row-"]')?.getAttribute("aria-label") ?? "").split(". ")[0].slice(0, 40), rail: [Math.round(r.left), Math.round(r.right)], drawn: [Math.round(b.left), Math.round(b.right)] }));
       }));
       check(`list ${list} px${at}: a rail's chips and "+N" stay inside the rail`, spilled.length === 0, { spilled });
+      // The title names the item, the kind word only labels it: a title cut below its first word (at most 8 characters)
+      // never sits beside a whole Permission / Decision (2026-12-21, Interface size 18: "S…" beside "Permission").
+      const backwards = await page.evaluate(() => [...document.querySelectorAll('[data-testid="follow-up-row-line"]')].flatMap(line => {
+        const title = line.parentElement.firstElementChild, word = title.nextElementSibling;
+        if (!word || word === line) return [];
+        const cut = el => el.scrollWidth > el.clientWidth + 1;
+        const first = Math.min(Math.max((title.textContent.trim().split(/\s+/)[0] ?? "").length, 4), 8);
+        const readable = (first + 1) * parseFloat(getComputedStyle(title).fontSize) * 0.45;
+        return cut(title) && !cut(word) && title.clientWidth < readable ? [{ title: title.textContent.slice(0, 24), width: title.clientWidth, readable: Math.round(readable), word: word.textContent }] : [];
+      }));
+      check(`list ${list} px${at}: a title keeps its first word while its kind word is whole`, backwards.length === 0, { backwards });
       // A squeezed line shows words or nothing (never a lone "·" or "· …"), and the running mark's "N running" shows
       // whole or not at all ("· ◌ 1." read as a typo, 2026-12-04).
       const words = await page.evaluate(() => [...document.querySelectorAll('[id^="follow-up-row-"]')].flatMap(row => {
