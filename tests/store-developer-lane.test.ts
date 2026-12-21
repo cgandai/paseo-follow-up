@@ -8,7 +8,7 @@ import { workspace } from "./fixtures";
 // stuck"): a click's write made during an engine tick (store.batch) was applied in memory but held, so onChanged (the
 // feed push every surface waits on) ran only when the tick ended or MAX_HOLD_MS (10 s) later; and every write's reply
 // waited for onChanged's scopes.json write.
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const turn = () => new Promise(r => setImmediate(r));
 const deferred = () => { let open!: () => void; const p = new Promise<void>(r => { open = r; }); return { p, open }; };
 
 async function seeded(t: Parameters<typeof tempDir>[0]) {
@@ -21,23 +21,23 @@ test("a-developer-write-never-waits-on-a-tick: a click's write during a tick rea
   const store = await seeded(t);
   const seen: string[] = [];
   store.onChanged = async s => { seen.push(s.workspaces[0].goal ?? ""); };
-  const tick = deferred();
-  const running = store.batch(async () => { await store.mutateWorkspace("workspace", w => { w.goal = "tick"; }); await tick.p; });
-  await sleep(10);
+  const tick = deferred(); const inTick = deferred();
+  const running = store.batch(async () => { await store.mutateWorkspace("workspace", w => { w.goal = "tick"; }); inTick.open(); await tick.p; });
+  await inTick.p;
   await developerWrite(() => store.mutateWorkspace("workspace", w => { w.goal = "click"; }));
   assert.ok(seen.includes("click"), `the click's change was pushed while the tick ran (onChanged saw ${JSON.stringify(seen)})`);
   tick.open(); await running;
   await store.close(1000);
 });
 
-test("a-developer-write-never-waits-on-a-tick: the reply comes once the write is applied, not after the fan-out", async t => {
+test("a-developer-write-never-waits-on-a-tick: the reply comes once the write is applied, not after the fan-out", { timeout: 10_000 }, async t => {
   const store = await seeded(t);
   const fanOut = deferred();
   let calls = 0;
   store.onChanged = async () => { calls++; await fanOut.p; };
   const reply = developerWrite(() => store.mutate(s => { s.workspaces[0].goal = "click"; return "ok"; }));
-  const first = await Promise.race([reply, sleep(500).then(() => "timed out")]);
-  assert.equal(first, "ok", "the click's reply does not wait on onChanged");
+  // The fan-out stays held for the whole check: a reply that waited on it would never come (the test's timeout).
+  assert.equal(await reply, "ok", "the click's reply does not wait on onChanged");
   assert.equal(calls, 1, "the fan-out still runs");
   assert.equal((await store.read()).workspaces[0].goal, "click", "and the change is there for the next read");
   fanOut.open();
@@ -56,7 +56,7 @@ test("a-developer-write-never-waits-on-a-tick: ticks keep their one commit, and 
   assert.equal(calls, 1, "and commit once");
   // Without the lane (an agent, the engine), the old contract holds: the reply follows onChanged.
   const order: string[] = [];
-  store.onChanged = async () => { await sleep(20); order.push("changed"); };
+  store.onChanged = async () => { await turn(); order.push("changed"); };
   await store.mutateWorkspace("workspace", w => { w.goal = "agent"; }); order.push("reply");
   assert.deepEqual(order, ["changed", "reply"]);
   await store.close(1000);
