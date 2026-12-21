@@ -5,7 +5,7 @@ import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import { NO_SUBAGENTS, withoutWithdrawnAsks, type InboxRow } from "../shared/inbox";
 import type { Question } from "../shared/questions";
 import { withSettledBrief } from "../shared/optimistic-answers";
-import { endedFactAgents, settledFollows, withoutEndedFacts } from "../shared/optimistic-patches";
+import { endedFactAgents, heldFollows, settledFollows, withoutEndedFacts } from "../shared/optimistic-patches";
 import { pendingPatches, settlePatches, subscribePendingPatches } from "./pending-patches";
 import { onNoReviewRepos, setHandedBackPrs } from "../shared/pr-workflow";
 import { subscribeDisplay } from "./display-store";
@@ -77,16 +77,21 @@ export function createInboxStore(client: PluginClientContext) {
       cameBack = [...cameBack, ...result.results.filter(r => r.cameBack).map(r => r.agentId)];
     } catch (error) { pending = [...queued, ...pending]; throw error; }
   };
+  /** Stop followings in flight whose agents this inbox has had a row of. */
+  let held: ReadonlySet<string> = new Set();
   const apply = (next: List) => {
       // Nothing changed since the answer this store holds: keep it, and only re-render if we were offline.
       if (next.unchanged && data) { if (offlineSince !== null || failures) { offlineSince = null; failures = 0; emit(); } return; }
+      // Remembered before the rows change: only an inbox that had a Stop following's agents settles it (another host's never had them).
+      const patches = pendingPatches();
+      held = new Set([...held, ...heldFollows(patches, [...data?.rows ?? [], ...next.rows])].filter(k => k in patches));
       data = next; heard = true; offlineSince = null; failures = 0; shown = null;
       // The worker's copy has moved on from a brief answered here (answered, or a newer one): nothing left to hold.
       if (answering.size) answering = new Map([...answering].filter(([id, at]) => next.rows.some(r => r.agentId === id && r.brief?.state === "open" && r.brief.at === at)));
       if (restoring.size) restoring = new Map([...restoring].filter(([id, h]) => next.rows.some(r => r.agentId === id && r.signedOffAt === h.signedOffAt)));
       setHandedBackPrs(next.handedBack ?? []);
       // A Stop following settles once the worker's rows no longer carry Follow-up's flags on its agents.
-      settlePatches(settledFollows(pendingPatches(), next.rows));
+      settlePatches(settledFollows(patches, next.rows, held));
       // Rows signed off while offline stay hidden until the replay lands.
       emit();
   };

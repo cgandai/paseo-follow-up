@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { FOLLOW, PASEO, endedFactAgents, factAgents, fits, settledFollows, settledPatches, withPendingPatches, withoutEndedFacts } from "../shared/optimistic-patches";
+import { FOLLOW, PASEO, endedFactAgents, factAgents, fits, heldFollows, settledFollows, settledPatches, withPendingPatches, withoutEndedFacts } from "../shared/optimistic-patches";
 import { controlWorkspace } from "../server/agent-actions";
 import { liveFacts } from "../server/inbox";
 import type { InboxRow } from "../shared/inbox";
@@ -139,8 +139,10 @@ test("Stop following: the workspace's row and its Follow-up flags leave on the c
     assert.ok(needs.some(i => i.agentId === "agent-helper"), "the agent's own ask stays (invariant 1142)");
     assert.ok(!after.groups.flatMap(g => g.items).some(i => i.key === "ws:ws-lantern"), "no row of its own");
     menu.answer().release({}); await tick(); await tick();
-    assert.deepEqual(settledFollows(patches.pendingPatches(), rows), [], "settled only once the worker withdrew its flags");
-    assert.deepEqual(settledFollows(patches.pendingPatches(), withoutEndedFacts(rows, endedFactAgents(pending))), [`ws-lantern/${FOLLOW}`]);
+    const held = heldFollows(patches.pendingPatches(), rows);
+    assert.deepEqual(settledFollows(patches.pendingPatches(), [], new Set()), [], "a host that never had the agents' rows (another host's inbox) never settles it");
+    assert.deepEqual(settledFollows(patches.pendingPatches(), rows, held), [], "settled only once the worker withdrew its flags");
+    assert.deepEqual(settledFollows(patches.pendingPatches(), withoutEndedFacts(rows, endedFactAgents(pending)), held), [`ws-lantern/${FOLLOW}`]);
   } finally { menu.end(); clear(); }
 });
 
@@ -232,4 +234,20 @@ test("the status invariant holds", () => {
   const inv = INVARIANTS.find(i => i.id === "a-click-draws-in-its-frame");
   assert.ok(inv, "a-click-draws-in-its-frame is in INVARIANTS");
   assert.equal(inv!.check(lantern, clock), null);
+});
+
+test("every host's copy of Follow-up shares the page's one patch store", async () => {
+  clear();
+  // Paseo evaluates each host's bundle apart: a second evaluation of the module stands in for another host's copy.
+  const other = await import(`../client/pending-patches.ts?host=${Date.now()}`) as typeof patches;
+  assert.notEqual(other.patchNow, patches.patchNow, "a separate module evaluation");
+  let heard = 0;
+  const off = patches.subscribePendingPatches(() => { heard++; });
+  try {
+    const p = other.patchNow("ws-lantern", "important", { important: { at: iso(), by: "developer" } });
+    assert.ok(drawn().important, "a move another host's copy ran draws in the merged lists too");
+    assert.ok(heard > 0, "and wakes this copy's subscribers");
+    p.drop();
+    assert.equal(drawn(), lantern, "a refusal there puts it back here");
+  } finally { off(); clear(); }
 });

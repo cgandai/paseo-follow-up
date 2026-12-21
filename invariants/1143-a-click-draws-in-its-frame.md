@@ -17,7 +17,9 @@
    (`settledPatches`, at most `CONFIRMED_KEEP_MS`), a refusal drops it and the toast says why, and a newer patch of
    the same key is never confirmed or dropped by an older request. Stop following also withdraws Follow-up's flags on
    the workspace's agents from the inbox store's rows on the click (`withoutEndedFacts`, the agents `liveFacts` would
-   end, invariant 1142), until the worker's rows no longer carry them (`settledFollows`). Pin / Unpin and a rename patch
+   end, invariant 1142), until the worker's rows no longer carry them (`settledFollows`), judged only by an
+   inbox that had those agents' rows (`heldFollows`: another host's never did). The patches live on the page, shared by
+   every host's copy of Follow-up like the removals, so a merged list draws a move any host's copy ran. Pin / Unpin and a rename patch
    Paseo's own row in Follow-up's lists (`PASEO`, `createPaseoWorkspaces`'s `get` and `all`), settled by Paseo's
    copy. A click never refetches every query: `invalidateQueries` always names what changed. 2026-12-21, the audit:
    Mark important ~805 ms and the Auto-send switch ~895 ms at a 300 ms round trip; Stop following left the row for

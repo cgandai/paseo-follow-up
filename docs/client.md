@@ -263,7 +263,8 @@ the panel header's Auto-send switch and the rename dialog. Each passes `runActio
 `withPendingPatches` (`shared/optimistic-patches.ts`) by the live store, `useWorkspace` and, for Pin and the name,
 Paseo's row in `createPaseoWorkspaces`. A reply confirms it until the server's copy shows it (`settledPatches`, at
 most `CONFIRMED_KEEP_MS`); a refusal drops it and the toast says why. Stop following also takes Follow-up's flags off
-its agents' rows in the inbox store (`withoutEndedFacts`, invariant 1142) until the worker's rows drop them.
+its agents' rows in the inbox store (`withoutEndedFacts`, invariant 1142) until the worker's rows drop them. The store is the page's, shared by every
+host's copy; only an inbox that had the agents' rows ends a Stop following (`heldFollows`).
 
 The same menu opens from the workspace panel header's More button (`client/panel-menu.tsx`, the workspace's own
 `ws:<id>` row) and from the rows of Follow-up's sidebar view (`client/sidebar-view.tsx`), so there is one menu

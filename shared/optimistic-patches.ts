@@ -61,12 +61,10 @@ export function factAgents(w: Agentful, all: readonly Agentful[]): string[] {
   const kept = new Set(all.filter(o => o.id !== w.id).flatMap(o => [o.mainAgentId, ...o.prs.map(p => p.registeredAgentId)]));
   return [...new Set([w.mainAgentId, ...w.prs.map(p => p.registeredAgentId)])].filter((id): id is string => !!id && !kept.has(id));
 }
+/** The Stop followings in flight: the entries' keys. */
+const follows = (pending: Pending) => Object.keys(pending).filter(k => k.endsWith(`/${FOLLOW}`));
 /** The agents a Stop following in flight ends Follow-up's flags on. */
-export function endedFactAgents(pending: Pending): ReadonlySet<string> {
-  const out = new Set<string>();
-  for (const k in pending) if (k.endsWith(`/${FOLLOW}`)) for (const a of pending[k]!.agents ?? []) out.add(a);
-  return out;
-}
+export const endedFactAgents = (pending: Pending): ReadonlySet<string> => new Set(follows(pending).flatMap(k => pending[k]!.agents ?? []));
 /**
  * The inbox rows as the worker leaves them once a Stop following lands: Follow-up's PR flags (FACT_REASONS) withdrawn
  * from those agents' rows, their own asks kept. The same array when nothing applies. Pure.
@@ -82,7 +80,11 @@ export function withoutEndedFacts<R extends { agentId: string; needs: Needs | nu
   });
   return changed ? out : rows;
 }
-/** Stop followings the worker has settled: confirmed, and no row of its agents carries one of Follow-up's flags. */
-export function settledFollows(pending: Pending, rows: readonly { agentId: string; needs: Needs | null }[]): string[] {
-  return Object.keys(pending).filter(k => k.endsWith(`/${FOLLOW}`) && pending[k]!.confirmed && !rows.some(r => pending[k]!.agents?.includes(r.agentId) && r.needs?.reasons.some(x => FACT_REASONS.includes(x.reason))));
-}
+/**
+ * The Stop followings whose agents this inbox has a row of. An inbox remembers them (client/inbox-store.ts), so only the
+ * host that had the agents settles it: another host's rows never carried the flags, which is not the worker ending them.
+ */
+export const heldFollows = (pending: Pending, rows: readonly { agentId: string }[]): Set<string> => new Set(follows(pending).filter(k => rows.some(r => pending[k]!.agents?.includes(r.agentId))));
+/** Stop followings the worker has settled: confirmed, held by this inbox, and no row of its agents carries one of Follow-up's flags. */
+export const settledFollows = (pending: Pending, rows: readonly { agentId: string; needs: Needs | null }[], held: ReadonlySet<string>): string[] =>
+  follows(pending).filter(k => held.has(k) && pending[k]!.confirmed && withoutEndedFacts(rows, new Set(pending[k]!.agents)) === rows);
