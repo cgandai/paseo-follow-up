@@ -451,8 +451,10 @@ export class AgentActions {
     const refusal = t.guard?.(args, caller);
     if (refusal) throw new Error(refusal);
     const { planId: _p, confirm: _c, ...given } = args;
-    // Image paths become the uploads the RPC takes, checked now (the whole call is refused on a bad file).
-    const images = await readImageFiles(given.images).catch((error: unknown) => { throw new Error(`${t.name}: ${error instanceof Error ? error.message : String(error)}`); });
+    // Image paths become the uploads the RPC takes, checked now (the whole call is refused on a bad file). Only for a
+    // tool whose images are the shared path list: one with its own image shape (telegram_send) loads them itself.
+    const paths = (t.input as unknown as { shape?: Record<string, unknown> }).shape?.images === imagePaths;
+    const images = paths && await readImageFiles(given.images).catch((error: unknown) => { throw new Error(`${t.name}: ${error instanceof Error ? error.message : String(error)}`); });
     if (images) given.images = images;
     const input = t.toRpc ? t.toRpc(given, caller) : given;
     // Every RPC an agent tool runs carries the acting agent, so its handler never records the developer.

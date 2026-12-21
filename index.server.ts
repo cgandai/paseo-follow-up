@@ -28,6 +28,7 @@ import { TICK_MS } from "./shared/poll";
 import { PluginMove } from "./server/plugin-move";
 import { recordDrop } from "./server/client-drops";
 import { TelegramChannel } from "./server/telegram";
+import type { OutPicture } from "./server/telegram-pictures";
 import type { ChannelTarget } from "./shared/channel";
 import { searchRows } from "./shared/search";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
@@ -2040,14 +2041,23 @@ export default function contribute(server: PluginServerContext) {
   const telegramDecisions = (): Promise<import("./server/telegram-decisions").TelegramDecisions> => decisionsMade ??= import("./server/telegram-decisions").then(({ TelegramDecisions }) => new TelegramDecisions({
     directory: join(directory, "telegram"), log: telegramLog,
     bot: () => telegram.botId(),
-    send: async (route, text, key, agentId, buttons) => {
-      const r = await (await telegramInbound()).reply(route.chatId, text, key, { kind: "agent", agentId, label: await agentLabel(agentId) }, route.replyTo ?? null, buttons); // a decision goes only to a chat someone is paired in
+    send: async (route, text, key, agentId, buttons, pictures) => {
+      const r = await (await telegramInbound()).reply(route.chatId, text, key, { kind: "agent", agentId, label: await agentLabel(agentId) }, route.replyTo ?? null, buttons, pictures); // a decision goes only to a chat someone is paired in
       return r.sent ? r.messageId : null;
     },
     edit: async (chatId, messageId, text) => (await telegramInbound()).edit(chatId, messageId, text), // a sent decision: someone is paired
     // Exactly as the card's send: the developer's answer, through the message queue to the agent that asked.
     answer: async (workspaceId, questionId, choice, words) => { await engine.answer(workspaceId, questionId, choice, words, "send", DEVELOPER); },
     name: workspaceName,
+    // Invariant 1077: the pictures on the cards the question points at (in its workspace), one album at most.
+    pictures: async (workspaceId, q) => {
+      const ids = (q.links ?? []).flatMap(l => l.card ? [l.card] : []);
+      if (!ids.length) return [];
+      const shown = (await cards.list(workspaceId)).cards;
+      const { cardAlbum, loadPictures } = await import("./server/telegram-pictures");
+      const items = ids.flatMap(id => { const card = shown.find(c => c.id === id); return card ? cardAlbum(card, rpc.TELEGRAM_ALBUM_MAX).pictures : []; }).slice(0, rpc.TELEGRAM_ALBUM_MAX);
+      return items.length ? loadPictures(items, { root: null, cardFile: hash => cards.pictureFile(hash) }) : [];
+    },
   }));
   const questionsBefore = store.onChanged;
   store.onChanged = async state => { await questionsBefore(state); if (decisionsMade) void decisionsMade.then(d => d.questionsChanged(state.workspaces)).catch(error => telegramLog(`telegram: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
@@ -2108,7 +2118,7 @@ export default function contribute(server: PluginServerContext) {
   });
   // telegram_send (docs/channels.md#outbound): to a paired person (by name, else whoever wrote last, else the only
   // one), once per key. A reply to it goes back to the agent that sent it; the Assistant's to the Assistant.
-  handle(rpc.telegramSendRpc, async ({ text, key, to }, context) => {
+  handle(rpc.telegramSendRpc, async ({ text, key, to, images }, context) => {
     const paired = await telegram.chats();
     if (!paired.length) throw new Error("Nobody is paired on Telegram yet. telegram_act { action: \"pair\" } makes a code.");
     const named = to ? paired.find(u => u.name === to || String(u.userId) === to) : null;
@@ -2120,7 +2130,16 @@ export default function contribute(server: PluginServerContext) {
     const actor = actorOf(context);
     const assistantId = overseer ? (await overseer.state()).agentId : null;
     const target: ChannelTarget = actor.kind === "agent" && actor.agentId !== assistantId ? { kind: "agent", agentId: actor.agentId, label: actor.title || "Agent" } : { kind: "assistant" };
-    return inbound.reply(chatId, text, `${actorBy(actor)}:${key}`, target);
+    // Images (invariant 1077): a path in the sender's own folder (the Assistant has none: card pictures only), or a
+    // card picture by its hash. One that can't be read is named in the note, never thrown.
+    let pictures: OutPicture[] = [];
+    if (images?.length) {
+      const root = target.kind === "agent" ? (await context.paseo.agents.ref(target.agentId).refresh().catch(() => null))?.agent?.cwd ?? null : null;
+      const { loadPictures } = await import("./server/telegram-pictures");
+      pictures = await loadPictures(images, { root, cardFile: hash => cards.pictureFile(hash) });
+    }
+    const result = await inbound.reply(chatId, text ?? "", `${actorBy(actor)}:${key}`, target, null, [], pictures);
+    return result; // its notes name every picture that didn't go (unreadable or refused), as the developer read them
   });
 
   // The Slack channel (docs/channels.md#slack): off by default (shared/features.mjs `slack`, invariant 1110). Off:

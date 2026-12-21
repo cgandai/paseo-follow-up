@@ -182,21 +182,22 @@ test("scale-probe.yml: started by hand or by a release only, read-only, pinned, 
 const stepDown = RUNNERS.map((lvl, i) => jobLog(i + 1, [P50 + lvl, 240 + lvl], [P50 + lvl - 9 + [1, -1, 0, 0][i], 240 + lvl]));
 
 /**
- * probe-base-is-the-idle-budget's-release (2026-12-20, interim): SCALE_PROBE_BASE is v2.9.0, the release holding the
- * 12-19 idle re-derivation, until a release holds #1022's one-path peak too. Against it, main's idle sits at the base's
- * level (no false refusal, as beta.8's +6 would give), and main's peak reads about 12 MB lower: `lower`, which a
- * release allows with the down alert. A peak step smaller than that gap stays hidden until the next cut moves the base.
+ * probe-base-holds-both-budgets (2026-12-20): SCALE_PROBE_BASE is v2.10.0-beta.0, the first release cut holding #1022's
+ * one-path peak (merge 5fe48553) and the 12-19 idle re-derivation. The interim base v2.9.0 held only the idle tree: there
+ * main's one-path peak read about 12 MB lower, so a peak step up to that size read `lower` (allowed). Against one tree
+ * for both, main at the budgets' level clears and a real peak step confirms.
  */
-test("probe base v2.9.0: idle at the base's level clears; the one-path peak reads lower, allowed with a down alert", () => {
-  assert.equal(b.SCALE_PROBE_BASE, "v2.9.0", "move it to the first release cut at or after #1022's merge (5fe48553)");
-  const onePath = RUNNERS.map((lvl, i) => jobLog(i + 1, [P50 + lvl, 240 + lvl], [P50 + lvl - 12 + [1, -1, 0, 0][i], 240 + lvl + [1, -1, 0, 1][i]]));
-  const v = b.probeVerdict(onePath.map(b.probePair));
-  assert.equal(v.state, "lower", JSON.stringify(v));
-  const j = b.driftJudgement(v);
-  assert.equal(j.allow, true, j.line); assert.equal(j.alert, "down", j.line);
-  // The same idle +6 that beta.8 read (the re-derived level, not a regression) would have refused.
-  const beta8 = RUNNERS.map((lvl, i) => jobLog(i + 1, [P50 + lvl, 240 + lvl], [P50 + lvl + [1, -1, 0, 0][i], 240 + lvl + 6 + [1, -1, 0, 0][i]]));
-  assert.equal(b.driftJudgement(b.probeVerdict(beta8.map(b.probePair))).allow, false, "against the old base the re-derived idle level refuses");
+test("probe base v2.10.0-beta.0: one tree for both budgets; level clears, a peak step confirms", () => {
+  assert.equal(b.SCALE_PROBE_BASE, "v2.10.0-beta.0", "the first release holding #1022's merge (5fe48553) and the 12-19 idle code");
+  const atLevel = RUNNERS.map((lvl, i) => jobLog(i + 1, [P50 + lvl, 240 + lvl], [P50 + lvl + [1, -1, 0, 0][i], 240 + lvl + [1, -1, 0, 1][i]]));
+  const level = b.driftJudgement(b.probeVerdict(atLevel.map(b.probePair)));
+  assert.equal(level.state, "cleared", level.line); assert.equal(level.allow, true, level.line);
+  // A +9 peak step: against v2.9.0's tree it netted about -3 (lower, allowed); against one tree it confirms.
+  const step = RUNNERS.map((lvl, i) => jobLog(i + 1, [P50 + lvl, 240 + lvl], [P50 + lvl + 9 + [1, -1, 0, 0][i], 240 + lvl]));
+  const stepped = b.driftJudgement(b.probeVerdict(step.map(b.probePair)));
+  assert.equal(stepped.state, "confirmed", stepped.line); assert.equal(stepped.allow, false, stepped.line);
+  const interim = RUNNERS.map((lvl, i) => jobLog(i + 1, [P50 + lvl, 240 + lvl], [P50 + lvl - 12 + 9 + [1, -1, 0, 0][i], 240 + lvl]));
+  assert.equal(b.driftJudgement(b.probeVerdict(interim.map(b.probePair))).allow, true, "the interim base let the same step through");
 });
 
 /**

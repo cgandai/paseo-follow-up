@@ -210,9 +210,10 @@ test("only Follow-up's own lines opt out of Content size", async () => {
     "client/option-list.tsx": 1, // the Something else row's label (only when the row is `own`; a lettered option stays Content)
   };
   const found: Record<string, number> = {};
+  // An option label is drawn by OptionLabel (invariant 1029), which hands textRole to RichText.
   for (const f of await readdir(join(ROOT, "client"))) {
     if (!f.endsWith(".tsx")) continue;
-    const n = ((await readFile(join(ROOT, "client", f), "utf8")).match(/<RichText\b[^>]*\btextRole=(?:"ui"|\{[^}]*"ui")/g) ?? []).length;
+    const n = ((await readFile(join(ROOT, "client", f), "utf8")).match(/<(?:RichText|OptionLabel)\b[^>]*\btextRole=(?:"ui"|\{[^}]*"ui")/g) ?? []).length;
     if (n) found[`client/${f}`] = n;
   }
   assert.deepEqual(found, OWN_LINES);
