@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { build } from "esbuild";
 // @ts-expect-error: a plain .mjs build script, no types
 import { buildClientEntry, CLIENT_EXTERNALS, stripTranslatorNotes, textKeyIds, shortenTextKeys } from "../scripts/build-client.mjs";
-import { paseoCompile, sizeOf, growthBase, baseSizeAt, assertNotMissingGenerated, addedReasons, judgeClientSize, parseReason, parseCap, capAt, GROWTH_ALLOWANCE, CAP_HEADROOM } from "../scripts/client-size.mjs";
+import { paseoCompile, sizeOf, growthBase, baseSizeAt, assertNotMissingGenerated, addedReasons, judgeClientSize, parseReason, parseCap, capAt, trainMembers, trainGrowth, GROWTH_ALLOWANCE, CAP_HEADROOM } from "../scripts/client-size.mjs";
 import * as babel from "@babel/core";
 import { english, englishText, flatKeys, textNotes } from "../shared/i18n";
 import { readFileSync, readdirSync } from "node:fs";
@@ -35,15 +35,28 @@ export const CLIENT_BUDGET = { raw: 2_439_378, gzip: 765_221 };
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
 
-test("the compiled client fits its budget: a PR its own growth and main's cap, main its cap", { timeout: 240_000 }, async () => {
+// A merge train over the allowance builds each member's step (about 8 s each), hence the longer timeout.
+test("the compiled client fits its budget: a PR its own growth and main's cap, main its cap", { timeout: 1_200_000 }, async () => {
   const head = sizeOf(await paseoCompile(shipped, root, CLIENT_EXTERNALS));
   const found = growthBase({ root });
   if (found?.error) assert.fail(`client size: ${found.error}`);
   const at = found?.base ? await baseSizeAt(root, found.base) : null;
   const base = at?.size ?? null;
-  const verdict = judgeClientSize({ head, base, baseBroken: at?.broken ?? null, cap: CLIENT_BUDGET, baseCap: base ? capAt(root, found!.base!) : null, reasons: base ? addedReasons(root, found!.base!) : [] });
-  console.log([found ? `Base: ${found.from}, ${found.base}.` : "No base (not a PR): main's cap.", ...verdict.lines].join("\n"));
-  assert.ok(verdict.ok, verdict.lines.join("\n"));
+  const reasons = base ? addedReasons(root, found!.base!) : [];
+  const judge = (more = {}) => judgeClientSize({ head, base, baseBroken: at?.broken ?? null, cap: CLIENT_BUDGET, baseCap: base ? capAt(root, found!.base!) : null, reasons, ...more });
+  let verdict = judge(), note: string[] = [];
+  // Over the allowance as one sum: a merge train is judged per member instead (2026-12-21). Main's cap is unchanged.
+  const members = verdict.overGrowth && found?.tip ? trainMembers(root, found.base!, found.tip) : null;
+  if (members) {
+    const split = await trainGrowth(root, members);
+    if (split.broken) note = [`A merge train, judged as one sum: ${split.broken}.`];
+    else {
+      const theirs = new Set(split.members!.flatMap(m => m.reasons.map(r => r.name)));
+      verdict = judgeClientSize({ head, base, cap: CLIENT_BUDGET, baseCap: capAt(root, found!.base!), reasons: reasons.filter(r => !theirs.has(r.name)), train: split.members });
+    }
+  }
+  console.log([found ? `Base: ${found.from}, ${found.base}.` : "No base (not a PR): main's cap.", ...note, ...verdict.lines].join("\n"));
+  assert.ok(verdict.ok, [...note, ...verdict.lines].join("\n"));
 });
 
 test("two PRs that each fit their own growth and main's cap pass in either order", () => {
@@ -88,6 +101,86 @@ test("a PR whose merged tree is over main's cap fails, though its growth fits (2
   assert.match(late.lines.join("\n"), /Main itself .* is already over its cap, so trimming this PR alone won't pass: a PR that brings main back under it lands first, or one PR raises CLIENT_BUDGET/);
   // Under the cap, growth alone decides, as before.
   assert.equal(judgeClientSize({ head: { raw: 1_991_000, gzip: 599_900 }, base, cap, baseCap: cap }).ok, true);
+});
+
+test("a merge train passes when each member fits its own growth, though the sum is over one PR's (2026-12-21)", () => {
+  // Invented sizes. Two members each grow 3,000 / 1,000, inside GROWTH_ALLOWANCE; together 6,000 / 2,000 is over it.
+  // Before: the train was judged as one PR and failed, so trains added a train-*.md file to pass.
+  const cap = { raw: 2_000_000, gzip: 600_000 };
+  const base = { raw: 1_000_000, gzip: 300_000 }, head = { raw: base.raw + 6_000, gzip: base.gzip + 2_000 };
+  const step = { raw: 3_000, gzip: 1_000 };
+  assert.equal(judgeClientSize({ head, base, cap, baseCap: cap }).ok, false, "as one PR the sum is over");
+  const train = [{ name: "#41", growth: step, reasons: [] }, { name: "#42", growth: step, reasons: [] }];
+  const v = judgeClientSize({ head, base, cap, baseCap: cap, train });
+  assert.equal(v.ok, true, v.lines.join("\n"));
+  assert.match(v.lines.join("\n"), /A merge train of 2 PRs/);
+  assert.match(v.lines.join("\n"), /Member #42 \+3,000 raw \/ \+1,000 gzip, allowed 4096 \/ 1280: within/);
+});
+
+test("a merge train with one member over its own allowance fails, unless that member added its reason file", () => {
+  const cap = { raw: 2_000_000, gzip: 600_000 };
+  const base = { raw: 1_000_000, gzip: 300_000 };
+  const small = { raw: 1_200, gzip: 350 }, big = { raw: GROWTH_ALLOWANCE.raw + 2_500, gzip: 85 };
+  const head = { raw: base.raw + small.raw + big.raw, gzip: base.gzip + small.gzip + big.gzip };
+  const v = judgeClientSize({ head, base, cap, baseCap: cap, train: [{ name: "#51", growth: small, reasons: [] }, { name: "#52", growth: big, reasons: [] }] });
+  assert.equal(v.ok, false, "a train never pools its members' allowances");
+  assert.match(v.lines.join("\n"), /Member #52 .*: over\./);
+  assert.match(v.lines.join("\n"), /<its-change>\.md with "raw: 2500", "gzip: 0" .* lands in #52 itself/);
+  // The train's own reason file covers only the train's own commits, never a member.
+  const own = { name: "tests/client-growth/train-acme.md", ...parseReason("train-acme.md", "raw: 9000\ngzip: 0\n\nA made-up train file that tries to cover a member.") };
+  assert.equal(judgeClientSize({ head, base, cap, baseCap: cap, reasons: [own], train: [{ name: "#51", growth: small, reasons: [] }, { name: "#52", growth: big, reasons: [] }] }).ok, false);
+  const its = { name: "tests/client-growth/acme-widget.md", ...parseReason("acme-widget.md", "raw: 2500\ngzip: 0\n\nThe made-up widget brings its own small parser.") };
+  assert.equal(judgeClientSize({ head, base, cap, baseCap: cap, train: [{ name: "#51", growth: small, reasons: [] }, { name: "#52", growth: big, reasons: [its] }] }).ok, true);
+  // Growth outside the members (the train's own commits) answers to one allowance too.
+  const extra = { raw: base.raw + 2_400 + GROWTH_ALLOWANCE.raw + 10, gzip: base.gzip + 700 };
+  const rest = judgeClientSize({ head: extra, base, cap, baseCap: cap, train: [{ name: "#51", growth: small, reasons: [] }, { name: "#53", growth: small, reasons: [] }] });
+  assert.equal(rest.ok, false);
+  assert.match(rest.lines.join("\n"), /The train's own commits \+4,106 raw .*: over/);
+});
+
+test("a merge train whose members each fit still fails when the merged tree is over main's cap", () => {
+  const cap = { raw: 2_000_000, gzip: 600_000 };
+  const base = { raw: 1_995_000, gzip: 598_500 }, step = { raw: 3_000, gzip: 1_000 };
+  const head = { raw: base.raw + 6_000, gzip: base.gzip + 2_000 };
+  const v = judgeClientSize({ head, base, cap, baseCap: cap, train: [{ name: "#61", growth: step, reasons: [] }, { name: "#62", growth: step, reasons: [] }] });
+  assert.equal(v.ok, false, "per-member growth never lifts main's cap");
+  assert.equal(v.overGrowth, false);
+  assert.match(v.lines.join("\n"), /over main's cap \(2000000 \/ 600000\): over \(raw, gzip\)/);
+});
+
+test("trainMembers reads a train's member merges from git, and trainGrowth measures each member's own step", async t => {
+  // A made-up repo: each commit's size.json stands in for its compiled client.
+  const { execFileSync } = await import("node:child_process");
+  const dir = await tempDir(t, "follow-up-train-");
+  const g = (...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.com" } }).trim();
+  const put = async (raw: number, gzip: number, msg: string, files: Record<string, string> = {}) => {
+    await writeFile(join(dir, "size.json"), JSON.stringify({ raw, gzip }));
+    for (const [f, text] of Object.entries(files)) { await mkdir(join(dir, f, ".."), { recursive: true }); await writeFile(join(dir, f), text); }
+    g("add", "-A"); g("commit", "-qm", msg);
+  };
+  g("init", "-q", "-b", "main"); await put(1_000, 300, "main");
+  const base = g("rev-parse", "HEAD");
+  g("checkout", "-qb", "feat-a"); await put(4_000, 1_300, "a", { "tests/client-growth/acme-a.md": "raw: 10\ngzip: 0\n\nThe made-up feature A needs a few bytes more." });
+  g("checkout", "-q", "main"); g("checkout", "-qb", "train");
+  g("merge", "-q", "--no-ff", "feat-a", "-m", "Merge pull request #71 from acme/feat-a");
+  g("checkout", "-qb", "feat-b"); await put(7_000, 2_300, "b");
+  g("checkout", "-q", "train"); g("merge", "-q", "--no-ff", "feat-b", "-m", "Merge pull request #72 from acme/feat-b");
+  await put(7_100, 2_310, "fix: train cross-PR check");
+  const tip = g("rev-parse", "HEAD");
+  const members = trainMembers(dir, base, tip);
+  assert.deepEqual(members?.map(m => m.name), ["#71", "#72"]);
+  const sizeAt = async (c: string) => ({ size: JSON.parse(g("show", `${c}:size.json`)) as { raw: number; gzip: number } });
+  const split = await trainGrowth(dir, members!, sizeAt);
+  assert.deepEqual(split.members!.map(m => [m.name, m.growth, m.reasons.map(r => r.name)]), [
+    ["#71", { raw: 3_000, gzip: 1_000 }, ["tests/client-growth/acme-a.md"]],
+    ["#72", { raw: 3_000, gzip: 1_000 }, []],
+  ]);
+  const v = judgeClientSize({ head: { raw: 7_100, gzip: 2_310 }, base: { raw: 1_000, gzip: 300 }, cap: { raw: 99_999, gzip: 99_999 }, train: split.members! });
+  assert.equal(v.ok, true, v.lines.join("\n"));
+  assert.match(v.lines.join("\n"), /The train's own commits \+100 raw \/ \+10 gzip/);
+  // One merged PR is not a train; a step that doesn't build falls back to the sum.
+  assert.equal(trainMembers(dir, base, g("rev-parse", "HEAD~2")), null);
+  assert.match((await trainGrowth(dir, members!, async () => ({ broken: "made-up error" }))).broken!, /#71's step .* does not build/);
 });
 
 test("a PR that raises CLIENT_BUDGET is judged against its own cap, at most main + CAP_HEADROOM", () => {
