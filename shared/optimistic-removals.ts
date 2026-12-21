@@ -178,7 +178,7 @@ export function settledAlerts(alerts: readonly Keyed[], pending: Pending): strin
   return entriesFor(ALERTS, pending).filter(([id, p]) => p.restore ? !!p.confirmed && has(id) : !has(id)).map(([id]) => `${ALERTS}/${id}`);
 }
 
-// ---------- Archived workspaces (an-archive-hides-the-row-at-once, invariant 1120) ----------
+// ---------- Archived workspaces (an-archive-hides-the-row-at-once, invariant 1139) ----------
 
 /**
  * What an archive removes: the whole workspace (`<workspaceId>/archive` in client/pending-removals.ts). 2026-12-21,

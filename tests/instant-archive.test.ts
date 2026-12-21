@@ -1,4 +1,4 @@
-// an-archive-hides-the-row-at-once (invariant 1120). 2026-12-21, the developer: "When archiving a workspace, it takes
+// an-archive-hides-the-row-at-once (invariant 1139). 2026-12-21, the developer: "When archiving a workspace, it takes
 // a while to disappear from the workspace list, make it instant and optimistic". Root cause: nothing on the client hid
 // the workspace. Follow-up's own Archive (the row menu) waited for Paseo's whole archive; the row left only when the
 // worker's list marked it archived or Paseo's descriptor said `archivingAt`, which Paseo sends only after its checks.

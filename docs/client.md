@@ -242,7 +242,7 @@ Paseo's workspace list already streams (`ArchiveFacts`: kind, `isPaseoOwnedWorkt
 `aheadOfOrigin`, a running status), never a new git read. Paseo's list streams `isDirty` only once something read the
 worktree's status, so while it's unknown (and no diff) the line says uncommitted changes, if any, are lost; it says
 the folder is clean only when Paseo says so. The workspace leaves every Follow-up list on the click
-(`an-archive-hides-the-row-at-once`, invariant 1120): the confirm puts `<workspaceId>/archive` in
+(`an-archive-hides-the-row-at-once`, invariant 1139): the confirm puts `<workspaceId>/archive` in
 `client/pending-removals.ts` before Paseo's request, and Home's one model (Home, the sidebar view, Catch up, every
 count) reads its inputs through `withoutArchiving` (`shared/optimistic-removals.ts`). An Undo from Paseo's own app
 cancels the archive: the row is back and the toast says so. A refusal brings the row back with the error toast and

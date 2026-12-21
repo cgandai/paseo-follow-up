@@ -75,7 +75,7 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
   const emit = () => { if (pending) return; pending = setTimeout(() => { pending = null; version++; for (const l of listeners) l(); }, 50); };
   // Rows whose details (PR, git facts) haven't come from Paseo yet: drawn from the host's state alone.
   const bare = new Set<string>();
-  // an-archive-hides-the-row-at-once (invariant 1120): Paseo's word that an archive started hides the workspace from
+  // an-archive-hides-the-row-at-once (invariant 1139): Paseo's word that an archive started hides the workspace from
   // every list now (not only Paseo's row), wherever the archive came from; a later descriptor without it (Undo, or a
   // refusal) brings it back. Only an archive this list saw start is brought back this way: a descriptor sent before
   // the developer's own Archive reached Paseo never shows the row again.
@@ -290,7 +290,7 @@ export function useHomeModel(sources: HomeSources): HomeModel {
   const agentActivity = useSyncExternalStore(extras.subscribe, () => extras.agentActivity?.() ?? null, () => null);
   // Follow-up's language (invariant 199): the rows' converted text (the provider-quota line, invariant 494).
   const t = useText();
-  // an-archive-hides-the-row-at-once (invariant 1120): a workspace being archived is gone from the model's inputs.
+  // an-archive-hides-the-row-at-once (invariant 1139): a workspace being archived is gone from the model's inputs.
   const archived = archivingIds(useSyncExternalStore(subscribePendingRemovals, pendingRemovals, pendingRemovals));
   // Settled once Paseo confirmed and both copies dropped it (read from the stores, never the filtered inputs).
   useEffect(() => { if (archived.size) { const gone = settledArchives(pendingRemovals(), live.all(), paseo); if (gone.length) settleRemovals(gone); } }, [archived, live, paseo, b, c]);

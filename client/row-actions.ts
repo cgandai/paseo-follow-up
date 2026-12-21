@@ -130,7 +130,7 @@ export function useRowMenu(host: RowMenuHost) {
         case "make_main": return runAction({ label: tr("needsYou.rowActions.makeMainAgent"), run: async () => { await control({ workspaceId, mainAgentId: arg }); after(); }, success: tr("needsYou.rowActions.isNowTheMainAgent", { detail: s.agent ?? textNow()("needsYou.rowActions.thatAgent") }) }, `main:${workspaceId}`);
         case "stop_following": return runAction({ label: tr("needsYou.rowActions.stopFollowing"), run: async () => { await setFollow({ workspace: { workspaceId, follow: false } }); after(); }, success: tr("needsYou.rowActions.stoppedFollowing", { title: s.title }) }, `follow:${workspaceId}`);
         // Only from the confirm step's button (RowMenu's choose). Paseo's reply carries its reason when it refuses.
-        // an-archive-hides-the-row-at-once (invariant 1120): the workspace leaves every list on the click, before Paseo's
+        // an-archive-hides-the-row-at-once (invariant 1139): the workspace leaves every list on the click, before Paseo's
         // request (Retry hides it again); a refusal or Paseo's Undo brings it back, and a success keeps it hidden until
         // both copies drop it (shared/optimistic-removals.ts withoutArchiving).
         case "archive": return runAction({ label: tr("needsYou.rowActions.archive"), failure: tr("needsYou.rowActions.couldnTArchive", { title: s.title }), onError: () => dropRemoval(workspaceId, ARCHIVED), run: async () => {
