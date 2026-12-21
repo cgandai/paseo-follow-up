@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { searchSettings, settingsForAgent, type SettingEntry } from "../shared/settings-search.mjs";
+import { searchSettings, type SettingEntry } from "../shared/settings-search.mjs";
+import { ENGLISH_SETTINGS, settingsForAgent } from "../shared/settings-agent.mjs";
 import { layoutHint } from "../shared/layout-swap/index.mjs";
 import { filterItems } from "../shared/search";
 import { questionHistory, searchQuestionHistory } from "../shared/your-questions";
@@ -23,7 +24,7 @@ test("Settings: גשט (day on the Hebrew layout) finds a setting whose label ha
 });
 test("Settings: Russian layout (вфн = day) and the shipped index", () => {
   assert.deepEqual(searchSettings("вфн", settings).map(h => h.entry.id), ["a"]);
-  assert.ok(searchSettings("גשט").some(h => /\bday\b/i.test(h.entry.label)), "the real index finds a day setting");
+  assert.ok(searchSettings("גשט", ENGLISH_SETTINGS).some(h => /\bday\b/i.test(h.entry.label)), "the real index finds a day setting");
   assert.ok(settingsForAgent("גשט").length > 0, "find_action gets the same answers");
 });
 test("Settings: typed matches first, converted after; quiet when the typed query found enough", () => {
@@ -78,7 +79,7 @@ test("Settings: every feature switch row (#510's registry) is found the same fro
   const { FEATURES } = await import("../shared/features.mjs");
   const { swapLayout } = await import("../shared/layout-swap/index.mjs");
   for (const f of FEATURES as { label: string }[]) {
-    const top = (q: string) => searchSettings(q).slice(0, 3).map(h => h.entry.id);
+    const top = (q: string) => searchSettings(q, ENGLISH_SETTINGS).slice(0, 3).map(h => h.entry.id);
     assert.ok(top(f.label.toLowerCase()).length > 0, `${f.label} is in the index`);
     assert.deepEqual(top(swapLayout(f.label.toLowerCase(), "hebrew")), top(f.label.toLowerCase()), f.label);
   }

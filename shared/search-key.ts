@@ -134,4 +134,3 @@ export const filterChipTitle = (key: string) => `${key}: filter this list · ${k
 /** Home's search chip, on hover: both steps while the sidebar view shows. */
 export const homeSearchChipTitle = (key: string, sidebarView: boolean) => sidebarView ? `${key}: the sidebar's filter first, again for Home's search · / on Home` : `${key} from anywhere · / on Home`;
 /** Settings → Keyboard → Search from anywhere. */
-export const searchShortcutHint = "Jumps to Home's search from any screen, even mid-message. With Follow-up's sidebar list showing, the first press goes to its filter and a second to Home's search. On Home, / works too.";

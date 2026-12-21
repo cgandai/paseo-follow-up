@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 // Follow-up's words live in one place; scripts/build.mjs inlines them into mcp-source.ts (the bridge runs as one file).
 import { daemonAuth, daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
 import { TOOL_EXAMPLES, bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
-import { settingsForAgent } from "../shared/settings-search.mjs";
+import { settingsForAgent } from "../shared/settings-agent.mjs";
 import { FEATURE_IDS } from "../shared/features.mjs";
 import { restartNoticeFor } from "../shared/turn-checks.mjs";
 

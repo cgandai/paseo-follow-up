@@ -27,6 +27,12 @@ const require = createRequire(import.meta.url);
 const EMPTY = new Map();
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const OUT = "shared/settings-index.mjs";
+/**
+ * Every hint's English by setting id, for the agent's copy only (find_action, through the stdio bridge). The client never
+ * imports it: its index (OUT) names where each hint lives (`hintRef`) and reads the one copy the screen shows
+ * (invariant 1137, `settings-help-text-ships-once`).
+ */
+export const HINTS_OUT = "shared/settings-hints.mjs";
 
 /** Host and kit components that are settings rows: the attribute that names them, and their kind. */
 const ROWS = {
@@ -45,7 +51,7 @@ export const UNREAD_OK = {
   "client/shipping.tsx:row.repo": "a repository's own PR workflow; the section above it is the setting",
   // Each workflow is a fold named by the developer under the "Workflows" heading: its rows are indexed in a section of
   // that name (a pick can't open a fold whose id is data, so it lands on the heading).
-  "client/shipping.tsx:w.name": { section: "Workflows", hint: "Each workflow: how its PRs ship, merge and get reviewed." },
+  "client/shipping.tsx:w.name": { section: "Workflows", hintKey: "settings.hints.workflows" },
   "client/pr-stats-settings.tsx:row.repo": "a repository's PR statistics switch; PR statistics is the setting",
   "client/settings.tsx:project.name": "a project's switch; Projects is the setting",
   "client/reviewers.tsx:repo": "a repository's reviewer list; Repositories is the setting",
@@ -53,7 +59,7 @@ export const UNREAD_OK = {
   "client/new-settings.tsx:`${l.team} → ${l.project}`": "a learned team, shown under the rules",
   "client/new-settings.tsx:name": "a project's base branch; the bases section is the setting",
   // Only shown once another plugin's run file was seen; Progress is the one Follow-up reads (docs/outside-runs.md).
-  "client/agents.tsx:copy.label": { label: "Show Progress runs", hint: "Each agent line shows its Progress step and count, and Progress questions and stuck items join Needs you." },
+  "client/agents.tsx:copy.label": { label: "Show Progress runs", hintKey: "settings.hints.progressRuns" },
 };
 
 /**
@@ -197,6 +203,59 @@ export function buildSettingsIndex(root = ROOT) {
     }
     return null;
   };
+  /**
+   * Where a hint's words live, as the one copy the client already ships (invariant 1137, `settings-help-text-ships-once`):
+   * a `t("key")` lookup into the text layer is `{ t: key }` (with its placeholders' static values), anything else
+   * (a literal in a screen, a constant) is `{ loose: "file:line" }`, which the build's test refuses. It follows the
+   * same branches `strings` reads, so the ref names the text `strings(...)[0]` is.
+   */
+  const refOf = (file, expr, env = EMPTY, depth = 0) => {
+    expr = strip(expr);
+    if (!expr || depth > 10) return null;
+    if (ts.isStringLiteralLike(expr) || ts.isTemplateExpression(expr)) return { loose: where(file, expr) };
+    if (ts.isConditionalExpression(expr) || (ts.isBinaryExpression(expr) && (expr.operatorToken.kind === ts.SyntaxKind.BarBarToken || expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken))) {
+      const [x, y] = ts.isConditionalExpression(expr) ? [expr.whenTrue, expr.whenFalse] : [expr.left, expr.right];
+      return strings(file, x, env, depth + 1) ? refOf(file, x, env, depth + 1) : refOf(file, y, env, depth + 1);
+    }
+    if (ts.isIdentifier(expr)) {
+      const bound = env.get(expr.text);
+      if (bound) return refOf(bound.file, bound.node, bound.env ?? EMPTY, depth + 1);
+      const hit = lookup(file, expr.text);
+      return hit && !isFunction(hit.node) ? refOf(hit.file, hit.node, EMPTY, depth + 1) : null;
+    }
+    if (ts.isPropertyAccessExpression(expr)) {
+      const obj = objectsOf(file, expr.expression, env, depth + 1)[0];
+      const prop = obj && propOf(obj, expr.name.text);
+      return prop ? refOf(obj.file, prop, obj.env ?? EMPTY, depth + 1) : null;
+    }
+    if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && ["t", "tr", "english"].includes(expr.expression.text) && expr.arguments[0] && ts.isStringLiteralLike(expr.arguments[0])) {
+      const key = expr.arguments[0].text;
+      const v = enText(key);
+      if (v == null) return null;
+      const vars = strip(expr.arguments[1]);
+      const out = {};
+      for (const [, name] of v.matchAll(/{{([^}]+)}}/g)) {
+        const prop = vars && ts.isObjectLiteralExpression(vars) ? propOf({ file, node: vars, env }, name) : null;
+        const values = prop ? strings(file, prop, env, depth + 1) : null;
+        if (!values || values.length !== 1) return null;
+        out[name] = values[0];
+      }
+      return Object.keys(out).length ? { t: key, vars: out } : { t: key };
+    }
+    return null;
+  };
+  /** A hint: its English (for the agent's copy, shared/settings-hints.mjs) and where it lives (the client's index). */
+  const hintOf = (file, expr, env) => {
+    const text = expr == null ? null : strings(file, expr, env)?.[0] ?? null;
+    return text ? { hint: text, hintRef: refOf(file, expr, env) ?? { loose: where(file, expr) } } : { hint: null, hintRef: null };
+  };
+  /** A hint UNREAD_OK names by its text key. */
+  const keyHint = key => {
+    if (!key) return { hint: null, hintRef: null };
+    const text = enText(key);
+    if (text == null) throw new Error(`settings-index: UNREAD_OK names ${key}, which shared/text/ doesn't hold`);
+    return { hint: text, hintRef: { t: key } };
+  };
   const isFunction = n => ts.isFunctionDeclaration(n) || ts.isArrowFunction(n) || ts.isFunctionExpression(n);
   /** The object literals a name, property path, ternary or call (its returns) refers to. */
   const objectsOf = (file, expr, env = EMPTY, depth = 0) => {
@@ -308,15 +367,16 @@ export function buildSettingsIndex(root = ROOT) {
       const fold = tag === "Disclosure" ? strings(file, attr(el, "id"), ctx.env)?.[0] ?? null : null;
       const okTitle = !titles && UNREAD_OK[`${relative(root, file.path)}:${attr(el, "title")?.getText(file.sf)}`];
       if (!titles && okTitle && typeof okTitle === "object" && okTitle.section) {
-        add({ kind: "section", category: ctx.category, label: okTitle.section, hint: okTitle.hint ?? null, section: ctx.section, folds: ctx.folds, options: [] });
+        add({ kind: "section", category: ctx.category, label: okTitle.section, ...keyHint(okTitle.hintKey), section: ctx.section, folds: ctx.folds, options: [] });
         const inner = { ...ctx, section: okTitle.section };
         walkAttrs(inner); for (const c of children) walk(file, c, inner, stack); return;
       }
       if (!titles && okTitle) { walkAttrs(ctx); for (const c of children) walk(file, c, ctx, stack); return; }
       if (!titles) { unread.push({ at: where(file, el), what: `${tag} title={${attr(el, "title")?.getText(file.sf)}}` }); walkAttrs(ctx); for (const c of children) walk(file, c, ctx, stack); return; }
-      const info = strings(file, attr(el, "info"), ctx.env)?.[0] ?? strings(file, attr(el, "summary"), ctx.env)?.[0] ?? null;
+      const infoAttr = strings(file, attr(el, "info"), ctx.env) ? attr(el, "info") : attr(el, "summary");
+      const info = hintOf(file, infoAttr, ctx.env);
       const own = ctx.sectionEl && ctx.sectionEl.pos === el.pos && ctx.sectionEl.getSourceFile() === el.getSourceFile();
-      add({ kind: "section", category: ctx.category, label: titles[0], ...(titles.length > 1 ? { also: titles.slice(1) } : {}), hint: info, section: own ? ctx.parentSection : ctx.section, folds: ctx.folds, options: [] });
+      add({ kind: "section", category: ctx.category, label: titles[0], ...(titles.length > 1 ? { also: titles.slice(1) } : {}), ...info, section: own ? ctx.parentSection : ctx.section, folds: ctx.folds, options: [] });
       const inner = { ...ctx, section: titles[0], folds: fold ? [...ctx.folds, fold] : ctx.folds };
       // A switch in the section's header (`trailing`: a feature's own on/off) belongs to that section.
       walkAttrs(inner);
@@ -330,9 +390,9 @@ export function buildSettingsIndex(root = ROOT) {
         const what = `${tag} label={${labelExpr?.getText(file.sf) ?? ""}}`;
         const ok = labelExpr === undefined ? "no label" : UNREAD_OK[`${relative(root, file.path)}:${labelExpr.getText(file.sf)}`];
         if (!ok) unread.push({ at: where(file, el), what });
-        else if (typeof ok === "object") add({ kind: ROWS[tag], category: ctx.category, label: ok.label, hint: ok.hint, section: ctx.section, folds: ctx.folds, options: [] });
+        else if (typeof ok === "object") add({ kind: ROWS[tag], category: ctx.category, label: ok.label, ...keyHint(ok.hintKey), section: ctx.section, folds: ctx.folds, options: [] });
       } else if (labels[0].trim() && !STATE_ROW.test(labels[0]) && (tag !== "Switch" || ctx.section)) {
-        add({ kind: ROWS[tag], category: ctx.category, label: labels[0], ...(labels.length > 1 ? { also: labels.slice(1) } : {}), hint: strings(file, attr(el, "hint"), ctx.env)?.[0] ?? null, section: ctx.section, folds: ctx.folds, options: tag === "SettingsSelect" ? optionLabels(file, attr(el, "options"), ctx.env) : [] });
+        add({ kind: ROWS[tag], category: ctx.category, label: labels[0], ...(labels.length > 1 ? { also: labels.slice(1) } : {}), ...hintOf(file, attr(el, "hint"), ctx.env), section: ctx.section, folds: ctx.folds, options: tag === "SettingsSelect" ? optionLabels(file, attr(el, "options"), ctx.env) : [] });
       }
       walkAttrs(ctx);
       for (const c of children) walk(file, c, ctx, stack);
@@ -343,7 +403,7 @@ export function buildSettingsIndex(root = ROOT) {
       const id = strings(file, attr(el, "id"), ctx.env)?.[0];
       const f = id && featureById(id);
       if (!f) { unread.push({ at: where(file, el), what: `FeatureSwitch id={${attr(el, "id")?.getText(file.sf) ?? ""}}` }); return; }
-      add({ kind: "switch", category: ctx.category, label: strings(file, attr(el, "label"), ctx.env)?.[0] ?? f.label, hint: f.does, section: ctx.section, folds: ctx.folds, options: [] });
+      add({ kind: "switch", category: ctx.category, label: strings(file, attr(el, "label"), ctx.env)?.[0] ?? f.label, hint: f.does, hintRef: { feature: f.id }, section: ctx.section, folds: ctx.folds, options: [] });
       return;
     }
     // A component of the plugin's own: walk what it renders, in this place.
@@ -357,7 +417,8 @@ export function buildSettingsIndex(root = ROOT) {
           const rowObj = ts.isPropertyAssignment(p) ? objectsOf(obj.file, p.initializer)[0] : null;
           const label = rowObj && strings(rowObj.file, propOf(rowObj, t.label))?.[0];
           if (!label) throw new Error(`settings-index: ${t.table} has a row without a readable ${t.label}`);
-          add({ kind: "row", category: ctx.category, label, hint: strings(rowObj.file, propOf(rowObj, t.hint))?.[0] ?? null, section: t.section, folds: ctx.folds, options: t.options });
+          const hint = strings(rowObj.file, propOf(rowObj, t.hint))?.[0] ?? null;
+          add({ kind: "row", category: ctx.category, label, hint, hintRef: hint ? { table: t.table, row: p.name.getText(obj.file.sf).replace(/^["']|["']$/g, ""), field: t.hint } : null, section: t.section, folds: ctx.folds, options: t.options });
         }
       }
       if (hit && /\/client\//.test(hit.file.path) && isFunction(hit.node)) walkComponent(hit.file, hit.node, ctx, stack, el, { file, env: ctx.env });
@@ -405,19 +466,34 @@ export function buildSettingsIndex(root = ROOT) {
     const n = (counts.get(base) ?? 0) + 1; counts.set(base, n);
     e.id = n > 1 ? `${base}-${n}` : base;
   }
-  return { entries: entries.map(({ id, kind, category, section, label, also, hint, options, folds }) => ({ id, kind, category, section, label, ...(also ? { also } : {}), hint, options, folds })), unread, categories: ids.map((id, i) => ({ id, title: titles[i] })) };
+  const loose = entries.filter(e => e.hintRef?.loose).map(e => ({ id: e.id, at: e.hintRef.loose, hint: e.hint }));
+  return {
+    entries: entries.map(({ id, kind, category, section, label, also, hint, hintRef, options, folds }) => ({ id, kind, category, section, label, ...(also ? { also } : {}), hint: hint ?? null, hintRef: hint ? hintRef : null, options, folds })),
+    unread, loose, categories: ids.map((id, i) => ({ id, title: titles[i] })),
+  };
 }
 const slug = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
 
 export function renderSettingsIndex({ entries, categories }) {
   return `// Generated by scripts/settings-index.mjs from the settings screens (client/settings.tsx and what it renders).
 // Edit the screens, then run node scripts/settings-index.mjs (scripts/build.mjs runs it too). Invariant 268.
+// A hint is where its words live (\`hintRef\`), never the words: the client ships them once (invariant 1137).
 /** The categories in order, with the titles their tabs show. */
 export const SETTINGS_INDEX_CATEGORIES = ${JSON.stringify(categories)};
 /** Every setting and section, in category order. */
 export const SETTINGS_INDEX = [
-${entries.map(e => `  ${JSON.stringify(e)},`).join("\n")}
+${entries.map(({ hint, ...e }) => `  ${JSON.stringify(e)},`).join("\n")}
 ];
+`;
+}
+
+export function renderSettingsHints({ entries }) {
+  return `// Generated by scripts/settings-index.mjs with shared/settings-index.mjs: each hint's English, for agents only.
+// The client never imports this file (invariant 1137, settings-help-text-ships-once).
+/** Each setting's hint in English, by its index id. */
+export const SETTINGS_HINTS = {
+${entries.filter(e => e.hint).map(e => `  ${JSON.stringify(e.id)}: ${JSON.stringify(e.hint)},`).join("\n")}
+};
 `;
 }
 
@@ -426,6 +502,8 @@ if ((() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) ===
   const built = buildSettingsIndex();
   const { entries, unread } = built;
   writeFileAtomicSync(resolve(ROOT, OUT), renderSettingsIndex(built));
+  writeFileAtomicSync(resolve(ROOT, HINTS_OUT), renderSettingsHints(built));
   console.log(`${OUT}: ${entries.length} entries`);
+  if (built.loose.length) { console.log(`hints outside shared/text/ (${built.loose.length}):`); for (const l of built.loose) console.log(`  ${l.at}  ${l.id}`); }
   if (unread.length) { console.log(`unread (${unread.length}):`); for (const u of unread) console.log(`  ${u.at}  ${u.what}`); }
 }

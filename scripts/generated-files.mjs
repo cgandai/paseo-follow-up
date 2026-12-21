@@ -17,6 +17,7 @@ export const BUILT_FILES = [
   "server/update-watchdog-source.ts",
   "shared/list-fingerprint.ts",
   "shared/settings-index.mjs",
+  "shared/settings-hints.mjs",
   "invariants/INDEX.md",
 ];
 

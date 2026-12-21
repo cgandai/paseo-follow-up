@@ -10,12 +10,12 @@ import { SendToPaseoCard } from "./send-to-paseo";
 import { SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useKeyBadge } from "./key-badge";
 import { NEW_ACTION, SEARCH_ACTION } from "./anywhere-actions";
-import { isMac, searchShortcutHint, searchShortcutOf, searchShortcutOptions, type SearchShortcut , isDesktopApp, newShortcutHint, newShortcutOptions, newShortcutPreset, type NewShortcut} from "../shared/search-key";
+import { isMac, searchShortcutOf, searchShortcutOptions, type SearchShortcut , isDesktopApp, newShortcutHint, newShortcutOptions, newShortcutPreset, type NewShortcut} from "../shared/search-key";
 import { useEffect, type ReactElement, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { Text } from "./text";
 import { sharedRead } from "./shared-read";
-import { BRIEF_NUDGE_HINT, followUpRowOn, trustBypassEnabled, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
+import { followUpRowOn, trustBypassEnabled, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { SidebarSetup } from "./sidebar-rows";
 import { AgentsPillSetup } from "./agent-tree";
@@ -76,7 +76,7 @@ export function AgentDisplaySwitches({ theme }: Pick<PluginSurfaceProps, "theme"
   const trust = trustBypassEnabled(settings.values, install);
   return <>
     <SettingsCard>
-      <SettingsSwitch label={tr("settings.agents.askAgentsToSayWhatTheyNeed")} hint={BRIEF_NUDGE_HINT} value={settings.values.enable_brief_nudge} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={enable_brief_nudge => void settings.save({ ...settings.values, enable_brief_nudge }, settings.revision)} />
+      <SettingsSwitch label={tr("settings.agents.askAgentsToSayWhatTheyNeed")} hint={tr("settings.hints.briefNudge")} value={settings.values.enable_brief_nudge} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={enable_brief_nudge => void settings.save({ ...settings.values, enable_brief_nudge }, settings.revision)} />
       <SettingsSwitch label={tr("settings.agents.approvePromptsForAgentsInBypassOr")} hint={tr("settings.agents.claudeCodeInBypassAndCodexIn")} value={trust} disabled={settings.saving}
         onValueChange={enable_trust_bypass => void settings.save({ ...settings.values, enable_trust_bypass }, settings.revision)} />
       {trust && <TrustCount theme={theme} inCard />}
@@ -197,8 +197,8 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
       <SettingsCard>
         {/* keys-are-paseo-actions-on-0-20: a key Paseo owns shows as its badge; one set to None keeps the picker, since
             Paseo 0.20.0's Settings → Shortcuts lists an action only once it has a key. */}
-        {searchOwned ? <PaseoKeyRow label={tr("settings.display.searchFromAnywhere")} hint={`${searchShortcutHint} ${tr("settings.display.changeTheKeyInPaseoSSettings")}`} badge={searchBadge} />
-          : <SettingsSelect label={tr("settings.display.searchFromAnywhere")} hint={!paseoKeys ? searchShortcutHint : `${searchShortcutHint} ${tr("settings.display.pickAKeyHereThenChangeIt")}`}
+        {searchOwned ? <PaseoKeyRow label={tr("settings.display.searchFromAnywhere")} hint={`${tr("settings.hints.searchShortcut")} ${tr("settings.display.changeTheKeyInPaseoSSettings")}`} badge={searchBadge} />
+          : <SettingsSelect label={tr("settings.display.searchFromAnywhere")} hint={!paseoKeys ? tr("settings.hints.searchShortcut") : `${tr("settings.hints.searchShortcut")} ${tr("settings.display.pickAKeyHereThenChangeIt")}`}
           value={searchShortcutOf(settings.values.search_shortcut)} options={searchShortcutOptions(isMac())} disabled={settings.saving}
           onValueChange={(search_shortcut: SearchShortcut) => save({ search_shortcut })} />}
         {newOwned ? <PaseoKeyRow label={tr("settings.display.fromAnywhere", { dispatch: NEW_NAME })} hint={tr("settings.display.opensFromAnyScreenEvenMidMessage", { dispatch: NEW_NAME, shortcutHint: tr("settings.display.changeTheKeyInPaseoSSettings") })} badge={newBadge} />

@@ -11,7 +11,7 @@ import { followSettingsRpc, onboardingChecksRpc, setFollowSettingsRpc, setOnboar
 import { BRIEF_NUDGE_SETUP_HINT, displayPreferences, trustBypassEnabled } from "../shared/display";
 import { QUESTION_MODES, QUESTION_MODE_RULES, questionPreferences, type QuestionMode } from "../shared/questions";
 import { SETTINGS_CATEGORIES } from "../shared/settings-nav";
-import { ROLE_COST } from "../shared/agent-settings";
+import { ROLE_COST, ROLE_INFO } from "../shared/agent-settings";
 import { NEW_ICON, NEW_NAME } from "../shared/new-name";
 import { isMac, searchShortcutOf, shortcutLabel } from "../shared/search-key";
 import { ONBOARDING_STEPS, SEND_SKIP_LINE, autoSendWrites, checksSummary, finishSavesUpdates, setupChecks, type Check, type Checks, type OnboardingStep, type OnboardingView } from "../shared/onboarding";
@@ -389,7 +389,7 @@ function ChooseStep({ theme, compact, held, install, updates }: { theme: Theme; 
           hint={list.length ? `New and existing workspaces: ${followed} followed now. Reading pull requests costs no model usage.` : "Every workspace, from the first one you create. Reading pull requests costs no model usage."}
           onChange={v => change.mutate([{ enable_follow_every: v }])} />
         <SwitchRow theme={theme} compact={compact} label="Summaries" value={summaries.on} disabled={summaries.busy}
-          hint={`One sentence under each workspace's title saying what it's for. ${ROLE_COST.about}`}
+          hint={`${ROLE_INFO.about.does} ${ROLE_COST.about}`}
           onChange={v => summaries.set(v)} />
         <ChoiceRow theme={theme} compact={compact} label="Updates" value={mode}
           hint={mode === "auto" ? "New versions install on their own when no agent is busy. Checked about every 6 hours." : mode === "off" ? "Follow-up doesn't check for new versions." : "Follow-up says when a new version is out, and you install it."}

@@ -48,7 +48,7 @@ export function AgentSettings({ theme, compact }: Pick<PluginSurfaceProps, "them
     label: r => r.role === "ranker" ? "Schedule, limits and reset" : isJobRole(r.role) ? "Limits and reset" : r.same ? null : "Permissions and reset",
     render: (r, save, busy) => <RoleMore r={r} save={save} busy={busy} theme={theme} compact={compact} invalid={!!data?.invalid.includes(r.role)} />,
   };
-  const info = "Which agent Follow-up uses for each of its own jobs. Recommended picks come from what Paseo has: with Claude, Haiku for summaries, Sonnet for AI priority, the newest Opus for the Assistant and the main agent's setup for recovery; otherwise a model of the size each job needs. Summaries and AI priority are one-shot jobs: on a provider other than Claude or Codex, each runs as a short hidden agent that's archived when it answers. Changes apply from the next call; the Assistant switches when you restart it.";
+  const info = tr("settings.hints.ownAgents");
   return <SettingsSection title="Follow-up's own agents" info={info}>
     {/* One quiet link to what each job used (the usage page); no measured numbers here (decided: not now). */}
     {openUsagePage && <Pressable accessibilityRole="link" accessibilityLabel="What each one used: open Follow-up's usage" hitSlop={6} onPress={() => openUsagePage?.()}
@@ -148,6 +148,7 @@ export function OwnerQuestionLine({ theme }: Pick<PluginSurfaceProps, "theme">) 
 
 /** A row's More in Settings: permissions (Paseo agents), limits and schedule (jobs), and Reset to defaults. */
 function RoleMore({ r, save, busy, theme, compact, invalid }: { r: Role; save: (entry: SavedRole | null) => void; busy: boolean; theme: Theme; compact: boolean; invalid: boolean }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c);
   const { query } = useAgentSettings();
   const catalog = query.data?.catalog?.providers ?? [];
@@ -168,13 +169,13 @@ function RoleMore({ r, save, busy, theme, compact, invalid }: { r: Role; save: (
   const resetText = reset.entry ? `Back to the recommended ${reset.label}, with the default ${schedule}.` : `Everything back to ${roleDefaultText(role)}, ${schedule} too.`;
   return <>
     {invalid && <Text style={[t.meta, { paddingHorizontal: 16, paddingTop: 10 }]}>Part of the saved setting wasn't valid, so its default is used.</Text>}
-    {!jobs && !r.same && modes.length > 0 && <SettingsSelect label="Permissions" hint="It runs unattended, so pick a mode that doesn't prompt." value={r.mode ?? DEFAULT}
+    {!jobs && !r.same && modes.length > 0 && <SettingsSelect label="Permissions" hint={tr("settings.hints.permissions")} value={r.mode ?? DEFAULT}
       options={[{ value: DEFAULT, label: modeDefault ? `Default (${modeLabel(modeDefault)})` : "Default" }, ...modes.map(m => ({ value: m.id, label: modeLabel(m) }))]} disabled={busy}
       onValueChange={value => set({ mode: value === DEFAULT ? null : value })} />}
-    {role === "about" && <SettingsSelect label="Written ahead per day" hint="Summaries written in the background for workspaces in Needs you. Opening a workspace always writes one when needed."
+    {role === "about" && <SettingsSelect label="Written ahead per day" hint={tr("settings.hints.summariesPerDay")}
       value={String(r.dailyCap ?? 60)} options={withCurrent([0, 20, 60, 120, 200], r.dailyCap ?? 60).map(n => ({ value: String(n), label: n === 0 ? "None" : String(n) }))} disabled={busy}
       onValueChange={value => set({ dailyCap: Number(value) })} />}
-    {role === "about" && <SettingsSelect label="Rename title with AI: words" hint="The longest name it suggests or accepts. Linked issue keys don't count."
+    {role === "about" && <SettingsSelect label="Rename title with AI: words" hint={tr("settings.hints.renameWords")}
       value={String(r.renameWords ?? NAME_WORDS.default)} disabled={busy}
       options={range(NAME_WORDS.min, NAME_WORDS.max).map(n => ({ value: String(n), label: `Up to ${n} words` }))}
       onValueChange={value => set({ renameWords: Number(value) })} />}

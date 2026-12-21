@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
+import { english } from "./i18n";
 
 /**
  * Wait for background jobs (Settings → Agents), stored as `enable_wait` in agents.json; on unless saved false.
@@ -26,10 +27,9 @@ export const WAIT_NO_TOOLS_NOTE = "Paseo's agent tools are off on this host (dae
  */
 export const WAIT_HOST_NOTE = "Paseo runs background jobs itself. It shows them with Stop and wakes the agent when one finishes.";
 export const WAIT_HOST_TITLE = "Use Paseo background jobs";
-export const WAIT_HOST_HINT = "Adds a short instruction to new Claude sessions: run long commands in the background and end the turn.";
 /** The switch's label and hint for this host: Wait's own on Paseo 0.15, the host's on 0.16. */
 export function waitSwitchCopy(status: WaitStatus | null | undefined): { title: string; hint: string } {
-  return status?.host ? { title: WAIT_HOST_TITLE, hint: WAIT_HOST_HINT } : { title: WAIT_TITLE, hint: WAIT_HINT };
+  return status?.host ? { title: WAIT_HOST_TITLE, hint: english("settings.hints.waitHost") } : { title: WAIT_TITLE, hint: WAIT_HINT };
 }
 /** Shown before either note while the switch is on: the outcome first. */
 export const WAIT_NOT_ATTACHED = "On, but not attached.";

@@ -9,6 +9,7 @@ import { displayPreferences } from "../shared/display";
 import { questionPreferences } from "../shared/questions";
 import { updatesViewSchema } from "../shared/updates";
 import { tempDir } from "./support/store-temp-dir";
+import { english } from "../shared/i18n";
 
 const tmp = async (t: TestContext) => { const d = await tempDir(t, "follow-onboarding-"); return d; };
 const at = (iso: string) => () => new Date(iso);
@@ -439,7 +440,8 @@ test("Connect shows the agent tools row only when the tools fail; the working fa
 });
 
 test("Choose's nudge hint is one sentence with its cost; the provider detail stays in Settings", async () => {
-  const { BRIEF_NUDGE_SETUP_HINT, BRIEF_NUDGE_HINT } = await import("../shared/display");
+  const { BRIEF_NUDGE_SETUP_HINT } = await import("../shared/display");
+  const BRIEF_NUDGE_HINT = english("settings.hints.briefNudge");
   assert.equal(BRIEF_NUDGE_SETUP_HINT.split(". ").length, 1);
   assert.match(BRIEF_NUDGE_SETUP_HINT, /one extra short turn/);
   assert.doesNotMatch(BRIEF_NUDGE_SETUP_HINT, /Claude Code|Codex/);

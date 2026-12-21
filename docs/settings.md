@@ -295,6 +295,14 @@ category, not only the open tab (invariant 268, `every-setting-is-findable`).
   setting needs nothing but a static label: a label the walk can't read fails the test until it is made static or
   listed in `UNREAD_OK` with why (a data row such as a project's name, or a stand-in label). Rows drawn from a table
   come from the table (`TABLES`: the Helper agents' roles).
+- **A hint ships once** (invariant 1137, `settings-help-text-ships-once`). The index never holds a hint's words: each
+  entry's `hintRef` names where they live, a text key (`{ t: "settings.hints.…" }`), a big feature's `does`
+  (`{ feature }`) or a table row's field (`{ table, row, field }`). The client reads them through its translator
+  (`client/settings-hints.ts`), so search matches the words the screen shows, in the developer's language. Agents'
+  find_action reads the English copy the build writes beside the index, `shared/settings-hints.mjs`, through
+  `shared/settings-agent.mjs`; the client never imports either. A help text written in a screen fails
+  `tests/settings-help-once.test.ts` with its file and line: put its words in `shared/text/settings.ts` and read them
+  with `tr("settings.…")`. 2026-12-21: 86 help texts (about 11 KB, ~4 KB gzip) were in the compiled client twice.
 - **Matching** (`shared/settings-search.mjs`) is the one matcher every search uses (`tokenMatch`, `shared/match.mjs`):
   every word must match the label, the section, a choice, a plain synonym (`SYNONYMS`, keyed by index id), the hint or
   the category, by word, prefix, one typo or inside a word. "turn off", "enable", "the" and the like are optional and

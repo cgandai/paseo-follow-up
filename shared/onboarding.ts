@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ROLE_INFO, guardedProvider as isGuarded, needsGuard, providerName, providerSettling as unsettled, type AgentRole } from "./agent-settings";
 import { GITHUB_ADDS, GITHUB_CLI_URL, GITHUB_LOGIN_COMMAND } from "./github-setup";
 import { lazySchema } from "./lazy-schema";
+import { english } from "./i18n";
 
 /**
  * Getting started (1.4.0-beta.10). A first-run setup that takes a fresh install from "what is this?" to a configured
@@ -128,14 +129,13 @@ export function offerVisible(file: OnboardingFile, now: number): boolean {
  * says and does for where setup stands. `resume` opens the flow where it was left instead of from the top.
  */
 export type SetupEntry = { label: string; hint: string; line: string; action: string; resume: boolean };
-const SETUP_WHAT = "Says what Follow-up adds, checks GitHub and your agents, and asks what it may do on its own. About two minutes.";
 export function setupEntry(view: Pick<OnboardingView, "status" | "step"> | null | undefined): SetupEntry {
   const label = "Set up Follow-up again";
   switch (view?.status) {
-    case "new": case "active": return { label: "Continue setup", hint: `In progress. ${SETUP_WHAT}`, line: "In progress", action: "Continue", resume: true };
-    case "done": return { label, hint: "Recheck GitHub and your agents, or change what Follow-up does on its own.", line: "Finished. Run it again any time", action: "Open setup", resume: false };
-    case "skipped": return { label, hint: `Skipped. ${SETUP_WHAT}`, line: "Skipped. About two minutes", action: "Open setup", resume: false };
-    default: return { label, hint: SETUP_WHAT, line: "About two minutes", action: "Open setup", resume: false };
+    case "new": case "active": return { label: "Continue setup", hint: english("settings.hints.setupInProgress"), line: "In progress", action: "Continue", resume: true };
+    case "done": return { label, hint: english("settings.hints.setupDone"), line: "Finished. Run it again any time", action: "Open setup", resume: false };
+    case "skipped": return { label, hint: english("settings.hints.setupSkipped"), line: "Skipped. About two minutes", action: "Open setup", resume: false };
+    default: return { label, hint: english("settings.hints.setupNew"), line: "About two minutes", action: "Open setup", resume: false };
   }
 }
 
