@@ -42,7 +42,7 @@ import { batchGlanceSchema, prGlanceSchema, questionGlanceSchema, taskGlanceSche
 import { actionChangeSchema, dispatchActionSchema, dispatchInputSchema, dispatchRecordSchema, settingsChangeSchema } from "./dispatch";
 import { agentTreeNodeSchema, inboxRowSchema, subagentCountsSchema } from "./inbox";
 import { briefSchema } from "./brief";
-import { batchSchema, idSchema, prSchema, textSchema, workspaceSchema } from "./model";
+import { batchSchema, excludedStackSchema, idSchema, prSchema, textSchema, workspaceSchema } from "./model";
 import { entryPatchSchema, listEntrySchema, readStampsSchema } from "./list";
 import { communicationSchema } from "./communication";
 import { taskTriggerInputSchema } from "./task-trigger";
@@ -170,7 +170,7 @@ export const activateRpc = defineRpc({ name: "follow.activate", input: lazySchem
 export const sendRpc = defineRpc({ name: "follow.send", input: lazySchema(() => z.object({ workspaceId: idSchema, batchId: idSchema })), output: workspaceSchema });
 export const recoverRpc = defineRpc({ name: "follow.recover", input: lazySchema(() => z.object({ workspaceId: idSchema })), output: workspaceSchema });
 
-export const excludeStackRpc = defineRpc({ name: "follow.exclude-stack", input: lazySchema(() => z.strictObject({ agentId: idSchema, stack: textSchema, reason: textSchema, obligationIds: z.array(idSchema).default([]), prs: z.array(idSchema).max(20).optional() })), output: workspaceSchema });
+export const excludeStackRpc = defineRpc({ name: "follow.exclude-stack", input: lazySchema(() => z.strictObject({ agentId: idSchema, stack: textSchema, reason: textSchema, obligationIds: z.array(idSchema).default([]), prs: z.array(idSchema).max(20).optional() })), output: lazySchema(() => workspaceSchema.extend({ excluded: excludedStackSchema })) });
 
 export const browserExchangeRpc = defineRpc({ name: "follow.browser-exchange", input: browserExchangeSchema, output: lazySchema(() => z.object({ jobs: z.array(browserCommandSchema), accepted: z.array(idSchema), repositories: z.array(browserPrSchema.shape.repo).max(100).optional() })) });
 export const browserStatusRpc = defineRpc({ name: "follow.browser-status", input: lazySchema(() => z.object({})), output: browserStatusSchema });
@@ -220,6 +220,8 @@ export const setFollowSettingsRpc = defineRpc({ name: "follow.set-follow-setting
   activeWindowDays: z.number().int().min(1).max(60).optional(),
   maxAutoSends: z.number().int().min(1).max(10).optional(),
   workspace: z.object({ workspaceId: idSchema, follow: z.boolean().optional(), enable_auto_sends: z.boolean().optional() }).optional(),
+  /** Several workspaces' exceptions in one write (Settings' "Change N followed", setup's Auto-send): one store write, not N. */
+  workspaces: z.array(z.object({ workspaceId: idSchema, follow: z.boolean().optional(), enable_auto_sends: z.boolean().optional() })).max(SCALE.workspaces).optional(),
 })), output: followSettingsSchema });
 /** External priorities for Home's Priority sort (written by the set_priorities agent tool). */
 /**
@@ -635,7 +637,8 @@ export const installRecommendedRpc = defineRpc({ name: "follow.install-recommend
 const prKeyInput = prKeySchema("Use owner/repo#number keys from pr_inbox.").max(300);
 const batchKindSchema = lazySchema(() => z.enum(BATCH_ACTIONS));
 const refusalSchema = lazySchema(() => z.object({ key: z.string(), why: z.string() }));
-export const prInboxRpc = defineRpc({ name: "follow.pr-inbox", input: lazySchema(() => z.object({ fresh: z.boolean().optional(), wait: z.boolean().optional() })), output: prInboxViewSchema });
+/** `settle`: answer once this host's queued page batches ran (capped), so a row's final words come with its write. */
+export const prInboxRpc = defineRpc({ name: "follow.pr-inbox", input: lazySchema(() => z.object({ fresh: z.boolean().optional(), wait: z.boolean().optional(), settle: z.boolean().optional() })), output: prInboxViewSchema });
 export const prInboxBadgeRpc = defineRpc({ name: "follow.pr-inbox-badge", input: lazySchema(() => z.object({})), output: prInboxViewSchema });
 // The pane's read (invariant 329): the description and the first page of review threads; `after` reads only the next
 // page of threads (body and images empty). A reply, resolve or unresolve acts on one thread a read returned (invariant

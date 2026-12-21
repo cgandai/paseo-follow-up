@@ -5,6 +5,7 @@ import { Animated, Easing, Platform, View, type ViewStyle, type ScrollView as Na
 import { Pressable, Text } from "./text";
 import { useSettings } from "@getpaseo/plugin/client";
 import { useRoutedRpc as useRpc } from "./fleet";
+import { useOptimisticSetting } from "./optimistic-setting";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { followSettingsRpc, onboardingChecksRpc, setFollowSettingsRpc, setOnboardingRpc, setUpdatesRpc, updatesRpc } from "../shared/contracts";
@@ -14,7 +15,7 @@ import { SETTINGS_CATEGORIES } from "../shared/settings-nav";
 import { ROLE_COST, ROLE_INFO } from "../shared/agent-settings";
 import { NEW_ICON, NEW_NAME } from "../shared/new-name";
 import { isMac, searchShortcutOf, shortcutLabel } from "../shared/search-key";
-import { ONBOARDING_STEPS, SEND_SKIP_LINE, autoSendWrites, checksSummary, finishSavesUpdates, setupChecks, type Check, type Checks, type OnboardingStep, type OnboardingView } from "../shared/onboarding";
+import { ONBOARDING_STEPS, SEND_SKIP_LINE, applyFollowChange, autoSendWrites, checksSummary, mergeFollowWrites, finishSavesUpdates, setupChecks, type Check, type Checks, type OnboardingStep, type OnboardingView } from "../shared/onboarding";
 import { Button, IconButton, errorText, text, type Theme } from "./kit";
 import { useFeature } from "./features";
 import { AfterDelay, SkeletonText, Spinner, skeletonColor, useReducedMotion } from "./motion";
@@ -345,12 +346,14 @@ function ChooseStep({ theme, compact, held, install, updates }: { theme: Theme; 
   const questions = useSettings(questionPreferences);
   const summaries = useFeature("summaries");
   const writeUpdates = useRpc(setUpdatesRpc);
-  const change = useMutation({
-    mutationFn: async (inputs: Parameters<typeof write>[0][]) => { let last = null; for (const input of inputs) last = await write(input); return last; },
-    onSuccess: value => { if (value) cache.setQueryData(followKey, value); void cache.invalidateQueries({ queryKey: ["follow-up", "project-settings"] }); },
-    onError: error => toast.error(errorText(error)),
+  // a-click-draws-in-its-frame (invariant 1143): each switch flips in the click's frame; several writes go as one.
+  type FollowData = NonNullable<typeof follow.data>; type FollowWrite = Parameters<typeof write>[0];
+  const change = useOptimisticSetting({
+    queryKey: followKey, write: (inputs: FollowWrite[]) => write(mergeFollowWrites(inputs) as FollowWrite),
+    apply: (data: FollowData, inputs: FollowWrite[]) => applyFollowChange(data, mergeFollowWrites(inputs)),
+    onSuccess: () => void cache.invalidateQueries({ queryKey: ["follow-up", "project-settings"] }),
   });
-  const updateMode = useMutation({ mutationFn: (mode: "auto" | "notify") => writeUpdates({ mode }), onSuccess: next => cache.setQueryData(updatesKey, next), onError: error => toast.error(errorText(error)) });
+  const updateMode = useOptimisticSetting({ queryKey: updatesKey, write: (mode: "auto" | "notify") => writeUpdates({ mode }), apply: (v: NonNullable<typeof updates.data>, mode: "auto" | "notify") => ({ ...v, mode }) });
   const data = follow.data;
   const list = data?.workspaces ?? [];
   const followed = list.filter(w => w.enable_tracking && !w.optedOut).length;
@@ -366,7 +369,7 @@ function ChooseStep({ theme, compact, held, install, updates }: { theme: Theme; 
       <GroupTitle c={c} title="With your agents" line="What Follow-up sends to your agents, or answers for them." />
       {follow.error && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{errorText(follow.error)}</Text>}
       <Panel c={c}>
-        <SwitchRow first theme={theme} compact={compact} label="Send fixes to agents on their own" value={data?.enable_auto_sends_default ?? null} disabled={change.isPending}
+        <SwitchRow first theme={theme} compact={compact} label="Send fixes to agents on their own" value={data?.enable_auto_sends_default ?? null}
           hint={`Review comments and failed checks that arrive go to the agent that made the PR once it's idle. Each fix is one turn of that agent.${held ? " Nothing goes until you finish setup." : ""}`}
           onChange={v => change.mutate(autoSendWrites(v, list))} />
         <SwitchRow theme={theme} compact={compact} label="Ask agents to say what they need" value={values ? values.enable_brief_nudge !== false : null}
@@ -385,7 +388,7 @@ function ChooseStep({ theme, compact, held, install, updates }: { theme: Theme; 
     <View style={{ gap: 8 }}>
       <GroupTitle c={c} title="In the background" line="What it reads and runs without a click." />
       <Panel c={c}>
-        <SwitchRow first theme={theme} compact={compact} label="Follow every workspace" value={data?.enable_follow_every ?? null} disabled={change.isPending}
+        <SwitchRow first theme={theme} compact={compact} label="Follow every workspace" value={data?.enable_follow_every ?? null}
           hint={list.length ? `New and existing workspaces: ${followed} followed now. Reading pull requests costs no model usage.` : "Every workspace, from the first one you create. Reading pull requests costs no model usage."}
           onChange={v => change.mutate([{ enable_follow_every: v }])} />
         <SwitchRow theme={theme} compact={compact} label="Summaries" value={summaries.on} disabled={summaries.busy}
@@ -393,7 +396,7 @@ function ChooseStep({ theme, compact, held, install, updates }: { theme: Theme; 
           onChange={v => summaries.set(v)} />
         <ChoiceRow theme={theme} compact={compact} label="Updates" value={mode}
           hint={mode === "auto" ? "New versions install on their own when no agent is busy. Checked about every 6 hours." : mode === "off" ? "Follow-up doesn't check for new versions." : "Follow-up says when a new version is out, and you install it."}
-          options={updateOptions} disabled={updateMode.isPending} onChange={m => { if (m !== "off") updateMode.mutate(m); }} />
+          options={updateOptions} onChange={m => { if (m !== "off") updateMode.mutate(m); }} />
       </Panel>
     </View>
   </View>;

@@ -24,18 +24,37 @@ let palette: LabelPalette = DEFAULT_LABEL_PALETTE;
 /** The leading ToastHost hands over its theme's colours (labelPalette), so the label is the theme's inverse. */
 export function setLabelPalette(next: LabelPalette): void { palette = next; }
 
-/** `control`: the pressed control's box in window coordinates, so the label stands against it. */
-export function showLabel(text: string, control: LabelRect | null = null): void {
+let onWeb: { el: LabelEl; text: string } | null = null;
+
+/**
+ * `control`: the pressed or hovered control's box in window coordinates, so the label stands against it. `stay`: a hover
+ * label, up until hideLabel (the pointer left); a long-press label fades after SHOW_MS.
+ */
+export function showLabel(text: string, control: LabelRect | null = null, opts: { stay?: boolean } = {}): void {
   const doc = Platform.OS === "web" ? (globalThis as { document?: LabelDoc }).document : undefined;
   if (timer) clearTimeout(timer);
+  timer = null;
   if (doc) {
     const el: LabelEl | null = drawLabel(doc, text, palette, control);
-    if (el) { timer = setTimeout(() => { el.style.opacity = "0"; }, SHOW_MS); return; }
+    if (el) {
+      onWeb = { el, text };
+      if (!opts.stay) timer = setTimeout(() => { el.style.opacity = "0"; if (onWeb?.el === el) onWeb = null; }, SHOW_MS);
+      return;
+    }
   }
   if (!hosts.length) { notice(text); return; }
   current = { text, at: Date.now(), control };
   emit();
   timer = setTimeout(() => { current = null; emit(); }, SHOW_MS);
+}
+
+/** Hides the web label if it still shows `text` (a control's hover ended), so it never hides another control's words. */
+export function hideLabel(text: string): void {
+  if (!onWeb || onWeb.text !== text) return;
+  if (timer) clearTimeout(timer);
+  timer = null;
+  onWeb.el.style.opacity = "0";
+  onWeb = null;
 }
 
 /** The label now and the host that draws it (tests). */

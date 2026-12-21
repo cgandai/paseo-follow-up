@@ -231,7 +231,7 @@ export default function contribute(host: PluginClientContext) {
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,
     openAgent: agentId => client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), open: agentId } }),
-    workspace: id => store.get(id), openPanel, row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null,
+    workspace: id => store.get(id), live: store, openPanel, row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null,
     noteDone: (agentId, cancel) => inbox.noteDone(agentId, cancel), endDone: agentId => inbox.endDone(agentId),
     holdAnswered: agentId => inbox.holdAnswered(agentId),
   };

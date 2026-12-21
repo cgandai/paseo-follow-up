@@ -147,6 +147,9 @@ export function isHot(w: Workspace): boolean {
 /** The longest an untouched workspace goes without a full observation pass (its time-based rules run then). */
 export const OBSERVE_FULL_MS = 60_000;
 
+/** activate()'s refusal when the workspace was opted out while its discovery ran. */
+export const FOLLOW_TURNED_OFF = "Following was turned off meanwhile";
+
 export class Engine {
   error: string | null = null;
   private recoveryOperations = new Set<Promise<Workspace>>();
@@ -540,9 +543,15 @@ export class Engine {
   }
   async activate(workspaceId: string): Promise<Workspace> {
     if (this.stopped || !this.gateway.discover) throw new Error("Workspace tracking is unavailable");
-    const rows = await this.gateway.discover(await this.store.snapshot(), workspaceId);
+    const before = await this.store.snapshot();
+    const optedOut = (state: { workspaceOptOuts?: string[] }) => !!state.workspaceOptOuts?.includes(workspaceId);
+    const wasOptedOut = optedOut(before);
+    const rows = await this.gateway.discover(before, workspaceId);
     if (!rows.some(row => row.id === workspaceId)) throw new Error("This workspace has no available main agent");
     await this.store.mutate(state => {
+      // An opt-out made while discovery ran is a later choice (a quick Follow → Unfollow): it stays, and this
+      // activation stands down (a-click-draws-in-its-frame; tests/follow-choice-supersedes.test.ts).
+      if (!wasOptedOut && optedOut(state)) throw new Error(FOLLOW_TURNED_OFF);
       applyDiscovery(state, rows.filter(row => row.id === workspaceId), this.now());
       const w = findWorkspace(state, workspaceId);
       if (!w.enable_tracking && startsWithAutoSend(state, w)) turnAutoSendOn(w, this.now());

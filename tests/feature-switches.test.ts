@@ -119,3 +119,27 @@ test("the switches are in Settings with plain labels", async () => {
   assert.match(agents, /label=\{tr\("settings\.agents\.askAgentsToSayWhatTheyNeed"\)\}/);
   assert.doesNotMatch(await src("client/settings.tsx"), /AgentFeatureRows/, "no second copy under Agents → Questions");
 });
+
+test("a gate that throws answers its feature's default: the Slack line stays off (fail closed, invariant 1110)", async () => {
+  const { FeatureSwitches } = await import("../server/features");
+  const failing = () => Promise.reject(new Error("store unreadable"));
+  const switches = new FeatureSwitches({ display: failing, agents: failing, install: failing, writeDisplay: async () => {}, writeAgents: async () => {} });
+  // Unreadable stores: each feature's default (invariant 7), so off-by-default ones are off.
+  assert.equal(await switches.gateOrDefault("slack:run"), false);
+  assert.equal(await switches.gateOrDefault("issues:read"), false);
+  assert.equal(await switches.gateOrDefault("prs:read"), true);
+  // A throw past the store read (gate itself failing): still the default, never "on".
+  switches.gate = () => Promise.reject(new Error("gate failed"));
+  assert.equal(await switches.gateOrDefault("slack:run"), false);
+  assert.equal(await switches.gateOrDefault("prs:read"), true);
+  // An unregistered gate is off: an unknown prefix, and an unknown id under a registered feature's prefix (whose
+  // default would otherwise answer, e.g. a typo of a PRs gate reading as on).
+  const plain = new FeatureSwitches({ display: async () => ({}), agents: async () => ({}), install: async () => null, writeDisplay: async () => {}, writeAgents: async () => {} });
+  assert.equal(await plain.gateOrDefault("nope:x"), false);
+  assert.equal(await plain.gateOrDefault("prs:bogus"), false);
+  assert.equal(await switches.gateOrDefault("prs:bogus"), false);
+  // The worker's gate is this one, not a catch that turns a failure on.
+  const worker = await readFile(new URL("../index.server.ts", import.meta.url), "utf8");
+  assert.match(worker, /const gate = \(id: string\) => features\.gateOrDefault\(id\);/);
+  assert.doesNotMatch(worker, /features\.gate\(id\)\.catch\(\(\) => true\)/);
+});

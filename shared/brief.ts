@@ -621,6 +621,15 @@ export function sendBar(b: Pick<Brief, "decisions">, picks: Record<string, strin
   return { label: `Send ${done.length} of ${asked.length}`, skipped: `${left.length === 1 ? "Question" : "Questions"} ${list} ${left.length === 1 ? "stays" : "stay"} open; the agent is told so.`, ready: true, partial: true };
 }
 
+/**
+ * an-answered-question-leaves-the-card (invariant in invariants/): what an open card still asks. A decision with a
+ * recorded answer (its question answered by a partial Send, another surface, the chat or an agent) leaves the open
+ * card at once, so its count, its Send bar and its options cover only the rest; one left reads as a one-question card.
+ * The brief keeps every decision for its answered form (pastRows, answeredOutcome) once the last one is answered.
+ */
+export function stillAsked<B extends Pick<Brief, "state" | "decisions">>(b: B): B {
+  return b.state !== "open" || !b.decisions.some(d => d.chosen) ? b : { ...b, decisions: b.decisions.filter(d => !d.chosen) };
+}
 /** How many asked decisions have a pick, for the card's "1 of 3 picked". */
 export const pickedCount = (b: Pick<Brief, "decisions">, picks: Record<string, string>) => askedDecisions(b).filter(d => picks[d.id]).length;
 /** The answered card's summary (1.4.0): each asked decision's question (numbered when there are several) and the pick. */
