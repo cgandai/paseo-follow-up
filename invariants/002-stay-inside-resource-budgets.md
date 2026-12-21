@@ -169,8 +169,9 @@
    - **A list answer serializes only what changed** (`a-list-answer-serializes-only-what-changed`): `ListCache`
      (`server/list-cache.ts`) skips a workspace whose frozen object is the one it last serialised, so a state change
      stringifies only the workspaces it touched, never every tracked one. 2026-11-13 (run W, live copy under live
-     load): every change stringified all 1.4 MB of tracked workspaces, 23 MB of garbage every 5 minutes. Guarded by
-     `tests/list-cache.test.ts` (1 of 150).
+     load): every change stringified all 1.4 MB of tracked workspaces, 23 MB of garbage every 5 minutes. It keeps each
+     entry's digest to see a change, never its JSON (1.0 MB of a 1.9 MB cache at 140 workspaces, 2026-12-21). Guarded by
+     `tests/list-cache.test.ts` (1 of 150; no field holds a workspace's JSON).
    - **A list carries only what lists draw** (`a-list-carries-only-what-lists-draw`): `follow.list` and the
      workspaces feed send each workspace's list form (`shared/list.ts`), never its detail. A surface that draws detail
      (the workspace view, the PR sheet, the question sheet) reads the full workspace with `follow.get`
