@@ -844,6 +844,43 @@ text view of it. Each blocker has an owner:
 
 Done labels (or, on Paseo 0.17.1+, badges) the workspace but never archives it. Tests: `tests/done-loop.test.ts`.
 
+## Finished workspaces
+
+`finished(w)` (`shared/finish.ts`, invariant 1148) says whether a followed workspace's work is over, without asking
+any agent. In order, the first condition that fails is the row's one stay line (invariant 1148.6):
+
+| Condition | Stay line |
+| --- | --- |
+| Every PR merged or closed; a PR nobody could read is not | "Open PR #12", "Waiting to read #12", "GitHub didn't answer for #12" |
+| No hold, no turn, no background work, no `runtimeReason` | "Follow-up is paused here", "Agent is running", "Background work is running" |
+| No repair queued, sent or stuck, no PR action in flight | "Repairs are queued", "Repairs are with the agent", "A PR action is in flight" |
+| No open task, no open question | "Task open: <title>", "Question Q3 open" |
+| The worker's git read is clean | "Checking git status", "Couldn't read git status", "3 changed files", "2 commits not on the remote", "1 stash entry" |
+
+The Done check (a pending completion batch, Ready to finish) is not work: a finished workspace skips it and Needs you
+never shows Ready to finish for it (`shared/attention.ts`; Ask to finish stays in the row menu).
+
+**The git read** (`server/finish-git.ts`, `FinishGitReader`) runs after each engine pass (`engine.finishGit`) for
+workspaces that pass every other check or declared Done, at most `FINISH_GIT_PER_PASS` per pass and each at most every
+`FINISH_GIT_EVERY_MS` (10 min), in the folders of the workspace's root agents (`PaseoGateway.workspaceCwds`). It runs
+`git status --porcelain -z` (`.mcp.json` left out), `git log HEAD --not --remotes` and `git stash list`, each with a
+5 s timeout and `GIT_OPTIONAL_LOCKS=0`. A commit on no remote is covered when a merged PR of the same branch merged after
+it (`squash-merge-is-merged`, invariant 1148.5); a stash counts only when made on this branch (the stash is shared by
+every worktree). A failure is `unknown` (fails closed, invariant 1148.2). The result is stored on the workspace
+(`finishGit`) only when it changes.
+
+**Ready to archive** is a declared Done or a finished workspace; both rows read "Finished" (Home, the sidebar word,
+the PR owner line). Home's Ready to archive header carries **Archive N** (`client/archive-all.tsx`): one confirm
+(`archiveAllConfirm`), then `follow.archive-finished` with the listed workspaces, one call per host that owns some.
+The handler builds Home's own model (`buildHome`, the Assistant's workspace hidden), takes only rows ready to archive,
+and for each (`server/finish-archive.ts`): re-reads git, restores a tracked `.mcp.json` that is the only change,
+re-checks `finished` (a declared Done goes on the agent's word), and sends Paseo's archive request without force
+(invariants 1148.3, 1148.4). Paseo's refusal leaves the row with "Paseo refused: <reason>"; a folder Paseo left on disk
+is reported. The toast says what was archived and what stayed (`archiveResultLine`).
+
+Agents: `finish_status` (read, `follow.finish-status`) lists ready workspaces and every other one's stay line;
+`archive_finished` (planned) runs the same handler as Archive N. Tests: `tests/finish.test.ts`.
+
 ## Deploy state and the latch
 
 `deployState` in `shared/follow-up.ts` returns one of:

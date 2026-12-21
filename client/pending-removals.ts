@@ -11,35 +11,42 @@ import type { PendingRemoval, Restore } from "../shared/optimistic-removals";
  */
 export const CONFIRMED_KEEP_MS = 30_000;
 
-let entries: Readonly<Record<string, PendingRemoval>> = {};
-const listeners = new Set<() => void>();
-const commit = (next: Record<string, PendingRemoval>) => { entries = next; for (const l of listeners) l(); };
+/**
+ * The page's one store, not this module's: every host's copy of Follow-up is its own module (Paseo evaluates each host's
+ * bundle apart, client/one-shot.ts), and the fleet's merged lists draw every host's rows. An archive another host's copy
+ * saw start (Paseo's own Archive there) hides the row in the merged model too (an-archive-hides-the-row-at-once).
+ */
+type Store = { entries: Readonly<Record<string, PendingRemoval>>; listeners: Set<() => void> };
+const PAGE_KEY = Symbol.for("paseo-follow-up.pending-removals");
+const store: Store = ((globalThis as Record<symbol, Store | undefined>)[PAGE_KEY] ??= { entries: {}, listeners: new Set() });
+const listeners = store.listeners;
+const commit = (next: Record<string, PendingRemoval>) => { store.entries = next; for (const l of [...listeners]) l(); };
 export const removalStoreKey = (workspaceId: string, what: string) => `${workspaceId}/${what}`;
 
 /** Hide it now, before the request: the click's frame draws without it. */
 export function hideNow(workspaceId: string, what: string): void {
-  commit({ ...entries, [removalStoreKey(workspaceId, what)]: { at: Date.now() } });
+  commit({ ...store.entries, [removalStoreKey(workspaceId, what)]: { at: Date.now() } });
 }
 /** Undo: show it again now, before the request (`restore` draws it if the client's copy no longer has it). */
 export function restoreNow(workspaceId: string, what: string, restore: Restore = {}): void {
-  commit({ ...entries, [removalStoreKey(workspaceId, what)]: { at: Date.now(), restore } });
+  commit({ ...store.entries, [removalStoreKey(workspaceId, what)]: { at: Date.now(), restore } });
 }
 /** The server has it removed (or, for an Undo, back): keep hiding until its copy shows that (settleRemovals), at most CONFIRMED_KEEP_MS. */
 export function confirmRemoval(workspaceId: string, what: string): void {
-  const k = removalStoreKey(workspaceId, what); const p = entries[k]; if (!p) return;
+  const k = removalStoreKey(workspaceId, what); const p = store.entries[k]; if (!p) return;
   const next = { ...p, confirmed: true };
-  commit({ ...entries, [k]: next });
-  const t = setTimeout(() => { if (entries[k] === next) dropRemoval(workspaceId, what); }, CONFIRMED_KEEP_MS) as { unref?: () => void }; t.unref?.();
+  commit({ ...store.entries, [k]: next });
+  const t = setTimeout(() => { if (store.entries[k] === next) dropRemoval(workspaceId, what); }, CONFIRMED_KEEP_MS) as { unref?: () => void }; t.unref?.();
 }
 /** Refused, or Undo: it shows again as the client's copy has it. */
 export function dropRemoval(workspaceId: string, what: string): void {
-  const k = removalStoreKey(workspaceId, what); if (!(k in entries)) return;
-  const { [k]: _, ...rest } = entries; commit(rest);
+  const k = removalStoreKey(workspaceId, what); if (!(k in store.entries)) return;
+  const { [k]: _, ...rest } = store.entries; commit(rest);
 }
 /** The server's copy no longer shows these: nothing left to hide. */
 export function settleRemovals(keys: readonly string[]): void {
-  const gone = keys.filter(k => k in entries); if (!gone.length) return;
-  commit(Object.fromEntries(Object.entries(entries).filter(([k]) => !gone.includes(k))));
+  const gone = keys.filter(k => k in store.entries); if (!gone.length) return;
+  commit(Object.fromEntries(Object.entries(store.entries).filter(([k]) => !gone.includes(k))));
 }
-export const pendingRemovals = () => entries;
+export const pendingRemovals = () => store.entries;
 export function subscribePendingRemovals(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }

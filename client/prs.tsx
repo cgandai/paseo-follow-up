@@ -63,7 +63,7 @@ import { startEvent, type ReviewEvent } from "../shared/pr-review";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
 export { CodeText } from "./pr-detail";
 import {
-  ago, age, batchOf, forgeActs, buildInbox, inboxInputOf, drawnSections, searchInbox, sectionAsks, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, readFailedEmpty, PREVIEW, railItems, railPill, refusedLine,
+  ago, age, batchOf, forgeActs, buildInbox, inboxInputOf, drawnSections, searchInbox, sectionAsks, countLine, mergeState, narrowWord, isUndoAction, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, readFailedEmpty, PREVIEW, railItems, railPill, refusedLine,
   editLink,
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
@@ -117,10 +117,10 @@ export const prsRefetchMs = (v: PrInboxView | undefined) => v?.reading || Object
 const hovered = (s: unknown) => !!(s as { hovered?: boolean }).hovered;
 const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 
-/** The page's outcome words take the actions a row shows; Undo's two (draft, auto_merge_off) read as their opposite's. */
+/** The page's outcome words: every action a batch runs, Undo's runs included, reads on its row while it runs and after (a-click-draws-in-its-frame). */
 /** How long a queued batch waits for an outcome that is missing from a same-boot read: past the server's 10-minute keep. */
 const QUEUED_KEEP_MS = 11 * 60_000;
-const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks", dequeue: "dequeue", fast_track: "fast_track", retarget: "retarget" };
+const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks", dequeue: "dequeue", fast_track: "fast_track", retarget: "retarget", draft: "draft", auto_merge_off: "auto_merge_off", remove_reviewers: "remove_reviewers", unretarget: "unretarget", unapprove: "unapprove" };
 export function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
   const action = OUTCOME_ACTION[o.action];
   if (!action) return null;
@@ -305,7 +305,9 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
         // of the read (markSeen, sections), would otherwise lack it and settle the batch as unconfirmed.
         await cache.cancelQueries({ queryKey: pageKey });
         cache.setQueryData<PrInboxView>(pageKey, old => old && { ...old, outcomes: { ...old.outcomes, ...queuedOutcomes(r.batch!, action, r.results) } });
-        await cache.invalidateQueries({ queryKey: pageKey });
+        // The page's next read is one that answers once the batch ran, so the rows' final words arrive with the writes,
+        // not a poll later; a failed one leaves the copy stale, and the usual read takes over.
+        readFresh({ settle: true }).then(setView, () => void cache.invalidateQueries({ queryKey: pageKey }));
         return;
       }
       undo?.settle(r.results);
@@ -923,7 +925,8 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
  * in one click through follow.pr-batch (one Undo toast for all). Shown from two such rows; one row has its own button.
  */
 function AskAll({ ctx, section }: { ctx: RowCtx; section: Section }) {
-  const keys = sectionAsks(section).filter(k => ctx.outcomes[k]?.phase !== "running" && !ctx.outcomes[k]);
+  // A row whose last run was an Undo (Review request taken back) can be asked again; any other outcome keeps it out.
+  const keys = sectionAsks(section).filter(k => { const o = ctx.outcomes[k]; return !o || o.phase === "done" && isUndoAction(o.action); });
   if (keys.length < 2) return null;
   return <SmallButton theme={ctx.theme} compact={ctx.compact} title={ctx.compact ? `Add all ${keys.length}` : `Add reviewers to all ${keys.length}`} icon={ctx.compact ? undefined : "UserPlus"} onPress={() => ctx.act("add_reviewers", keys)} />;
 }
@@ -1054,7 +1057,7 @@ function rowWord(ctx: RowCtx, row: Row): { text: string; tone: Tone } {
 /** A failed action's reason, on a full line of its own under the row's line 2 (never clipped at the line's end). */
 export function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const c = ctx.theme.colors; const tr = useText(); const o = ctx.outcomes[row.key]!;
-  const verb = ({ merge: "Merge", approve: "Approve", auto_merge: "Auto-merge", add_reviewers: "Add reviewers", ready: "Ready for review", open: "Open", dequeue: tr("prs.queue.remove"), fast_track: tr("prs.queue.fastTrack") } as Record<Action, string>)[o.action];
+  const verb = ({ merge: "Merge", approve: "Approve", auto_merge: "Auto-merge", add_reviewers: "Add reviewers", ready: "Ready for review", open: "Open", dequeue: tr("prs.queue.remove"), fast_track: tr("prs.queue.fastTrack") } as Partial<Record<Action, string>>)[o.action] ?? outcomeButton({ action: o.action, phase: "running" }).label;
   return <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "flex-start", gap: 5 }}>
     <View style={{ marginTop: 2 }}><Icon name={o.unconfirmed ? "CircleHelp" : "CircleX"} size={12} color={o.unconfirmed ? c.statusWarning : c.statusDanger} /></View>
     {/* Unconfirmed: drawn whole, never cut (its advice ends the line, invariant 489). */}

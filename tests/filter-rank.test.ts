@@ -116,3 +116,10 @@ test("to-archive filter folds under its own key, not Quiet's", () => {
   assert.deepEqual(shownKeys(listEntries({ model, ...archivableBase(["quiet"]) } as unknown as ListEntriesInput)), ["ws:q1", "ws:q2"], "Quiet folded leaves it open");
   assert.deepEqual(shownKeys(listEntries({ model, ...archivableBase(["archivable"]) } as unknown as ListEntriesInput)), [], "its own fold closes it");
 });
+
+test("Quiet filter with every project folded never says Quiet is empty", () => {
+  const model = archivableModel();
+  const entries = listEntries({ model, ...archivableBase(), filter: "quiet" } as unknown as ListEntriesInput);
+  assert.ok(entries.some(e => e.type === "fold"), "Quiet's rows sit under a closed project fold");
+  assert.ok(!entries.some(e => e.type === "label" && e.key === "l:empty"), "no \"Nothing in Quiet right now.\" under its own folds");
+});

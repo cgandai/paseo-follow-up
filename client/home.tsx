@@ -13,12 +13,13 @@ import { ImageAttachmentsRow } from "./image-attach";
 import { dropUnsent, keepUnsent, OVERSEER_ASK_KEY, unsent } from "./unsent-images";
 import { Pressable, Text } from "./text";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { fleetNavigation, setFleetRouter, useRoutedRpc as useRpc, type FleetSources } from "./fleet";
+import { fleetNavigation, ownerRpcFor, setFleetRouter, useRoutedRpc as useRpc, type FleetSources } from "./fleet";
 import { FleetFoot, WithFleet, type FleetView } from "./fleet-view";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { ScrollView } from "./keyboard";
 import { useQuery } from "@tanstack/react-query";
-import { browserStatusRpc, controlRpc, inboxBriefRpc, sendRpc } from "../shared/contracts";
+import { archiveFinishedRpc, browserStatusRpc, controlRpc, inboxBriefRpc, sendRpc } from "../shared/contracts";
+import { archiveResultLine, type ArchiveOutcome } from "../shared/finish";
 import { needsYou, workspaceSnoozed } from "../shared/attention";
 import { briefAsks, briefCardShown, liveBrief, keepAgentBrief } from "../shared/brief";
 import { flagHeadline, FYI_KEYS } from "../shared/headline";
@@ -305,6 +306,17 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       toast.show(!b || ["sent", "sending", "completed"].includes(b.state) ? tr("home.homeBody.sentTo", { workspaceTitle: s.title }) : b.result || tr("home.homeBody.queuedItGoesOutWhenTheMainAgent"), { variant: !b || ["sent", "sending", "completed"].includes(b.state) ? "success" : "info" });
     } catch (e) { toast.error(errorText(e)); } finally { deps.sources.live.refresh(); }
   }, [send, toast, deps.sources.live, tr]);
+  // Archive N (finished workspaces leave): one call per host that owns some of the rows, the toast says what happened.
+  const archiveRpc = useRpc(archiveFinishedRpc);
+  const archiveAll = useCallback(async (rows: readonly Workstream[]) => {
+    const groups = new Map<unknown, string[]>();
+    for (const s of rows) if (s.workspaceId) { const k = ownerRpcFor({ workspaceId: s.workspaceId }) ?? "here"; groups.set(k, [...groups.get(k) ?? [], s.workspaceId]); }
+    const outcomes: ArchiveOutcome[] = [];
+    try {
+      for (const ids of groups.values()) outcomes.push(...(await archiveRpc({ workspaceId: ids[0], workspaceIds: ids } as { workspaceIds: string[] })).outcomes);
+      toast.show(archiveResultLine(outcomes), { variant: outcomes.some(o => o.outcome === "archived") ? "success" : "info" });
+    } catch (e) { toast.error(errorText(e)); } finally { deps.sources.live.refresh(); }
+  }, [archiveRpc, toast, deps.sources.live]);
   // The omnibox's "Ask the Overseer" row: send, then show the conversation it lands in.
   const [asking, setAsking] = useState(false);
   const [pendingAsk, setPendingAsk] = useState<string | null>(null);
@@ -453,7 +465,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const list = <HomeList model={model} theme={theme} dense={compact} touch={compact} selectedKey={shownKey} onSelect={onSelect}
     keys={{ mode: "select", onOpen: openKey, onKeys: () => setKeysOpen(v => !v), scope: homeRef, claimBody: true,
       onExtra: e => { if (homeKey(e, false, !!openPrs) !== "prs" || e.repeat) return false; openPrs!(); return true; } }}
-    results={omnibox.results} activeResult={omnibox.active} onResult={item => void pick(item)} filter={filter} arranged={arranged} view={view} facts={facts} overseer={overseer} asking={asking} menu={rowMenu} onSendNow={sendNow} onChip={onChip}
+    results={omnibox.results} activeResult={omnibox.active} onResult={item => void pick(item)} filter={filter} arranged={arranged} view={view} facts={facts} overseer={overseer} asking={asking} menu={rowMenu} onSendNow={sendNow} onChip={onChip} onArchiveAll={archiveAll}
     // Phones: the host header already says Follow-up, so no "Home" title row; search, sort and settings share one row and
     // the meters move to the end of the list.
     footer={omnibox.results ? undefined : compact

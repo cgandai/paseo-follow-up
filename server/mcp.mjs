@@ -7,7 +7,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { join, delimiter } from "node:path";
 import { homedir } from "node:os";
 // Follow-up's words live in one place; scripts/build.mjs inlines them into mcp-source.ts (the bridge runs as one file).
-import { daemonAuth, daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
+import { daemonAccess, daemonFailure, daemonPasswords, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
 import { TOOL_EXAMPLES, bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
 import { settingsForAgent } from "../shared/settings-agent.mjs";
 import { FEATURE_IDS } from "../shared/features.mjs";
@@ -125,6 +125,8 @@ const actionTools = [
   ["follow_settings", "Read Settings → Following: follow every workspace, the Auto-send default, the active window, and per-workspace exceptions." + read, "follow.agent-act", {}, []],
   ["set_follow_settings", "Change Settings → Following (with its Advanced section): enable_follow_every, enable_auto_sends_default, activeWindowDays (1-60: after this long with its main agent not in use, neither messaged by the developer nor working on its own, a workspace rests and its repairs wait for Send), maxAutoSends (1-10: repairs sent on their own at once), or one workspace's exception { workspaceId, follow, enable_auto_sends } (several: workspaces, a list of them)." + ask, "follow.agent-act", { enable_follow_every: boolean, enable_auto_sends_default: boolean, activeWindowDays: { type: "integer", minimum: 1, maximum: 60 }, maxAutoSends: { type: "integer", minimum: 1, maximum: 10 }, workspace: { type: "object" }, workspaces: { type: "array", items: { type: "object" } }, ...planned }, []],
   ["set_report_destination", "Send Follow-up's reports to a workspace (workspaceId) or GitHub (null). Its dry run shows the current one; reports become private tasks there." + ask, "follow.agent-act", { workspaceId: { type: ["string", "null"] }, ...planned }, []],
+  ["finish_status", "Which workspaces are finished and ready to archive, and why each other one stays. Finished: PRs merged or closed, no agent at work, no open task, question or repair, git clean (.mcp.json aside; commits a merged PR covers count as pushed). Same function as Home's Finished mark and Archive N." + read, "follow.agent-act", { workspaceId: string }, []],
+  ["archive_finished", "Archive the workspaces ready to archive, like Archive N on Home. No agent is messaged; git is re-read first, a .mcp.json that is the only change is restored, and Paseo's archive runs without force (uncommitted changes keep a workspace). workspaceIds: only these (default: all). The dry run lists them." + ask, "follow.agent-act", { workspaceIds: array, ...planned }, []],
   ["project_settings", "Read each project and whether Follow-up follows its new workspaces by default." + read, "follow.agent-act", {}, []],
   ["set_project_tracking", "Follow a project's new workspaces by default, or stop: { projectId, enable_default_tracking }." + ask, "follow.agent-act", { projectId: string, enable_default_tracking: boolean, ...planned }, []],
   ["pr_workflow", "Read Settings → Pull requests → Shipping PRs. workflows: each named bundle (ship auto/graphite/github, mergeMethod, review team = the developer adds reviewers and merges / none = the agent merges its own PRs once checks pass, reviewComments reply/fix/off, reviewFix) and how many repositories use it; rule: the workflow new repositories get (own: under the developer's gh logins; other: the rest); repos: each repository's workflow and workflowFrom (repo = picked, own/other = by the rule), what it ships with, deploy check, canMerge (false: its maintainers merge). refresh=true re-detects." + read, "follow.agent-act", { refresh: boolean }, []],
@@ -254,7 +256,7 @@ const withOverseer = (list, overseer, acting, off = []) => {
   return [...list, ...overseerList(list, off), ...direct];
 };
 const actionNames = new Set(actionTools.map(t => t[0]));
-const readOnlyTools = new Set(["question_settings", "sources_scan", "source_test", "workspace_cards", "find_action", "linear_queue", "compass", "compass_find", "why_suggested", "brief_settings", "brief_plan", "brief_chat_search", "brief_sources", "dispatch_sources", "dispatch_records", "dispatch_actions", "dispatch_settings", "catch_up_deck", "daily_brief", "daily_message", "context_requests", "queue_list", "workspace_status", "workspace_now", "list_prs", "inbox_list", "workstreams", "agent_digest", "route_candidates", "workspace_about", "link_items", "agent_settings", "display_settings", "follow_settings", "project_settings", "pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_stats", "pr_stats_settings", "triage_issues", "reviewer_settings", "reviewer_suggestions", "onboarding_status", "onboarding_checks", "priorities", "rank_status", "usage", "overseer_status", "assistant_host", "settings_hosts", "inbox_brief", "pr_controls", "browser_status", "send_to_paseo_status", "recommended_plugins", "trust_bypass_status", "release_notes", "updates_status", "usage_stats", "activity", "agent_tree", "telegram_status", "slack_status"]);
+const readOnlyTools = new Set(["finish_status", "question_settings", "sources_scan", "source_test", "workspace_cards", "find_action", "linear_queue", "compass", "compass_find", "why_suggested", "brief_settings", "brief_plan", "brief_chat_search", "brief_sources", "dispatch_sources", "dispatch_records", "dispatch_actions", "dispatch_settings", "catch_up_deck", "daily_brief", "daily_message", "context_requests", "queue_list", "workspace_status", "workspace_now", "list_prs", "inbox_list", "workstreams", "agent_digest", "route_candidates", "workspace_about", "link_items", "agent_settings", "display_settings", "follow_settings", "project_settings", "pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_stats", "pr_stats_settings", "triage_issues", "reviewer_settings", "reviewer_suggestions", "onboarding_status", "onboarding_checks", "priorities", "rank_status", "usage", "overseer_status", "assistant_host", "settings_hosts", "inbox_brief", "pr_controls", "browser_status", "send_to_paseo_status", "recommended_plugins", "trust_bypass_status", "release_notes", "updates_status", "usage_stats", "activity", "agent_tree", "telegram_status", "slack_status"]);
 const destructiveTools = new Set(["merge"]);
 
 // The action lookup (agent-tools-by-role): the long tail of actions stays reachable without listing ~100 schemas in
@@ -622,14 +624,12 @@ async function call(method, input) {
   const { DaemonClient, WebSocket } = await loadClient();
   const home = process.env.PASEO_HOME ?? join(homedir(), ".paseo");
   const config = JSON.parse(await readFile(join(home, "config.json"), "utf8"));
-  let password = process.env.PASEO_PASSWORD;
-  if (!password && process.env.PASEO_PASSWORD_FILE) password = (await readFile(process.env.PASEO_PASSWORD_FILE, "utf8")).trim();
-  const fallback = !password && home === join(homedir(), ".paseo") ? await readFile(join(homedir(), "paseo-hub/secrets/daemon-password"), "utf8").then(s => s.trim()).catch(() => undefined) : undefined;
   const url = daemonUrl(config, process.env.PASEO_DAEMON_URL);
-  const client = new DaemonClient({ url, clientId: "follow-up-mcp", clientType: "cli", reconnect: { enabled: false }, connectTimeoutMs: 10000, suppressSendErrors: true, ...(WebSocket ? { webSocketFactory: daemonSocketFactory(WebSocket, homedir()) } : {}), ...daemonAuth(home, url, password, fallback) });
+  const access = daemonAccess(WebSocket, home, url, () => daemonPasswords(home));
+  const client = new DaemonClient({ url, clientId: "follow-up-mcp", clientType: "cli", reconnect: { enabled: false }, connectTimeoutMs: 10000, suppressSendErrors: true, ...access });
   try {
     try { await client.connect(); }
-    catch (error) { throw new Error(daemonFailure(url, error)); }
+    catch (error) { throw new Error(daemonFailure(access.url ?? url, error)); }
     let last;
     for (const id of runtime.pluginIds ?? ["follow-up"]) {
       try { return await client.invokePluginRpc(id, method, { ...input, agentId }); }

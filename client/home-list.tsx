@@ -14,6 +14,7 @@ import { firstDrawRows } from "../shared/first-paint";
 import {type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, boxesWithin, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, holdReserve, morePx, type RowParts, titleFloorCss, titleMaxCss, wordMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, holdsCss, metaChips, railChips, railHolds, railKeeps, runningMark, type RailChip, IMPORTANT_STAR} from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow } from "./home-chrome";
+import { ArchiveAllHeader } from "./archive-all";
 import { PriorityLine } from "./priority-line";
 import { QuotaHintLine } from "./quota-hint";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
@@ -127,6 +128,8 @@ export type HomeListProps = {
   selectedBg?: string;
   /** Needs-you rows' one-click chips (client/row-chips.tsx useRowChipActions). Absent: no chip line. */
   onChip?: (s: ChipRow, chip: RowChip) => void;
+  /** Ready to archive's Archive N (client/archive-all.tsx): archives these rows after its one confirm. Absent: no button. */
+  onArchiveAll?: (rows: readonly Workstream[]) => Promise<void>;
 };
 
 const noMenu: OpenRowMenu = () => undefined;
@@ -134,7 +137,7 @@ const noMenu: OpenRowMenu = () => undefined;
 /** Where a phone row's text starts: its 14 padding, the 18 glyph, the 10 gap. Older's explainer lines up with it. */
 export const TOUCH_ROW_TEXT = 14 + 18 + 10;
 
-export function HomeList({ model, theme, dense = false, touch, selectedKey, onSelect, renderExpanded, header, footer, endRoom = 8, top, afterNeeds, raised, suggested, emptyAction, results, hits = null, activeResult = 0, onResult, filter = null, arranged = null, view = DEFAULT_HOME_VIEW, facts, overseer = null, stackOverseer = false, asking = false, menu, onSendNow, keys, selectedBg, overseerInResults = false, overseerActive = false, activeBg, onChip }: HomeListProps) {
+export function HomeList({ model, theme, dense = false, touch, selectedKey, onSelect, renderExpanded, header, footer, endRoom = 8, top, afterNeeds, raised, suggested, emptyAction, results, hits = null, activeResult = 0, onResult, filter = null, arranged = null, view = DEFAULT_HOME_VIEW, facts, overseer = null, stackOverseer = false, asking = false, menu, onSendNow, keys, selectedBg, overseerInResults = false, overseerActive = false, activeBg, onChip, onArchiveAll }: HomeListProps) {
   const tr = useText();
   const c = theme.colors;
   const onOpen = useRowOpen(keys?.onOpen);
@@ -219,6 +222,8 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
         {selectedKey === OVERSEER_KEY && <CurrentMark c={c} store={here.store} inset={touch ? 8 : 4} />}</View> : null;
       case "header": {
         const head = <GroupHeader theme={theme} title={item.title} count={item.holds ? null : item.count} open={item.open} tone={item.group === "needs" && item.count ? c.statusWarning : undefined} dense={dense} touch={touch} folds={!!item.fold || item.group === "older" || item.group === "quiet"} onPress={() => toggle(item.fold ?? item.group)} />;
+        // Finished workspaces leave: Ready to archive's header carries Archive N with its one confirm.
+        if (item.key === "h:archivable" && onArchiveAll && item.rows?.length) return <ArchiveAllHeader head={head} rows={item.rows} theme={theme} touch={touch} dense={dense} onArchiveAll={onArchiveAll} />;
         const news = item.group === "updates" && onChip ? readAllChips(item.rows ?? []) : [];
         if (news.length < 2) return head;
         // invariant 281: one Read all clears the day's news (each row's own Read, held and undoable).
@@ -267,7 +272,7 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
         </View>;
       }
     }
-  }, [here.store, theme, c, dense, touch, selectedKey, onSelect, renderExpanded, toggle, toggleProject, activeResult, onResult, pickResult, model, overseer?.state, overseer?.line, overseer?.dot, overseer?.ranges, stackOverseer, asking, afterNeeds, raised, suggested, emptyAction, onMenu, menuKey, onSendNow, selectedBg, onOpen, view, facts, overseerActive, activeBg, onChip]);
+  }, [here.store, theme, c, dense, touch, selectedKey, onSelect, renderExpanded, toggle, toggleProject, activeResult, onResult, pickResult, model, overseer?.state, overseer?.line, overseer?.dot, overseer?.ranges, stackOverseer, asking, afterNeeds, raised, suggested, emptyAction, onMenu, menuKey, onSendNow, selectedBg, onOpen, view, facts, overseerActive, activeBg, onChip, onArchiveAll]);
 
   // The keyboard walk: the rows as drawn, the Overseer first (they're rows too). A search walks its
   // results through the omnibox instead.
