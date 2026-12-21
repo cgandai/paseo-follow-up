@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { ChunkCutter, floatToPcm16, SAMPLE_RATE } from "./dictation-audio";
 import { engineRecording, type EngineRecording } from "../shared/dictation";
 import type { EngineLink } from "./dictation-engine";
-import { OggError, OggOpusDemuxer } from "./ogg-demux";
+import { OggError, OggOpusDemuxer, type OpusHead } from "./ogg-demux";
+import { WebmError, WebmOpusDemuxer } from "./webm-demux";
 
 /**
  * Telegram voice notes to text (docs/channels.md#voice-notes), through the same engine as Follow-up's dictation boxes:
@@ -100,25 +101,37 @@ async function defaultDecoder(channels: number): Promise<OpusDecoder> {
 
 /** The engine ops a voice note uses: one recording, its parts, then its text. */
 export type Transcriber = {
-  start(): Promise<string>;
+  /** `id`: the recording's id, made by the caller up front so it can cancel a start that never answered. */
+  start(id?: string): Promise<string>;
   chunk(id: string, seq: number, pcm: Uint8Array): Promise<void>;
   finish(id: string, total: number): Promise<void>;
   result(id: string): Promise<EngineRecording | null>;
   cancel(id: string): Promise<void>;
 };
 
-/** The paseo-dictation engine socket as a Transcriber (the contract is that plugin's docs/socket.md). */
-export function engineTranscriber(link: EngineLink, source = "follow-up-telegram"): Transcriber {
+/**
+ * The paseo-dictation engine socket as a Transcriber (the contract is that plugin's docs/socket.md). With `signal` (a
+ * Slack clip's deadline), every request is dropped from the link when it aborts, and each cancel is dropped after
+ * `cancelMs`, so a silent engine keeps nothing pending. Without it (Telegram), requests wait as long as the engine takes.
+ */
+export function engineTranscriber(link: EngineLink, source = "follow-up-telegram", o: { signal?: AbortSignal; cancelMs?: number } = {}): Transcriber {
+  const { signal } = o;
   return {
-    async start() {
-      const recording = engineRecording(await link.call("start", { recording: randomUUID(), source }));
+    async start(id = randomUUID()) {
+      const recording = engineRecording(await link.call("start", { recording: id, source }, undefined, signal));
       if (!recording) throw new Error("The dictation engine didn't start a recording.");
       return recording.id;
     },
-    async chunk(id, seq, pcm) { await link.call("chunk", { recording: id, seq, pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64") }); },
-    async finish(id, total) { await link.call("finish", { recording: id, total }); },
-    async result(id) { return engineRecording(await link.call("get", { recording: id })); },
-    async cancel(id) { await link.call("cancel", { recording: id }).catch(() => undefined); },
+    async chunk(id, seq, pcm) { await link.call("chunk", { recording: id, seq, pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64") }, undefined, signal); },
+    async finish(id, total) { await link.call("finish", { recording: id, total }, undefined, signal); },
+    async result(id) { return engineRecording(await link.call("get", { recording: id }, undefined, signal)); },
+    async cancel(id) {
+      if (!signal) { await link.call("cancel", { recording: id }).catch(() => undefined); return; }
+      const bound = new AbortController();
+      const timer = setTimeout(() => bound.abort(), o.cancelMs ?? 5_000);
+      (timer as { unref?: () => void }).unref?.();
+      try { await link.call("cancel", { recording: id }, undefined, bound.signal).catch(() => undefined); } finally { clearTimeout(timer); }
+    },
   };
 }
 
@@ -128,13 +141,13 @@ export type VoiceResult = { text: string; seconds: number; parts: number };
  * Transcribe one OGG/Opus note from its byte stream. Parts go to the engine while the note is still downloading and
  * decoding; the text comes back when the engine has every part.
  */
-export async function transcribeVoice(bytes: AsyncIterable<Uint8Array>, deps: { pool: DecoderPool; engine: Transcriber; sleep?: (ms: number) => Promise<void>; onProgress?: (seconds: number) => void }): Promise<VoiceResult> {
+export async function transcribeVoice(bytes: AsyncIterable<Uint8Array>, deps: { pool: DecoderPool; engine: Transcriber; sleep?: (ms: number) => Promise<void>; onProgress?: (seconds: number) => void; format?: "ogg" | "webm"; maxBytes?: number }): Promise<VoiceResult> {
   const sleep = deps.sleep ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)));
   return deps.pool.run(async decoderFor => {
     const id = await deps.engine.start();
     let seq = 0, samples = 0, received = 0;
     const cutter = new ChunkCutter();
-    const demuxer = new OggOpusDemuxer();
+    const demuxer: { push(b: Uint8Array): Iterable<Uint8Array>; end(): void; head: OpusHead | null } = deps.format === "webm" ? new WebmOpusDemuxer() : new OggOpusDemuxer();
     let decoder: OpusDecoder | null = null;
     let skip = 0; // the pre-skip, in 16 kHz samples, still to drop
     const batch = new Float32Array(SAMPLE_RATE / 2);
@@ -143,11 +156,11 @@ export async function transcribeVoice(bytes: AsyncIterable<Uint8Array>, deps: { 
       const pcm = floatToPcm16(part);
       await deps.engine.chunk(id, seq++, new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength));
     };
-    const unreadable = (error: unknown) => new UnreadableVoice(error instanceof OggError ? error.message : `not an OGG/Opus file: ${String((error as Error)?.message ?? error).slice(0, 80)}`);
+    const unreadable = (error: unknown) => new UnreadableVoice(error instanceof OggError || error instanceof WebmError ? error.message : `not ${deps.format === "webm" ? "a WebM" : "an OGG"}/Opus file: ${String((error as Error)?.message ?? error).slice(0, 80)}`);
     try {
       for await (const piece of bytes) {
         received += piece.byteLength;
-        if (received > VOICE_MAX_BYTES) throw new UnreadableVoice("longer than Telegram lets a bot download");
+        if (received > (deps.maxBytes ?? VOICE_MAX_BYTES)) throw new UnreadableVoice(deps.maxBytes ? "larger than the line takes" : "longer than Telegram lets a bot download");
         let packets: Uint8Array[];
         try { packets = [...demuxer.push(piece)]; } catch (error) { throw unreadable(error); }
         for (const packet of packets) {
@@ -184,13 +197,18 @@ export async function transcribeVoice(bytes: AsyncIterable<Uint8Array>, deps: { 
       await deps.engine.cancel(id);
       throw error;
     }
-    for (let i = 0; ; i++) {
-      const recording = await deps.engine.result(id);
-      if (recording?.state === "done") return { text: recording.text.trim(), seconds: Math.round(samples / SAMPLE_RATE), parts: seq };
-      if (!recording || recording.state === "failed" || recording.state === "cancelled") throw new Error(`The dictation engine couldn't transcribe it${recording?.error ? `: ${recording.error}` : ""}.`);
-      await sleep(RESULT_POLL_MS[Math.min(i, RESULT_POLL_MS.length - 1)]);
-    }
+    return engineText(deps.engine, id, samples, seq, sleep);
   });
+}
+
+/** The engine's text for a finished recording, polled until it's done. */
+export async function engineText(engine: Transcriber, id: string, samples: number, parts: number, sleep: (ms: number) => Promise<void>): Promise<VoiceResult> {
+  for (let i = 0; ; i++) {
+    const recording = await engine.result(id);
+    if (recording?.state === "done") return { text: recording.text.trim(), seconds: Math.round(samples / SAMPLE_RATE), parts };
+    if (!recording || recording.state === "failed" || recording.state === "cancelled") throw new Error(`The dictation engine couldn't transcribe it${recording?.error ? `: ${recording.error}` : ""}.`);
+    await sleep(RESULT_POLL_MS[Math.min(i, RESULT_POLL_MS.length - 1)]);
+  }
 }
 
 function mix(channels: Float32Array[], n: number): Float32Array {

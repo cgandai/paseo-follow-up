@@ -24,7 +24,8 @@ export const SLACK_BOT_TOKEN = "SLACK_BOT_TOKEN";
  * receive the DMs the developer sends the app. No channel, user, file or search scope: the app reads nothing but the
  * DMs sent to it.
  */
-export const BOT_SCOPES = ["chat:write", "im:history"] as const;
+/** chat:write (answers), im:history (the DMs sent to it), files:read (only to fetch the developer's voice clips). */
+export const BOT_SCOPES = ["chat:write", "im:history", "files:read"] as const;
 /** The one event the app subscribes to: a message in a DM with it. */
 export const BOT_EVENTS = ["message.im"] as const;
 /** The app-level token's one scope: open the Socket Mode connection. */

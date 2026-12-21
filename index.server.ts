@@ -2150,7 +2150,18 @@ export default function contribute(server: PluginServerContext) {
   const slackChannel = (): Promise<import("./server/slack").SlackChannel> => slackMade ??= import("./server/slack").then(({ SlackChannel }) => slackKept = new SlackChannel({
     directory: join(directory, "slack"), secretsDirectory: join(paseoHome, "secrets"), log: telegramLog,
     onMessage: async m => (await slackInbound()).message(m), onPress: async p => (await slackInbound()).press(p),
+    ffmpeg: () => slackFfmpegReady(),
   }));
+  // Voice clips (docs/channels.md#slack-voice): ffmpeg for AAC, checked on first need and kept; a decoder pool of the line's own.
+  let slackFfmpegMade: Promise<import("./server/slack-voice").Ffmpeg> | null = null;
+  const slackFfmpeg = () => slackFfmpegMade ??= import("./server/slack-voice").then(({ ffmpegRunner }) => ffmpegRunner({ bin: process.env.FOLLOW_UP_FFMPEG_BIN || "ffmpeg" }));
+  // What a status reply says about ffmpeg: never waits on the check (null until it settles; Settings asks again).
+  let slackFfmpegKnown: boolean | null = null, slackFfmpegAsked = false;
+  const slackFfmpegReady = (): boolean | null => {
+    if (!slackFfmpegAsked) { slackFfmpegAsked = true; void slackFfmpeg().then(f => f.available()).then(ok => { slackFfmpegKnown = ok; }, () => { slackFfmpegKnown = false; }); }
+    return slackFfmpegKnown;
+  };
+  let slackVoicePool: import("./server/telegram-voice").DecoderPool | null = null;
   /** The line, already built (behind its switch): what the line's own parts use, never a way to build it. */
   const slackBuilt = () => { if (!slackKept) throw new Error("The Slack line isn't on."); return slackKept; };
   // The developer's DMs (docs/channels.md#slack-conversation): collected, delivered once through the message queue,
@@ -2168,8 +2179,14 @@ export default function contribute(server: PluginServerContext) {
       directory: join(directory, "slack"), log: telegramLog,
       app: () => line.appKey(),
       member: async () => (await line.developer())?.user ?? null,
-      withApi: fn => line.withApi(fn),
+      withApi: (fn, member) => line.withApi(fn, member),
       filter: text => line.outgoing(text),
+      // Only the developer's clips reach here (the one-user rule runs in SlackChannel.handle, before onMessage).
+      transcribe: async (clip, signal) => {
+        const [{ abortableEngine, transcribeClip, CLIP_MAX_BYTES }, voice] = await Promise.all([import("./server/slack-voice"), import("./server/telegram-voice")]);
+        const pool = slackVoicePool ??= new voice.DecoderPool();
+        return transcribeClip(line.download(clip, CLIP_MAX_BYTES, signal), { pool, engine: abortableEngine(voice.engineTranscriber(engineLink, "follow-up-slack", { signal }), signal), ffmpeg: await slackFfmpeg(), directory: join(directory, "slack") });
+      },
       deliver: async (target, text, key) => {
         let agentId: string;
         if (target.kind === "agent") agentId = target.agentId;
@@ -4646,7 +4663,7 @@ export default function contribute(server: PluginServerContext) {
     if (secretTimer) clearInterval(secretTimer);
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
-    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); inboundKept?.stop(); relayKept?.stop(); void telegram.stop(); void slackKept?.stop(); slackInboundKept?.stop(); slackRelayKept?.stop(); voicePoolKept?.close(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
+    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); inboundKept?.stop(); relayKept?.stop(); void telegram.stop(); void slackKept?.stop(); slackInboundKept?.stop(); slackRelayKept?.stop(); slackVoicePool?.close(); voicePoolKept?.close(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.

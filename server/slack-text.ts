@@ -11,7 +11,11 @@ const quote = (t: string) => t.split("\n").map(l => `>${l}`).join("\n");
 
 export const slackText = {
   /** A message with only a file or a clip: what reaches Follow-up on Slack for now. */
-  textOnly: "Only text reaches your Assistant from Slack for now. Voice clips need the app's files:read scope, which comes in a later version; type it, or send it on Telegram.",
+  textOnly: "Only text and voice clips reach your Assistant from Slack: type it, or record it as a clip.",
+  clipUnreadable: (why: string) => `Couldn't read that clip (${esc(why)}). Send it again, or type it.`,
+  clipNeedsFfmpeg: "Couldn't transcribe that clip: AAC clips need ffmpeg on the host. Type it, or ask for ffmpeg to be installed there.",
+  clipNeedsScope: "Couldn't fetch that clip: voice needs the app's files:read scope. Add it under OAuth & Permissions in your Slack app, reinstall it, then send the clip again.",
+  clipFailed: (why: string) => `Couldn't transcribe that clip: ${esc(why.slice(0, 160))}`,
   /** A question asked on Slack, answered by the agent it went to (a-request-ends-where-it-started). */
   relayAnswer: (name: string, answer: string) => `*${esc(name)}* answered:\n\n${esc(answer)}`,
   relayInChat: (name: string) => `${esc(name)} answered in its own chat, and I couldn't read it from here. Open it in Paseo to see the answer.`,
