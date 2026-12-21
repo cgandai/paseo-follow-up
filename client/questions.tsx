@@ -178,7 +178,7 @@ export function QuestionBody(props: Parameters<typeof QuestionBodyBody>[0]) {
   return <LinkWorkspaceProvider workspaceId={props.workspace.id}><QuestionBodyBody {...props} /></LinkWorkspaceProvider>;
 }
 function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Date.now(), dense = false, bodyMaxHeight, openAgent, onAnswered, onDetails, onClose, inline = false, onSendReady, dictate = true, moreContext = true, dismissAt = inline ? "host" : "top", afterAsk, split = false, footSticky = false, footExtra, titled = true }: {
-  /** The host draws the question's title above it (every host but the card docked under a shown card): the body then leaves out a question that only says its title again (invariant 1154). */
+  /** The host draws the question's title above it (every host but the card docked under a shown card): the body then leaves out a question that only says its title again (invariant 1160). */
   titled?: boolean;
   /**
    * The new view's wide reader (client/view-r.tsx, invariant 223): two columns. The question, its context and More context on the left (they scroll
@@ -437,7 +437,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   const askText = (words: string, top: boolean) => {
     /* Inline: the block's header carries the title, so the question reads as body text under it. */
     const question = <RichText selectable style={[inline ? text(c, compact).body : [t.body, { fontSize: dense ? 13 : 15, lineHeight: dense ? 19 : 22 }], { flex: 1, minWidth: 0 }]}>{words}</RichText>;
-    // Nothing left to say under the title (invariant 1154): only the x, where it stands at the top.
+    // Nothing left to say under the title (invariant 1160): only the x, where it stands at the top.
     if (!words.trim()) return top && dismissX && dismissAt === "top" ? <View style={{ alignItems: "flex-end" }}>{dismissX}</View> : null;
     return top && dismissX && dismissAt === "top" ? <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>{question}<View style={{ marginTop: -2, marginRight: -5 }}>{dismissX}</View></View> : question;
   };
@@ -448,7 +448,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   const asked = paper ? (paper.rest ? askText(paper.rest, false) : null) : askText(shown.text, true);
   const askedMeta = compact && !dense && !inline;
   const body = <View style={{ gap: dense ? 10 : 14 }}>
-    {/* Nothing under the title (invariant 1154): no empty row, so the context starts where the question would. */}
+    {/* Nothing under the title (invariant 1160): no empty row, so the context starts where the question would. */}
     {(asked || askedMeta || state) && <View style={{ gap: 6 }}>
       {asked}
       {/* Phones: who asked and when is meta under the question, not a footnote after the buttons. */}

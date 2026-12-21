@@ -331,7 +331,7 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "a-question-never-repeats-its-title",
-    why: "2026-12-21 (invariant 1154): a short needs_you decision's title is its question, so every card drew the same words twice, the title and then the body. The body leaves out a question that only says its title again; a question with more to say keeps every word.",
+    why: "2026-12-21 (invariant 1160): a short needs_you decision's title is its question, so every card drew the same words twice, the title and then the body. The body leaves out a question that only says its title again; a question with more to say keeps every word.",
     check(w) {
       for (const q of w.questions) {
         const body = questionText(q.question, q.links ?? [], q.title).text;

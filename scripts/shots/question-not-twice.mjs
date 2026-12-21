@@ -1,4 +1,4 @@
-// --only question-not-twice (invariant 1154, a-question-never-repeats-its-title): an agent ends its turn with a
+// --only question-not-twice (invariant 1160, a-question-never-repeats-its-title): an agent ends its turn with a
 // needs_you decision whose question is short, so the question is also its title. Before the fix the card drew the
 // question twice (the title, then the same words as its body); after it, the title then the context. Home's detail
 // pane at 1440, light. Writes question-not-twice.json (the box from the title to the context). All data fictional.

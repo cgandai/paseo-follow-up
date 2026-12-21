@@ -799,7 +799,7 @@ const sameWords = (a: string, b: string): boolean => {
  * becomes `[label](url)`; links the text doesn't carry stay below it.
  */
 export function questionText<L extends { url?: string | null; label?: string | null }>(question: string, links: readonly L[], title: string | null = null): { text: string; below: L[] } {
-  // a-question-never-repeats-its-title (invariant 1154): a question that only says its title again (a short needs_you
+  // a-question-never-repeats-its-title (invariant 1160): a question that only says its title again (a short needs_you
   // decision, whose title is its question) has no body under the title that heads it.
   let text = title !== null && sameWords(question, title) ? "" : question;
   const below: L[] = [];

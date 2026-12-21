@@ -407,7 +407,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   `needs-you-chips-read-before-you-pick`): one line under a Needs-you row answers its headline ask. A question's
   lettered options (the recommended one with a stronger disc and border and the card's thumb glyph, never coloured), then **Read**,
   which always ends the line; an action card's Done; Sign off on a finished, merged or closed row; Open #N on a review
-  row; Send on a send that waits on you (invariant 317), held 6 s with Undo like a pick. Read opens the question card itself (`QuestionBody`: the whole text, unless it only says its title again (invariant 1154), context, links, task line, every option with
+  row; Send on a send that waits on you (invariant 317), held 6 s with Undo like a pick. Read opens the question card itself (`QuestionBody`: the whole text, unless it only says its title again (invariant 1160), context, links, task line, every option with
   its consequence, Something else, Add note, Send), never a copy: on desktop Home in the row's peek (`PeekHost`, the same
   one an agent row's turn uses; a question row peeks its question after a 350 ms rest or on focus, and Read pins it), on
   a phone and in the sidebar view as a sheet. One peek at a time, Esc closes it and focus goes back to the row. The card

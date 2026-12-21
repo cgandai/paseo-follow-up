@@ -1,4 +1,4 @@
-1154. **A question never repeats its title** (`a-question-never-repeats-its-title`). A question whose text only says its
+1160. **A question never repeats its title** (`a-question-never-repeats-its-title`). A question whose text only says its
    title again (a short `needs_you` decision, whose title is made from its question) draws those words once: the title.
    Its body leaves them out, and its context, links and options follow. The rule lives in `questionText` (shared/questions.ts),
    the body text every card draws through `QuestionBody`: Home, the workspace view, the panel, the chat card and the
