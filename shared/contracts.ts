@@ -1,3 +1,4 @@
+import { archiveOutcomeSchema } from "./finish";
 import { activityPageSchema, JOB_IDS } from "./activity-page";
 import { PERIODS as USAGE_PERIODS, usageStatsSchema } from "./usage-stats";
 import { githubUsageSchema } from "./github-usage";
@@ -645,7 +646,8 @@ export const installRecommendedRpc = defineRpc({ name: "follow.install-recommend
 const prKeyInput = prKeySchema("Use owner/repo#number keys from pr_inbox.").max(300);
 const batchKindSchema = lazySchema(() => z.enum(BATCH_ACTIONS));
 const refusalSchema = lazySchema(() => z.object({ key: z.string(), why: z.string() }));
-export const prInboxRpc = defineRpc({ name: "follow.pr-inbox", input: lazySchema(() => z.object({ fresh: z.boolean().optional(), wait: z.boolean().optional() })), output: prInboxViewSchema });
+/** `settle`: answer once this host's queued page batches ran (capped), so a row's final words come with its write. */
+export const prInboxRpc = defineRpc({ name: "follow.pr-inbox", input: lazySchema(() => z.object({ fresh: z.boolean().optional(), wait: z.boolean().optional(), settle: z.boolean().optional() })), output: prInboxViewSchema });
 export const prInboxBadgeRpc = defineRpc({ name: "follow.pr-inbox-badge", input: lazySchema(() => z.object({})), output: prInboxViewSchema });
 // The pane's read (invariant 329): the description and the first page of review threads; `after` reads only the next
 // page of threads (body and images empty). A reply, resolve or unresolve acts on one thread a read returned (invariant
@@ -955,3 +957,11 @@ export const issueDecidePlanRpc = defineRpc({ name: "follow.issue-decide-plan", 
   repo: z.string().min(3).max(200), number: z.number().int().positive(), decision: decisionSchema,
   duplicateOf: z.number().int().positive().optional(), workspaceId: z.string().max(200).optional(), undo: z.boolean().optional(),
 })), output: lazySchema(() => z.object({ repo: z.string(), number: z.number(), title: z.string(), decision: decisionSchema, does: z.string().nullable(), refused: z.string().nullable() })) });
+
+// Finished workspaces leave (shared/finish.ts, docs/workspaces.md#finished-workspaces): each followed workspace's
+// finish state as Home reads it, and Archive N (the agent tool archive_finished runs the same handler, planned).
+const finishRowSchema = lazySchema(() => z.object({ workspaceId: idSchema, title: z.string(), finished: z.boolean(), done: z.boolean(), readyToArchive: z.boolean(), line: z.string() }));
+export const finishStatusRpc = defineRpc({ name: "follow.finish-status", input: lazySchema(() => z.object({ workspaceId: idSchema.optional() })),
+  output: lazySchema(() => z.object({ toArchive: z.number().int().nonnegative(), confirm: z.string(), workspaces: z.array(finishRowSchema) })) });
+export const archiveFinishedRpc = defineRpc({ name: "follow.archive-finished", input: lazySchema(() => z.object({ workspaceIds: z.array(idSchema).max(SCALE.workspaces).optional() })),
+  output: lazySchema(() => z.object({ outcomes: z.array(archiveOutcomeSchema), line: z.string() })) });

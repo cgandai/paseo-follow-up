@@ -190,7 +190,8 @@ function drawEntries({ model, closed, openProjects, pages, results, hits, filter
     const rows = source.flatMap(g => g.items).filter(s => s.readyToArchive);
     // Its own fold key: drawn as Quiet's header, it once folded Quiet for good (#727).
     const open = !!hits || !closed.has(ARCHIVABLE_FOLD);
-    if (!touch) out.push({ type: "header", key: "h:archivable", group: "quiet", fold: ARCHIVABLE_FOLD, title: "Ready to archive", count: rows.length, open });
+    // Its header carries Archive N on every screen (finished workspaces leave): a phone draws it too, open.
+    out.push({ type: "header", key: "h:archivable", group: "quiet", fold: ARCHIVABLE_FOLD, title: "Ready to archive", count: rows.length, open: open || touch, rows });
     if (open || touch) for (const s of rows) out.push({ type: "row", key: s.key, s, hit: hitOf(s) });
     else folded(rows);
     if (hits && !out.some(e => e.type === "row")) out.push({ type: "label", key: "l:none", text: "No workspace matches." });
@@ -266,7 +267,7 @@ function drawEntries({ model, closed, openProjects, pages, results, hits, filter
   // Nothing followed yet says so and how to start, instead of a blank list under the pinned rows (a first run lands here).
   if (hits && !out.some(e => e.type === "row")) out.push({ type: "label", key: "l:none", text: "No workspace matches." });
   // Only when the list has nothing at all: raised issues (Needs you's own rows) are something.
-  else if (filter && !hits && !out.some(e => e.type === "row" || e.type === "raised" || e.type === "suggested")) out.push({ type: "label", key: "l:empty", text: `Nothing in ${GROUP_TITLE[filter]} right now.` });
+  else if (filter && !hits && !out.some(e => e.type === "row" || e.type === "fold" || e.type === "raised" || e.type === "suggested")) out.push({ type: "label", key: "l:empty", text: `Nothing in ${GROUP_TITLE[filter]} right now.` });
   else if (!filter && !hits && (arrange ? !arrange.sections.length && !arrange.pinned?.length : model.groups.every(g => !g.items.length)) && !raised) out.push(arrange?.hidden ? { type: "label", key: "l:filtered", text: "No workspace matches these filters." } : { type: "empty", key: "l:nothing" });
   return out;
 }

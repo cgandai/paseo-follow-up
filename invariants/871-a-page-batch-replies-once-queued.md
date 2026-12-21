@@ -16,7 +16,13 @@
    never clearing it. A same-boot read without the batch (a refresh from before it) waits, up to `QUEUED_KEEP_MS`.
    A PR a later batch took over settles as uncertain, with no Undo for it, and an earlier batch never writes over the
    later one's outcome (`PrInbox.claims`). An agent's `pr_batch`
-   passes no `ack` and still gets the answers. 2026-12-15 (the Assistant cards renders, machine load ~30): Add reviewers
+   passes no `ack` and still gets the answers. The plan reads the saved copy, never a fresh GitHub search, whenever
+   one is whole (`PrInbox.actingCopy`; the row's facts are what the developer clicked on, and the write itself checks
+   GitHub), and the page's read right after the reply passes `settle: true`, which answers once the queue it joined
+   has run (capped at `SETTLE_MAX_MS`), so the row's final words come with that read, not the next poll. Every action a
+   page batch runs, Undo's take-backs included, has its running and done words (`a-click-draws-in-its-frame`,
+   2026-12-21 click-timing audit: select 2 → Auto-merge waited on a search before it queued, and a row's final words
+   waited on the 1.5 s poll; `tests/pr-batch-saved-copy.test.ts`). 2026-12-15 (the Assistant cards renders, machine load ~30): Add reviewers
    to all 8 at ~3.5 s per PR ran past the plugin RPC timeout; every row read "Not requested: Plugin RPC timed out"
    while the worker asked them all. Guarded by `tests/pr-batch-ack.test.ts` (the reply before GitHub answers, the
    outcomes and the Undo they give, an agent's wait, a later batch, the stop, the expiry, the seeded read, the skip, a held write past the stop, a restart, a stale read, the takeover, an earlier batch's outcome in an older read, and every client call passing `ack`; `tests/pr-batch-ack-row.test.ts` draws the row after a held write and a restart: unconfirmed, with Check; `tests/pr-batch-ack-page.test.ts` renders the whole page with stubbed `follow.pr-batch` and `follow.pr-inbox` and drives its own settle: a restart's read keeps the row unconfirmed with Check, never cleared, no Retry; a same-boot read without the batch waits; an earlier batch's outcome takes nothing over).
