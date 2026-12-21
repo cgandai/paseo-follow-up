@@ -19,7 +19,7 @@ import { DATA_ACCESS_URL } from "../shared/github-setup";
 import { ScrollView } from "./keyboard";
 import { QUESTION_MODES, QUESTION_MODE_RULES, questionPreferences, type QuestionMode } from "../shared/questions";
 import { SECRET_LIFETIMES, secretLifetimeOf, type SecretLifetime } from "../shared/secret-requests";
-const STILL_NEEDED_KEYS = { "7d": "settings.questions.stillNeeded7d", "14d": "settings.questions.stillNeeded14d", "30d": "settings.questions.stillNeeded30d", "60d": "settings.questions.stillNeeded60d" } as const;
+const STILL_NEEDED_KEYS = { "7d": "settings.questions.stillNeeded7d", "14d": "settings.questions.stillNeeded14d", "30d": "settings.questions.stillNeeded30d", "60d": "settings.questions.stillNeeded60d", never: "settings.questions.stillNeededNever" } as const;
 const SECRET_LIFETIME_KEYS = { "1d": "settings.questions.secretLifetime1d", "7d": "settings.questions.secretLifetime7d", "30d": "settings.questions.secretLifetime30d", archive: "settings.questions.secretLifetimeArchive" } as const;
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { followSettingsRpc, projectSettingsRpc, reportDestinationRpc, setFollowSettingsRpc, setProjectTrackingRpc, setReportDestinationRpc } from "../shared/contracts";
@@ -84,7 +84,7 @@ function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
       {/* one-row-for-old-tasks (shared/still-needed.ts): when an untouched task joins Needs you's Still needed? row. */}
       <SettingsSelect<StillNeededAfter> label={tr("settings.questions.stillNeeded")} hint={tr("settings.questions.stillNeededHint")} value={stillNeededOf(settings.values.still_needed_after)} disabled={settings.saving}
         options={STILL_NEEDED_CHOICES.map(value => ({ value, label: tr(STILL_NEEDED_KEYS[value]) }))}
-        onValueChange={still_needed_after => { void settings.save({ ...settings.values, still_needed_after }, settings.revision).then(saved => { if (saved) toast.show(tr("settings.questions.stillNeededSaved", { after: tr(STILL_NEEDED_KEYS[still_needed_after]) }), { variant: "success" }); }, () => undefined); }} />
+        onValueChange={still_needed_after => { void settings.save({ ...settings.values, still_needed_after }, settings.revision).then(saved => { if (saved) toast.show(still_needed_after === "never" ? tr("settings.questions.stillNeededOff") : tr("settings.questions.stillNeededSaved", { after: tr(STILL_NEEDED_KEYS[still_needed_after]) }), { variant: "success" }); }, () => undefined); }} />
     </SettingsCard>}
     {settings.status === "ready" && settings.saveError && <Text accessibilityRole="alert" style={{ color: c.statusDanger }}>{settings.saveError}</Text>}
     <AgentDisplaySwitches theme={theme} />

@@ -284,8 +284,10 @@ export default texts(() => ({
       "stillNeeded14d": ["2 weeks", "Settings → Agents → With your agents. Still-needed option (the default)."],
       "stillNeeded30d": ["30 days", "Settings → Agents → With your agents. Still-needed option."],
       "stillNeeded60d": ["60 days", "Settings → Agents → With your agents. Still-needed option."],
+      "stillNeededNever": ["Never", "Settings → Agents → With your agents. Still-needed option: off, no \"still needed?\" row and tasks are left alone."],
       "stillNeededSaved": ["Still needed? asks after {{after}}",
         "Settings → Agents → With your agents. Success toast after saving the still-needed setting. {{after}} is the chosen option."],
+      "stillNeededOff": ["Still needed? is off", "Settings → Agents → With your agents. Success toast after setting the still-needed select to Never."],
     },
     following: {
       "defaults": ["Defaults",

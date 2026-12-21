@@ -216,7 +216,7 @@ export function reopenForQuestion(w: Workspace, taskId: string | null, now: numb
  * Keep stamps it kept (quiet again for another period; its revision and everything else stay), Drop waives it with the
  * note (or the default words) through the same path as Not needed. The only way a quiet task is dropped.
  */
-export function answerStillNeeded(w: Workspace, input: { obligationId: string; expectedRevision?: number; answer: "keep" | "drop"; note?: string; days: number; now?: number; by: string }): Obligation {
+export function answerStillNeeded(w: Workspace, input: { obligationId: string; expectedRevision?: number; answer: "keep" | "drop"; note?: string; days: number | null; now?: number; by: string }): Obligation {
   const o = w.obligations.find(x => x.id === input.obligationId);
   if (!o || finishedTask(o)) throw new Error("That task is already finished or gone. Refresh Needs you.");
   if (input.expectedRevision !== undefined && o.revision !== input.expectedRevision) throw new Error("That task changed since you looked. Refresh Needs you and answer again.");

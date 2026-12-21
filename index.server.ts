@@ -17,7 +17,7 @@ import { fillLinkedTitles, fillWorkspaceTitles, localTitles, workspaceNeedsTitle
 import { settleWithin, stopWorker } from "./server/teardown";
 import { Alerts } from "./server/alerts";
 import { AgentApprovals } from "./server/approvals";
-import { quietTasks, stillNeededAlert, stillNeededDays, stillNeededOf } from "./shared/still-needed";
+import { stillNeededAlert, stillNeededDays, stillNeededList, stillNeededOf } from "./shared/still-needed";
 import { rpcBridge as makeRpcBridge } from "./server/rpc-bridge";
 import { realpathNearest } from "./server/write-through";
 import { pluginCaller } from "./server/call-plugin/index";
@@ -3763,11 +3763,12 @@ export default function contribute(server: PluginServerContext) {
   // from the tasks and Settings -> Agents -> Ask about tasks untouched for. Landed work closes itself's tasks are left
   // to it while it writes (not its dry run).
   const stillNeededSetting = async () => { try { const s = await questionSettings.read(); return stillNeededDays(stillNeededOf(s.status === "ready" ? (s.values as { still_needed_after?: unknown }).still_needed_after : undefined)); } catch { return stillNeededDays(stillNeededOf(undefined)); } };
-  const stillNeededNow = async (now = Date.now()) => {
-    const [days, snapshot, landed, landedOn] = await Promise.all([stillNeededSetting(), store.snapshot(), agentSettings.landedCloseSettings().catch(() => null), gate("landed-closes:close").catch(() => false)]);
-    return { days, tasks: quietTasks(snapshot.workspaces, { days, now, landedLive: !!landedOn && !!landed && !landed.dryRun }) };
-  };
-  const stillNeededRows = async () => { const now = Date.now(); const { days, tasks } = await stillNeededNow(now); const row = stillNeededAlert(tasks, { days, now }); return row ? [row] : []; };
+  // "Never" reads no task at all (stillNeededList): no row, and tasks are left alone as before the setting.
+  const stillNeededNow = async (now = Date.now()) => stillNeededList(await stillNeededSetting(), now, async () => {
+    const [snapshot, landed, landedOn] = await Promise.all([store.snapshot(), agentSettings.landedCloseSettings().catch(() => null), gate("landed-closes:close").catch(() => false)]);
+    return { workspaces: snapshot.workspaces, landedLive: !!landedOn && !!landed && !landed.dryRun };
+  });
+  const stillNeededRows = async () => { const now = Date.now(); const { days, tasks } = await stillNeededNow(now); const row = days === null ? null : stillNeededAlert(tasks, { days, now }); return row ? [row] : []; };
   // The invite goes last: a suggestion, after every row that needs the developer, and no count includes it (countedAlerts).
   const homeAlerts = async () => [...agentApprovals.rows(), ...await stillNeededRows().catch(() => []), ...await alerts.homeRows(), ...await sourcesInvite().catch(() => [])];
   handle(rpc.stillNeededRpc, async () => { await requireReady(); return stillNeededNow(); });
@@ -3788,7 +3789,7 @@ export default function contribute(server: PluginServerContext) {
     if (answer === "drop") void engine.nudge(result.id);
     feeds.home();
     const left = (await stillNeededNow()).tasks.length;
-    return { ok: true, answer, title, left, text: answer === "keep" ? `Kept “${title}”. It asks again after ${days} more quiet days.` : `Dropped “${title}”. It's waived with your note in Activity.` };
+    return { ok: true, answer, title, left, text: answer === "keep" ? (days === null ? `Kept “${title}”.` : `Kept “${title}”. It asks again after ${days} more quiet days.`) : `Dropped “${title}”. It's waived with your note in Activity.` };
   });
   handle(rpc.approvalActRpc, async ({ id, decision }, context) => { await requireReady(); return agentApprovals.act(id, decision, actorOf(context)); });
   // Settings -> Display is host-scoped: read it here, write it through the host's settings RPC, as the screen does.

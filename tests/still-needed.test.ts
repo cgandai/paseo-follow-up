@@ -8,7 +8,7 @@ import { PARITY, RPC_TOOLS } from "../server/agent-parity";
 import { PLANNED_TOOLS, READ_ONLY_TOOLS } from "../server/agent-actions";
 import { actionTools } from "../server/mcp.mjs";
 import { TOOL_PRESENTATION } from "../shared/chat";
-import { DEFAULT_STILL_NEEDED, STILL_NEEDED_MAX, isStillNeeded, lastChange, quietAge, quietTasks, stillNeededAlert, stillNeededDays, stillNeededOf } from "../shared/still-needed";
+import { DEFAULT_STILL_NEEDED, STILL_NEEDED_MAX, dropEvidence, isStillNeeded, lastChange, quietAge, quietTasks, stillNeededAlert, stillNeededDays, stillNeededList, stillNeededOf } from "../shared/still-needed";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 
 // one-row-for-old-tasks and tasks-are-never-dropped-silently (shared/still-needed.ts). The audit of 12-21: 16
@@ -147,6 +147,8 @@ test("the setting: 14 days by default, an upgrade without it keeps the default, 
   assert.equal(questionPreferences.schema.parse({ mode: "stop", secret_lifetime: "7d" }).still_needed_after, "14d", "a document saved before the setting");
   assert.equal(stillNeededDays(stillNeededOf("bogus")), 14);
   assert.equal(stillNeededDays("60d"), 60);
+  assert.equal(stillNeededDays("never"), null);
+  assert.equal(questionPreferences.schema.parse({ still_needed_after: "never" }).still_needed_after, "never");
   assert.deepEqual([1, 14, 21, 30, 45, 90].map(quietAge), ["1 day", "2 weeks", "3 weeks", "1 month", "1 month", "3 months"]);
 });
 
@@ -165,5 +167,21 @@ test("agent parity: the row's read, Keep and Drop, and the setting are tools; Ke
     assert.equal(TOOL_PRESENTATION[name as keyof typeof TOOL_PRESENTATION], "routine");
   }
   const setting = actionTools.find((t: unknown[]) => t[0] === "set_question_mode") as unknown as [string, string, string, Record<string, { enum?: string[] }>];
-  assert.deepEqual(setting[3].still_needed_after!.enum, ["7d", "14d", "30d", "60d"]);
+  assert.deepEqual(setting[3].still_needed_after!.enum, ["7d", "14d", "30d", "60d", "never"]);
+});
+
+test("Never turns it off: no row, no task read, and tasks are left alone", async () => {
+  const w = workspace({ prs: [], obligations: [task("old", "Tell acme-support the export moved", { updatedAt: ago(90) })] });
+  let reads = 0;
+  const load = async () => { reads++; return { workspaces: [w], landedLive: false }; };
+  const off = await stillNeededList(stillNeededDays(stillNeededOf("never")), clock, load);
+  assert.deepEqual(off, { days: null, tasks: [] });
+  assert.equal(reads, 0, "Never reads no task");
+  assert.equal(w.obligations[0]!.status, "waiting", "the task is untouched");
+  const on = await stillNeededList(stillNeededDays(stillNeededOf(undefined)), clock, load);
+  assert.equal(reads, 1);
+  assert.deepEqual(on.tasks.map(t => t.obligationId), ["old"], "the default 2 weeks still asks");
+  assert.equal(dropEvidence(undefined, null), "Dropped: not needed any more.", "a stale row answered after Never still drops with evidence");
+  const actions = (actionTools as readonly unknown[][]).find(t => t[0] === "set_question_mode")!;
+  assert.ok(JSON.stringify(actions).includes('"never"'), "set_question_mode offers never");
 });

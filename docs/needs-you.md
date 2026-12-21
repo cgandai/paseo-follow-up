@@ -1114,7 +1114,7 @@ An agent that needs a secret the developer has (an API key, a token, a password,
 
 Invariants `one-row-for-old-tasks` (1165) and `tasks-are-never-dropped-silently` (1165.2). Every follow-up task with no
 change for the setting's days (Settings → Agents → With your agents → Ask about tasks untouched for, 2 weeks by
-default) joins one Home-level row at the head of Needs you, with the approvals and other plugins' rows: "3 tasks:
+default; Never turns the row off, reads no task and leaves tasks alone) joins one Home-level row at the head of Needs you, with the approvals and other plugins' rows: "3 tasks:
 still needed?", a line saying how long and in how many workspaces, and **Review**. Review opens the list: each task's
 title, its workspace and "no change for 3 weeks", with **Keep** (it stays open and asks again after another period)
 and **Drop** (waived with a note, kept in Activity). An answered task leaves the list at once; the row goes with the

@@ -277,7 +277,7 @@ export const waiveTaskRpc = defineRpc({ name: "follow.waive-task", input: lazySc
  * Home's row and the agent's keep_or_drop_task call.
  */
 export const stillNeededTaskSchema = lazySchema(() => z.object({ workspaceId: idSchema, workspaceTitle: z.string(), obligationId: idSchema, revision: z.number().int().nonnegative(), title: z.string(), status: z.string(), quietSince: z.string().nullable(), quietDays: z.number().int().nonnegative() }));
-export const stillNeededRpc = defineRpc({ name: "follow.still-needed", input: lazySchema(() => z.object({})), output: lazySchema(() => z.object({ days: z.number().int().positive(), tasks: z.array(stillNeededTaskSchema) })) });
+export const stillNeededRpc = defineRpc({ name: "follow.still-needed", input: lazySchema(() => z.object({})), output: lazySchema(() => z.object({ days: z.number().int().positive().nullable(), tasks: z.array(stillNeededTaskSchema) })) });
 export const answerStillNeededRpc = defineRpc({ name: "follow.answer-still-needed", input: lazySchema(() => z.object({ workspaceId: idSchema, obligationId: idSchema, expectedRevision: z.number().int().nonnegative().optional(), answer: z.enum(["keep", "drop"]), note: z.string().trim().max(400).optional() })),
   output: lazySchema(() => z.object({ ok: z.boolean(), answer: z.enum(["keep", "drop"]), title: z.string(), text: z.string(), left: z.number().int().nonnegative() })) });
 

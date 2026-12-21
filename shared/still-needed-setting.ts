@@ -3,11 +3,13 @@
  * No imports, so the questions document and the client read them without pulling in the task rules
  * (shared/still-needed.ts, which re-exports them).
  */
-export const STILL_NEEDED_CHOICES = ["7d", "14d", "30d", "60d"] as const;
+/** "never" turns the row off: no row, no task read, tasks left alone (a surface switchable off like any other). */
+export const STILL_NEEDED_CHOICES = ["7d", "14d", "30d", "60d", "never"] as const;
 export type StillNeededAfter = (typeof STILL_NEEDED_CHOICES)[number];
 export const DEFAULT_STILL_NEEDED: StillNeededAfter = "14d";
 export const stillNeededOf = (v: unknown): StillNeededAfter => (STILL_NEEDED_CHOICES as readonly string[]).includes(v as string) ? v as StillNeededAfter : DEFAULT_STILL_NEEDED;
-export const stillNeededDays = (v: StillNeededAfter): number => Number(v.slice(0, -1));
+/** The setting's days, or null when it is "never" (the row is off). */
+export const stillNeededDays = (v: StillNeededAfter): number | null => (v === "never" ? null : Number(v.slice(0, -1)));
 
 /** The Home-level row's alert key (source `follow-up`). One row, whatever the number of tasks. */
 export const STILL_NEEDED_KEY = "still-needed";

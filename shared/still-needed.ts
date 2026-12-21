@@ -98,5 +98,16 @@ export function stillNeededAlert(tasks: readonly StillNeededTask[], opts: { days
 }
 
 /** The evidence a Drop keeps (the task's reason in Activity): the note, or the default words. */
-export const dropEvidence = (note: string | undefined, days: number) =>
-  note?.trim() ? `Dropped (still needed? no): ${note.trim()}` : `Dropped: not needed any more (no change for ${days}+ days).`;
+export const dropEvidence = (note: string | undefined, days: number | null) =>
+  note?.trim() ? `Dropped (still needed? no): ${note.trim()}` : days === null ? "Dropped: not needed any more." : `Dropped: not needed any more (no change for ${days}+ days).`;
+
+/**
+ * The row's list for a setting: with "never" (days null) nothing is read and the list is empty, so there is no row and
+ * tasks are left alone as before the setting; otherwise `load` reads the tasks once and `quietTasks` picks the quiet
+ * ones. The worker's row, `still_needed` and Keep/Drop's count all read through this.
+ */
+export async function stillNeededList(days: number | null, now: number, load: () => Promise<{ workspaces: readonly Workspace[]; landedLive: boolean }>): Promise<{ days: number | null; tasks: StillNeededTask[] }> {
+  if (days === null) return { days, tasks: [] };
+  const { workspaces, landedLive } = await load();
+  return { days, tasks: quietTasks(workspaces, { days, now, landedLive }) };
+}

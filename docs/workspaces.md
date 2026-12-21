@@ -602,8 +602,9 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     1165.2; `shared/still-needed.ts`, `client/still-needed.tsx`). A task can wait weeks on purpose, so nothing drops one
     by itself, but a task nobody touched for weeks usually outlived its reason and keeps its workspace from finishing.
     An open task with no change for the setting's days (Settings → Agents → With your agents → Ask about tasks
-    untouched for: 1 week, 2 weeks, 30 days or 60 days; 2 weeks by default; the host document `questions`,
-    `still_needed_after`) is quiet. A change is any agent write (`updatedAt`: every status move goes through
+    untouched for: 1 week, 2 weeks, 30 days, 60 days or Never; 2 weeks by default; the host document `questions`,
+    `still_needed_after`) is quiet. Never turns it off like any other surface: no row, no task read
+    (`stillNeededList` reads nothing), and tasks are left alone as before the setting. A change is any agent write (`updatedAt`: every status move goes through
     `update_obligation`), a new ask (`blockedAt`), a trigger that went out (`trigger.sentAt`), an outside wait
     (`waitsFor.at`), a link or audit line, or a Keep (`kept { at, by }`). An armed trigger that never fired is no change,
     so a deploy-armed task is asked about too; a task saved before 2.9 has no time on record and is quiet from the
