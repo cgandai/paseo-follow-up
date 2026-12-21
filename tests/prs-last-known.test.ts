@@ -112,7 +112,7 @@ test("a-click-draws-in-its-frame: a kept copy never acts; once the server's read
   assert.ok(add, `the kept row draws its button: ${pageText(r).slice(0, 300)}`);
   await act(async () => { add!.props.onPress(); });
   assert.equal(rpcCalls.filter(c => c.name === "follow.pr-batch").length, 0, "no batch from the kept copy");
-  assert.match(pageText(r), /list from your last visit/, "the list's own slot says why nothing was done");
+  assert.match(pageText(r), /Still updating\. Nothing was done/, "the list's own slot says why nothing was done");
   // The server's read lands: the press acts.
   await act(async () => { release(); await until(() => !client.isFetching(), "the page's read"); });
   const placedAgain = performance.now();
@@ -219,7 +219,7 @@ test("a-click-draws-in-its-frame: on the phone's PR page a refused press says wh
   assert.ok(add, `the dock draws its button: ${pageText(r).slice(0, 300)}`);
   await act(async () => { add!.props.onPress(); });
   assert.equal(rpcCalls.filter(c => c.name === "follow.pr-batch").length, 0, "no batch from the kept copy");
-  assert.match(pageText(r), /list from your last visit/, "the hint is on the page the press was on");
+  assert.match(pageText(r), /Still updating\. Nothing was done/, "the hint is on the page the press was on");
 });
 
 test("a-click-draws-in-its-frame: a session that never opened the page leaves the kept list alone", async t => {
