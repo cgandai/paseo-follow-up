@@ -64,8 +64,10 @@ for (const base of [14, 18, 21]) test(`at Interface size ${base} a row's floors 
     assert.equal(resolve(h.titleFloorCss(r.title, parts, k), 2000), h.titleFloor(r.title, k));
     if (r.word) assert.ok(resolve(h.wordMaxCss(r.word, r.title, parts, k), 2000) >= whole, "with room the word is uncapped: its text sets its width");
   }
-  assert.equal(h.titleReadable("Search filters", k), Math.ceil(7 * 7 * k), "\"Search\" and the ellipsis");
-  assert.equal(h.titleReadable("acme-order-export-to-the-warehouse", k), Math.ceil(9 * 7 * k), "a long first word: 8 characters");
+  // "Search…" drawn at 13 px: S 8 + e 6.67 + a 6.67 + r 4 + c 6 + h 6.67 + … 12 = 50 at 12 px.
+  assert.equal(h.titleReadable("Search filters", k), Math.ceil(50 * 13 / 12 * k), "\"Search\" and the ellipsis");
+  // A long first word keeps 8 characters: "acme-ord" = 6.67 + 6 + 10 + 6.67 + 4 + 6.67 + 4 + 6.67 = 50.68, + 12.
+  assert.equal(h.titleReadable("acme-order-export-to-the-warehouse", k), Math.ceil(62.68 * 13 / 12 * k), "a long first word: 8 characters");
 });
 
 test("the row draws the title's floor and the \"+N\" through them, at the surface's ratio", async () => {

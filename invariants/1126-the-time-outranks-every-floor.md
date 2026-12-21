@@ -15,7 +15,10 @@
    surface's ratio: "+N" (`morePx`), each chip's width (`chipPx`, through `railKeeps` and `railHolds`: the words
    scale, the padding and the 11 px icon don't) and the running mark (`markWhole`, one estimate for its floor and the
    row's reserves, at the size it is drawn, `textPx`). Gaps and paddings are pixels, so below the default size the
-   reserves keep their default width (`Math.max(1, ratio)`). 2026-12-21, the rowchips scene at Interface size 18: at
+   reserves keep their default width (`Math.max(1, ratio)`). The kind word and the title's readable floor count
+   each glyph at its Arial-metric width (`GLYPH_12`, the widest font word by word), never a flat rate: 6 px a
+   character cut "Review" beside a line that still showed words, 7 cost a title at list 308, and "Searc…" sat beside
+   a whole "Permission". 2026-12-21, the rowchips scene at Interface size 18: at
    list 320 "+N" was drawn over the time on two rows (title 103 + "Permission" 74 + the mark 27 + "+2" 24 + gaps 40 =
    268 px in a 224 px middle; beside "Until tomorrow 09:00", 147 px in 112), and at lists 400 and 360 a red chip
    held at its 11 px width was clipped to a sliver; the default size passed. Guarded by

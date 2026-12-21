@@ -412,12 +412,15 @@ export const wordPx = (word: string | null, ratio = 1): number => word ? Math.ce
 /** The least a kind word keeps once it gives way: its first three characters and the ellipsis. */
 export const wordMinPx = (word: string | null, ratio = 1): number => Math.min(wordPx(word, ratio), Math.ceil((glyphs12([...(word ?? "")].slice(0, 3).join("")) + 9) * ratio));
 /**
- * A title's readable floor: its first word, at least 4 and at most 8 characters, and the ellipsis, at 7 px a character
- * at 13 px; never more than its `titleFloor`. 2026-12-21, Interface size 18, list 320: "S…" beside a whole
- * "Permission" read the wrong way round: the title names the item, the kind word only labels it.
+ * A title's readable floor: its first word (at least 4 and at most 8 characters) and the ellipsis, each glyph at its
+ * Arial-metric width at 13 px (`GLYPH_12`; the ellipsis a whole em); never more than its `titleFloor`. 2026-12-21,
+ * Interface size 18, list 320: "S…" beside a whole "Permission" read the wrong way round (the title names the item, the
+ * kind word only labels it), and a flat 7 px a character still drew "Searc…".
  */
-export const titleReadable = (title: string, ratio = 1): number =>
-  Math.min(titleFloor(title, ratio), Math.ceil((Math.min(Math.max(title.trim().split(/\s+/)[0]?.length ?? 0, 4), 8) + 1) * 7 * ratio));
+export const titleReadable = (title: string, ratio = 1): number => {
+  const text = [...title.trim()], first = Math.min(Math.max((title.trim().split(/\s+/)[0] ?? "").length, 4), 8);
+  return Math.min(titleFloor(title, ratio), Math.ceil((glyphs12(text.slice(0, first).join("")) + 12) * 13 / 12 * ratio));
+};
 /** What the title's floor gives way to above its readable floor: everything that never gives way, the word whole, the red chips whole. */
 export function titleLeaves(r: RowParts, ratio = 1): number {
   return rowFixed(r, ratio) + wordPx(r.word, ratio) + (r.holds ?? 0);

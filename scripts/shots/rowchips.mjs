@@ -56,7 +56,9 @@ async function rowChipShots({ shoot, out }) {
         if (!word || word === line) return [];
         const cut = el => el.scrollWidth > el.clientWidth + 1;
         const first = Math.min(Math.max((title.textContent.trim().split(/\s+/)[0] ?? "").length, 4), 8);
-        const readable = (first + 1) * parseFloat(getComputedStyle(title).fontSize) * 0.45;
+        // Its first word and the ellipsis as the title's own font draws them.
+        const ctx = document.createElement("canvas").getContext("2d"); const cs = getComputedStyle(title); ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const readable = ctx.measureText([...title.textContent.trim()].slice(0, first).join("") + "\u2026").width - 1;
         return cut(title) && !cut(word) && title.clientWidth < readable ? [{ title: title.textContent.slice(0, 24), width: title.clientWidth, readable: Math.round(readable), word: word.textContent }] : [];
       }));
       check(`list ${list} px${at}: a title keeps its first word while its kind word is whole`, backwards.length === 0, { backwards });
