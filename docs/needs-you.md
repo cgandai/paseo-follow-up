@@ -1066,7 +1066,7 @@ An agent that needs a secret the developer has (an API key, a token, a password,
   the history keeps its small card. An action ask that names an open secret ("Write STRIPE_SECRET_KEY") folds into
   that secret's row (`needsYouBlock`), so it is one item with the field, never a second card. `request_secrets`'
   description and reply tell the agent its row is the ask, and to end a turn that waits on it with
-  `needs_you kind=action ask="Write <NAME>"` (invariant `an-open-secret-shows-its-field-wherever-its-agent-asks`).
+  `needs_you kind=action ask="Write <NAME>"` (invariant 1136, `an-open-secret-shows-its-field-wherever-its-agent-asks`).
 - **Write.** The press goes through `follow.alert-act` like any row's button, to the host that shows the row (the
   agent's). For a `follow-up` row the worker handles it itself (`withSecretWrites`), never through the daemon, so no
   other plugin or agent can reach the write. It checks the value against its kind (`pem` gets its line breaks back

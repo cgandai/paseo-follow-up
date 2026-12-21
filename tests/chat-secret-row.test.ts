@@ -1,4 +1,4 @@
-// an-open-secret-shows-its-field-wherever-its-agent-asks. 2026-12-21, the developer: an agent asked for a cookie with
+// an-open-secret-shows-its-field-wherever-its-agent-asks (invariant 1136). 2026-12-21, the developer: an agent asked for a cookie with
 // request_secrets (its row, masked field and Write, showed in the sidebar's Needs you), then ended the turn with a
 // needs_you action asking them to paste it. The chat's Needs-you card drew only that action, with no field: "it shows
 // like that in the sidebar, it just doesn't show correctly in the chat card. fix it". Root cause: the chat drew the
