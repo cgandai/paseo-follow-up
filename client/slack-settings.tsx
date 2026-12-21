@@ -12,8 +12,7 @@ import { useText } from "./i18n";
 import { notice, pushToast } from "./toast-store";
 import { overseerAskRpc, slackActRpc, slackStatusRpc } from "../shared/contracts";
 import type { SlackStatus } from "../shared/channel";
-import { slackBackoffReason, slackManifest } from "../shared/slack";
-import { slackConnectAsk } from "../shared/agent-text.mjs";
+import type { SlackBackoffReason } from "../shared/slack";
 
 const KEY = ["follow-up", "slack-status"] as const;
 /** While the line retries, or right after Connect was asked (the Assistant is getting the tokens): read again this often. */
@@ -27,9 +26,8 @@ export function slackStatusLine(s: SlackStatus | null | undefined, tr: ReturnTyp
   const team = s.team?.name ?? "Slack";
   if (s.transport.state === "unauthorized") return tr("slack.status.unauthorized");
   if (s.transport.state === "backoff") {
-    const known = slackBackoffReason(s.transport.reason);
-    const why = known ? tr(`slack.status.retry.${known}`, { seconds: Math.max(1, Math.round((s.transport.retryInMs ?? 0) / 1000)) }) : s.transport.lastError ?? "";
-    return tr("slack.status.backoff", { team, why });
+    const known = s.transport.reason as SlackBackoffReason | null | undefined;
+    return tr("slack.status.backoff", { team, why: known ? tr(`slack.status.retry.${known}`) : s.transport.lastError ?? "", seconds: Math.max(1, Math.round((s.transport.retryInMs ?? 0) / 1000)) });
   }
   return tr("slack.status.connected", { team });
 }
@@ -37,7 +35,8 @@ export function slackStatusLine(s: SlackStatus | null | undefined, tr: ReturnTyp
 /**
  * Settings → Agents → Slack (docs/channels.md#slack): the line's one switch, off by default (invariant 1110); under it,
  * while on, the status, the setup steps with the app manifest, Connect with the Assistant (the tokens only through
- * request_secrets, never typed here), the one member id, the DM link and Disconnect. Off: nothing is read.
+ * request_secrets, never typed here), the one member id, the DM link and Disconnect. Off: nothing is read. The manifest
+ * and the Assistant's ask come with the status (`setup`), so neither ships in the client.
  */
 export function SlackSettings({ theme, compact }: { theme: Theme; compact: boolean }) {
   const tr = useText(); const c = theme.colors; const t = text(c, compact);
@@ -62,7 +61,8 @@ export function SlackSettings({ theme, compact }: { theme: Theme; compact: boole
     onSuccess: next => cache.setQueryData(KEY, next),
     onError: e => pushToast("error", tr("slack.saveFailed", { why: errorText(e) })),
   });
-  const connect = () => { void ask({ text: slackConnectAsk }).then(() => { setAskedAt(Date.now()); notice(tr("slack.asked")); }, e => pushToast("error", tr("slack.askFailed", { why: errorText(e) }))); };
+  const setup = s?.setup;
+  const connect = () => { if (setup) void ask({ text: setup.ask }).then(() => { setAskedAt(Date.now()); notice(tr("slack.connectHint")); }, e => pushToast("error", tr("slack.askFailed", { why: errorText(e) }))); };
   const copy = (value: string) => { void copyText(value).then(() => notice(tr("slack.steps.copied")), () => notice(tr("slack.steps.copyFailed"))); };
   const pad = { paddingHorizontal: compact ? 16 : 14, paddingVertical: 10, gap: 6 } as const;
   const mono = { fontFamily: "monospace", fontSize: 12, lineHeight: 16, color: c.foreground } as const;
@@ -88,10 +88,10 @@ export function SlackSettings({ theme, compact }: { theme: Theme; compact: boole
           <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 6, backgroundColor: c.surface0, padding: 10, gap: 6 }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <Text style={t.meta}>{tr("slack.steps.manifest")}</Text>
-              <Button theme={theme} compact={compact} kind="ghost" title={tr("slack.steps.copy")} onPress={() => copy(slackManifest())} testID="slack-manifest-copy" />
+              <Button theme={theme} compact={compact} kind="ghost" title={tr("slack.steps.copy")} onPress={() => setup && copy(setup.manifest)} testID="slack-manifest-copy" />
             </View>
             <ScrollView style={{ maxHeight: 180 }} nestedScrollEnabled testID="slack-manifest">
-              <Text style={mono} selectable>{slackManifest()}</Text>
+              <Text style={mono} selectable>{setup?.manifest}</Text>
             </ScrollView>
           </View>
           <Text style={t.meta}>{tr("slack.steps.two")}</Text>
