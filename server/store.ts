@@ -167,7 +167,7 @@ export class Store {
    * each (then re-parsing it at the next write) was most of the idle worker's garbage (1.4.0-beta.23 scale check).
    */
   /**
-   * The Assistant's record (invariant 1150), made on its first ask and kept pointing at the Assistant that runs now, so
+   * The Assistant's record (invariant 1153), made on its first ask and kept pointing at the Assistant that runs now, so
    * an answer goes to it (an older Assistant's asks fall back to it as a workspace's do to its main agent).
    */
   async ensureAssistant(agentId: string, make: () => Workspace): Promise<Workspace> {
@@ -180,7 +180,7 @@ export class Store {
   }
   async mutateWorkspace<T>(id: string, work: (workspace: Workspace) => T | Promise<T>): Promise<T> {
     return this.apply(async current => {
-      // The Assistant's record (invariant 1150): changed like any workspace, kept beside the list.
+      // The Assistant's record (invariant 1153): changed like any workspace, kept beside the list.
       if (id === ASSISTANT_KEY) {
         if (!current.assistant) throw new Error("The Assistant has no open asks.");
         const before = current.assistant;

@@ -107,7 +107,7 @@ export class Wait {
   async open<R extends PluginSessionOpenRequest>(request: R, options: { background?: boolean } = {}): Promise<R> {
     // A Paseo 0.16 background agent is another plugin's helper: no Wait (server/background-agents.ts).
     if (options.background || request.purpose !== "interactive") return request;
-    // The Assistant never runs long commands: big work goes to a workspace it starts (invariant 1150).
+    // The Assistant never runs long commands: big work goes to a workspace it starts (invariant 1153).
     if (isOverseerAgent(request.labels)) return request;
     const claude = baseProvider(request.provider) === "claude";
     if (request.labels["plugin-tools/enabled"] === "false" || request.labels["paseo-wait/enabled"] === "false" || request.labels[WAIT_LABEL] === "false") return request;

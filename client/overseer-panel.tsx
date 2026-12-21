@@ -45,7 +45,7 @@ type Nav = PluginScreenProps["navigation"];
 
 export type OverseerPanelProps = {
   theme: Theme; compact: boolean;
-  /** Drawn first in the panel's column: the Assistant's open asks (client/assistant-side.tsx, invariant 1150). */
+  /** Drawn first in the panel's column: the Assistant's open asks (client/assistant-side.tsx, invariant 1153). */
   lead?: ReactNode;
   /** Null: the Overseer is off; the panel shows the message and What's moving only. */
   o: OverseerRowState | null;

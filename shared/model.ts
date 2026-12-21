@@ -477,7 +477,7 @@ export const workspaceSchema = lazySchema(() => z.object({
 export const stateSchema = lazySchema(() => z.object({
   version: z.literal(1), workspaces: z.array(workspaceSchema),
   /**
-   * The Assistant's own asks (invariant 1150): its needs_you decisions and actions as questions, under the reserved
+   * The Assistant's own asks (invariant 1153): its needs_you decisions and actions as questions, under the reserved
    * `assistant` key. Kept beside `workspaces`, never in it, so no list, count or repair ever sees it as a workspace.
    */
   assistant: workspaceSchema.optional(),
@@ -524,7 +524,7 @@ export const assistantRecord = (agentId: string, now: number): Workspace => work
 }) as Workspace;
 /** The Assistant's open asks, oldest first: open and not put off for later (shared/questions.ts deferredNow). */
 export const assistantAsks = (state: Pick<State, "assistant">, now: number): Question[] => (state.assistant?.questions ?? []).filter(q => questionOpen(q) && !deferredNow(q, now)).slice(0, 26);
-/** Every record that holds questions: the followed workspaces, then the Assistant's own (invariant 1150). */
+/** Every record that holds questions: the followed workspaces, then the Assistant's own (invariant 1153). */
 export const questionHolders = (state: Pick<State, "workspaces" | "assistant">): Workspace[] => state.assistant ? [...state.workspaces, state.assistant] : state.workspaces;
 /** A workspace by id, the Assistant's record included (`assistant`). */
 export const holderOf = (state: Pick<State, "workspaces" | "assistant">, id: string): Workspace | undefined => id === ASSISTANT_KEY ? state.assistant : state.workspaces.find(w => w.id === id);

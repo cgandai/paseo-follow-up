@@ -309,7 +309,7 @@ async function main() {
   // The Overseer: a fresh digest at the start of every turn; no sidebar bookkeeping and no Stop-hook nudge.
   if (env("OVERSEER") === "1") {
     if (event.hook_event_name === "SessionStart") {
-      // Its own role text only (invariant 1150): no done-per-turn needs_you and no Wait, which it never uses.
+      // Its own role text only (invariant 1153): no done-per-turn needs_you and no Wait, which it never uses.
       const extras = await nativeExtras(await json(join(directory, "brief.json")).catch(() => null));
       if (extras.length) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: extras.join("\n\n") } }) + "\n");
       return;

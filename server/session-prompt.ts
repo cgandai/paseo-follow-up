@@ -37,7 +37,7 @@ export { checksLine, named };
 /**
  * Which parts a session gets in its system prompt, from the env Follow-up launched it with. Mirrors the hook's
  * SessionStart (server/hook-source.ts): a recovery agent gets nothing (the hook returns first); the Overseer gets its
- * own role text only (no done-per-turn needs_you, no Wait: invariant 1150); any other session gets Wait's; and a native root agent (the hook's gate always passes
+ * own role text only (no done-per-turn needs_you, no Wait: invariant 1153); any other session gets Wait's; and a native root agent (the hook's gate always passes
  * for one) gets its role texts and the checks line. A background agent never reaches here (invariant 9).
  */
 export function promptParts(env: Readonly<Record<string, string | undefined>>): PromptPart[] {
@@ -47,7 +47,7 @@ export function promptParts(env: Readonly<Record<string, string | undefined>>): 
   const root = env.FOLLOW_UP_ROOT === "1";
   const parts: PromptPart[] = [];
   if (native && (overseer || root)) {
-    // The Assistant has no done-per-turn needs_you (invariant 1150): it asks only when the developer has something to do.
+    // The Assistant has no done-per-turn needs_you (invariant 1153): it asks only when the developer has something to do.
     if (env.FOLLOW_UP_BRIEF && !overseer) parts.push("needsYou");
     if (root) parts.push("action");
     if (overseer) parts.push("overseer");

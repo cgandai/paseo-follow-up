@@ -10,7 +10,7 @@ Everything lives in `$PASEO_HOME/plugin-data/follow-up/`.
 
 | File | Owner | What it holds |
 | --- | --- | --- |
-| `state.json` | `server/store.ts` | Tracked workspaces: main agent, PRs and snapshots, obligations (tasks), batches, routed PRs (`prRoutes`, rewritten each pass), questions, spec, completion, hold, main-agent history, migrations; `assistant`: the Assistant's own record, which holds only its questions (invariant 1150). Schema `shared/model.ts`. |
+| `state.json` | `server/store.ts` | Tracked workspaces: main agent, PRs and snapshots, obligations (tasks), batches, routed PRs (`prRoutes`, rewritten each pass), questions, spec, completion, hold, main-agent history, migrations; `assistant`: the Assistant's own record, which holds only its questions (invariant 1153). Schema `shared/model.ts`. |
 | `secret-requests.json` | `server/secret-requests.ts` | Secrets agents asked for (`request_secrets`): name, kind, why, who asked, state and, after Write, the file's path. Never a value. 0600. The values themselves are in `<paseo home>/secrets/` (the kit's secret store, shared with Attach Secrets), outside Follow-up's data. |
 | `worker.lock` | `server/store.ts` | Makes one worker the only writer. |
 | `state.before-*.json.bak` | `index.server.ts` | One-time backups made before each migration. Never overwritten. |

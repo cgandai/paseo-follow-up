@@ -549,7 +549,7 @@ export function overseerRowState(status: { enabled: boolean; agentId: string | n
   if (!status.agentId) return { state: "start", line: day?.line ?? OVERSEER_INVITE, dot };
   if (status.error) return { state: "error", line: `Couldn't bring it back: ${status.error}`, dot };
   if (row && ["running", "initializing"].includes(row.status)) return { state: "running", line: "Working on your ask…", dot };
-  // Its open questions (invariant 1150) outlast the turn that asked them: the first one names the line, with the count
+  // Its open questions (invariant 1153) outlast the turn that asked them: the first one names the line, with the count
   // when there are more ("Asks you · 2 · …"). Put off with Later, the row waits like any other.
   const open = row?.snooze ? [] : status.asks ?? [];
   if (open.length) return { state: "asks", line: open.length > 1 ? `Asks you · ${open.length} · ${open[0].title}` : `Asks you · ${open[0].title}`, dot };

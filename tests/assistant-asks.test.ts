@@ -12,7 +12,7 @@ import { newEntry } from "../shared/inbox";
 import { briefSchema } from "../shared/brief";
 import { testQueue } from "./support/queue";
 
-// Invariant 1150 (the-assistants-asks-are-questions). 2026-12-21, the developer: the Assistant "can ask me questions
+// Invariant 1153 (the-assistants-asks-are-questions). 2026-12-21, the developer: the Assistant "can ask me questions
 // and ... needs you ... inside the transcript. And on the sidebar it displays [one]. But I can't see in the assistant,
 // in one place, all the stuff that need me." Its needs_you was a brief only: no question, nothing in its panel, no
 // answer from Telegram or Slack settling the card. Now its asks are questions under the reserved `assistant` key, one
@@ -37,7 +37,7 @@ async function setup(t: { after(fn: () => unknown): void }) {
   return { store, engine, q };
 }
 
-test("1150: the Assistant's ask is a question on its own record, never a workspace in the list", async t => {
+test("1153: the Assistant's ask is a question on its own record, never a workspace in the list", async t => {
   const { store } = await setup(t);
   const state = await store.snapshot();
   assert.deepEqual(state.workspaces, [], "no list, count or repair sees it");
@@ -46,7 +46,7 @@ test("1150: the Assistant's ask is a question on its own record, never a workspa
   assert.equal(questionHolders(state).at(-1)?.id, ASSISTANT_KEY, "the change hooks see it beside the workspaces");
 });
 
-test("1150: an answer from the panel is recorded on its record and goes to the Assistant itself", async t => {
+test("1153: an answer from the panel is recorded on its record and goes to the Assistant itself", async t => {
   const { store, engine, q } = await setup(t);
   q.queue.start();
   await engine.answer(ASSISTANT_KEY, "Q1", "A", undefined, "send");
@@ -56,7 +56,7 @@ test("1150: an answer from the panel is recorded on its record and goes to the A
   assert.deepEqual(assistantAsks(await store.snapshot(), NOW), [], "answered, it leaves the panel");
 });
 
-test("1150: answered on Telegram or Slack, it settles the panel, the row and the chat card", async t => {
+test("1153: answered on Telegram or Slack, it settles the panel, the row and the chat card", async t => {
   const { store, engine } = await setup(t);
   // The channel line (Telegram; Slack runs the same class with its own text), answering through the card's own path.
   const dir = await tempDir(t, "follow-assistant-asks-line-");
@@ -106,7 +106,7 @@ test("1150: answered on Telegram or Slack, it settles the panel, the row and the
   assert.equal(edits.length, before + 1, "the Telegram or Slack message loses its buttons and says what was chosen");
 });
 
-test("1150: the row counts its open asks and names the first", async t => {
+test("1153: the row counts its open asks and names the first", async t => {
   const { store } = await setup(t);
   await store.mutateWorkspace(ASSISTANT_KEY, w => { askQuestion(w, ASSISTANT, second as never, "work-around", NOW); });
   const asks = assistantAsks(await store.snapshot(), NOW);
@@ -114,7 +114,7 @@ test("1150: the row counts its open asks and names the first", async t => {
   assert.equal(overseerRowState({ enabled: true, agentId: ASSISTANT, error: null, asks }, { status: "idle", needs: null, snooze: { until: new Date(NOW + 3_600_000).toISOString() }, brief: null } as never)?.state, "idle", "put off with Later, it waits");
 });
 
-test("1150: its action ask is a Done card of its own (it has no tasks to fold into)", () => {
+test("1153: its action ask is a Done card of its own (it has no tasks to fold into)", () => {
   const w = assistantRecord(ASSISTANT, NOW);
   const call = { kind: "action", ask: "Approve acme-web's staging login in your browser", context: "Sign in once, then press Done." };
   const made = needsYouQuestions(w, ASSISTANT, call, "work-around", NOW, null, null, { actionCard: true });

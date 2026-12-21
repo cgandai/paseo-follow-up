@@ -130,7 +130,7 @@ Assistant's whole conversation (an exception to invariant 1, for the Assistant o
 
 Tests: `tests/assistant-cards-turn.test.ts`.
 
-## Its asks, in one place (invariant 1150)
+## Its asks, in one place (invariant 1153)
 
 - **Questions.** A decision or action it asks with `needs_you` becomes a question on its own record, `state.assistant`
   (`ASSISTANT_KEY`, `assistantRecord` in `shared/model.ts`), made on its first ask by `store.ensureAssistant`. The

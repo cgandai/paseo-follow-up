@@ -694,7 +694,7 @@ export class Engine {
     if (!q?.answer || q.answer.delivery.messageId !== item.messageId) return { settled: "cancelled", reason: "The answer was replaced." };
     if (["sent", "recorded", "signed-off"].includes(q.answer.delivery.state)) return { settled: "sent" };
     // Resolved now, not when queued: an asker archived or replaced since falls back to the workspace's main agent.
-    // The Assistant's record has no Paseo workspace of its own to match recipients against (invariant 1150).
+    // The Assistant's record has no Paseo workspace of its own to match recipients against (invariant 1153).
     return { target: { workspaceId: w.id === ASSISTANT_KEY ? null : w.id, recipients: answerRecipients(w, q) } };
   }
   private async projectAnswer(item: QueueItem): Promise<void> {
@@ -1197,7 +1197,7 @@ export function doneGuidance(gate: CompletionGate, alreadyDone = false, stored =
 }
 
 export function findWorkspace(state: State, id: string): Workspace {
-  // The Assistant's asks answer through the same paths as a workspace's (invariant 1150).
+  // The Assistant's asks answer through the same paths as a workspace's (invariant 1153).
   const w = holderOf(state, id);
   if (!w) throw new Error("Workspace tracking is initializing; try again shortly.");
   return w;

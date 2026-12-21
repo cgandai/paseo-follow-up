@@ -241,7 +241,7 @@ const OVERSEER_SHARED = ["show_card"];
 /** The Assistant's own tools plus the shared ones a Display switch left on, for a list that may already hold some. */
 const overseerList = (list = [], off = []) => [...overseerTools, ...tools.filter(t => OVERSEER_SHARED.includes(t[0]) && !off.includes(t[0]) && !list.some(l => l[0] === t[0])).map(forAssistant)];
 /**
- * A shared tool as the Assistant has it (invariant 1150): show_card's cards stay in its chat and it has no ask_question;
+ * A shared tool as the Assistant has it (invariant 1153): show_card's cards stay in its chat and it has no ask_question;
  * needs_you has no blocked tasks or earlier questions to point at. Same handler, its own words, fewer tokens.
  */
 function forAssistant(t) {
@@ -264,7 +264,7 @@ const OVERSEER_ACTIONS = [...SETUP_ACTIONS, "telegram_send", "slack_send"];
  */
 const withOverseer = (list, overseer, acting, off = []) => {
   if (!overseer) return list;
-  // Only what it has (invariant 1150): it never pushes, waits on checks or claims a workspace (big work goes to one).
+  // Only what it has (invariant 1153): it never pushes, waits on checks or claims a workspace (big work goes to one).
   list = list.filter(t => !ASSISTANT_LACKS.includes(t[0])).map(forAssistant);
   const direct = acting ? actionTools.filter(t => OVERSEER_ACTIONS.includes(t[0]) && !off.includes(t[0]) && !list.some(a => a[0] === t[0])) : [];
   return [...list, ...overseerList(list, off), ...direct];

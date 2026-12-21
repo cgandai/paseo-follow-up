@@ -3,7 +3,7 @@ import type { ListWorkspace } from "../shared/list";
 import type { Question } from "../shared/questions";
 
 /**
- * The Assistant's open asks as the record Home's Needs you block reads (invariant 1150): its questions under the
+ * The Assistant's open asks as the record Home's Needs you block reads (invariant 1153): its questions under the
  * reserved `assistant` key, from the Assistant's status (`asks`, pushed on the home feed). Null with none open.
  */
 export function assistantAsksWorkspace(status: { agentId: string | null; asks?: readonly object[] } | null | undefined): ListWorkspace | null {

@@ -27,7 +27,7 @@ export function AssistantSide({ props, deps }: { props: PluginWorkspacePanelProp
   const day = useSyncExternalStore(extras.subscribe, extras.day, extras.day);
   const tr = useText();
   const compact = props.layout.compact;
-  // Its open asks first (invariant 1150), drawn by Home's own Needs you block and titled with its row's words.
+  // Its open asks first (invariant 1153), drawn by Home's own Needs you block and titled with its row's words.
   const asks = assistantAsksWorkspace(status);
   const lead = asks ? <View testID="follow-up-assistant-asks"><NeedsYouBlock workspace={asks} theme={props.theme as Theme} compact={compact} now={Date.now()} style={{ marginHorizontal: 0, marginTop: 0 }} actions={{}} /></View> : null;
   // What waits on the developer, the pill's number over every host (#884): the row's line and the headline carry it.

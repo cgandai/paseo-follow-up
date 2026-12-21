@@ -393,7 +393,7 @@ export function needsYouQuestions(w: Workspace, agentId: string, call: { kind?: 
     decisions.push(r.outcome === "duplicate" ? decisionOf(r.question) : d);
     if (r.outcome !== "duplicate") createdIds.push(r.question.id);
   }
-  // Invariant 1150: the Assistant has no tasks, so its action ask is a Done card of its own (the card a blocked task's
+  // Invariant 1153: the Assistant has no tasks, so its action ask is a Done card of its own (the card a blocked task's
   // action gets), answerable on every surface like its decisions.
   if (opts.actionCard && call.kind === "action" && call.ask?.trim() && !questionIds.length) {
     const ask = call.ask.replace(/\s+/g, " ").trim();

@@ -659,7 +659,7 @@ export default function contribute(server: PluginServerContext) {
     void briefTimeline.changed(); void dayTimeline.changed(); void toolsOffCards.changed();
   };
   const needsYouPath = (agentId: string) => join(directory, "hook-state", `needs-you-${agentId}.json`);
-  // The Assistant's record counts as its own (invariant 1150): its brief links the questions its needs_you made.
+  // The Assistant's record counts as its own (invariant 1153): its brief links the questions its needs_you made.
   const trackedMain = async (agentId: string) => { const s = await store.snapshot(); return s.workspaces.find(w => w.enable_tracking && !w.archived && w.mainAgentId === agentId) ?? (s.assistant?.mainAgentId === agentId ? s.assistant : null); };
   let overseer: Overseer | null = null;
   let ranker: Ranker | null = null;
@@ -4248,7 +4248,7 @@ export default function contribute(server: PluginServerContext) {
     // Invariant 111: the main agent's ask from a workspace Follow-up read as archived reopens it when Paseo shows it
     // live; where Paseo still has it archived, the ask still reaches Needs you and the reply says so.
     const followed = !isRecovery(agent.labels) && await reopenForCaller(agent);
-    // The Assistant's asks are questions under its own key (invariant 1150): answered in its panel, its chat, its row and
+    // The Assistant's asks are questions under its own key (invariant 1153): answered in its panel, its chat, its row and
     // on Telegram or Slack, one record for all of them.
     const assistant = isOverseerAgent(agent.labels) ? await store.ensureAssistant(agentId, () => assistantRecord(agentId, Date.now())) : null;
     const saved = await store.snapshot();

@@ -1,4 +1,4 @@
-// --only assistant-asks: the Assistant's open asks (invariant 1150 the-assistants-asks-are-questions). Its needs_you
+// --only assistant-asks: the Assistant's open asks (invariant 1153 the-assistants-asks-are-questions). Its needs_you
 // decision and action are questions on its own record: first in its side panel under "Asks you", counted on its
 // sidebar row, and the same block as its chat card.
 import { writeFileSync } from "node:fs";
