@@ -1,8 +1,8 @@
 import { LOAD, loadCounts, loadSource, type LoadCounts, type LoadSource } from "../shared/coordination";
 
 /**
- * Each root agent's turn starts in the last hour, by source (docs/coordination.md section 3), fed by the inbox's turn-start
- * classification. In memory only: a worker restart starts the hour again. Work happens only when a turn starts or a
+ * Each root agent's messages in the last hour, by source (docs/coordination.md section 3): the ones that started a turn and
+ * the ones that joined a running one, fed by the inbox's classification of both. In memory only: a worker restart starts the hour again. Work happens only when a turn starts or a
  * reader asks; nothing runs on the tick, and an agent whose hour emptied is dropped.
  */
 export class TurnLoad {
@@ -11,8 +11,12 @@ export class TurnLoad {
   private advised = new Map<string, number>();
   constructor(private now: () => number = Date.now) {}
   record(agentId: string, sender: string, at = this.now()): void {
-    const list = this.prune(agentId, at) ?? [];
-    list.push([at, loadSource(sender)]);
+    const list = this.prune(agentId, Math.max(at, this.now())) ?? [];
+    if (this.now() - at >= LOAD.windowMs) return;
+    // A joined message is counted once its turn is read, so its time can be earlier than the newest one kept.
+    let i = list.length;
+    while (i > 0 && list[i - 1][0] > at) i--;
+    list.splice(i, 0, [at, loadSource(sender)]);
     if (list.length > LOAD.cap) list.splice(0, list.length - LOAD.cap);
     this.turns.set(agentId, list);
   }
