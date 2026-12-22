@@ -1,0 +1,1 @@
+- A late reminder no longer tells your agent that Follow-up was down when it wasn't. It says what held it up, like a machine short on memory, or gives no reason.
