@@ -360,7 +360,7 @@ test("drift-is-judged-by-its-probe: least privilege; scale-drift warns, scale-dr
   assert.match(drift, /permissions:\n {6}contents: read\n {6}actions: read\n/);
   assert.match(drift, /node scripts\/scale-readings\.mjs --drift --suspect/);
   assert.match(drift, /step: \$\{\{ steps\.drift\.outputs\.step \}\}/);
-  assert.match(probe, /needs: scale-drift\n {4}if: needs\.scale-drift\.outputs\.step == 'true'/);
+  assert.match(probe, /needs: scale-drift\n {4}if: \$\{\{ !cancelled\(\) && needs\.scale-drift\.result == 'success' && needs\.scale-drift\.outputs\.step == 'true' \}\}/);
   assert.match(probe, /permissions:\n {6}contents: read\n {6}actions: write\n/);
   assert.match(probe, /scale-probe\.mjs --ensure --head "\$HEAD_SHA"/);
   assert.doesNotMatch(probe, /issues: write/);
