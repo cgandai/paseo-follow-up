@@ -1,0 +1,1 @@
+- An answered card with one question no longer shows it again under the title when an agent gave it a title that says the same in other capitals or without the question mark.

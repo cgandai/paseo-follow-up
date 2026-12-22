@@ -114,7 +114,9 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   // took it from ~21,800 to ~21,910; an action, so it costs no role's list.
   // 22,500 (2026-12-20, the Slack line): slack_status, slack_act and slack_send, the Assistant's answer on Slack, took it
   // to ~22,170; actions, so they cost no role's list (and none at all while the line is off).
-  assert.ok(JSON.stringify(all).length < 22_500, "the whole list stays a few thousand tokens");
+  // 22,800 (2026-12-21, one-row-for-old-tasks): still_needed and keep_or_drop_task, the Still needed? row's read and
+  // answer, took it to ~22,540; actions, so they cost no role's list.
+  assert.ok(JSON.stringify(all).length < 22_800, "the whole list stays a few thousand tokens");
   assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 4, "a contributor sees only its own four");
 });
 

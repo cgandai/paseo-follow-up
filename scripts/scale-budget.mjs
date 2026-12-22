@@ -1128,12 +1128,16 @@ export const settleBoundMs = ({ rounds = SEND_ROUNDS, readMs = ACK_READ_MS, sett
 /**
  * Where the send phase stands, from the polls so far (`atMs` since the worker loaded the seed, `open` conditions):
  * settled after QUIET_POLLS quiet polls in a row inside the bound; expired once a poll lands past the bound unsettled.
+ * `awaitOpen` (the-send-phase-ends-after-it-began): quiet counts only once a message was seen, for a seed that always
+ * sends. 2026-12-19: two workers held by a busy machine did nothing for 437 s; the phase "settled" at 60 s on nothing
+ * open, and the sends landed in the idle phase, read as 2.8 and 3 idle requests a minute against 0.9 in 24 other runs.
  */
-export function settleState(polls, boundMs) {
-  let quiet = 0;
+export function settleState(polls, boundMs, { awaitOpen = false } = {}) {
+  let quiet = 0; let begun = !awaitOpen;
   for (const p of polls) {
     if (p.atMs > boundMs) return { settled: false, expired: true };
-    quiet = p.open ? 0 : quiet + 1;
+    if (p.open) begun = true;
+    quiet = p.open || !begun ? 0 : quiet + 1;
     if (quiet >= QUIET_POLLS) return { settled: true, expired: false, atMs: p.atMs };
   }
   return { settled: false, expired: false };

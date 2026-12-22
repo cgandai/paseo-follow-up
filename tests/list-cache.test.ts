@@ -63,3 +63,19 @@ test("a-list-answer-serializes-only-what-changed: a workspace edited in place (n
   s.workspaces[1]!.title = "Edited in place";
   assert.deepEqual(cache.answer({ ...s }, first.revision).workspaces.map(w => w.id), ["w1"]);
 });
+
+// The cache kept every workspace's whole list JSON for the life of the worker, only to see whether it changed.
+test("the cache keeps a digest of each entry, never its serialised copy", () => {
+  const cache = new ListCache();
+  const marker = "Invented workspace title that no digest contains";
+  const s = state(5, i => ({ title: `${marker} ${i}` }));
+  const first = cache.answer(s);
+  // The next version: `prev` and the patch are held too.
+  const next = { ...s, workspaces: s.workspaces.map((w, i) => i === 2 ? { ...w, title: `${marker} renamed` } : w) };
+  const diff = cache.answer(next, first.revision, { patch: true });
+  assert.equal(diff.workspaces.length + (diff.patches?.length ?? 0), 1, "the change is still seen, alone");
+  assert.equal(cache.answer({ ...next }, diff.revision).workspaces.length, 0, "the same content under a new state is no change");
+  const serialised = Object.entries(cache).flatMap(([field, value]) => value instanceof Map
+    ? [...value.values()].filter(v => typeof v === "string" ? v.includes(marker) : typeof v?.text === "string" && v.text.includes(marker)).map(() => field) : []);
+  assert.deepEqual(serialised, [], "no field holds a workspace's JSON");
+});

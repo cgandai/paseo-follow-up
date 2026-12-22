@@ -1,9 +1,14 @@
+import { createHash } from "node:crypto";
 import type { State, Workspace } from "../shared/model";
 import { diffEntry, listEntry, splitReadStamps, type EntryPatch, type ListEntry, type ReadStamps } from "../shared/list";
 import { LIST_FINGERPRINT } from "../shared/list-fingerprint";
 
 /** A patch is sent instead of the whole entry only when it is at most this share of the entry's bytes. */
 export const PATCH_MAX_SHARE = 0.5;
+
+/** What tells one version of an entry from the next: its JSON's digest and length. The JSON itself is never kept (~9 KB a workspace). */
+type Print = { digest: string; length: number };
+const printOf = (text: string): Print => ({ digest: createHash("sha256").update(text).digest("base64"), length: text.length });
 
 /**
  * Diffed answers for follow.list (1.3.0-beta.4). Clients send the revision they hold and get back only the
@@ -13,7 +18,7 @@ export const PATCH_MAX_SHARE = 0.5;
  *
  * Each workspace goes out in its list form (shared/list.ts, a-list-carries-only-what-lists-draw). The store keeps an
  * unchanged workspace's saved object across mutations (a-mutation-copies-only-what-it-changes), so the list form and
- * its JSON are computed once per changed workspace, not for every workspace on every change.
+ * its digest are computed once per changed workspace, not for every workspace on every change.
  *
  * Read stamps never count (read-stamps-never-count, invariant 140): an entry is diffed and sent without them
  * (shared/list.ts splitReadStamps); a workspace whose stamps alone moved isn't a changed workspace, its stamps go out
@@ -23,8 +28,9 @@ export class ListCache {
   private state: State | null = null;
   // Revisions start at boot time, so a token from before a worker restart is always older than `floor`.
   private revision = Date.now();
-  private json = new Map<string, string>();
-  /** The workspace object each `json` entry was serialised from: the same frozen object needs no new serialisation. */
+  /** Each listed entry's print, to see a change; never its serialised copy. */
+  private prints = new Map<string, Print>();
+  /** The workspace object each `prints` entry was made from: the same frozen object needs no new serialisation. */
   private objects = new Map<string, Workspace>();
   private changedAt = new Map<string, number>();
   /** Each workspace's read stamps (JSON, to compare), the stamps, and the revision they last moved at. */
@@ -62,15 +68,15 @@ export class ListCache {
       if (held && this.objects.get(w.id) === w && Object.isFrozen(w)) { next.push(held); continue; }
       this.objects.set(w.id, w);
       const { bare: entry, stamps } = splitReadStamps(listEntry(w));
-      const text = JSON.stringify(entry);
+      const print = printOf(JSON.stringify(entry));
       const before = this.entries.get(w.id);
       this.entries.set(w.id, entry);
       next.push(entry);
-      if (this.json.get(w.id) !== text) {
+      if (this.prints.get(w.id)?.digest !== print.digest) {
         const at = this.changedAt.get(w.id);
-        if (before && at !== undefined && this.json.has(w.id)) this.prev.set(w.id, { entry: before, at }); else this.prev.delete(w.id);
+        if (before && at !== undefined && this.prints.has(w.id)) this.prev.set(w.id, { entry: before, at }); else this.prev.delete(w.id);
         this.patches.delete(w.id);
-        this.json.set(w.id, text); this.changedAt.set(w.id, revision); this.removedAt.delete(w.id); changed = true;
+        this.prints.set(w.id, print); this.changedAt.set(w.id, revision); this.removedAt.delete(w.id); changed = true;
       }
       const stampText = stamps ? JSON.stringify(stamps) : "";
       if ((this.stampJson.get(w.id) ?? "") !== stampText) {
@@ -78,7 +84,7 @@ export class ListCache {
         if (stamps) this.stamps.set(w.id, stamps); else this.stamps.delete(w.id);
       }
     }
-    for (const id of [...this.json.keys()]) if (!seen.has(id)) { this.json.delete(id); this.objects.delete(id); this.entries.delete(id); this.changedAt.delete(id); this.stampJson.delete(id); this.stamps.delete(id); this.stampsAt.delete(id); this.prev.delete(id); this.patches.delete(id); this.removedAt.set(id, revision); changed = true; }
+    for (const id of [...this.prints.keys()]) if (!seen.has(id)) { this.prints.delete(id); this.objects.delete(id); this.entries.delete(id); this.changedAt.delete(id); this.stampJson.delete(id); this.stamps.delete(id); this.stampsAt.delete(id); this.prev.delete(id); this.patches.delete(id); this.removedAt.set(id, revision); changed = true; }
     // Removal records are kept for a while so slow clients still learn about them; past that they resync fully.
     if (this.removedAt.size > 500) { const cut = [...this.removedAt.values()].sort((a, b) => a - b)[this.removedAt.size - 500]; for (const [id, at] of this.removedAt) if (at < cut) this.removedAt.delete(id); this.floor = cut; }
     this.current = next;
@@ -114,7 +120,7 @@ export class ListCache {
     if (!this.patches.has(id)) {
       const body = diffEntry(prev.entry, this.entries.get(id)!);
       const patch = body && { id, from: prev.at, to, ...body };
-      this.patches.set(id, patch && JSON.stringify(patch).length <= PATCH_MAX_SHARE * (this.json.get(id)?.length ?? 0) ? patch : null);
+      this.patches.set(id, patch && JSON.stringify(patch).length <= PATCH_MAX_SHARE * (this.prints.get(id)?.length ?? 0) ? patch : null);
     }
     return this.patches.get(id) ?? null;
   }

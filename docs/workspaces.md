@@ -603,6 +603,25 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     each kind of later work on a would-be-closed task once (`after`: a new `pr`, a `question`, an agent `update`, an
     agent at work on it `turn`, or the agent marking it done itself `agent-closed`), which is what the 24 h shadow
     measures harm with. `agent_settings` shows the settings as `landedCloses` with the log's path.
+  - **Old tasks ask "Still needed?"** (invariants `one-row-for-old-tasks` 1165, `tasks-are-never-dropped-silently`
+    1165.2; `shared/still-needed.ts`, `client/still-needed.tsx`). A task can wait weeks on purpose, so nothing drops one
+    by itself, but a task nobody touched for weeks usually outlived its reason and keeps its workspace from finishing.
+    An open task with no change for the setting's days (Settings → Agents → With your agents → Ask about tasks
+    untouched for: 1 week, 2 weeks, 30 days, 60 days or Never; 2 weeks by default; the host document `questions`,
+    `still_needed_after`) is quiet. Never turns it off like any other surface: no row, no task read
+    (`stillNeededList` reads nothing), and tasks are left alone as before the setting. A change is any agent write (`updatedAt`: every status move goes through
+    `update_obligation`), a new ask (`blockedAt`), a trigger that went out (`trigger.sentAt`), an outside wait
+    (`waitsFor.at`), a link or audit line, or a Keep (`kept { at, by }`). An armed trigger that never fired is no change,
+    so a deploy-armed task is asked about too; a task saved before 2.9 has no time on record and is quiet from the
+    start. While Landed work closes itself writes (not its dry run), a task it may close (`closable`, every PR merged)
+    is left to it. `quietTasks` lists them, oldest first, for followed unarchived workspaces; `stillNeededAlert` makes
+    them **one** Home-level Needs-you row ("3 tasks: still needed?", source `follow-up`, key `still-needed`, at most 50
+    tasks carried; see [needs-you.md](needs-you.md#old-tasks-still-needed)). Keep stamps `kept` (quiet again for another
+    period, revision unchanged, the agent hears nothing); Drop waives the task through Not needed's path with the note
+    (or "Dropped: not needed any more (no change for 14+ days).") and `waivedBy`. Both are
+    `follow.answer-still-needed` (`answerStillNeeded` in `server/obligations.ts`), the row's buttons and the agent's
+    `keep_or_drop_task` alike; `still_needed` reads the list (`follow.still-needed`). No answer leaves the task open and
+    in the row; nothing here archives a workspace.
   - **A request becomes a task** (`every-developer-turn-has-a-disposition`, [hooks.md](hooks.md#a-request-with-no-task)). The line starts as a dry run (`turn_dispositions.dry_run`, on by default): logged to `turn-dispositions.jsonl`, never said; `agent_settings` shows it as `turnDispositions`.
     A main agent's turn that started with the developer's request and recorded nothing hears one line at its Stop hook;
     `update_obligation` `fromTurn` records the turn on the task (`turns`, at most 10), and `sync_workspace` `answered`

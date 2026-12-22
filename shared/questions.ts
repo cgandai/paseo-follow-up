@@ -1,5 +1,6 @@
 import { clipText } from "./clip-text";
 import { DEFAULT_SECRET_LIFETIME, SECRET_LIFETIMES } from "./secret-requests";
+import { DEFAULT_STILL_NEEDED, STILL_NEEDED_CHOICES } from "./still-needed-setting";
 import { agentActor, onBehalfLine } from "./actor";
 import { REF_SOURCE } from "./forge";
 // Questions agents ask the developer. The question modes, their rules and the
@@ -22,7 +23,9 @@ export const questionPreferences = defineSettings({
   version: 1,
   schema: lazySchema(() => z.object({ mode: z.enum(QUESTION_MODES).default(DEFAULT_QUESTION_MODE),
     /** How long a secret an agent asked for stays on disk (shared/secret-requests.ts); every one also goes with its workspace. */
-    secret_lifetime: z.enum(SECRET_LIFETIMES).default(DEFAULT_SECRET_LIFETIME) })),
+    secret_lifetime: z.enum(SECRET_LIFETIMES).default(DEFAULT_SECRET_LIFETIME),
+    /** one-row-for-old-tasks (shared/still-needed.ts): how long a task goes untouched before the Still needed? row asks about it. */
+    still_needed_after: z.enum(STILL_NEEDED_CHOICES).default(DEFAULT_STILL_NEEDED) })),
 });
 
 const HOLD = "Build no option before the answer, not even your recommendation. Keep working on everything the question doesn't affect. If nothing else is left, end your turn and say in chat which question you're waiting on.";

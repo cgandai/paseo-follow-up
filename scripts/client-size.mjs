@@ -58,24 +58,20 @@ export function growthBase({ env = process.env, root }) {
 }
 
 /**
- * The PRs a merge train merged, or null when `tip` is not a train. A train is a branch whose first-parent history since
- * `base` holds merges of two or more PRs ("Merge pull request #N from ..." or "Merge #N ..."); each such merge is one
- * step, the member's own change over the train as it stood. A PR merged twice has both steps. Merges of main and the
- * train's own commits are not members: their growth is the train's own (2026-12-21: trains were judged as one sum, so
- * W1, W4 and W8 each needed a train-*.md file though every member fit its own allowance).
+ * The PRs a merge train merged, by number, or null when `tip` is not a train. A train is a branch whose first-parent
+ * history since `base` holds merges of two or more PRs ("Merge pull request #N from ..." or "Merge #N ..."). `head` is
+ * the member's own head, the last one when the train merged it twice. Merges of main and the train's own commits are not
+ * members: their growth is the train's own.
  */
 export function trainMembers(root, base, tip) {
-  const log = git(root, ["log", "--first-parent", "--format=%H %P%x09%s", `${base}..${tip}`]).split("\n").filter(Boolean);
-  const members = new Map();
+  const log = git(root, ["log", "--first-parent", "--format=%P%x09%s", `${base}..${tip}`]).split("\n").filter(Boolean);
+  const heads = new Map();
   for (const line of log.reverse()) {
-    const [ids, subject = ""] = line.split("\t");
-    const [commit, parent, ...others] = ids.split(" ");
-    const pr = /^Merge (?:pull request )?#(\d+)\b/.exec(subject)?.[1];
-    if (!pr || !others.length) continue;
-    const name = `#${pr}`;
-    members.set(name, [...(members.get(name) ?? []), { from: parent, to: commit }]);
+    const [parents, subject = ""] = line.split("\t");
+    const head = parents.split(" ")[1], pr = /^Merge (?:pull request )?#(\d+)\b/.exec(subject)?.[1];
+    if (pr && head) heads.set(Number(pr), head);
   }
-  return members.size >= 2 ? [...members].map(([name, steps]) => ({ name, steps })) : null;
+  return heads.size >= 2 ? [...heads].sort(([a], [b]) => a - b).map(([pr, head]) => ({ name: `#${pr}`, head })) : null;
 }
 
 /**
@@ -109,32 +105,59 @@ export async function judgeMaybeTrain({ root, env = process.env, readEvent, foun
   if (!members) return { ...verdict, note: [] };
   const allowed = trainAllowed({ env, ...(readEvent ? { readEvent } : {}) });
   if (!allowed.ok) return { ...verdict, note: [`Merges of ${members.length} PRs, judged as one sum: ${allowed.why}.`] };
-  const split = await trainGrowth(root, members, sizeAt);
-  if (split.broken) return { ...verdict, note: [`A merge train, judged as one sum: ${split.broken}.`] };
+  const split = await trainGrowth(root, found.base, base, members, sizeAt);
+  // The remainder keeps every reason file no sized member added: the train's own, and an unsized member's.
   const theirs = new Set(split.members.flatMap(m => m.reasons.map(r => r.name)));
-  return { ...judgeClientSize({ head, base, cap, baseCap, reasons: reasons.filter(r => !theirs.has(r.name)), train: split.members }), note: [] };
+  return { ...judgeClientSize({ head, base, cap, baseCap, reasons: reasons.filter(r => !theirs.has(r.name)), train: split.members, unsized: split.unsized }), note: [] };
 }
 
 /**
- * Each train member's own growth and the reason files its merge added: `{ members: [{ name, growth, reasons }] }`, or
- * `{ broken }` when a step's client doesn't build (the train is then judged as one sum, as before). `sizeAt(commit)` is
- * baseSizeAt's shape; each commit is built once.
+ * A commit of `heads` merged onto `base`, one after the other, or null when they conflict. It is in no branch and touches
+ * no working tree. Any git failure but a conflict throws.
  */
-export async function trainGrowth(root, members, sizeAt = commit => baseSizeAt(root, commit)) {
-  const seen = new Map();
-  const size = commit => { if (!seen.has(commit)) seen.set(commit, sizeAt(commit)); return seen.get(commit); };
-  const out = [];
-  for (const { name, steps } of members) {
-    const growth = { raw: 0, gzip: 0 }, reasons = [];
-    for (const { from, to } of steps) {
-      const [a, b] = [await size(from), await size(to)];
-      if (a.broken || b.broken) return { broken: `${name}'s step ${to.slice(0, 10)} does not build (${a.broken ?? b.broken})` };
-      growth.raw += b.size.raw - a.size.raw; growth.gzip += b.size.gzip - a.size.gzip;
-      reasons.push(...addedReasons(root, from, to));
-    }
-    out.push({ name, growth, reasons });
+function mergedOnto(root, base, heads) {
+  const who = { GIT_AUTHOR_NAME: "client-size", GIT_AUTHOR_EMAIL: "client-size@example.com", GIT_COMMITTER_NAME: "client-size", GIT_COMMITTER_EMAIL: "client-size@example.com" };
+  let at = base;
+  for (const head of heads) {
+    let tree;
+    try { tree = git(root, ["merge-tree", "--write-tree", at, head]).split("\n")[0].trim(); }
+    catch (e) { if (e?.status === 1) return null; throw e; }
+    at = git(root, ["commit-tree", tree, "-p", at, "-p", head, "-m", "client size"], { env: { ...process.env, ...who } }).trim();
   }
-  return { members: out };
+  return at;
+}
+
+/** The members in groups that share commits `base` lacks: a member stacked on another is in its group, others are alone. */
+function stackedGroups(root, base, members) {
+  let groups = [];
+  for (const m of members) {
+    const commits = new Set(git(root, ["rev-list", `${base}..${m.head}`]).split("\n").filter(Boolean));
+    const touching = groups.filter(g => [...commits].some(c => g.commits.has(c)));
+    groups = [...groups.filter(g => !touching.includes(g)),
+      { members: [...touching.flatMap(g => g.members), m], commits: new Set([...touching.flatMap(g => [...g.commits]), ...commits]) }];
+  }
+  return groups.map(g => members.filter(m => g.members.includes(m)));
+}
+
+/**
+ * What each member grows the client by alone: its head merged onto the train's base, never its step in the train. A step
+ * depends on what merged before it, so one set of PRs passed or failed by its merge order (2026-12-21, train 2.10-w10:
+ * the same PR, 1,077 gzip merged first and 1,301 merged second, with one final tree).
+ * `members`: { name, growth, reasons, count }, a stack of PRs as one entry for `count` of them. `unsized`: members with no
+ * size of their own ({ name, why }: they conflict when merged alone, or don't build without the rest); the remainder answers
+ * for them. `sizeAt(commit or tree)` is baseSizeAt's shape.
+ */
+export async function trainGrowth(root, base, baseSize, members, sizeAt = commit => baseSizeAt(root, commit)) {
+  const sized = [], unsized = [];
+  for (const group of stackedGroups(root, base, members)) {
+    const none = why => unsized.push(...group.map(m => ({ name: m.name, why })));
+    const alone = mergedOnto(root, base, group.map(m => m.head));
+    if (!alone) { none("conflicts when merged alone"); continue; }
+    const at = await sizeAt(alone);
+    if (at.broken) { none(`does not build alone: ${at.broken}`); continue; }
+    sized.push({ name: group.map(m => m.name).join(" + "), count: group.length, growth: { raw: at.size.raw - baseSize.raw, gzip: at.size.gzip - baseSize.gzip }, reasons: addedReasons(root, base, alone) });
+  }
+  return { members: sized, unsized };
 }
 
 /** The base commit's tree (no docs, tests or video) in a temp dir with this checkout's node_modules, for `use`. */
@@ -246,9 +269,9 @@ const kb = n => `${n >= 0 ? "+" : ""}${n.toLocaleString("en-US")}`;
  * merged tree (`head`, the merge ref on a PR run) against main's cap. `cap` is the cap the merged tree carries: main's,
  * or the PR's own when it changes CLIENT_BUDGET (`baseCap`, the base's, tells which); a cap the PR raises may sit at most
  * CAP_HEADROOM over main. Without a base: the size against the cap. `train` (trainGrowth's members): a merge train's
- * growth is judged per member, `reasons` then being the reason files no member added.
+ * growth is judged per member, `reasons` then being the reason files no sized member added; `unsized` names the others.
  */
-export function judgeClientSize({ head, base = null, baseBroken = null, cap, baseCap = null, allowance = GROWTH_ALLOWANCE, reasons = [], train = null }) {
+export function judgeClientSize({ head, base = null, baseBroken = null, cap, baseCap = null, allowance = GROWTH_ALLOWANCE, reasons = [], train = null, unsized = [] }) {
   const bad = [...reasons, ...(train ?? []).flatMap(m => m.reasons)].filter(r => r.error);
   if (bad.length) return { ok: false, lines: bad.map(r => r.error) };
   if (!base) {
@@ -261,27 +284,32 @@ export function judgeClientSize({ head, base = null, baseBroken = null, cap, bas
     };
   }
   const growth = { raw: head.raw - base.raw, gzip: head.gzip - base.gzip };
-  const allowedFor = rs => ({ raw: allowance.raw + rs.reduce((s, r) => s + r.raw, 0), gzip: allowance.gzip + rs.reduce((s, r) => s + r.gzip, 0) });
+  const allowedFor = (rs, n = 1) => ({ raw: n * allowance.raw + rs.reduce((s, r) => s + r.raw, 0), gzip: n * allowance.gzip + rs.reduce((s, r) => s + r.gzip, 0) });
   const overOf = (g, a) => ["raw", "gzip"].filter(k => g[k] > a[k]);
-  const fix = (g, what) => `Shrink the change, or add ${REASONS_DIR}/${what}.md with "raw: ${Math.max(0, g.raw - allowance.raw)}", "gzip: ${Math.max(0, g.gzip - allowance.gzip)}" and why the client needs it.`;
+  const fix = (g, what, n = 1) => `Shrink the change, or add ${REASONS_DIR}/${what}.md with "raw: ${Math.max(0, g.raw - n * allowance.raw)}", "gzip: ${Math.max(0, g.gzip - n * allowance.gzip)}" and why the client needs it.`;
   const allowed = allowedFor(reasons);
   let over = overOf(growth, allowed);
   const grows = `This PR grows the compiled client ${kb(growth.raw)} raw / ${kb(growth.gzip)} gzip bytes against its base (${base.raw} / ${base.gzip})`;
   const lines = [train ? `${grows}.` : `${grows}, allowed ${allowed.raw} / ${allowed.gzip}${reasons.length ? ` (${reasons.map(r => r.name).join(", ")})` : ""}: ${over.length ? "over" : "within"}.`];
   if (over.length && !train) lines.push(fix(growth, "<this-change>"));
   if (train) {
-    // A merge train: each member answers for its own step, with its own allowance and the reason files its merge added;
-    // what is left (the train's own commits, merges of main) answers with one allowance and the reason files no member
-    // added. Main's cap below still judges the whole merged tree.
-    const own = train.reduce((s, m) => ({ raw: s.raw - m.growth.raw, gzip: s.gzip - m.growth.gzip }), growth);
-    const parts = [...train.map(m => ({ ...m, label: `Member ${m.name}` })), { name: "own", label: "The train's own commits", growth: own, reasons }];
+    // A merge train: each member answers for its growth alone on the base, with its own allowance and the reason files it
+    // adds; a stack of PRs answers as one, with an allowance each. The rest (the train's own commits and what the members
+    // cost together) answers with one allowance and the reason files no sized member added, plus an allowance for each
+    // member with no size of its own. Main's cap below still judges the whole merged tree.
+    const rest = train.reduce((s, m) => ({ raw: s.raw - m.growth.raw, gzip: s.gzip - m.growth.gzip }), growth);
+    const parts = [
+      ...train.map(({ count = 1, ...m }) => ({ ...m, count, label: count > 1 ? `Stacked members ${m.name}, judged together:` : `Member ${m.name}` })),
+      { rest: true, count: 1 + unsized.length, growth: rest, reasons, label: unsized.length ? `${unsized.map(m => m.name).join(", ")} and the train's own commits, judged together:` : "The train's own commits and overlap between members" },
+    ];
     over = [];
-    lines.push(`A merge train of ${train.length} PRs: each is judged on its own growth.`);
+    lines.push(`A merge train of ${train.reduce((n, m) => n + (m.count ?? 1), 0) + unsized.length} PRs: each is judged on its own growth over the base.`);
+    for (const m of unsized) lines.push(`Member ${m.name} has no size of its own (${m.why}).`);
     for (const p of parts) {
-      const a = allowedFor(p.reasons), o = overOf(p.growth, a);
+      const a = allowedFor(p.reasons, p.count), o = overOf(p.growth, a);
       over.push(...o);
       lines.push(`${p.label} ${kb(p.growth.raw)} raw / ${kb(p.growth.gzip)} gzip, allowed ${a.raw} / ${a.gzip}${p.reasons.length ? ` (${p.reasons.map(r => r.name).join(", ")})` : ""}: ${o.length ? "over" : "within"}.`);
-      if (o.length) lines.push(p.name === "own" ? fix(p.growth, "<this-train>") : `${fix(p.growth, "<its-change>")} The file lands in ${p.name} itself, so its merge carries it.`);
+      if (o.length) lines.push(p.rest ? fix(p.growth, "<this-train>", p.count) : `${fix(p.growth, "<its-change>", p.count)} The file lands in ${p.name} itself, so its merge carries it.`);
     }
   }
   // Main's cap, on the merged tree (2026-12-20). A PR that changes CLIENT_BUDGET is judged against its own new cap, which
