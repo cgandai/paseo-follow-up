@@ -86,9 +86,40 @@ doesn't ask. A mode never makes a provider guarded: jobs that read other people'
   the prompt or `--allowedTools` say. The default grant is nothing; the plan reader's is the Artifact tool's `read`
   (`ARTIFACT_READ`, never with `out_dir`). A refused call doesn't fail the job: the model is told no and answers from
   what it read. The hook is Node with `-e` (the grant in `FOLLOW_UP_JOB_TOOLS`) and refuses what it can't parse.
-- **Codex:** `codex exec --ephemeral` with no user config, no shell and a read-only sandbox in an empty temp folder.
+- **Codex:** `codex exec --ephemeral` with no user config and a read-only sandbox in an empty temp folder, offered no
+  tools (`server/codex-tools.ts`, a-codex-job-is-offered-no-tools). What Codex offers depends on its version, the model
+  and the login, so Follow-up turns off what this Codex lists, then reads a request Codex sends to a server on
+  127.0.0.1 (a fixed prompt, invented logins, no model) and starts the job only when it offers nothing. The answer is
+  kept for an hour per Codex version, model, effort and model provider (the check runs with the job's own provider
+  flags, aimed at our server and without its key); the first check takes about 1.5 s. A Codex that still offers a
+  tool gets no job: reason `unguarded`, with the tool's name and what to do. A check that fails (a slow machine, a
+  crash) refuses that one job and isn't kept: the next job checks again. Codex 0.149
+  to 0.179 pass; 0.146 and older can't turn every tool off.
 - **Pi:** `pi -p --no-tools` with no extensions, skills, prompt templates or context files and no saved session
   (`piArgs`); the prompt on stdin, from the temp folder.
+- **Models from the developer's own setup** (`server/job-models.ts`, `an-offered-model-can-run-a-job`). Settings offers
+  every model Paseo lists, and some exist only in that setup, so each CLI gets back the part that says where its
+  models live, and nothing else:
+  - Claude Code: `settings.json`'s endpoint variables (`ANTHROPIC_*`, Bedrock, Vertex, proxies) and the settings that
+    fetch its credentials (`claudeEndpoint`), in a private file, never on the command line (`withGuard`). The agent
+    reader's turns get them too.
+  - Codex: the `model_provider` its config names, asked from Codex itself (`config/read`) only when `config.toml` has
+    one, passed with `-c`; a key or header written there goes by environment variable (`codexEndpoint`). A custom
+    provider with an `OPENAI_BASE_URL` gets the provider Paseo gives its sessions. If Codex can't say, the job fails:
+    its prompt never goes to the default endpoint instead.
+  - Pi: a model only an extension adds loads that one extension for the job, and no other (`--no-extensions -e <it>`).
+    `piPlan` asks Pi for its models without extensions and with them, then, for the enabled extensions Pi itself
+    resolves (its packages included, never one the developer turned off), which one adds the model alone. No job text
+    exists yet; the answer is kept 6 h and dropped when a job on it fails. If it can't tell (a Pi installed as a
+    standalone binary, a model that needs two extensions), the job is refused with a line saying so. An id on no list
+    runs without extensions, as Pi allows on a provider it knows.
+    What stays true: that one extension runs its own code and can read the material and change the request. Its tools
+    are off (`--no-tools` covers them from Pi 0.68.0; an older Pi is refused with a line saying to update), and the
+    material goes in a private file given as the system prompt, never through Pi's input, where Pi's own inline-bash
+    example runs `!{command}`; the job runs in its own empty folder. Checked on real Pi 0.68.0, 0.74.0, 0.87.1, 0.99.0,
+    1.0.4 and 1.11.0, beside an extension that adds a provider's web search to every request and must not load.
+- **A model that can't run** ends the job with reason `model` and one line: the provider, the model, the cause and
+  Settings → Agents (`modelProblem`). Ask and Compass show that line.
 - **OpenCode:** a job agent (`server/job-agent.ts`) whose session carries `permission: "deny"` (every tool, Paseo's
   MCP tools included, refused by OpenCode before it runs) and Auto Accept off (`lockedConfig`); a job that still asks
   for a permission fails and is archived.

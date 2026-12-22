@@ -364,7 +364,7 @@ export const briefSourceSchema = lazySchema(() => z.object({
 export type BriefSource = z.infer<typeof briefSourceSchema>;
 /** What the store keeps of an Ask: the morning-brief file's `sources.asked[id]`. */
 export type AskedEntry = { at: string; preview: boolean; items: AskItem[]; calls: AskCall[]; error: string | null };
-export const ASK_COST = "up to 3 lookups and one or two quick model calls a morning";
+export const ASK_COST = "up to 3 lookups and usually one quick model call a morning";
 
 /** What the last read of a source said, kept by the reader (the ranker, the sweep, a Retry). */
 export type SourceRead = { at: string; ok: boolean; error: string | null };
