@@ -1,0 +1,1 @@
+- On PRs with many checks, the PR panel no longer keeps saying a check is running after it finished, and Rerun says so when nothing could be rerun.

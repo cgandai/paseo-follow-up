@@ -489,7 +489,8 @@ export class Github {
     };
     for (const [id, names] of runs) await post(`repos/${pr.repo}/actions/runs/${id}/rerun-failed-jobs`, names, reran);
     for (const [id, names] of suites) await post(`repos/${pr.repo}/check-suites/${id}/rerequest`, names, external);
-    const runNames = new Set(failed.map(r => r.name ?? "check"));
+    // Only a name no check run has is a commit status: one that runs again or has passed since the row was read is not.
+    const runNames = new Set(all.map(r => r.name ?? "check"));
     const statuses = failedNames.filter(n => !runNames.has(n));
     if (!reran.length && !external.length && refused.length) throw new GithubWriteError(`GitHub refused the rerun: ${refused.join("; ")}`, false);
     return { reran, external, statuses, refused };

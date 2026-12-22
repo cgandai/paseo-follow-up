@@ -306,6 +306,9 @@ export class PrActions {
       const out = await this.github.rerunFailed({ repo: t.repo, number: t.number }, t.head, t.failedNames);
       const words = rerunResultText(t.repo, t.number, out);
       const forge = onGitlab(t.repo) ? "GitLab" : "GitHub";
+      // GitHub was asked for nothing (every failure is a commit status, named or past the page the row read): not a
+      // rerun, so no surface says one is running. GitLab's retry has already gone out when it answers.
+      if (!onGitlab(t.repo) && !out.reran.length && !out.external.length) return { state: "failed", result: words };
       return { state: "submitted", result: out.refused.length ? `${words} ${forge} refused ${out.refused.join("; ")}.` : words };
     } catch (error) {
       return { state: error instanceof GithubWriteError && error.uncertain ? "uncertain" : "failed", result: error instanceof Error ? errorText(plainError(error)) : `${onGitlab(t.repo) ? "GitLab" : "GitHub"} did not confirm the rerun.` };
