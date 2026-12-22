@@ -75,7 +75,7 @@ themselves. Where your team wants every GitHub comment written by a person, set 
 pushes the fix and never replies) or Off. Workflows in Settings → Pull requests → Shipping PRs bundle that with the merge
 method and review, one per repository, and a repository you can't merge in never asks you to. After it, the tasks an agent recorded come due when the PR merges, when it's deployed, a set number of days
 later or at a time you pick, and go back to the agent that owns them: verify it in production, reply in the Slack
-thread once it's live, check the numbers again next week. A task nobody touched for two weeks asks you once, in one "Still needed?" row for all of them: Keep or Drop each, and none is dropped without your answer. Work isn't done when the agent stops, or even when the PR merges. Merging
+thread once it's live, check the numbers again next week. A task nobody touched for two weeks asks you once, in one "Still needed?" row for all of them: Keep or Drop each, or press × to hide the row for 2 weeks or stop it asking. None is dropped without your answer. Work isn't done when the agent stops, or even when the PR merges. Merging
 and answering stay yours: see [what it never does on its own](#what-it-never-does-on-its-own).
 
 ### Every pull request you're on
