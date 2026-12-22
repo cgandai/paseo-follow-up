@@ -128,9 +128,8 @@ answerable right there.
 ### An Assistant that knows all of it
 
 One agent with every workspace's context. Ask it anything from Home's search box, like "what's blocked on review?",
-and it answers or passes your words to the agent doing the work. A bigger job it moves to a new workspace of its own,
-tells you where it went, and tells you again when that work finishes or needs you. What it needs from you sits at the
-top of its panel, and an answer there, in its chat or from your phone settles it everywhere. It can re-rank the inbox too. Each morning it has a
+and it answers or passes your words to the agent doing the work. Bigger jobs run in their own workspace, and it tells
+you when they finish. What it needs from you is listed at the top of its panel. It can re-rank the inbox too. Each morning it has a
 message for your day: what changed since yesterday and your main tasks, each a click from its workspace. It also connects your tools
 for you: Set up has it find what your agents can already reach (Slack, Linear, your calendar), test each with one read,
 and add what's missing after you OK the exact change. Today's message shows the sources it read as logos, red or amber
@@ -142,11 +141,8 @@ send you pictures. Telegram bot chats are cloud chats, not end-to-end encrypted:
 the Assistant's words go there as written, from every workspace. Only the bot token is always cut out; anything else
 an agent writes, a secret included, goes as written unless a redaction rule rewrites it. Rules are off by default.
 
-Or, in beta, in a Slack DM with your own Slack app (off by default; turn it on in Settings → Agents → Slack). Settings shows
-the app's manifest. The app connects over Socket Mode, so the host needs no public address, and it answers one member,
-you, in one workspace. Answers come in the thread, decisions come with a button per option, and voice clips are
-transcribed with your dictation engine. AAC clips (Slack's phone apps) need ffmpeg on the host. The tokens go in as
-secrets through the Assistant, never typed into a chat.
+Or, in beta and off by default, in a Slack DM through your own Slack app: turn it on in Settings → Agents → Slack. It
+answers only you. [Slack setup and details](docs/channels.md#slack).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-dark.png">
