@@ -168,7 +168,7 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
       const pad = 10, x = Math.max(0, rb.left - pad), y = Math.max(0, rb.top - pad);
       return { x, y, width: Math.min(innerWidth - x, rb.width + 2 * pad), height: opt.getBoundingClientRect().bottom + 5 - y };
     }, question);
-  }, { scale: 4.5 });
+  }, { scale: 6 });
   // Automatic repairs: Home's Sending group, each workspace's main agent already working on the repairs sent to it.
   if (F) await shoot("slide-repairs", TALL, "dark", async page => {
     await openHome(page); await narrow(page, TALL); await homeRow(page, "Saved views");
