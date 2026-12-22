@@ -4669,6 +4669,8 @@ export default function contribute(host: PluginServerContext) {
     server.on("agent.permission_requested", async (event, { paseo }) => { trustApi = paseo; await trust.handle(event.agent, event.request as never).catch(() => undefined); }),
     // A switch turned back on from anywhere (Settings, set_display, another device): Dispatch's queued starts go on.
     displaySettings.subscribe(() => { void writeBriefState().catch(() => undefined); void dispatcher.retryDue().catch(() => undefined); feeds.home(); settingsTouched(); }),
+    // Likewise the questions document: Settings, set_question_mode and the Still needed? row's x change what Home shows.
+    questionSettings.subscribe(() => { feeds.home(); settingsTouched(); }),
     // The shared directory learns from events instead of polling Paseo (see DaemonDirectory). Registered first so the
     // handlers below read the patched rows.
     server.on("agent.turn_started", async event => gateway.directory.turnStarted(event.agent, event.turnId)),
