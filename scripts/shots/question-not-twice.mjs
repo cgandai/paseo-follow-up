@@ -1,7 +1,9 @@
 // --only question-not-twice (invariant 1160, a-question-never-repeats-its-title): an agent ends its turn with a
 // needs_you decision whose question is short, so the question is also its title. Before the fix the card drew the
 // question twice (the title, then the same words as its body); after it, the title then the context. Home's detail
-// pane at 1440, light. Writes question-not-twice.json (the box from the title to the context). All data fictional.
+// pane at 1440, light. Then a brief whose title and lone question differ only by case and the closing mark, open and
+// answered in the chat (`decisionLine`, shared/brief.ts); `--question-not-twice-before` names those shots
+// `before-*`, run from a checkout without the fix. Writes question-not-twice.json (the box from the title to the context). All data fictional.
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
 import { openHomeRow } from "../ui-home.mjs";
@@ -13,15 +15,48 @@ const SPEC = { key: "question-not-twice", title: "Retry rollout", minute: 202, p
 const ASK = "Ship the retry change today or wait for Monday?";
 const CONTEXT = "The retry change is green and reviewed. Today puts it out before the weekend with two people on call; Monday gives the full team.";
 
+const CARD = { key: "question-not-twice-card", title: "Export limits", minute: 203, prompt: "ACME-431: raise the export limit." };
+const CARD_ASK = "Raise the export limit now or after the audit";
+const CARD_QUESTION = "Raise the export limit now or after the audit?";
+
 export default {
   names: ["question-not-twice"],
   review: true,
   init: k => { kit = k; },
   states: () => [{ ...SPEC, steps: [rpc("follow.enroll", { goal: "ACME-418 Retry rollout" }), msg("The retry change is ready. One decision waits on you."),
     rpc("follow.needs-you", { kind: "decision", ask: ASK, context: CONTEXT,
-      decisions: [{ question: ASK, options: [{ label: "Ship today, behind the flag", consequence: "Out today with retries off" }, { label: "Wait for Monday", consequence: "Nothing goes out until Monday" }], recommend: 0 }] })] }],
-  run: ({ shoot }) => shots({ shoot }),
+      decisions: [{ question: ASK, options: [{ label: "Ship today, behind the flag", consequence: "Out today with retries off" }, { label: "Wait for Monday", consequence: "Nothing goes out until Monday" }], recommend: 0 }] })] },
+  { ...CARD, steps: [rpc("follow.enroll", { goal: "ACME-431 Export limit" }), msg("The new limit is ready. One decision waits on you."),
+    rpc("follow.needs-you", { kind: "decision", ask: CARD_ASK, decisions: [{ question: CARD_QUESTION, options: [{ label: "Raise it now" }, { label: "After the audit" }], recommend: 0 }] })] }],
+  run: async ctx => { await shots(ctx); await card(ctx); },
 };
+
+async function card({ shoot, seeded, call }) {
+  const { argv, openChat, until } = kit;
+  const name = n => `${argv.includes("--question-not-twice-before") ? "before-" : ""}question-not-twice-${n}`;
+  const { workspaceId } = seeded.workspaces.find(w => w.key === CARD.key);
+  const question = async () => ((await call("follow.get", { workspaceId })).workspace.questions ?? []).find(q => q.question === CARD_QUESTION);
+  const SIZE = { width: 1440, height: 960 };
+  const visible = l => l.filter({ visible: true }).first();
+  await shoot(name("card-open-light"), SIZE, "light", async page => {
+    await openChat(page, CARD.title, CARD.prompt);
+    await visible(page.locator('[aria-label^="Needs you: Raise the export"]')).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1500);
+  }, { noWide: true });
+  const past = async page => {
+    if (!(await question())?.answer) {
+      await call("follow.answer-question", { workspaceId, questionId: (await question()).id, choice: "A", action: "send" });
+      await until("the question answered", async () => !!(await question())?.answer);
+    }
+    await openChat(page, CARD.title, CARD.prompt);
+    await visible(page.getByText("Show full question")).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1500);
+  };
+  await shoot(name("card-answered-light"), SIZE, "light", past, { noWide: true });
+  await shoot(name("card-answered-full-light"), SIZE, "light", async page => {
+    await past(page); await visible(page.getByText("Show full question")).click(); await page.waitForTimeout(1200);
+  }, { noWide: true });
+}
 
 async function shots({ shoot }) {
   const { openHome, out, BASE_DESKTOP } = kit;

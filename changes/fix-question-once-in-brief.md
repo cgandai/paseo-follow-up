@@ -1,0 +1,1 @@
+- A Needs-you card with one question no longer shows it a second time under the title when only capitals or the closing mark differ, both while it's open and after you answer.
