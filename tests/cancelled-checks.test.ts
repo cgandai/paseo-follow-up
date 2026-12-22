@@ -8,7 +8,7 @@ import { rerunBlock } from "../shared/rerun-checks";
 import { parsePr } from "../server/github";
 import { factsOf, parsePrNode } from "../server/pr-inbox";
 import { checksOf } from "../server/gitlab";
-import { watchVerdict, WATCH_CANCELLED_SETTLE_MS, type CheckWatch, type WatchedPr } from "../shared/check-watch";
+import { watchVerdict, WATCH_CANCELLED_SETTLE_MS, WATCH_SETTLE_MS, type CheckWatch, type WatchedPr } from "../shared/check-watch";
 import { checksState } from "../shared/pr-status";
 import { refuseWhy, mergeState, type Row } from "../shared/pr-inbox";
 
@@ -146,4 +146,73 @@ test("the page's Rerun sends the cancelled checks it offered, and its indicators
   assert.equal(rerunBlock(target), null, "the executor accepts what the row offered");
   assert.deepEqual([checksGlyph(tracked).kind, checksGlyph(tracked).words], ["cancelled", "Check cancelled: build"]);
   assert.equal(checksGlyph(pr).kind, "none", "untracked: the search alone names no required check");
+});
+
+// Invariant 1170 (`passed-needs-every-required-check`). A run was cancelled on purpose while the job before the required
+// one ran. GitHub then never lists the required check under its name (the gate job reports under its unexpanded
+// expression, or not at all), nothing runs, and the wait said "all checks passed" on a head that can't merge.
+const gated = (runs: Run[], required = ["gate"]) => parsePr(prNode(runs), "main", "2026-04-07T08:01:00Z", required);
+const ok = (name: string, id: number): Run => ({ name, status: "COMPLETED", conclusion: "SUCCESS", databaseId: id, startedAt: "2026-04-07T08:00:05Z" });
+const at = (runs: Run[], required?: string[]): WatchedPr => ({ key: "acme/app#62", repo: "acme/app", number: 62, error: null, snapshot: gated(runs, required) });
+
+test("a cancelled job that kept the required check from reporting reads cancelled, never passed", () => {
+  const runs = [ok("unit", 7601), old("long round", 7602)];
+  const s = gated(runs);
+  assert.deepEqual(s.cancelledChecks, ["long round"], "the required gate never reported: the cancel is why");
+  assert.equal(s.checksPending, true, "the merge is still blocked");
+  assert.equal(checksState(s), "cancelled");
+  const seenRunning = { ...watch, runningHead: HEAD };
+  assert.equal(watchVerdict(seenRunning, at(runs), now, now - 5_000).fire, null, "the gate may still be listed");
+  const fire = watchVerdict(seenRunning, at(runs), now, now - WATCH_CANCELLED_SETTLE_MS).fire;
+  assert.equal(fire?.kind, "cancelled");
+  assert.match(fire!.text, /1 check cancelled on 0f1e2d3: long round/);
+  assert.match(fire!.text, /Required check gate hasn't reported, so GitHub still blocks the merge/);
+  assert.equal(gated([...runs, fresh("gate", 7603)]).cancelledChecks, undefined, "the gate is queued: nothing to say yet");
+  assert.equal(gated([...runs, ok("gate", 7603)]).cancelledChecks, undefined, "the gate reported: an optional cancel stays silent");
+});
+
+test("a required check that hasn't reported is never 'passed', and the gap between two jobs doesn't end the wait", () => {
+  const runs = [ok("unit", 7701)];
+  const seenRunning = { ...watch, runningHead: HEAD };
+  assert.equal(watchVerdict(seenRunning, at(runs), now, now - 5_000).fire, null, "the job before the gate just finished");
+  const fire = watchVerdict(seenRunning, at(runs), now, now - WATCH_SETTLE_MS).fire;
+  assert.equal(fire?.kind, "unreported");
+  assert.match(fire!.text, /: 1 check passed on 0f1e2d3\. Required check gate hasn't reported and nothing is running, so GitHub still blocks the merge\./);
+  assert.doesNotMatch(fire!.text, /all checks passed|not passed|failed/);
+  assert.equal(watchVerdict(watch, at(runs), now, now - WATCH_SETTLE_MS).fire, null, "nothing seen running here: CI may not have listed its jobs yet");
+  assert.equal(watchVerdict(watch, at(runs), now, now - WATCH_CANCELLED_SETTLE_MS).fire?.kind, "unreported");
+});
+
+const inRun = (r: Run, run: number, workflow = 31) => ({ ...r, checkSuite: { workflowRun: { databaseId: run, workflow: { databaseId: workflow } } } });
+
+test("a draft's run cancelled by the ready PR's is superseded: a missing label-only check never reads cancelled", () => {
+  const required = ["gate", "live"];
+  // The draft's jobs have their own names, so no newer check run of the same name supersedes them; the newer run does.
+  const readied = [inRun(old("unit (draft)", 7651), 500), inRun(old("gate (draft)", 7652), 500), inRun(ok("unit", 7661), 501), inRun(ok("gate", 7662), 501), inRun(ok("note", 7663), 502, 32)];
+  const s = gated(readied, required);
+  assert.equal(s.cancelledChecks, undefined);
+  assert.deepEqual(s.missingChecks, ["live"]);
+  assert.equal(checksState(s), "not-started");
+  const fire = watchVerdict({ ...watch, runningHead: HEAD }, at(readied, required), now, now - WATCH_CANCELLED_SETTLE_MS).fire;
+  assert.equal(fire?.kind, "unreported");
+  assert.match(fire!.text, /: 3 checks passed on 0f1e2d3\. Required check live hasn't reported/);
+  // The run itself cancelled, and another workflow's newer run says nothing about it: still cancelled.
+  const cancelled = [inRun(ok("unit", 7671), 510), inRun(old("long round", 7672), 510), inRun(old("${{ expression }} || 'gate'", 7673), 510), inRun(ok("live", 7674), 511, 33), inRun(ok("note", 7675), 512, 32)];
+  assert.deepEqual(gated(cancelled, required).cancelledChecks, ["long round", "${{ expression }} || 'gate'"]);
+  assert.equal(watchVerdict(watch, at(cancelled, required), now, now - WATCH_CANCELLED_SETTLE_MS).fire?.kind, "cancelled");
+});
+
+test("over every mix of results, 'passed' means every required check passed or was skipped on this head", () => {
+  const RESULTS: (Pick<Run, "status" | "conclusion"> | null)[] = [null, { status: "QUEUED", conclusion: null }, ...["SUCCESS", "SKIPPED", "NEUTRAL", "FAILURE", "CANCELLED", "STALE", "TIMED_OUT"].map(conclusion => ({ status: "COMPLETED", conclusion }))];
+  const good = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
+  let passed = 0;
+  for (const a of RESULTS) for (const b of RESULTS) for (const c of RESULTS) for (const runningHead of [null, HEAD]) {
+    const runs = [a, b, c].flatMap((r, i) => r ? [{ name: ["gate", "live", "unit"][i]!, databaseId: 7800 + i, startedAt: null, ...r }] : []);
+    const fire = watchVerdict({ ...watch, runningHead }, at(runs, ["gate", "live"]), now, 0).fire;
+    if (fire?.kind !== "passed") { assert.doesNotMatch(fire?.text ?? "", /all checks passed/); continue; }
+    // "no checks ran" answers with this kind too: it holds to the same rule.
+    if (!/no checks ran/.test(fire.text)) passed++;
+    for (const r of [a, b]) assert.ok(good.has(r?.conclusion ?? ""), JSON.stringify(runs));
+  }
+  assert.ok(passed > 0);
 });
