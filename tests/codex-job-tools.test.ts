@@ -13,7 +13,7 @@ import { until } from "./support/until";
  * `web_search` until the settings turn it off, and whatever else a case adds. The real CLIs are checked by
  * scripts/check-job-tools.mjs (test:install).
  */
-type Stub = { version?: string; features?: string[]; tools?: unknown[]; input?: unknown[]; chatgptTools?: unknown[]; unknownSetting?: string; silent?: boolean; garbage?: boolean; crash?: string; hold?: boolean };
+type Stub = { version?: string; features?: string[]; tools?: unknown[]; input?: unknown[]; chatgptTools?: unknown[]; unknownSetting?: string; silent?: boolean; garbage?: boolean; crash?: string; hold?: boolean; config?: unknown };
 const STUB = `#!${process.execPath}
 const fs = require("node:fs"), path = require("node:path");
 const s = JSON.parse(fs.readFileSync(path.join(__dirname, "stub.json"), "utf8")), a = process.argv.slice(2);
@@ -22,14 +22,15 @@ const held = () => new Promise(ok => { if (!s.hold) return ok(); const w = fs.wa
 if (s.crash && a.join(" ").startsWith(s.crash)) { console.error("Resource temporarily unavailable"); process.exit(1); }
 const config = path.join(process.env.CODEX_HOME ?? "/nowhere", "config.toml");
 if ((a[0] === "features" || a[0] === "debug") && fs.existsSync(config)) { console.error("Error: " + fs.readFileSync(config, "utf8")); process.exit(1); }
-if (a[0] === "--version") console.log("codex-cli " + (s.version ?? "0.500.0"));
+if (a.at(-1) === "app-server") require("node:readline").createInterface({ input: process.stdin }).on("line", l => { const m = JSON.parse(l); if (m.id) console.log(JSON.stringify({ id: m.id, result: m.method === "config/read" ? { config: s.config } : {} })); });
+else if (a[0] === "--version") console.log("codex-cli " + (s.version ?? "0.500.0"));
 else if (a[0] === "features") console.log((s.features ?? ["shell_tool", "goals"]).map(f => f + "   stable   true").join("\\n"));
 else if (a[0] === "debug") console.log(JSON.stringify({ models: [{ slug: "example-large", tool_mode: "code", apply_patch_tool_type: "freeform" }, { slug: "example-small" }] }));
 else (async () => {
   const stdin = fs.readFileSync(0, "utf8"), all = a.join("\\n");
   const chatgpt = fs.existsSync(path.join(process.env.CODEX_HOME ?? "/nowhere", "auth.json"));
   const base = /base_url="?(http:[^",}]+\\/v1)/.exec(all)?.[1];
-  log({ args: a, stdin, chatgpt, check: !!base });
+  log({ args: a, stdin, chatgpt, check: !!base, key: process.env.FOLLOW_UP_CODEX_KEY ?? null });
   if (base) await held();
   if (s.unknownSetting && all.includes(s.unknownSetting + "=")) { console.error("Error: unknown configuration field \`" + s.unknownSetting + "\` for -c/--config."); process.exit(1); }
   if (base && !s.silent) await fetch(base + "/responses", { method: "POST", body: s.garbage ? "{" : JSON.stringify({ model: "m", input: s.input ?? [], tools: [...(all.includes('web_search="disabled"') ? [] : [{ type: "web_search" }]), ...(s.tools ?? []), ...(chatgpt ? s.chatgptTools ?? [] : [])] }) }).then(r => r.text());
@@ -43,7 +44,7 @@ async function codex(t: TestContext, stub: Stub = {}) {
   await set(stub);
   const runner = codexRunner(command, [], { CODEX_HOME: dir });
   const jobs = new AiJobs({ runner });
-  const log = async () => (await readFile(join(dir, "log"), "utf8").catch(() => "")).split("\n").filter(Boolean).map(line => JSON.parse(line) as { args: string[]; stdin: string; chatgpt: boolean; check: boolean });
+  const log = async () => (await readFile(join(dir, "log"), "utf8").catch(() => "")).split("\n").filter(Boolean).map(line => JSON.parse(line) as { args: string[]; stdin: string; chatgpt: boolean; check: boolean; key: string | null });
   return { dir, set, log, runner, go: () => writeFile(join(dir, "go"), ""), run: () => jobs.run({ name: "t", provider: "codex", model: "example-large", outside: true, prompt: "SOMEONE ELSE'S WORDS", schema: z.object({ ok: z.boolean() }) }) };
 }
 
@@ -100,6 +101,29 @@ for (const config of ['invalid type: integer, expected a string in `approval_pol
   const r = await c.run();
   assert.equal(r.ok, true, r.ok ? "" : r.error);
   assert.ok((await c.log()).every(row => row.args.includes("goals") && row.args.some(a => a.startsWith("model_catalog_json="))), "its tools are still off");
+});
+
+test("a job on the config's own model provider keeps the provider and the tool check, and the check never gets its key", async t => {
+  const provider = (host: string) => ({ config: { model_provider: "acme", model_providers: { acme: { name: "Acme", base_url: `https://${host}/v1`, wire_api: "responses", experimental_bearer_token: "invented-key" } } } });
+  const c = await codex(t, provider("models.acme.example"));
+  await writeFile(join(c.dir, "config.toml"), 'model_provider = "acme"\n');
+  const r = await c.run();
+  assert.equal(r.ok, true, r.ok ? "" : r.error);
+  const rows = await c.log(), checks = rows.filter(x => x.check), job = rows.filter(x => !x.check);
+  const named = (args: string[]) => args.filter(a => a.startsWith("model_provider=")).at(-1);
+  assert.deepEqual([checks.length, job.length], [2, 1]);
+  for (const row of rows) {
+    assert.ok(row.args.includes(`web_search="disabled"`) && row.args.includes("goals") && row.args.some(a => a.startsWith("model_catalog_json=")), "tools are off in the checks and in the job");
+    assert.ok(row.args.some(a => a.startsWith("model_providers=") && a.includes("https://models.acme.example/v1")), "the check runs the job's own command");
+    assert.ok(!row.args.join(" ").includes("invented-key"));
+  }
+  assert.equal(named(job[0]!.args), 'model_provider="acme"'); assert.equal(job[0]!.key, "invented-key");
+  assert.deepEqual(checks.map(x => [named(x.args), x.key]).sort(), [['model_provider="follow_up_check"', null], ['model_provider="openai"', null]], "the last one wins: a check only ever asks our own server");
+  // Another provider is another command, so it is checked too; a tool there refuses the job before it starts.
+  await c.set({ ...provider("other.acme.example"), tools: [{ name: "new_tool" }] });
+  const refused = await c.run();
+  assert.ok(!refused.ok); assert.equal(refused.reason, "unguarded"); assert.match(refused.error, /new_tool/);
+  assert.equal((await c.log()).filter(x => !x.check).length, 1, "the second job never started");
 });
 
 test("a Codex that refuses the settings themselves is an answer: update Codex", async t => {

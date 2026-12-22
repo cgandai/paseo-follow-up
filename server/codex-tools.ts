@@ -17,7 +17,7 @@ import { cacheAge } from "../shared/cache-age";
  *    and reads which tools the request offers;
  * 3. refuses the job (`UnguardedError`) when any is left, or when it couldn't read a request.
  * The job's own text is in none of it, and no model is called. An answer (these tools, or none) is kept for CHECK_TTL_MS
- * per Codex version, model and effort. A check that failed is no answer: it refuses that job only, and the next job
+ * per Codex version, model, effort and model provider. A check that failed is no answer: it refuses that job only, and the next job
  * checks again (`CheckFailedError`).
  */
 
@@ -207,11 +207,11 @@ async function checkedPlan(cli: Cli, version: string, model: string, args: Codex
 type Check = { at: number; answer: Promise<CodexPlan>; done: boolean; waiting: number; stop: AbortController };
 const checks = new Map<string, Check>();
 /** The checked plan for one Codex job; throws `UnguardedError` when a job there would be offered a tool. */
-export async function codexPlan(cli: Cli, input: { model: string; thinking: string | null }, args: CodexArgs, now = Date.now): Promise<CodexPlan> {
+export async function codexPlan(cli: Cli, input: { model: string; thinking: string | null; endpoint: string[] }, args: CodexArgs, now = Date.now): Promise<CodexPlan> {
   const said = await run(cli, ["--version"]);
   const version = /\d+\.\d+\.\d+\S*/.exec(said.stdout)?.[0];
   if (!version) throw new CheckFailedError("(unknown version)", said.stderr);
-  const key = JSON.stringify([cli.command, cli.prefix, version, input.model, input.thinking, cli.env.CODEX_HOME ?? cli.env.HOME ?? null]);
+  const key = JSON.stringify([cli.command, cli.prefix, version, input.model, input.thinking, input.endpoint, cli.env.CODEX_HOME ?? cli.env.HOME ?? null]);
   for (const [k, c] of checks) if (c.done && cacheAge(now(), c.at) >= CHECK_TTL_MS) checks.delete(k);
   let check = checks.get(key);
   if (!check) {

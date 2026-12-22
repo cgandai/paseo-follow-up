@@ -13,7 +13,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { claudeArgs, claudeRunner, codexArgs, piRunner } from "../server/ai-jobs.ts";
+import { claudeArgs, claudeRunner, codexArgs, codexRunner, piRunner } from "../server/ai-jobs.ts";
 import { codexPlan, offeredTools, offeredWith } from "../server/codex-tools.ts";
 import { lockedConfig } from "../server/job-agent.ts";
 import { freePort } from "./free-port.mjs";
@@ -32,7 +32,7 @@ const api = createServer((req, res) => {
   let body = ""; req.on("data", d => { body += d; });
   req.on("end", () => {
     const run = req.url.split("/")[1];
-    if (req.method !== "POST" || !/\/(messages|chat\/completions)(\?|$)/.test(req.url)) { res.writeHead(200, { "content-type": "application/json" }); return res.end("{}"); }
+    if (req.method !== "POST" || !/\/(messages|responses|chat\/completions)(\?|$)/.test(req.url)) { res.writeHead(200, { "content-type": "application/json" }); return res.end("{}"); }
     offers.set(run, [...(offers.get(run) ?? []), offeredTools(JSON.parse(body))]);
     res.writeHead(200, { "content-type": "text/event-stream" });
     if (/\/messages/.test(req.url)) {
@@ -43,6 +43,11 @@ const api = createServer((req, res) => {
       send("content_block_stop", { index: 0 });
       send("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 1 } });
       send("message_stop", {});
+      return res.end();
+    }
+    if (/\/responses/.test(req.url)) {
+      const item = { type: "message", role: "assistant", id: "m1", content: [{ type: "output_text", text: "ok" }] };
+      for (const event of [{ type: "response.created", response: { id: "r1" } }, { type: "response.output_item.done", output_index: 0, item }, { type: "response.completed", response: { id: "r1", output: [item], usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } } }]) res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
       return res.end();
     }
     const send = (delta, finish_reason) => res.write(`data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
@@ -84,13 +89,20 @@ async function codex(command) {
   const names = [...models.map(m => m.slug), "example-large", ""], jobs = [];
   const open = await offeredWith(cli, args(names[0]), { catalog: null, flags: () => [] });
   const queue = [...names];
-  await Promise.all(Array.from({ length: 4 }, async () => { for (let m = queue.shift(); m !== undefined; m = queue.shift()) await codexPlan(cli, { model: m, thinking: null }, args(m)).then(() => jobs.push([m || "default", []]), error => { fails.push(`Codex (${m || "default"}): ${error.message}`); }); }));
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let m = queue.shift(); m !== undefined; m = queue.shift()) await codexPlan(cli, { model: m, thinking: null, endpoint: [] }, args(m)).then(() => jobs.push([m || "default", []]), error => { fails.push(`Codex (${m || "default"}): ${error.message}`); }); }));
   // A config.toml Codex can't load stops `codex features list` and `codex debug models`, never a job, which ignores it.
   for (const [i, config] of ['model_provider = "missing"', "approval_policy = 7"].entries()) {
     const home = await folder(`codex-config-${i}`);
     await writeFile(join(home, "config.toml"), config);
-    await codexPlan({ ...cli, env: { ...cli.env, CODEX_HOME: home } }, { model: names[0], thinking: null }, args(names[0])).catch(error => { fails.push(`Codex with ${config}: ${error.message}`); });
+    await codexPlan({ ...cli, env: { ...cli.env, CODEX_HOME: home } }, { model: names[0], thinking: null, endpoint: [] }, args(names[0])).catch(error => { fails.push(`Codex with ${config}: ${error.message}`); });
   }
+  // The whole job on a model provider of the developer's own, read at that provider: one like OpenAI, and one with another name.
+  await Promise.all(["OpenAI", "Example"].map(async name => {
+    const run = `codex-provider-${name.toLowerCase()}`, home = await folder(run);
+    await writeFile(join(home, "config.toml"), `model_provider = "example"\n[model_providers.example]\nname = "${name}"\nbase_url = "${base}/${run}/v1"\nwire_api = "responses"\nexperimental_bearer_token = "example"\n`);
+    await codexRunner(command, [], { CODEX_HOME: home })(input(names[0])).catch(error => { fails.push(`Codex on a provider named ${name}: ${error.message}`); });
+    jobs.push([`${names[0]} on a provider named ${name}`, seen(run)]);
+  }));
   judge(`Codex ${await version(command)}`, jobs, open);
 }
 
