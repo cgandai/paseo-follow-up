@@ -1,0 +1,1 @@
+- Helper agents on providers other than Claude Code and Codex no longer start with full permissions unless you chose that. They use a mode that still asks, and wait for you when they need permission.

@@ -202,6 +202,7 @@ import { hostAtLeast, hostFeature, ROW_BADGES_SINCE, type ServerInfo } from "./s
 import { WorkspaceStatePublisher } from "./server/workspace-state";
 import { workspaceStates as statesOf, WORKSPACE_STATE_KEY } from "./shared/workspace-state";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
+import { configuredAutoAccept, launchConfig, picksOwnMode, type HelperLaunch } from "./shared/launch-mode";
 import { baseProvider, blockedTools, isAcp, openCapabilities, providerKinds, providerNotes, setProviderKinds } from "./shared/provider-support";
 import { SessionCapabilities, withoutCapabilities } from "./server/session-capabilities";
 import { noteOpen } from "./server/tools-off-open";
@@ -1221,6 +1222,16 @@ export default function contribute(host: PluginServerContext) {
       return configCache.value as Parameters<typeof nativeToolsAvailable>[1];
     } catch { return null; }
   };
+  // Every agent Follow-up starts asks for its permissions here (shared/launch-mode.ts): what Paseo's catalog says the
+  // provider's modes are, and what its config says about Auto Accept. Read only when an agent is about to start.
+  const helperLaunch: HelperLaunch = async (provider, mode, kind) => {
+    const id = provider.split("/")[0]!;
+    const config = await paseoConfig(); // first: it says what a custom provider extends
+    if (picksOwnMode(id)) return launchConfig(id, mode, { modes: null }, kind);
+    const entry = (await providerCatalog.read().catch(() => null))?.providers.find(p => p.id === id);
+    return launchConfig(id, mode, { modes: entry?.modes ?? null, defaultMode: entry?.defaultMode, autoAccept: configuredAutoAccept(config, id), configUnread: !config }, kind);
+  };
+  gateway.launch = helperLaunch;
   // Read once at start, so the turn-end checks and jobs know custom providers before any session opens.
   void paseoConfig();
   // Wait for background jobs (folded in from paseo-wait): native tools for interactive Claude sessions.
@@ -2768,7 +2779,7 @@ export default function contribute(host: PluginServerContext) {
     name: async workspaceId => (await paseoWorkspaces()).find(w => w.id === workspaceId)?.name ?? "",
     log: line => console.warn(`[follow-up] ${line}`),
   });
-  overseer = new Overseer({ directory, store, inbox, handoffs,
+  overseer = new Overseer({ directory, store, launch: helperLaunch, inbox, handoffs,
     fleet: { elsewhere: () => oneHost() ? null : fleet.record()?.assistantLabel || fleet.record()?.assistantHost || null, merged: rows => fleet.merged(rows), hostOfAgent: id => fleet.hostOfAgent(id) as never, queue: (host, agentId, text, by) => fleet.queue(host, agentId, text, by), record: () => fleet.record(), queueDispatch: (host, input, text) => fleet.queueDispatch(host, input, text) }, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), renameProject: async (projectId, name) => { if (await withDaemon(async c => { if (typeof c.renameProject !== "function") return false; await c.renameProject(projectId, name); return true; })) gateway.directory.markDirty(); }, enqueue: (agentId, text, messageId, by, from) => enqueueMessage(agentId, text, messageId, by, [], from),
     // A relayed request (shared/relay.ts): recorded as a Your-questions request of an agent that has context_reply
     // (an-ask-goes-only-to-an-agent-that-can-answer-it); the Assistant enqueues the relay with the request's id.
@@ -3295,7 +3306,7 @@ export default function contribute(host: PluginServerContext) {
       const thinking = action.agent?.thinking ?? (action.agent?.provider ? null : role?.thinking ?? null);
       const selection = model ? `${provider}/${model}` : api ? await providerModel(api as unknown as OverseerPaseo, provider) : provider;
       return {
-        config: { provider: selection, ...(mode ? { modeId: mode } : {}), ...(thinking ? { thinkingOptionId: thinking } : {}) },
+        config: { provider: selection, ...await helperLaunch(provider, mode), ...(thinking ? { thinkingOptionId: thinking } : {}) },
         label: model ? `${provider} ${model}` : provider.charAt(0).toUpperCase() + provider.slice(1),
         picked: { provider, ...(model ? { model } : {}), ...(mode ? { mode } : {}), ...(thinking ? { thinking } : {}) }, isDefault: !action.agent,
       };
@@ -3415,7 +3426,7 @@ export default function contribute(host: PluginServerContext) {
   // Summary: small model jobs through the shared runner, cached per workspace in about.json.
   // Every model call lands in the usage record (usage.jsonl, invariant 203); background jobs stop at the hourly
   // ceiling and while a Claude account is above its usage ceiling (Smart Session's meters).
-  const aiJobs = new AiJobs({ concurrency: 1, logPath: join(directory, USAGE_FILE), generic: jobAgentRunner({ paseo: () => api as unknown as JobPaseo | null, directory }),
+  const aiJobs = new AiJobs({ concurrency: 1, logPath: join(directory, USAGE_FILE), generic: jobAgentRunner({ paseo: () => api as unknown as JobPaseo | null, directory, launch: helperLaunch }),
     usageAllows: async () => usageAllows((await usage.read()).accounts) });
   // The ranker behind Home's Priority sort (1.4.0-beta.0). Its provider, model and limits come from the ranker role
   // in Settings -> Agents. Inputs are read-only: Follow-up's state, mcpproxy, gh, the plan.
@@ -3978,7 +3989,14 @@ export default function contribute(host: PluginServerContext) {
   const reportWorkspaces = new ReportWorkspaces({
     path: join(directory, "reports.json"),
     rows: () => gateway.directory.read().catch(() => null), multiplicity: hostMultiplicity,
-    provider: async () => ({ provider: await providerModel(api as unknown as OverseerPaseo, (await agentSettings.role("overseer").catch(() => null))?.provider?.split("/")[0] ?? "claude") }),
+    // The Assistant's provider, and its mode too where the developer picked one. On Claude Code and Codex a report asks
+    // for none, so their own default (which asks) stands.
+    provider: async () => {
+      const role = await agentSettings.role("overseer").catch(() => null);
+      const provider = role?.provider?.split("/")[0] ?? "claude";
+      const picked = picksOwnMode(provider) ? null : role?.mode;
+      return { provider: await providerModel(api as unknown as OverseerPaseo, provider), ...await helperLaunch(provider, picked) };
+    },
     track: workspaceId => engine.activate(workspaceId),
     paseo: async () => api as never,
     local: () => reportLocal,

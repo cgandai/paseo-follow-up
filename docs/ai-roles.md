@@ -50,6 +50,32 @@
 - **Defaults.** Jobs default to fast models: Summary on Haiku, the ranker on Sonnet. Validate required fields rather
   than raising effort.
 
+## How a helper asks for its permissions (`shared/launch-mode.ts`)
+
+Every agent Follow-up starts (the Assistant, Dispatch, `start_workspace`, recovery, a report's workspace, a one-shot
+job) builds the permission part of its config with one function, `launchConfig`, through the worker's `helperLaunch`.
+What a provider does when a launch says nothing is never relied on: Oh My Pi starts with full access, and Paseo turns
+Auto Accept on for an unattended ACP or OpenCode agent unless the launch says no.
+
+- **A mode the developer picked** (Settings → Agents, an action, their words to the Assistant) is the one asked for.
+- **Claude Code and Codex** (custom ones that extend them too): each path keeps the mode it chooses itself; the
+  function adds nothing.
+- **Any other provider:** `safeMode` picks from the modes Paseo's catalog lists, by Paseo's tier (`tier`,
+  `unattended` on `CatalogProvider.modes`) and, for an ACP agent's own modes, by their names. A mode that skips the
+  prompts is never picked. Work prefers one whose reviewer still asks about risky actions ("smart"), then the ordinary
+  one; a one-shot job prefers the one that asks about everything.
+- **Auto Accept** is sent as `auto_accept: false` to ACP agents and OpenCode, unless the developer set it for that
+  provider in Paseo's config (`configuredAutoAccept`; a one-shot job never takes it). Pi and Oh My Pi don't have the
+  option and Paseo refuses a launch that names it.
+- **OpenCode's modes** are its agents, not permissions, so its own default agent stands.
+- **Nothing readable:** no mode is invented (Paseo refuses an unknown one); Auto Accept off keeps it asking.
+- **Recovery** set to the main agent's provider copies that agent's own mode and options; only what they leave unsaid
+  is filled in (`withLaunch`).
+
+With Auto Accept off, a helper can stop at a permission prompt; the developer answers it in Paseo, or picks a mode that
+doesn't ask. A mode never makes a provider guarded: jobs that read other people's words stay refused there (invariant
+81). Invariant 1212; tests: `tests/launch-mode.test.ts`.
+
 ## AI jobs (`server/ai-jobs.ts`)
 
 `AiJobs` runs bounded one-shot model jobs: a prompt in, validated JSON out.
@@ -319,7 +345,8 @@ history.
 
 - It runs only when started, and never edits code.
 - `server/recovery-config.ts` applies the recovery role. A different provider keeps the main agent's system prompt,
-  MCP servers and tool policy, and drops provider-specific options.
+  MCP servers and tool policy, and drops provider-specific options; its permissions are asked for by the shared rule
+  (`shared/launch-mode.ts`).
 - `server/recovery-handoff.ts` proves a handoff from the caller's own record, without loading the previous agent.
 
 Tests: `tests/about.test.ts`, `tests/overseer.test.ts`, `tests/ranker.test.ts`, `tests/agent-settings.test.ts`,
