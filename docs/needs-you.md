@@ -1110,6 +1110,20 @@ An agent that needs a secret the developer has (an API key, a token, a password,
 - **Codex and Claude.** The action and the rows are the same for both; the hook is Claude Code's, so Codex agents
   rely on the rules and the path-only message.
 
+## Old tasks: still needed?
+
+Invariants `one-row-for-old-tasks` (1165) and `tasks-are-never-dropped-silently` (1165.2). Every follow-up task with no
+change for the setting's days (Settings → Agents → With your agents → Ask about tasks untouched for, 2 weeks by
+default; Never turns the row off, reads no task and leaves tasks alone) joins one Home-level row at the head of Needs you, with the approvals and other plugins' rows: "3 tasks:
+still needed?", a line saying how long and in how many workspaces, and **Review**. Review opens the list: each task's
+title, its workspace and "no change for 3 weeks", with **Keep** (it stays open and asks again after another period)
+and **Drop** (waived with a note, kept in Activity). An answered task leaves the list at once; the row goes with the
+last one. The row counts once in every Needs-you count however many tasks it holds, and it has no Remove: a task
+leaves it only by an answer or a change of its own. Each press goes to the host that owns the task's workspace. What
+counts as a change and which tasks are left out: [workspaces.md](workspaces.md#tasks-obligations). Agents read the same
+list with `still_needed` and answer with `keep_or_drop_task` (planned); the setting is `set_question_mode`
+`still_needed_after`.
+
 ## An agent's request to install or start code
 
 Invariant `outside-code-waits-for-the-developer` (310). When an agent asks for an action that installs, updates or

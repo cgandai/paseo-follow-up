@@ -200,6 +200,9 @@ it answers itself, bigger work goes to a new workspace.
   carries a request id and how to answer, and the answer goes back to where the developer asked
   ([channels.md](channels.md#answers-come-back)). `agent_digest` lists the workspace's open tasks, so status
   questions are answered without asking the agent.
+- **Its asks are questions** (invariant 1153): a `needs_you` decision or action is a question on its own record,
+  answered from its panel, its chat, its row, Telegram or Slack ([assistant-cards.md](assistant-cards.md#its-asks-in-one-place-invariant-1153)).
+  It has no `wait_for_checks`, `make_main_agent` or Wait; those are for workspace agents.
 - **Big work goes to a workspace** (invariant 1137, `assistant-hands-big-work-to-a-workspace`; `shared/handoff.ts`,
   `server/handoffs.ts`). Quick things are the Assistant's own: answers, lookups, a single action, a short read-only
   check. A job that needs subagents, code changes or a PR, or a long run goes to a new top-level workspace with

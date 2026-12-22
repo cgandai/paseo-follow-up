@@ -122,3 +122,30 @@ test("a-click-draws-in-its-frame: an agent's set_follow_settings takes the works
   assert.equal(tool.input.safeParse(batch).success, true, "the action's own validator accepts it");
   assert.equal(tool.input.safeParse({ workspaces: [{ workspaceId: "w1", extra: 1 }] }).success, false, "and stays strict");
 });
+
+test("a-click-draws-in-its-frame: a read that lands while a change is out never puts the old value back", async () => {
+  const cache = testQueryClient({ defaultOptions: { queries: { retry: false } } });
+  const reads: Deferred<View>[] = [];
+  const { QueryObserver } = await import("@tanstack/react-query");
+  const observer = new QueryObserver<View>(cache, { queryKey: key, queryFn: () => { const d = deferred<View>(); reads.push(d); return d.promise; } });
+  const off = observer.subscribe(() => {});
+  reads[0]!.resolve({ on: false, n: 0 }); await tick(); await tick();
+  const writes: Deferred<View>[] = [];
+  const options = settingMutation<View, boolean, View>(cache, () => {}, { queryKey: key, write: () => { const d = deferred<View>(); writes.push(d); return d.promise; }, apply: (v, on) => ({ ...v, on }) });
+  const done = new MutationObserver(cache, options).mutate(true).catch(() => undefined); await tick();
+  // A poll starts after the click and answers with what the server held before the write.
+  const poll = observer.refetch(); await tick();
+  reads.at(-1)!.resolve({ on: false, n: 7 }); await poll; await tick();
+  assert.equal(cache.getQueryData<View>(key)!.on, true, "the pending choice stays on top of the read");
+  assert.equal(cache.getQueryData<View>(key)!.n, 7, "and the read's other news is kept");
+  writes[0]!.resolve({ on: true, n: 8 }); await done; await tick();
+  assert.deepEqual(cache.getQueryData<View>(key), { on: true, n: 8 }, "the reply is the copy");
+  off();
+});
+
+test("a-click-draws-in-its-frame: an Auto-send change drops the migration's parking in the copy, as the server does", () => {
+  const data = { workspaces: [{ id: "w1", enable_auto_sends: false, parked: true, enable_tracking: true, optedOut: false }] } as never;
+  const next = applyFollowChange(data, { workspace: { workspaceId: "w1", enable_auto_sends: true } }) as unknown as { workspaces: { parked?: boolean; enable_auto_sends: boolean }[] };
+  assert.equal(next.workspaces[0]!.enable_auto_sends, true);
+  assert.equal(next.workspaces[0]!.parked, false, "the resting hint goes with the click");
+});

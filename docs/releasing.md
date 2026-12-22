@@ -53,7 +53,7 @@ stop.
    green one that saw no step, and treats a step (scale-drift warns and its `scale-drift-probe` job ran) or a red one as
    suspect until a same-runner paired probe (`.github/workflows/scale-probe.yml`, main against `SCALE_PROBE_BASE`) reads
    it, with the verdict `scale-drift-judge.yml` gives (`driftJudgement`, drift-is-judged-by-its-probe). Cross-runner level alone clears; a confirmed step, or a probe that can't
-   decide within `PROBE_WAIT_MIN` (45 min; a release runs under a 5300 s timeout), refuses (`SKIP_DRIFT_OK="<why>"` only when the step is understood;
+   decide within `PROBE_WAIT_MIN` (45 min; a release runs under a 5300 s timeout; its probe goes first in the probe slots, invariant 1176), refuses (`SKIP_DRIFT_OK="<why>"` only when the step is understood;
    confirm-drift-with-a-paired-probe).
 2. **Notes come in two tiers.**
    - **A beta** gets no CHANGELOG section. Its fragments stay in `changes/` for the next stable or rc, and its GitHub

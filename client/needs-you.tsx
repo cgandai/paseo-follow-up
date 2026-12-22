@@ -23,6 +23,7 @@ import { groupNeeds, memberItems, waitingLine } from "../shared/needs-group";
 import { laterLabel } from "./inbox";
 import { sameText } from "../shared/home";
 import type { ListWorkspace as Workspace } from "../shared/list";
+import { ASSISTANT_KEY } from "../shared/model";
 import { PrHover, pressLink } from "./pr-link";
 import { Button, Card, CardRow, PrLinkButton, errorText, text, type Theme } from "./kit";
 import type { Colors } from "./theme";
@@ -321,7 +322,7 @@ export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brie
   if (!block.count && !asks) return waiting.length ? <WaitingOnOthers workspace={w} items={waiting} theme={theme} compact={compact} actions={actions} now={now} style={style} /> : null; // held rows keep the block drawn after its last ask is done
   // In Later the block stays (its moves still work) but reads Later, without the attention border.
   const later = workspaceSnoozed(w, all, now) && w.snooze ? laterLabel(w.snooze.until, now) : null;
-  return <Card theme={theme} compact={compact} icon={later ? "AlarmClock" : asked ? "Check" : "CircleAlert"} title={later ? tr("needsYou.needsYou.later", { later: later }) : asked ? tr("needsYou.needsYou.reviewersRequested") : tr("needsYou.needsYou.needsYou")} tone={later || !count ? "plain" : "attention"} count={count || undefined} style={style}
+  return <Card theme={theme} compact={compact} icon={later ? "AlarmClock" : asked ? "Check" : "CircleAlert"} title={later ? tr("needsYou.needsYou.later", { later: later }) : asked ? tr("needsYou.needsYou.reviewersRequested") : tr(w.id === ASSISTANT_KEY ? "needsYou.needsYou.asksYou" : "needsYou.needsYou.needsYou")} tone={later || !count ? "plain" : "attention"} count={count || undefined} style={style}
     fold={fold ? { id: "needs", summary: asks ? tr("needsYou.needsYou.wantsYourOK") : firstAsk(block, w), label: tr("needsYou.needsYou.open2", { detail: count || block.count }) } : undefined}>
     {!!asks && permissions!.node}
     <PagedRows items={block.cards} theme={theme} compact={compact} noun="questions" row={card => card.kind === "brief"

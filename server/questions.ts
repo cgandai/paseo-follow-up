@@ -362,7 +362,7 @@ export function questionLinksOf(links: readonly NeedsYouLink[] | undefined, trac
 }
 
 export function needsYouQuestions(w: Workspace, agentId: string, call: { kind?: string; ask?: string; context?: string; decisions?: NeedsYouDecision[]; questions?: string[]; links?: NeedsYouLink[] }, mode: QuestionMode, now: number,
-  previous: { createdIds?: string[]; questionIds?: string[] } | null, turnStartedAt: number | null = null): { questionIds: string[]; createdIds: string[]; decisions: NeedsYouDecision[]; dismissed: string[]; /** Open questions the ask only pointed at (invariant 302): the brief is them. */ pointed: string[] } {
+  previous: { createdIds?: string[]; questionIds?: string[] } | null, turnStartedAt: number | null = null, opts: { actionCard?: boolean } = {}): { questionIds: string[]; createdIds: string[]; decisions: NeedsYouDecision[]; dismissed: string[]; /** Open questions the ask only pointed at (invariant 302): the brief is them. */ pointed: string[] } {
   const questionIds: string[] = [], createdIds: string[] = [], decisions: NeedsYouDecision[] = [], dismissed: string[] = [], pointed: string[] = [];
   for (const id of call.questions ?? []) {
     const q = w.questions.find(q => q.id === id);
@@ -392,6 +392,22 @@ export function needsYouQuestions(w: Workspace, agentId: string, call: { kind?: 
     questionIds.push(r.question.id);
     decisions.push(r.outcome === "duplicate" ? decisionOf(r.question) : d);
     if (r.outcome !== "duplicate") createdIds.push(r.question.id);
+  }
+  // Invariant 1153: the Assistant has no tasks, so its action ask is a Done card of its own (the card a blocked task's
+  // action gets), answerable on every surface like its decisions.
+  if (opts.actionCard && call.kind === "action" && call.ask?.trim() && !questionIds.length) {
+    const ask = call.ask.replace(/\s+/g, " ").trim();
+    const question = call.context?.trim() || ask;
+    const title = questionTitle(clipText(ask, QUESTION_ASK_TITLE_MAX));
+    const same = w.questions.find(q => q.need === "action" && q.title === title && (isOpen(q) || isDismissed(q)));
+    if (same && isDismissed(same)) dismissed.push(same.id);
+    else if (same) { questionIds.push(same.id); decisions.push(decisionOf(same)); }
+    else {
+      const q: Question = { id: nextQuestionId(w.questions), title, question, options: [{ ...TASK_DONE }], recommend: null, big: null, background: null, links: [], prKey: null,
+        taskId: null, taskRevision: null, askedBy: agentId, askedAt: new Date(now).toISOString(), mode, answer: null, closed: null, via: "needs_you", need: "action" };
+      w.questions.push(q);
+      questionIds.push(q.id); decisions.push(decisionOf(q)); createdIds.push(q.id);
+    }
   }
   // one-ask-one-item: an action or decision brief about a blocked task's card points at that card, as questions=["Q3"]
   // would, so the brief folds into it and the ask shows once (needsYouBlock). See taskCardsFor for which cards.
