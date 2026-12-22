@@ -49,7 +49,7 @@ const CARDS: Record<string, { questions: ReturnType<typeof question>[]; el: (w: 
   "a turn-end card on a Done card": { ...card(brief({ kind: "action", ask: DONE.title, questionIds: ["Q1"], decisions: [asked(done)] }), [done]), links: [/^Reply$/], send: /^Send answer/, choice: OTHER },
   "a turn-end card with one decision": { ...card(brief({ ask: "Pick a bucket", decisions: [{ id: "D1", question: "Which bucket?", options: TWO }] })), links: [/^Add note$/, /^Reply$/], send: [/^Send A with your note/, /^Send reply/], choice: "A" },
   "a turn-end card with two decisions": { ...card(brief({ questionIds: ["Q1", "Q2"], decisions: [asked(pick), asked(second)] }), [pick, second]), links: [/^Add note$/, /^Add note$/], first: /^A: First/, send: /^Send 1 of 2/ },
-  "an action with no card behind it": { ...card(brief({ kind: "action", ask: "Rotate the staging key" })), links: [/^Reply$/], send: /^Send reply/ },
+  "an action with no card behind it": { ...card(brief({ kind: "action", ask: "Rotate the staging key", moves: [{ kind: "done", label: "Done" }] })), links: [/^Reply$/], send: /^Send reply/ },
 };
 
 async function mount(el: (w: unknown, compact: boolean) => unknown, questions: ReturnType<typeof question>[], compact: boolean) {
@@ -64,6 +64,8 @@ async function mount(el: (w: unknown, compact: boolean) => unknown, questions: R
     w, press, links: () => all(n => n.type === NoteLink),
     fields: () => all(n => typeof n.props.onChangeText === "function").filter((n, i, a) => a.findIndex(x => x.props.accessibilityLabel === n.props.accessibilityLabel) === i),
     focused: () => all(n => typeof n.props.onChangeText === "function" && n.props.autoFocus === true),
+    /** Buttons that settle the card as done. */
+    settles: () => [...new Set(all(x => typeof x.props.onPress === "function" && !x.props.disabled && /^(Done|Mark done)/.test(String(x.props.accessibilityLabel ?? x.props.label ?? ""))).map(x => String(x.props.accessibilityLabel ?? x.props.label)))],
     unmount: async () => { await act(() => { r.unmount(); }); client.clear(); },
   };
 }
@@ -94,6 +96,26 @@ for (const compact of [false, true]) for (const [name, kind] of Object.entries(C
     if (kind.choice && "choice" in input) assert.equal(input.choice, kind.choice);
     await c.unmount();
   }
+});
+
+// Done settles the card without the words in its Reply, so the two are never on a card together.
+for (const label of ["a turn-end card on a Done card", "an action with no card behind it", "a Done card"]) for (const compact of [false, true]) test(`${label}: Done never drops an open Reply${compact ? ", phone" : ""}`, async () => {
+  forgetDrafts({ device: true }); rpcCalls.length = 0;
+  const kind = CARDS[label]!, c = await mount(kind.el, kind.questions, compact);
+  await act(async () => { await until(() => c.links().some(l => !l.props.disabled), "Reply can be pressed"); });
+  const had = c.settles();
+  await c.press(/^(Reply|Write a reply)/);
+  await act(async () => { c.focused()[0]!.props.onChangeText(WORDS); });
+  // The panel's card lists Done as an option then: a pick, which sends nothing until its own button is pressed.
+  if (label === "a Done card") await c.press(/^A[.:] Done/);
+  else {
+    assert.deepEqual(c.settles(), [], "nothing on the card settles it without the words");
+    assert.ok(had.length > 0, "Done was there");
+    await c.press(/^Close the reply without sending/);
+    assert.equal(c.fields().length, 0, "Cancel closes the field"); assert.deepEqual(c.settles(), had, "and Done is back");
+    await c.press(/^Reply/); assert.equal(c.focused()[0]!.props.value, "", "the cancelled words are gone");
+  }
+  assert.equal(sent().length, 0); await c.unmount();
 });
 
 test("Done sends Done alone: words left in a closed Reply never go along unseen", async () => {

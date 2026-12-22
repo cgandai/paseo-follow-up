@@ -192,7 +192,7 @@ function WithImages({ img, c, compact, row, children }: { img?: ImageAttachments
  * The card's body: decisions, error text, details, context, facts and links, and the agent's extra ask. Shared by the
  * open card and by a past card's read-only "Show full question", so a past question reads exactly as it was asked.
  */
-export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks, onPick, busy, onSend, words = {}, onWords, onSendOther, notes = {}, notesOpen = {}, onNote, onNoteOpen, doneIds = [], img, workspace, openAgent }: {
+export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks, onPick, busy, onSend, words = {}, onWords, onSendOther, notes = {}, notesOpen = {}, onNote, onNoteOpen, doneIds = [], onCloseReply, img, workspace, openAgent }: {
   /**
    * The brief's workspace (list form): a decision that is a tracked question draws that question's context under it,
    * as QuestionBody does (one-answer-flow-for-every-question). Absent: the card has only its own snapshot.
@@ -202,6 +202,8 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
   img?: ImageAttachments;
   /** one-done-button: decisions answered by the card's Done button (an action card), drawn without option rows. */
   doneIds?: readonly string[];
+  /** Cancel on such a card's open Reply: the reply goes and Done is back. */
+  onCloseReply?: (decisionId: string) => void;
   b: Brief; c: Colors; compact: boolean; tight: boolean; embedded: boolean; height: number;
   mode: "send" | "select" | "readonly"; picks: Record<string, string>; onPick: (decisionId: string, letter: string) => void; busy: string | null; onSend?: (key: string) => void;
   words?: Record<string, string>; onWords?: (decisionId: string, text: string) => void; onSendOther?: (decisionId: string) => void;
@@ -249,6 +251,7 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
             style={{ minHeight: compact ? 66 : 58, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: words[d.id]?.trim() ? c.border : withAlpha(c.accent, 0.7), color: c.foreground, backgroundColor: c.surface0, fontSize: 14, lineHeight: 20, textAlignVertical: "top" }} /></WithImages>
           {mode === "send" && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
             <Btn shortcut label={tr("home.briefBody.sendAnswer")} loading={busy === `${d.id}:${OTHER}`} icon="Send" primary disabled={!words[d.id]?.trim() || !!busy || !!img?.blocked} onPress={() => onSendOther?.(d.id)} c={c} compact={compact} />
+            {done && onCloseReply && <NoteLink icon="X" label={tr("home.briefCardBody.cancel")} a11y={tr("home.briefCardBody.closeTheReplyWithoutSending")} disabled={!!busy} onPress={() => onCloseReply(d.id)} c={c} compact={compact} />}
             {!words[d.id]?.trim() && <Text style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{OWN_ANSWER_HINT}</Text>}
           </View>}
         </View>}
@@ -666,7 +669,9 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   // A merge runs Follow-up's own merge flow, so it needs the tracked workspace; without one it isn't offered.
   const tracked = b.moves.filter(m => (m.kind !== "merge" && m.kind !== "add_reviewers") || !!b.workspaceId);
   // A decision brief that folded into an action card still gets the card's one Done, first.
-  const moves: BriefMove[] = doneQ && !tracked.some(m => m.kind === "done") ? [{ kind: "done", label: tr("home.briefCardBody.done"), prKey: null, url: null, agentId: null }, ...tracked] : tracked;
+  const offered: BriefMove[] = doneQ && !tracked.some(m => m.kind === "done") ? [{ kind: "done", label: tr("home.briefCardBody.done"), prKey: null, url: null, agentId: null }, ...tracked] : tracked;
+  // Done settles the card without the words in an open Reply, so it is off the card until that Reply is sent or cancelled.
+  const moves = reply !== null || doneQ && isOther(picks[doneQ.id]) ? offered.filter(m => m.kind !== "done") : offered;
 
   if (b.slim) {
     // Permission: Paseo's own prompt below is the control (F9). Fallback: the paragraph is right above.
@@ -792,7 +797,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
         : <BriefBody b={open} c={c} compact={compact} tight={tight} embedded={embedded} height={height} mode={multi ? "select" : "send"} picks={picks}
         onPick={(decisionId, letter) => { if (!busy) pick(decisionId, letter); }} busy={busy} onSend={sendOne}
         words={words} onWords={(decisionId, t) => setCardDraft(decisionId, { words: t })} onSendOther={sendOther}
-        notes={notes} notesOpen={notesOpen} onNote={(decisionId, t) => setCardDraft(decisionId, { words: t })} onNoteOpen={(decisionId, open) => setCardDraft(decisionId, open ? { noteOpen: true } : { noteOpen: false, words: "" })} doneIds={doneQ ? [doneQ.id] : []} img={img} workspace={workspace} openAgent={deps.openAgent} />}
+        notes={notes} notesOpen={notesOpen} onNote={(decisionId, t) => setCardDraft(decisionId, { words: t })} onNoteOpen={(decisionId, open) => setCardDraft(decisionId, open ? { noteOpen: true } : { noteOpen: false, words: "" })} doneIds={doneQ ? [doneQ.id] : []} onCloseReply={decisionId => { clearDraft(keyOf(decisionId)); img.clear(); }} img={img} workspace={workspace} openAgent={deps.openAgent} />}
 
       {multi && <SendBar b={open} picks={sendable} noted={notedCount(sendable, openNotes)} busy={busy} error={error} onSend={sendAll} c={c} compact={compact} />}
 
@@ -811,7 +816,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
           style={{ minHeight: compact ? 66 : 58, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: reply.trim() ? c.border : withAlpha(c.accent, 0.7), color: c.foreground, backgroundColor: c.surface0, fontSize: 14, lineHeight: 20, textAlignVertical: "top" }} /></WithImages>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14 }}>
           <Btn shortcut label={tr("home.briefCardBody.sendReply")} loading={busy === "reply"} icon="Send" primary disabled={!reply.trim() || !!busy || !!img?.blocked} onPress={sendReply} c={c} compact={compact} />
-          <NoteLink icon="X" label={tr("home.briefCardBody.cancel")} a11y={tr("home.briefCardBody.closeTheReplyWithoutSending")} disabled={!!busy} onPress={() => setReply(null)} c={c} compact={compact} />
+          <NoteLink icon="X" label={tr("home.briefCardBody.cancel")} a11y={tr("home.briefCardBody.closeTheReplyWithoutSending")} disabled={!!busy} onPress={() => { setReply(null); img.clear(); }} c={c} compact={compact} />
         </View>
       </View>}
 

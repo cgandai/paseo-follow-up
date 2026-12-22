@@ -247,7 +247,8 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
   A brief that folded into a task's action card (`isDoneOnly`) answers that card instead: Done sends the card's A
   through `follow.answer-question` (Done alone, never with words or images), the brief settles when the card does, and no
   `Done: <ask>` goes out beside it. Such a card draws no option rows: Done and one Reply, for anything more
-  than "done" (one-ask-one-item, a-quiet-link-opens-its-field).
+  than "done". While that Reply (or a card's own) is open, Done is off the card, since it would settle the card without
+  the words on screen; Cancel beside Send closes the Reply and brings Done back (one-ask-one-item, a-quiet-link-opens-its-field).
   During the window the composer pill reads Done and its Undo cancels the same toast (`client/done-windows.ts`, one
   window per agent); Ctrl+Z (Cmd+Z on a Mac) presses the showing toast's Undo, never inside a text field.
 - **`needs_you`** (`follow.needs-you`) is the agent's end-of-turn statement.
