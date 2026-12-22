@@ -21,6 +21,7 @@ import { RERUN_CONCLUSIONS } from "../shared/rerun-checks";
 import { queueEventsOf, requeue, resolveQueue, type MergeQueueSetting } from "../shared/merge-queue";
 import type { Gitlab } from "./gitlab";
 import { MERGED_BASE_FIELDS, mergedBase } from "../shared/pr-actions";
+import { mergeUnread, supersedes } from "./deployment-anchor";
 const exec = promisify(execFile);
 type Node = Record<string, any>;
 export type Observation = { snapshot: Snapshot | null; error: string | null };
@@ -123,7 +124,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   }
   if (foreign) { checksPending = true; checksRunning = true; }
   return {
-    title: pr.title, url: pr.url, state: pr.state, head: pr.headRefOid, mergeCommit: pr.mergeCommit?.oid ?? null, mergedAt: pr.mergedAt ?? null, closedAt: pr.closedAt ?? null, headBranch: pr.headRefName ?? "", base: pr.baseRefName, graphiteMergeStatus: null,
+    title: pr.title, url: pr.url, state: pr.state, head: pr.headRefOid, mergeCommit: pr.mergeCommit?.oid ?? null, mergedAt: pr.mergedAt ?? null, closedAt: pr.closedAt ?? (pr.state === "OPEN" ? null : undefined), headBranch: pr.headRefName ?? "", base: pr.baseRefName, graphiteMergeStatus: null,
     trunk, draft: pr.isDraft, conflict: pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY",
     reviewDecision: pr.reviewDecision ?? "",
     changesRequested: changesRequested(pr.latestReviews?.nodes ?? []),
@@ -249,9 +250,10 @@ export function keptFiles(stored: Pr["snapshot"], data: Node): string[] | undefi
  * on 2026-11-19: closed PRs were re-read every minute forever. A merged PR can't change, not even on a Refresh (its
  * deploy status comes from `deployments`, not from this read); a closed one can be reopened, so its workspace's
  * Refresh checks its state in the probe (`closedCheck`) and reads it in full only when it's open again
- * (`a-full-read-never-bursts`, 2026-12-16: a Refresh read every merged PR of a 1000-PR workspace in full).
+ * (`a-full-read-never-bursts`, 2026-12-16: a Refresh read every merged PR of a 1000-PR workspace in full). A merge
+ * Follow-up recorded at the click is read once more, for its merge commit (`mergeUnread`).
  */
-const finalMerged = (p: Pr): boolean => (p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") && !!p.snapshot.complete;
+const finalMerged = (p: Pr): boolean => (p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") && !!p.snapshot.complete && !mergeUnread(p.snapshot);
 const finalClosed = (p: Pr): boolean => finalMerged(p) && p.snapshot!.state === "CLOSED";
 
 /** `limited`: the forge refused it for its rate limit (certain); retrying soon only meets the same pause. */
@@ -988,6 +990,9 @@ export class Github {
   }
   /** Keeps each PR's last observation for backoff, and when its content last changed (observedAt aside). */
   private remember(key: string, value: Observation): void {
+    // An older read landing late never becomes the last one, which later ticks repeat (merged-stays-merged).
+    const had = this.last.get(key);
+    if (had?.snapshot && value.snapshot && !supersedes(value.snapshot, had.snapshot, this.now())) return;
     const { observedAt: _, deployment: __, ...content } = value.snapshot ?? ({} as Partial<Snapshot>);
     const print = JSON.stringify([value.error, value.snapshot ? content : null]);
     // A first read is not a change: otherwise every PR stays hot for RECENT_CHANGE_MS after each worker start.
