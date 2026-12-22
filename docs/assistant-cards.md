@@ -130,6 +130,24 @@ Assistant's whole conversation (an exception to invariant 1, for the Assistant o
 
 Tests: `tests/assistant-cards-turn.test.ts`.
 
+## Its asks, in one place (invariant 1153)
+
+- **Questions.** A decision or action it asks with `needs_you` becomes a question on its own record, `state.assistant`
+  (`ASSISTANT_KEY`, `assistantRecord` in `shared/model.ts`), made on its first ask by `store.ensureAssistant`. The
+  record sits beside the workspace list, never in it; `holderOf` and `questionHolders` let the engine, the queue,
+  the chat cards and the Telegram and Slack messages find it like any workspace's.
+- **Panel.** Its open asks (`assistantAsks`, sent as `asks` on the Assistant's status in the Home feed) lead the side
+  panel under "Asks you": Home's `NeedsYouBlock`, through `client/assistant-asks.ts`. Its chat card is the same block
+  (`briefDeps.workspace("assistant")`), so both copies answer the same question; at desktop width both show.
+- **Row.** "Asks you · <first ask>", or "Asks you · 2 · <first ask>" with more than one (`overseerRowState`). Later
+  puts them off. Home's Needs-you list shows no row for them.
+- **Answers.** Any surface's answer goes to the Assistant itself (queue target `workspaceId: null`) and settles the
+  rest. On a phone, opening the Assistant with an ask open also opens the panel over the chat.
+- **Its tools.** No `wait_for_checks`, `make_main_agent` or Wait, and no per-turn `needs_you` paragraph or Wait text
+  in its prompt; `show_card` and `needs_you` describe its own chat (`forAssistant` in `server/mcp.mjs`).
+
+Tests: `tests/assistant-asks.test.ts`.
+
 ## Out of scope
 
 `workspaces`, `issues` and `actions` blocks beyond the schema sketch; any action but Add reviewers.

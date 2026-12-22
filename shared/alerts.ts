@@ -102,6 +102,11 @@ export const alertSchema = lazySchema(() => z.object({
     dismissRpc: z.string().max(120).optional() }).nullable(),
   since: z.string(), expiresAt: z.string(),
   failed: z.object({ at: z.string(), text: z.string().max(300) }).nullable().default(null),
+  /**
+   * Follow-up's own Still needed? row only (shared/still-needed.ts, one-row-for-old-tasks): the quiet tasks its expand
+   * lists, each with Keep and Drop. Never set from another plugin's call (applySet builds no such field).
+   */
+  tasks: z.array(z.object({ workspaceId: z.string().max(200), workspaceTitle: z.string().max(2000), obligationId: z.string().max(200), revision: z.number().int().nonnegative(), title: z.string().max(2000), quietDays: z.number().int().nonnegative() })).max(50).optional(),
 }));
 export type Alert = z.infer<typeof alertSchema>;
 

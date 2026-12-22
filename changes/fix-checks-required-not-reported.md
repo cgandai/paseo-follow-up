@@ -1,0 +1,1 @@
+- An agent waiting for checks no longer hears "all checks passed" while a required check was cancelled or never reported. It hears how many passed and which required check is missing.
