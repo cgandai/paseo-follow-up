@@ -148,7 +148,7 @@ export function isHot(w: Workspace): boolean {
 export const OBSERVE_FULL_MS = 60_000;
 
 /** activate()'s refusal when the workspace was opted out while its discovery ran. */
-export const FOLLOW_TURNED_OFF = "Following was turned off meanwhile";
+export const FOLLOW_TURNED_OFF = "A newer Follow choice replaced this one";
 
 export class Engine {
   error: string | null = null;
@@ -541,8 +541,20 @@ export class Engine {
     };
     return runningAutoTurns(live, now, inFlight) + ahead < limit;
   }
-  async activate(workspaceId: string): Promise<Workspace> {
+  /** The newest Follow choice per workspace (server/follow-choices.ts): taken inside the write's commit, so commit order decides. */
+  private followChoices = new Map<string, number>();
+  private followChoiceSeq = 0;
+  chooseFollow(workspaceId: string): number { const n = ++this.followChoiceSeq; this.followChoices.set(workspaceId, n); return n; }
+  /**
+   * `choice`: the token of the Follow choice this activation carries out (set-follow-settings, after its reply). A newer
+   * choice for the workspace (an Unfollow, or a later Follow that runs its own) makes this one stand down, whenever it
+   * was made, before discovery or during it. Without it (a direct call), an opt-out made while discovery ran stands
+   * this down, and an opt-out from before is ended: following an opted-out workspace directly still works.
+   */
+  async activate(workspaceId: string, o: { choice?: number } = {}): Promise<Workspace> {
     if (this.stopped || !this.gateway.discover) throw new Error("Workspace tracking is unavailable");
+    const stale = () => o.choice !== undefined && this.followChoices.get(workspaceId) !== o.choice;
+    if (stale()) throw new Error(FOLLOW_TURNED_OFF);
     const before = await this.store.snapshot();
     const optedOut = (state: { workspaceOptOuts?: string[] }) => !!state.workspaceOptOuts?.includes(workspaceId);
     const wasOptedOut = optedOut(before);
@@ -551,7 +563,7 @@ export class Engine {
     await this.store.mutate(state => {
       // An opt-out made while discovery ran is a later choice (a quick Follow → Unfollow): it stays, and this
       // activation stands down (a-click-draws-in-its-frame; tests/follow-choice-supersedes.test.ts).
-      if (!wasOptedOut && optedOut(state)) throw new Error(FOLLOW_TURNED_OFF);
+      if (stale() || !wasOptedOut && optedOut(state)) throw new Error(FOLLOW_TURNED_OFF);
       applyDiscovery(state, rows.filter(row => row.id === workspaceId), this.now());
       const w = findWorkspace(state, workspaceId);
       if (!w.enable_tracking && startsWithAutoSend(state, w)) turnAutoSendOn(w, this.now());
