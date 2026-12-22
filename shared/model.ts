@@ -264,6 +264,11 @@ export const obligationSchema = lazySchema(() => z.object({
    * linked agents hear once. Dropped when the task reopens (a new PR, an open question, reopen_task).
    */
   closedBy: z.object({ at: z.string(), landedAt: z.string(), notice: z.string().max(600) }).optional(),
+  /**
+   * one-row-for-old-tasks (shared/still-needed.ts): the last Keep on the Still needed? row, the developer's or an agent's
+   * (`actorBy` form). It counts as a change, so the task is quiet again only after another period.
+   */
+  kept: z.object({ at: z.string(), by: z.string().max(200) }).optional(),
   /** every-developer-turn-has-a-disposition: the developer turns (4 hex characters) this task records, oldest first, at most 10. */
   turns: z.array(z.string().max(8)).max(10).optional(),
 }));
