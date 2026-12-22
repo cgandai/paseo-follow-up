@@ -23,14 +23,21 @@
    past main + `CAP_HEADROOM` fails; two PRs inside their growth and the cap pass in either order).
    2026-12-21: **a merge train is judged per member.** A train PR (its head's first-parent history since the base merges
    two or more PRs, "Merge pull request #N" or "Merge #N", `trainMembers`) that is over the allowance as one sum is
-   judged again member by member: each member's step (its merge over the train as it stood) against its own
-   `GROWTH_ALLOWANCE` plus the reason files its merge added, and what is left (the train's own commits) against one
-   allowance plus the reason files no member added. Main's cap still judges the merged tree, and neither number moved.
+   judged again member by member: each member alone, its head merged onto the train's base (`git merge-tree`), against
+   its own `GROWTH_ALLOWANCE` plus the reason files it adds, and what is left (the train's own commits and what the
+   members cost only together) against one allowance plus the reason files no sized member added. Main's cap still judges
+   the merged tree, and neither number moved. Never a member's step over the train as it stood: a step depends on what
+   merged before it, so train 2.10-w10 passed or failed by its merge order with one final tree. Members that share
+   commits (a stack) are merged onto the base together and judged as one, with an allowance each; a member that conflicts
+   alone, or doesn't build without the others, is named and answers with the remainder, which gets its allowance too. A
+   lower PR whose head is already inside an upper one leaves no merge of its own, so a stack merges bottom first; top
+   first, the whole stack counts as the upper PR's, with one allowance.
    Only a PR from this repository (head repo == base repo, from the event at `GITHUB_EVENT_PATH`) whose head branch
    starts with `train/` is judged per member (`trainAllowed`), or a local `CLIENT_SIZE_BASE` run: any branch can write
    "Merge #N" subjects, and a fork with five made-up merges would earn five allowances. Anything else is one sum, as
-   before. A step that doesn't build drops the train back to one sum. Before, trains W1, W4 and W8 each needed a
+   before. Before, trains W1, W4 and W8 each needed a
    `tests/client-growth/train-*.md` file though every member fit its own allowance. Guarded by
    `tests/client-bundle-size.test.ts` (written first: a 2-member train inside each allowance but over as one sum passes;
    one member over its own allowance fails and the train's own file can't cover it; the cap still fails; the members
-   read from a made-up git train; a fork's or a non-`train/` branch's made-up merges are one sum and fail).
+   read from a made-up git train; a fork's or a non-`train/` branch's made-up merges are one sum and fail;
+   the same members in different orders, a stack among them, get the same verdict and the same words).
