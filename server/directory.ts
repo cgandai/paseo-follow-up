@@ -311,10 +311,10 @@ export class DaemonDirectory {
     if (!this.rows) return;
     await this.connect(client => this.live(client, agent.id)).catch(() => { this.dirty = true; });
   }
-  workspaceCreated(workspace: { id: string; projectId: string; name: string | null }): void {
+  workspaceCreated(workspace: { id: string; projectId: string | null; name: string | null }): void {
     if (!this.rows) return;
     if (!this.rows.workspaces.some(w => w.id === workspace.id)) this.rows.workspaces.push({ id: workspace.id, name: workspace.name ?? "", projectId: workspace.projectId, labels: [] });
-    if (!this.rows.projects.some(p => p.projectId === workspace.projectId)) this.projectsStale = true;
+    if (workspace.projectId && !this.rows.projects.some(p => p.projectId === workspace.projectId)) this.projectsStale = true;
     this.dirty = true;
   }
   workspaceArchived(workspaceId: string): void {

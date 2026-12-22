@@ -241,6 +241,8 @@ import { AboutService, AboutStore, liveSources, rootHistory, type AboutContext }
 import { LinkedService, LinkedStore, liveLinkedSources, type LinkResult } from "./server/linked";
 import { workspaceRefs } from "./shared/linked-extract";
 import { knownTeams } from "./shared/linked";
+import { projectLabel } from "./shared/project-label";
+import { wholePaseo, wholeServer } from "./server/whole-paseo";
 import { readTranscript, transcriptTurn } from "./server/transcript";
 import { lineReader } from "./server/agent-tree-lines";
 import { OutsideRuns } from "./server/outside-runs";
@@ -277,7 +279,9 @@ const SETTINGS_TOUCH = /^follow\.(set-|save-reviewers$|agent-act$|overseer-act$|
 /** How long the projects' repositories read for settings sync are reused (they change only when a project is added). */
 const PROJECT_REPOS_MS = 60_000;
 
-export default function contribute(server: PluginServerContext) {
+export default function contribute(host: PluginServerContext) {
+  // Every handler's `paseo` sees workspaces with no project too (server/whole-paseo.ts, a-workspace-needs-no-project).
+  const server = wholeServer(host);
   // Report an issue's "recent warnings and errors": this worker's own [follow-up] console lines, in memory only.
   const startedAt = Date.now();
   const logRing = new LogRing();
@@ -1235,7 +1239,7 @@ export default function contribute(server: PluginServerContext) {
   const invoke: Invoke = async (method, input, context) => {
     const handler = handlers.get(method); if (!handler) throw new Error(`Unknown Follow-up method ${method}.`);
     // Native agent tools run as an agent's request (invariant 439).
-    return withGithub({ priority: "agent" }, async () => handler.run(await handler.input.parseAsync(input), { paseo: context.paseo }));
+    return withGithub({ priority: "agent" }, async () => handler.run(await handler.input.parseAsync(input), { paseo: wholePaseo(context.paseo) }));
   };
   // Set once promptDeps exists (below); tools call it only after the worker started.
   let changedLead: ((agentId: string) => Promise<string | null>) | undefined;
@@ -2692,7 +2696,7 @@ export default function contribute(server: PluginServerContext) {
     const [helperIds, settings] = await Promise.all([helperOnlyNow(), inboxSettings()]);
     const helperOnly = new Set(helperIds);
     const showBackground = parseHomeView((settings as { home_view?: unknown }).home_view).show_background;
-    return rows.filter(w => !w.archivingAt && (showBackground || !helperOnly.has(w.id))).map(w => ({ id: w.id, name: w.title || w.name || "Workspace", project: w.projectCustomName || w.projectDisplayName || null, projectId: w.projectId ?? null, activityAt: w.activityAt ?? null,
+    return rows.filter(w => !w.archivingAt && (showBackground || !helperOnly.has(w.id))).map(w => ({ id: w.id, name: w.title || w.name || "Workspace", project: projectLabel(w), projectId: w.projectId ?? null, activityAt: w.activityAt ?? null,
       branch: w.gitRuntime?.currentBranch ?? null, pr: w.githubRuntime?.pullRequest?.title ? { number: w.githubRuntime.pullRequest.number ?? null, title: w.githubRuntime.pullRequest.title } : null,
       // Display's filters and Show background read these (shared/filters.ts, arrangeHome), as the client's lists do.
       labels: w.labels ?? [], background: !!w.background || helperOnly.has(w.id) }));
@@ -3657,36 +3661,24 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.rankStatusRpc, async () => { await requireReady(); return ranker!.status(); });
   // Returns at once: the run can take minutes on a slow model; Home polls rank-status and shows "Ranking...".
   handle(rpc.rankNowRpc, async ({ force }) => { await requireReady(); return { ...ranker!.start({ trigger: "manual", force: !!force }), running: true }; });
-  // Agent metadata only (agents.list never loads an agent), cached for a minute and shared by every overview.
+  // Agent metadata only, from the one shared agent list (invariant 501): it never loads an agent, and it holds the
+  // agents of a workspace with no project, which the plugin API leaves out.
   type AgentMeta = { id: string; title: string | null; parent: string | null; snapshot: LoadSignals };
-  let agentMeta: { at: number; rows: Map<string, AgentMeta> } | null = null;
-  const agentsMeta = async (paseo: PaseoApi) => {
-    if (agentMeta && Date.now() - agentMeta.at < 60_000) return agentMeta.rows;
-    const rows = new Map<string, AgentMeta>();
-    let cursor: string | null | undefined;
-    for (let i = 0; i < 5; i++) {
-      const page = await paseo.agents.list({ page: { limit: 200, ...(cursor ? { cursor } : {}) } });
-      for (const e of page.entries as unknown as { agent: LoadSignals & { id: string; title?: string | null; labels?: Record<string, string> } }[])
-        rows.set(e.agent.id, { id: e.agent.id, title: e.agent.title ?? null, parent: e.agent.labels?.["paseo.parent-agent-id"] ?? null, snapshot: e.agent });
-      if (!page.pageInfo.nextCursor || page.pageInfo.nextCursor === cursor) break;
-      cursor = page.pageInfo.nextCursor;
-    }
-    agentMeta = { at: Date.now(), rows };
-    return rows;
-  };
+  const agentsMeta = async () => new Map((await gateway.directory.read()).agents.map(({ agent: a }): [string, AgentMeta] =>
+    [a.id, { id: a.id, title: a.title ?? null, parent: a.labels?.["paseo.parent-agent-id"] ?? null, snapshot: a as unknown as LoadSignals }]));
   const aboutContext = (): AboutContext | null => {
     const paseo = api;
     if (!paseo) return null;
     return {
       async history(agentId, limit) {
-        const meta = (await agentsMeta(paseo)).get(agentId);
+        const meta = (await agentsMeta()).get(agentId);
         return rootHistory(meta?.snapshot, async () => {
           const page = await paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit, projection: "canonical" });
           return [...(page as unknown as { entries: { seqStart: number; item: unknown }[] }).entries].sort((a, b) => a.seqStart - b.seqStart).map(e => e.item);
         }, async () => { const disk = await readTranscript(paseoHome, agentId, limit); return disk ? { first: disk.first.map(i => i.text ?? ""), items: disk.tail } : null; });
       },
       async subagents(agentId) {
-        return [...(await agentsMeta(paseo)).values()].filter(r => r.parent === agentId && r.title).map(r => r.title!);
+        return [...(await agentsMeta()).values()].filter(r => r.parent === agentId && r.title).map(r => r.title!);
       },
     };
   };
@@ -4039,7 +4031,8 @@ export default function contribute(server: PluginServerContext) {
     const named = workspaceId ? live.find(w => w.id === workspaceId) ?? null : null;
     // Opened from nowhere in particular (Settings, CmdK, a toast): the most recently used workspace with a project.
     const recent = (rows?.agents ?? []).map(r => r.agent).filter(a => !a.archivedAt && a.workspaceId).sort((x, y) => (Date.parse(y.lastUserMessageAt ?? y.createdAt) || 0) - (Date.parse(x.lastUserMessageAt ?? x.createdAt) || 0));
-    const from = named ?? recent.map(a => live.find(w => w.id === a.workspaceId && w.projectId)).find(Boolean) ?? live.find(w => w.projectId) ?? null;
+    // A workspace with no project has no folder to start a report in: it starts where any other report would.
+    const from = (named?.projectId ? named : null) ?? recent.map(a => live.find(w => w.id === a.workspaceId && w.projectId)).find(Boolean) ?? live.find(w => w.projectId) ?? null;
     return { fromWorkspaceId: from?.id ?? null, project: reportPlace(rows, from?.id, await hostMultiplicity()), subject: named ? { id: named.id, title: named.name } : null };
   });
   handle(rpc.reportSendRpc, async (input, { paseo }) => { seen(paseo); return reportWorkspaces.start({ kind: input.kind, text: input.text, error: input.error, fromWorkspaceId: input.fromWorkspaceId ?? input.workspaceId ?? null, subjectId: input.workspaceId ?? null }); });
@@ -4593,8 +4586,10 @@ export default function contribute(server: PluginServerContext) {
     const missing = /^[\w-]+$/.test(agentId) ? await restartNotice(agentId, true) : null;
     return [text ? `${CHANGED_INSTRUCTIONS_HEADER}\n\n${text}` : null, missing, run].filter(Boolean).join("\n\n") || null;
   };
+  const opensBackground = (request: Parameters<BackgroundAgents["checkOpen"]>[0], paseo: PluginHandlerContext["paseo"]) =>
+    background.checkOpen(request, async id => (await paseo.agents.ref(id).refresh())?.agent as { background?: unknown } | undefined);
   const withWait = (handler: SessionOpen): SessionOpen => async (input, context) => {
-    const background = await isBackground(input.request.agentId, context.paseo);
+    const background = await opensBackground(input.request, context.paseo);
     const request = (await handler(input, context)) ?? input.request;
     // The job register's Wait jobs row: each session Wait sets up, and why one failed.
     const opened = await wait.open(request, { background }).then(r => { jobRuns().ok("waits"); return r; }, error => { jobRuns().fail("waits", error); throw error; });
@@ -4708,7 +4703,7 @@ export default function contribute(server: PluginServerContext) {
       // A background agent gets no Follow-up treatment, except Follow-up's own recovery agent: exempt by Follow-up's
       // record (a recovery batch names it as recipient), never by labels, which any plugin can write. Without this, a
       // background recovery agent loses its tools on its second session (resume, reload, plugin update).
-      if (await isBackground(request.agentId, paseo) && !recordedRecoveryAgent(await store.snapshot(), request.agentId)) return request;
+      if (await opensBackground(request, paseo) && !recordedRecoveryAgent(await store.snapshot(), request.agentId)) return request;
       // The Overseer: needs_you (no Stop-hook nudge), the action tools and its routing tools. Never tracked.
       if (request.labels[OVERSEER_LABEL] === "1") {
         const env = { ...request.env, FOLLOW_UP_OVERSEER: "1", FOLLOW_UP_BRIEF: request.provider };
