@@ -271,7 +271,7 @@ export function DismissX({ theme, compact, label, onPress = () => {}, disabled =
   const pill = (w: number) => ({ width: w, height: box, borderRadius: box / 2, justifyContent: "center" as const });
   return <View ref={root} testID="dismiss-x" style={layout} {...(hoverWeb as object)}>
     {live}
-    {!armed ? <Pressable {...hoverTitle(ask ? label : textNow()("needsYou.dismiss.remove2", { subject: textNow()("needsYou.dismiss.itNoLongerNeedsYouAndThe") }), tip)} accessibilityRole="button" accessibilityLabel={ask ? label : `${label}: ${textNow()("needsYou.dismiss.itNoLongerNeedsYouAndThe")}`} disabled={disabled}
+    {!armed ? <Pressable {...hoverTitle(ask ? asking ? null : label : textNow()("needsYou.dismiss.remove2", { subject: textNow()("needsYou.dismiss.itNoLongerNeedsYouAndThe") }), tip)} accessibilityRole="button" accessibilityLabel={ask ? label : `${label}: ${textNow()("needsYou.dismiss.itNoLongerNeedsYouAndThe")}`} disabled={disabled}
       {...(ask ? { accessibilityState: { expanded: ask.open } } : {})} onPress={ask ? ((e?: PressEvent) => { if (clickCount(e) < 2) ask.toggle(); }) as () => void : arm}
       hitSlop={4} onFocus={focusIn} onBlur={() => { setFocused(false); setKeyed(false); }}
       style={(state: { hovered?: boolean; pressed: boolean; focused?: boolean }) => ({ ...focusRing(state.focused, c), flex: 1, borderRadius: box / 2, alignItems: "center", justifyContent: "center",
