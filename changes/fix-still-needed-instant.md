@@ -1,1 +1,0 @@
-- In the "Still needed?" row in Needs you, Keep and Drop now take the task off the row the moment you click. If the change can't be saved, the task comes back.
