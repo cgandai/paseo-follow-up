@@ -12,7 +12,7 @@ import { join } from "node:path";
  * no and carries on, so a plan reader whose plan says "publish this" still reads the plan. Claude Code reports each
  * refusal in the reply's `permission_denials`; the job log keeps the tool and action names only (refusedCalls).
  *
- * Codex jobs need no hook: `codex exec` runs in a read-only sandbox without the shell tool (ai-jobs.ts codexArgs).
+ * Codex jobs need no hook: a job starts only on a Codex whose own request was seen to offer no tools (codex-tools.ts).
  */
 
 /** The tool calls a job may make: a tool name, the `action` values it may take (absent: any), and inputs it may never carry. */

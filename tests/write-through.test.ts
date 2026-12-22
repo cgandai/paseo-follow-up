@@ -10,6 +10,7 @@ import { rm, fileTempDir } from "./support/store-temp-dir";
 /** Modules that name a user config file but write only their own temp files, with why. Each is held to that below. */
 const TEMP_FILES_ONLY: Record<string, string> = {
   "server/job-guard.ts": "a Claude job's own settings file, in a temp folder removed with the job",
+  "server/codex-tools.ts": "its check writes a model catalog and an invented login into a throwaway Codex home; it only reads what Codex says",
 };
 
 // Invariant: a server module that writes a user-owned config file (it names one of them and writes files) writes it through

@@ -127,7 +127,15 @@ test("Pi before 0.68 can't take an extension's tools away, so the job never star
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-const fakeCodex = (dir: string) => fake(dir, "codex", `
+/** What a Codex answers when its tools are checked before a job (tests/codex-job-tools.test.ts): it offers none. */
+const NO_TOOLS = `
+const checkedAt = a.flatMap(x => /^(?:openai_base_url=|model_providers[.]follow_up_check=.*base_url=)"(http:[^"]+)"/.exec(x)?.[1] ?? [])[0];
+if (has("--version")) { console.log("codex-cli 0.500.0"); process.exit(0); }
+if (a[0] === "features") { console.log("shell_tool   stable   true"); process.exit(0); }
+if (a[0] === "debug") { console.log(JSON.stringify({ models: [{ slug: "acme-large" }] })); process.exit(0); }
+if (checkedAt) return void fetch(checkedAt + "/responses", { method: "POST", body: JSON.stringify({ tools: [] }) }).then(r => r.text());
+`;
+const fakeCodex = (dir: string) => fake(dir, "codex", `${NO_TOOLS}
 if (a.at(-1) === "app-server") {
   require("node:readline").createInterface({ input: process.stdin }).on("line", l => { const m = JSON.parse(l);
     if (m.id === 1) console.log(JSON.stringify({ id: 1, result: {} }));
@@ -191,7 +199,7 @@ test("Claude Code: a job reaches the endpoint settings.json names, and gets noth
 test("a job that fails on its model names the model and where to change it, on every CLI", async () => {
   const dir = fileTempDir("offered-fails-");
   try {
-    const codex = await fake(dir, "codex", `console.log(JSON.stringify({ type: "turn.failed", error: { message: "unexpected status 404 Not Found: model: acme-large does not exist" } })); process.exit(1);`);
+    const codex = await fake(dir, "codex", `${NO_TOOLS}console.log(JSON.stringify({ type: "turn.failed", error: { message: "unexpected status 404 Not Found: model: acme-large does not exist" } })); process.exit(1);`);
     const claude = await fake(dir, "claude", `console.log(JSON.stringify({ is_error: true, subtype: "success", result: "There's an issue with the selected model (acme-claude). It may not exist or you may not have access to it." })); process.exit(1);`);
     for (const [provider, model, runner] of [["codex", "acme-large", codexRunner(codex, [], { CODEX_HOME: dir })], ["claude", "acme-claude", claudeRunner(claude, undefined, { CLAUDE_CONFIG_DIR: dir })], ["pi", "google/gone", piRunner(await fakePi(dir, "1.11.0"))]] as const) {
       const r = await new AiJobs({ runner }).run({ ...job, provider, model });

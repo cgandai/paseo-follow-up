@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { z } from "zod";
+import { codexPlan, UnguardedError } from "./codex-tools";
 import { refusedCalls, withGuard, type ToolGrant } from "./job-guard";
 import { claudeEndpoint, codexEndpoint, forgetPiPlan, modelProblem, piPlan } from "./job-models";
 import { guardedProvider } from "../shared/agent-settings";
@@ -148,9 +149,9 @@ export class AiJobs {
       return done({ ok: true, value: parsed.data, costUsd: out.costUsd, durationMs }, out);
     } catch (error) {
       // The model itself can't run: say which one and where to change it, never a CLI's last line (an-offered-model-can-run-a-job).
-      const cause = controller.signal.aborted ? null : modelProblem(error);
+      const cause = controller.signal.aborted || error instanceof UnguardedError ? null : modelProblem(error);
       if (cause) return done({ ok: false, reason: "model", error: `${providerName(provider)} can't run ${model || "its default model"}: ${cause}. You can pick another model in Settings → Agents.`, costUsd: out?.costUsd ?? null, durationMs: now() - started }, out);
-      return done({ ok: false, reason: controller.signal.aborted && this.stopped ? "stopped" : "failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300), costUsd: out?.costUsd ?? null, durationMs: now() - started }, out);
+      return done({ ok: false, reason: controller.signal.aborted && this.stopped ? "stopped" : error instanceof UnguardedError ? "unguarded" : "failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300), costUsd: out?.costUsd ?? null, durationMs: now() - started }, out);
     } finally {
       if (timer) clearTimeout(timer);
       this.controllers.delete(controller);
@@ -234,14 +235,14 @@ export function claudeArgs(input: Pick<RunInput, "model" | "system"> & { thinkin
 }
 
 /**
- * `codex exec` with what can be turned off turned off: no saved session, no user config or rules, no shell tool,
- * a read-only sandbox in an empty temp directory, JSON events on stdout. Codex has no system-prompt flag, so the
- * system text leads the prompt on stdin.
+ * `codex exec` with no saved session, no user config or rules, a read-only sandbox in an empty temp directory and JSON
+ * events on stdout. `extra` is what turns this Codex's tools off, checked on its own request (codex-tools.ts). Codex
+ * has no system-prompt flag, so the system text leads the prompt on stdin.
  */
-export function codexArgs(input: Pick<RunInput, "model"> & { thinking?: string | null; cwd: string; endpoint?: string[] }): string[] {
+export function codexArgs(input: Pick<RunInput, "model"> & { thinking?: string | null; cwd: string; endpoint?: string[] }, extra: string[] = []): string[] {
   return ["exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only", "-C", input.cwd,
     ...(input.model ? ["-m", input.model] : []), ...(input.thinking ? ["-c", `model_reasoning_effort=${input.thinking}`] : []),
-    ...(input.endpoint ?? []), "--disable", "shell_tool", "--json", "--color", "never", "-"];
+    ...(input.endpoint ?? []), "--disable", "shell_tool", ...extra, "--json", "--color", "never", "-"];
 }
 export const codexPrompt = (input: Pick<RunInput, "system" | "prompt">) => `${input.system}\n\n${input.prompt}`;
 
@@ -339,16 +340,22 @@ export function claudeRunner(command = "claude", args: (input: RunInput) => stri
     spawnJob(command, [...args(input), ...guard.args], input.prompt, parseClaudeEnvelope, input, childEnv({ ...env, ...guard.env })));
 }
 
-/** Spawns `codex exec` the same way, from an empty private temp directory that is removed afterwards. */
+/**
+ * Spawns `codex exec` the same way, from an empty private temp directory that is removed afterwards, once this Codex
+ * was seen to offer the job no tools (codex-tools.ts); it never starts otherwise.
+ */
 export function codexRunner(command = "codex", prefix: string[] = [], env: Record<string, string> = {}): Runner {
   return async input => {
-    const cwd = await mkdtemp(join(tmpdir(), "follow-up-job-"));
+    const child = childEnv(env, {});
+    // Where the model lives comes first: the check runs the job's own command, model provider and all, but on our server and without its key.
+    const { args: endpoint, env: keys } = await codexEndpoint({ provider: input.provider, command, prefix, env: child, own: env });
+    const plan = await codexPlan({ command, prefix, env: child, signal: input.signal }, { ...input, endpoint }, (cwd, extra) => codexArgs({ ...input, cwd, endpoint }, extra));
+    const dir = await mkdtemp(join(tmpdir(), "follow-up-job-"));
     try {
-      const child = childEnv(env, {});
-      const endpoint = await codexEndpoint({ provider: input.provider, command, prefix, env: child, own: env });
-      return await spawnJob(command, [...prefix, ...codexArgs({ ...input, cwd, endpoint: endpoint.args })], codexPrompt(input), parseCodexEvents, input, { ...child, ...endpoint.env });
-    }
-    finally { await rm(cwd, { recursive: true, force: true }).catch(() => undefined); }
+      const catalog = join(dir, "models.json");
+      if (plan.catalog) await writeFile(catalog, plan.catalog, { mode: 0o600 });
+      return await spawnJob(command, [...prefix, ...codexArgs({ ...input, cwd: dir, endpoint }, plan.flags(catalog))], codexPrompt(input), parseCodexEvents, input, { ...child, ...keys });
+    } finally { await rm(dir, { recursive: true, force: true }).catch(() => undefined); }
   };
 }
 
