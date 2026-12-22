@@ -18,6 +18,7 @@ const { QuestionBody } = await import("../client/questions");
 const { BriefCard } = await import("../client/brief");
 const { NoteLink } = await import("../client/note-link");
 const { forgetDrafts, setDraft } = await import("../client/question-draft");
+const { setImages: saveDraftImages } = await import("../client/reply-draft");
 const { questionDraftKey } = await import("../shared/question-draft");
 const { rpc, rpcCalls } = await import("./support/native/plugin-client.mjs" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; rpcCalls: { name: string; input: Record<string, any> }[] };
 
@@ -127,5 +128,18 @@ test("Done sends Done alone: words left in a closed Reply never go along unseen"
   await c.press(/^Done: tell the agent/);
   await act(async () => { await until(() => sent().length > 0); });
   assert.deepEqual([sent()[0]!.input.choice, sent()[0]!.input.words], [TASK_DONE.letter, undefined]);
+  await c.unmount();
+});
+
+test("Retry after a Done that failed sends Done alone too, never an image left in a closed Reply", async () => {
+  forgetDrafts({ device: true }); rpcCalls.length = 0;
+  saveDraftImages(questionDraftKey(workspace().id, "Q1"), [{ name: "vault.png", mimeType: "image/png", data: "aW1hZ2U=" }] as never);
+  const c = await mount(CARDS["a Done card"]!.el, [done], false);
+  await act(async () => { setDraft(questionDraftKey(c.w.id, "Q1"), { choice: TASK_DONE.letter, words: WORDS, noteOpen: true }); });
+  rpc.reply = name => { if (name === "follow.answer-question") throw new Error("The host is restarting."); return null; };
+  await c.press(/^Done: tell the agent/);
+  await c.press(/^Retry sending your Q1 answer/);
+  await act(async () => { await until(() => sent().length > 1); });
+  for (const call of sent()) assert.deepEqual([call.input.choice, call.input.words, call.input.images], [TASK_DONE.letter, undefined, undefined]);
   await c.unmount();
 });
