@@ -20,6 +20,7 @@ import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { cacheAge } from "../shared/cache-age";
 import { forgeOf, gitlabMrApi, gitlabParts, prKeyUrl } from "../shared/forge";
 import type { GlabApi } from "./gitlab";
+import type { DaemonDirectory } from "./directory";
 
 
 /** Bounds on what goes into one overview prompt. */
@@ -118,6 +119,15 @@ export async function rootHistory(snapshot: LoadSignals | null | undefined, time
   const saved = await disk().catch(() => null);
   return saved ? { ...saved, source: "transcript" } : { first: [], items: [], source: "none" };
 }
+
+export type AgentMeta = { id: string; title: string | null; parent: string | null; snapshot: LoadSignals };
+/**
+ * Agent metadata only, from the one shared agent list (invariant 501): it never loads an agent, and it holds the
+ * agents of a workspace with no project, which the plugin API leaves out. `recent`, never `read`: a pass asks several
+ * times per workspace while its own jobs mark the directory dirty.
+ */
+export const agentsMeta = async (directory: Pick<DaemonDirectory, "recent">): Promise<Map<string, AgentMeta>> => new Map((await directory.recent()).agents.map(({ agent: a }): [string, AgentMeta] =>
+  [a.id, { id: a.id, title: a.title ?? null, parent: a.labels?.["paseo.parent-agent-id"] ?? null, snapshot: a as unknown as LoadSignals }]));
 
 export type AboutInputs = {
   workspaceId: string; title: string; goal: string; branches: string[]; source: HistorySource;

@@ -60,7 +60,7 @@ The Assistant asks you in one place and gives big jobs their own workspace, fini
 - Agents: one waiting for checks no longer hears "all checks passed" while a required check is missing, and the agent on a task can update it itself.
 - Sources: signing in waits for you instead of expiring, and Slack's own MCP server works as a source.
 
-<details><summary>All 93 changes since 2.9.2</summary>
+<details><summary>All 94 changes since 2.9.2</summary>
 
 ### Home and Needs you
 
@@ -146,6 +146,7 @@ The Assistant asks you in one place and gives big jobs their own workspace, fini
 - The Follow-up page downloads about 12 KB less, so it opens a little faster.
 - Follow-up starts with less memory: its worker cleans up once after loading, so its start-up peak is about 60 MB lower.
 - Follow-up keeps about 1 MB less in memory when you have many workspaces.
+- Summaries use the agent list Follow-up already has instead of asking Paseo for it again.
 
 ### Phone
 

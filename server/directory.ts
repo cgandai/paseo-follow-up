@@ -154,6 +154,17 @@ export class DaemonDirectory {
     finally { if (this.loading === loading) this.loading = null; }
   }
 
+  /**
+   * The rows in memory, for background work that reads the lists many times in one pass (Summaries). It never takes the
+   * re-read a dirty mark owes: that is the engine tick's (every 15 s), once, after the burst of events that owed it.
+   * Taken inside the burst, the events still to come owe a second one (idle-daemon-reads-are-shared). With no rows
+   * yet, or rows past the backstop (no tick read them), it reads.
+   */
+  async recent(): Promise<DirectoryRows> {
+    const rows = this.rows;
+    return rows && cacheAge(this.now(), rows.at) < BACKSTOP_REFRESH_MS ? rows : this.read();
+  }
+
   /** Joins a list already in flight, except for `force`: that caller needs a list started after it asked. */
   private refreshAgents(force: boolean): Promise<DirectoryRows> {
     if (this.loadingAgents && !force) return this.loadingAgents;

@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Daemon, withDaemon } from "../server/daemon";
-import { DaemonDirectory } from "../server/directory";
+import { AiJobs } from "../server/ai-jobs";
+import { jobAgentRunner } from "../server/job-agent";
+import { tempDir } from "./support/store-temp-dir";
+import { AboutService, agentsMeta, type AboutDeps } from "../server/about";
+import { BACKSTOP_REFRESH_MS, DaemonDirectory } from "../server/directory";
 import { OutsideRuns } from "../server/outside-runs";
 import { PluginList, PLUGIN_LIST_TTL_MS, type DaemonPluginRow } from "../server/plugin-list";
 import { SendToPaseoSetup } from "../server/send-to-paseo";
@@ -24,7 +28,7 @@ function fakeDaemon() {
   const hit = (type: string) => { requests[type] = (requests[type] ?? 0) + 1; };
   const page = <T>(all: T[], cursor?: string) => { const from = Number(cursor ?? 0); const entries = all.slice(from, from + 100); const next = from + 100 < all.length ? String(from + 100) : null; return { entries, pageInfo: { hasMore: !!next, nextCursor: next } }; };
   const agents = Array.from({ length: WORKSPACES * 2 }, (_, i) => ({ agent: { id: `a${i}`, workspaceId: `w${i % WORKSPACES}`, status: "idle", labels: {} } }));
-  const workspaces = Array.from({ length: WORKSPACES }, (_, i) => ({ id: `w${i}`, name: `Synthetic ${i}` }));
+  const workspaces = Array.from({ length: WORKSPACES }, (_, i) => ({ id: `w${i}`, name: `Synthetic ${i}`, projectId: i % 2 ? "project" : null }));
   const plugins: DaemonPluginRow[] = [{ id: "follow-up", enabled: true, status: "running", path: "/plugins/follow-up" }, { id: "progress", enabled: true, status: "running" }];
   const client = {
     fetchAgents: async (o: { page?: { cursor?: string } }) => { hit("fetch_agents_request"); return page(agents, o.page?.cursor); },
@@ -62,6 +66,67 @@ test("idle-daemon-reads-are-shared: 30 idle minutes stay under 1 daemon request 
   const total = Object.values(d.requests).reduce((a, b) => a + b, 0) / MINUTES;
   assert.ok(total <= IDLE_TARGET_PER_MIN, `idle requests/min ${total.toFixed(2)} over ${IDLE_TARGET_PER_MIN}: ${JSON.stringify(perMin)}`);
   assert.ok(d.requests["plugin.list.request"] <= Math.ceil(MINUTES * 60_000 / PLUGIN_LIST_TTL_MS), `plugin.list ${d.requests["plugin.list.request"]} in ${MINUTES} min`);
+});
+
+// 2026-12-22: 2.10.0's Summaries read the shared directory instead of a list of their own. Events landed in the middle
+// of a pass, the pass's next summary took the re-read they owed, and the events after it owed the engine tick a second:
+// 2.2 requests/min in test:scale, 14 in 6.7 minutes where 2.9 sent 8.
+const PASS = ["w0", "w1", "w2", "w3", "w4", "w5"]; // half of them have no project (fakeDaemon)
+/** The worker's directory with its engine tick, and one Summaries pass over PASS whose jobs run on `jobs`. */
+async function summariesPass(jobs: (directory: DaemonDirectory, wait: (ms: number) => void, now: () => number) => unknown, provider = "claude") {
+  const d = fakeDaemon(); let now = clock;
+  const { directory } = idleWorker(d.connect, () => now);
+  const fullReads = () => d.requests["project.list.request"] ?? 0; // one per full read, whatever its pages
+  const ticks = async (minutes: number) => { for (let t = 0; t < minutes * 60_000; t += TICK_MS) { now += TICK_MS; directory.tickStarted(); await directory.read(); } };
+  const found: (string | null)[] = [];
+  const file = { version: 1, entries: {}, failures: {} as Record<string, { error: string }>, daily: null };
+  const about = new AboutService({
+    store: { read: async () => file, mutate: async (change: (f: typeof file) => unknown) => change(file) }, now: () => now, usage: async () => ({ accounts: [] }),
+    role: async () => ({ provider, model: null, thinking: null, dailyCap: null, maxPromptChars: null }),
+    jobs: jobs(directory, ms => { now += ms; }, () => now),
+    workspace: async (id: string) => ({ id, title: id, goal: "", mainAgentId: `a${id.slice(1)}`, prs: [], spec: null }),
+    context: () => ({
+      history: async (id: string) => { found.push((await agentsMeta(directory)).get(id)?.id ?? null); return { first: ["Ship it"], items: [], source: "transcript" }; },
+      subagents: async (id: string) => [...(await agentsMeta(directory)).values()].filter(a => a.parent === id).map(a => a.title ?? ""),
+    }),
+  } as unknown as AboutDeps);
+  await directory.read(); await ticks(5);
+  const before = fullReads();
+  assert.equal((await about.background(PASS)).started, PASS.length);
+  await ticks(5);
+  return { fullReads: fullReads() - before, found, file };
+}
+
+test("idle-daemon-reads-are-shared: events in the middle of a Summaries pass cost one full read, the engine tick's", async () => {
+  const r = await summariesPass((directory, wait) => ({ run: async (spec: { workspaceId: string }) => {
+    directory.workspaceCreated({ id: `new-${spec.workspaceId}`, projectId: null, name: "Synthetic" }); wait(100);
+    return { ok: false, reason: "failed", error: "Synthetic", costUsd: null, durationMs: 100 };
+  } }));
+  assert.equal(r.fullReads, 1, "one full read after the burst, never one inside it and another after");
+  assert.deepEqual(r.found, ["a0", "a1", "a2", "a3", "a4", "a5"], "every workspace's agent is found, with a project or without");
+});
+
+test("idle-daemon-reads-are-shared: Summaries jobs that can't start, each leaving a jobs workspace, cost one full read", async t => {
+  let made = 0;
+  const directoryPath = await tempDir(t, "follow-idle-jobs-");
+  const r = await summariesPass((directory, wait, now) => {
+    const agents = { create: async () => { wait(50); throw new Error('Expected config.provider in "provider/model" format'); } };
+    const paseo = { workspaces: { ref: () => ({ refresh: async () => null, agents }), create: async (o: { title: string }) => { const id = `jobs-${made++}`; directory.workspaceCreated({ id, projectId: null, name: o.title }); return { id, agents }; } } };
+    return new AiJobs({ now, generic: jobAgentRunner({ paseo: () => paseo as never, directory: directoryPath }) });
+  }, "fixture-provider");
+  assert.ok(made >= PASS.length, `each failed job makes a workspace (${made})`);
+  assert.equal(Object.keys(r.file.failures).length, PASS.length);
+  assert.equal(r.fullReads, 1, "one full read after the burst, never one inside it and another after");
+});
+
+test("idle-daemon-reads-are-shared: the rows a background pass reads are never past the backstop", async () => {
+  const d = fakeDaemon(); let now = clock;
+  const { directory } = idleWorker(d.connect, () => now);
+  assert.equal((await directory.recent()).workspaces.length, WORKSPACES, "no rows yet: it reads");
+  now += BACKSTOP_REFRESH_MS - 1; await directory.recent();
+  assert.equal(d.requests["project.list.request"], 1);
+  now += 1; await directory.recent();
+  assert.equal(d.requests["project.list.request"], 2, "no tick read them for ten minutes: it reads");
 });
 
 test("idle-daemon-reads-are-shared: every plugin-list reader shares one read", async () => {

@@ -237,6 +237,8 @@ and at most `TURN_READ_CAP` entries, and the engine's and the inbox's handlers s
   - Lifecycle events patch it. `cached(id)` is a map read (indexed once per agent list), so a list that serves an
     agent's status reads it here, never from a copy of its own (invariant 276).
   - A dirty directory re-reads at most once a minute; a clean one, every 10 minutes.
+  - Background work that reads it many times in one pass (Summaries) uses `recent()`: the rows in memory, never the
+    re-read a dirty mark owes, which the engine tick does within 15 s.
   - Before anything that could load an agent, re-read that one agent.
 - `server/plugin-list.ts` (`PluginList`) is the one read of Paseo's plugin list (`plugin.list`): the Progress owner
   check, Send to Paseo's setup card and Follow-up's own install row share it, joined while in flight and cached for
