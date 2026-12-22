@@ -3,7 +3,7 @@
  * watching a helper, so what a provider does when a launch says nothing is never relied on: some start with full
  * access, and Paseo turns Auto Accept on for an unattended ACP or OpenCode agent unless it's told not to.
  *
- * - A mode the developer picked (Settings → Agents, an action, their words to the Assistant) is always the one asked for.
+ * - A mode the developer picked (in Settings, an action, their words to the Assistant) is always the one asked for.
  * - Claude Code and Codex: each path keeps the mode it already chose; nothing is added here.
  * - Any other provider: a mode from the ones it lists, never one that skips its permission prompts, and Auto Accept off
  *   unless the developer turned it on for that provider in Paseo's config.
@@ -49,7 +49,7 @@ const WORDS: readonly [Rank, RegExp][] = [
   ["normal", /\b(default|normal|agent|code|build|write)\b/],
 ];
 /** "accept-edits", "acceptEdits" and "Accept Edits" are the same words. An id that is a URL is its last part. */
-const words = (text: string) => text.replace(/^https?:.*[/#]/, "").replace(/['’]/g, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[^a-zA-Z]+/g, " ").toLowerCase().trim();
+const words = (text: string) => text.replace(/^https?:.*[/#]/, "").replace(/['\u2019]/g, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[^a-zA-Z]+/g, " ").toLowerCase().trim();
 
 /** How much a mode lets an agent do unasked: what Paseo says of it first, else what its id and label say. */
 export function modeRank(mode: LaunchMode): Rank {
@@ -94,7 +94,7 @@ export function unpickedMode(provider: string, facts: Pick<LaunchFacts, "modes" 
  * provider's kind comes with the row (`base`), never from its id: the app would take "acme-claude" for an unknown one.
  */
 type CatalogRow = { id: string; base?: string; modes: readonly LaunchMode[]; defaultMode: string | null };
-/** The mode "Default (…)" names: the one a launch asks for when none is picked, else the provider's own default. */
+/** The mode "Default (...)" names: the one a launch asks for when none is picked, else the provider's own default. */
 export const defaultModeShown = (row: CatalogRow): string | null => unpickedMode(row.id, row, "work", row.base ?? baseProvider(row.id)) ?? row.defaultMode;
 /** The mode saved by name when a provider is picked: Claude Code's and Codex's default, nobody else's. */
 export const modeSavedOnPick = (row: CatalogRow | undefined): string | null => row && OWN_RULES.includes(row.base ?? baseProvider(row.id)) ? row.defaultMode : null;
