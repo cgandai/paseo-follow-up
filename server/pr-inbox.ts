@@ -1,7 +1,7 @@
 import { clipText } from "../shared/clip-text";
 import { isBotActor } from "../shared/bot";
 import { randomUUID } from "node:crypto";
-import { checkVerdict, latestChecks } from "../shared/latest-checks";
+import { CHECK_COUNTS, checkVerdict, latestChecks, pastPage } from "../shared/latest-checks";
 import { readFile } from "node:fs/promises";
 import type { RerunTarget } from "./pr-actions";
 import { withGithub } from "./github-usage";
@@ -89,7 +89,7 @@ const PR_FIELDS = `
   reviewDecision mergeStateStatus mergeable isInMergeQueue autoMergeRequest { enabledAt }
   mergeQueueEntry { position state }
   queueEvents: timelineItems(last: 6, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT, LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on AddedToMergeQueueEvent { createdAt } ... on RemovedFromMergeQueueEvent { createdAt reason } ... on LabeledEvent { createdAt label { name } actor { __typename } } ... on UnlabeledEvent { createdAt label { name } actor { __typename } } } }
-  commits(last: 1) { nodes { commit { committedDate statusCheckRollup { contexts(first: 50) { nodes {
+  commits(last: 1) { nodes { commit { committedDate statusCheckRollup { contexts(first: 50) { ${CHECK_COUNTS} nodes {
     __typename ... on CheckRun { name status conclusion databaseId startedAt } ... on StatusContext { context state } } } } } } }
   reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login name } ... on Team { combinedSlug } ... on Bot { login } } } }
   latestReviews(first: 20) { nodes { state submittedAt commit { oid } author { __typename login ... on User { name } } } }
@@ -216,6 +216,9 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
     else if (verdict === "cancelled") cancelledRuns.push(c.name ?? c.context ?? "check");
     else passed++;
   }
+  // The checks past this page, by GitHub's own counts: they have no names here, but the row still says failed or running.
+  const past = pastPage(commit?.statusCheckRollup?.contexts);
+  failed += past.failed; running += past.running;
   const author = n.author?.login ?? "ghost";
   const reviewers: Reviewer[] = [];
   for (const r of n.reviewRequests?.nodes ?? []) {
