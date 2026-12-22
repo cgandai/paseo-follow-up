@@ -1,0 +1,1 @@
+- The Assistant can ask you for a key or token. The field shows in its panel and its chat, and the value goes straight to a file it never reads.

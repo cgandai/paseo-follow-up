@@ -1081,6 +1081,11 @@ An agent that needs a secret the developer has (an API key, a token, a password,
   that secret's row (`needsYouBlock`), so it is one item with the field, never a second card. `request_secrets`'
   description and reply tell the agent its row is the ask, and to end a turn that waits on it with
   `needs_you kind=action ask="Write <NAME>"` (invariant 1136, `an-open-secret-shows-its-field-wherever-its-agent-asks`).
+- **The Assistant asks too.** Its workspace is never tracked, so its requests sit on its own record (`state.assistant`,
+  beside its questions): the row, field and Write show at the top of its panel, in its chat card and as its sidebar
+  row's "Asks you" line, never as a Home-level row. After a restart the open row stays, and the message with the path
+  goes to the Assistant that runs now. Its record is never archived, so the lifetime "until the workspace is archived"
+  is 30 days for its files. Only the Assistant that runs now may ask (`server/assistant-caller.ts`).
 - **Write.** The press goes through `follow.alert-act` like any row's button, to the host that shows the row (the
   agent's). For a `follow-up` row the worker handles it itself (`withSecretWrites`), never through the daemon, so no
   other plugin or agent can reach the write. It checks the value against its kind (`pem` gets its line breaks back

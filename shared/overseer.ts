@@ -559,7 +559,7 @@ export function overseerAsk(row: Pick<InboxRow, "needs" | "snooze" | "brief"> | 
  * the line is today's message title (`daySignal`, shared/daily-message.ts); running, an ask and an error keep their own
  * lines. The dot (ink) shows until the developer opens today's message on any device.
  */
-export function overseerRowState(status: { enabled: boolean; agentId: string | null; error: string | null; asks?: readonly { title: string }[] } | null, row: Pick<InboxRow, "status" | "needs" | "snooze" | "brief"> | null, day: { line: string; dot: boolean } | null = null):
+export function overseerRowState(status: { enabled: boolean; agentId: string | null; error: string | null; asks?: readonly { title: string }[]; alerts?: readonly { title: string }[] } | null, row: Pick<InboxRow, "status" | "needs" | "snooze" | "brief"> | null, day: { line: string; dot: boolean } | null = null):
   { state: "start" | "idle" | "running" | "asks" | "error"; line: string; dot: boolean } | null {
   if (!status?.enabled) return null;
   const dot = !!day?.dot;
@@ -568,7 +568,8 @@ export function overseerRowState(status: { enabled: boolean; agentId: string | n
   if (row && ["running", "initializing"].includes(row.status)) return { state: "running", line: "Working on your ask…", dot };
   // Its open questions (invariant 1153) outlast the turn that asked them: the first one names the line, with the count
   // when there are more ("Asks you · 2 · …"). Put off with Later, the row waits like any other.
-  const open = row?.snooze ? [] : status.asks ?? [];
+  // A secret it asked for waits the same way, named by the secret.
+  const open = row?.snooze ? [] : [...status.asks ?? [], ...status.alerts ?? []];
   if (open.length) return { state: "asks", line: open.length > 1 ? `Asks you · ${open.length} · ${open[0].title}` : `Asks you · ${open[0].title}`, dot };
   const ask = overseerAsk(row);
   if (ask) return { state: "asks", line: `Asks you · ${ask.ask}`, dot };
