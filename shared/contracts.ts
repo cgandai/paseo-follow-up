@@ -430,7 +430,7 @@ export const agentActRpc = defineRpc({ name: "follow.agent-act", input: lazySche
 
 // The Overseer (1.4.0-beta.0).
 export const overseerStatusSchema = lazySchema(() => z.object({ enabled: z.boolean(), agentId: z.string().nullable(), workspaceId: z.string().nullable(), startedAt: z.string().nullable(), generation: z.number().int(), error: z.string().nullable(),
-  /** What it runs on ("Claude · Opus 5.5") and, when Settings -> Agents changed since, what a restart would use. */
+  /** What it runs on ("Claude - Opus 5.5") and, when Settings -> Agents changed since, what a restart would use. */
   model: z.string().nullable().default(null), restartWith: z.string().nullable().default(null), configured: z.string().nullable().default(null),
   /** Its open asks (invariant 1153): the questions its needs_you made, drawn first in its panel and answered there. */
   asks: z.array(questionSchema).max(SCALE.perWorkspace).default([]),

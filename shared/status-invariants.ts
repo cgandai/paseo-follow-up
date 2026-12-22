@@ -770,7 +770,7 @@ export const INVARIANTS: Invariant[] = [
       for (const o of followUpObligations(w)) {
         if (!movable(o)) continue;
         for (const m of taskBacking(o, w, agents, now).movers) {
-          if (m.kind !== "pr" || !/ · with /.test(m.text)) continue;
+          if (m.kind !== "pr" || !/ \u00b7 with /.test(m.text)) continue;
           const p = w.prs.find(p => o.afterPrs.includes(p.key) && p.registeredAgentId === m.agentId);
           if (!p || agents[m.agentId!]?.state !== "working") return `task ${o.id} says "${m.text}" without a running agent that registered it`;
         }
@@ -1529,7 +1529,7 @@ export const INVARIANTS: Invariant[] = [
         const label = taskSchedule(o, w, now).label;
         if (label === "Manual") return `task ${o.id} reads Manual`;
         const d = taskDue(o, w, now);
-        if (d?.due && !o.trigger && !/^(Due · |Due since |Stale · )/.test(label)) return `task ${o.id} is due (${d.fact}) but reads "${label}"`;
+        if (d?.due && !o.trigger && !/^(Due \u00b7 |Due since |Stale \u00b7 )/.test(label)) return `task ${o.id} is due (${d.fact}) but reads "${label}"`;
       }
       return null;
     },
@@ -1552,7 +1552,7 @@ export const INVARIANTS: Invariant[] = [
     why: "2026-11-22 critique of the Tasks card: tasks are the agent's to-do list, yet the card mirrored Needs you (\"Q1 · waiting on your answer\"), sorted a due task last, and the header named a waiting task while the due one went unmentioned. A row points at Needs you without a question id, stale and due rows come first, and the live line names the task the agent owes.",
     check(w, now) {
       const rows = taskViewRows(w, w.taskAgents ?? {}, now);
-      for (const r of rows) if (/^Q\d+ · /.test(r.meta) || r.meta === "Manual") return `task ${r.o.id} reads "${r.meta}"`;
+      for (const r of rows) if (/^Q\d+ \u00b7 /.test(r.meta) || r.meta === "Manual") return `task ${r.o.id} reads "${r.meta}"`;
       const firstOther = rows.findIndex(r => r.kind !== "stale" && r.kind !== "due");
       if (firstOther >= 0 && rows.slice(firstOther).some(r => r.kind === "stale" || r.kind === "due")) return "a stale or due task sorts below one that isn't";
       const owed = rows.find(r => r.kind === "stale" || r.kind === "due");
@@ -1790,7 +1790,7 @@ export function followUpTextViolations(texts: readonly (string | null | undefine
  * Inbox rows (agents, not workspaces): a running agent never headlines a failure or pause from before its current
  * turn started, since a newer turn supersedes them (RUN_STATE_REASONS in shared/inbox.ts). A flag from the turn that
  * just failed is real news even while Paseo still reads "running". `running-is-not-stale`, 2026-11-10: Home said
- * "Error · The turn failed" on an agent that had been running for 15 minutes.
+ * "Error - The turn failed" on an agent that had been running for 15 minutes.
  */
 export function rowViolations(row: Pick<InboxRow, "agentId" | "status" | "needs" | "snooze" | "brief" | "turnStartedAt" | "backgroundWork">, now: number): { id: string; detail: string }[] {
   const out: { id: string; detail: string }[] = [];
@@ -1896,7 +1896,7 @@ export function closedFlagViolations(model: Pick<HomeModel, "byKey">, rows: read
 /**
  * `a-running-agent-is-not-finished` (AGENTS.md 21): an inbox row whose agent is on a newer turn never carries the last
  * turn's finish when that finish asked nothing (`finishOutlived`, shared/inbox.ts). 2026-11-23 (batch-churn renders):
- * Follow-up's repair started the main agent's next turn, and Home listed the workspace in Needs you as "Finished · No
+ * Follow-up's repair started the main agent's next turn, and Home listed the workspace in Needs you as "Finished - No
  * ask stated" with Sign off while the agent was working.
  */
 export function runningFinishViolations(rows: readonly InboxRow[]): { id: string; detail: string }[] {
@@ -1907,7 +1907,7 @@ export function runningFinishViolations(rows: readonly InboxRow[]): { id: string
 /**
  * Workspaces against their main agent's current turn: Follow-up's automatic hold (a failed turn, or the developer's
  * Stop) is that turn's run state, so it never outlives a newer turn (holdSuperseded in shared/status.ts). A hold the
- * developer set may. `automatic-hold-is-not-stale`, 2026-11-10: a running agent's pane said "Follow-up is paused · The
+ * developer set may. `automatic-hold-is-not-stale`, 2026-11-10: a running agent's pane said "Follow-up is paused - The
  * main agent's turn failed" under a Working row; 2026-11-11 wks_5dfd3a653ad3c305: "You stopped the main agent" stayed
  * for an hour of newer turns after a replaced /compact.
  */

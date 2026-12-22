@@ -15,7 +15,7 @@ import { checkedCommand, commandFromContext } from "./terminal-command";
 /**
  * The brief: "what you need to do", appended as one card at the end of an agent's timeline when it needs
  * the developer. Everything here is pure: the precedence function picks the content from the sources that
- * exist (design §5.2) and the lifecycle function moves a stored brief between states (design §6).
+ * exist (design section 5.2) and the lifecycle function moves a stored brief between states (design section 6).
  * It never invents an ask: with no stated or structured source, the card says so.
  */
 
@@ -84,7 +84,7 @@ export const briefSchema = lazySchema(() => z.object({
   factsPr: z.string().nullable().default(null),
   links: z.array(briefLinkSchema).default([]),
   moves: z.array(briefMoveSchema).default([]),
-  /** What the agent stated with needs_you when a blocking state took the headline (§5.2 rule 1). */
+  /** What the agent stated with needs_you when a blocking state took the headline (section 5.2 rule 1). */
   also: z.object({ ask: z.string(), context: z.string().nullable().default(null) }).nullable().default(null),
   /**
    * What the card can't say itself: where to act, or why Follow-up couldn't act (`a-source-line-says-something`).
@@ -92,7 +92,7 @@ export const briefSchema = lazySchema(() => z.object({
    * 2.6 that only named a source read back as null (`sourceLineOf`).
    */
   sourceLine: z.preprocess(v => sourceLineOf(v), z.string().nullable()),
-  /** Collapsed states: "You picked A · Per-tenant buckets", "You replied", "Signed off", "The agent kept going". */
+  /** Collapsed states: "You picked A - Per-tenant buckets", "You replied", "Signed off", "The agent kept going". */
   outcome: z.string().nullable().default(null),
   outcomeAt: z.string().nullable().default(null),
   /** Who answered the card (shared/actor.ts ledgerBy): "developer", or "agent:<id>" for an agent's brief_action. */
@@ -153,7 +153,7 @@ export type NeedsYouRecord = { at: number; turnId: string | null; call: NeedsYou
 
 
 /**
- * Validates a needs_you call the way ask_question is validated (§7.1). Throws with a message the agent can act on.
+ * Validates a needs_you call the way ask_question is validated (section 7.1). Throws with a message the agent can act on.
  * `resolvePr` maps a PR reference to a registered PR key, or throws.
  */
 /** The longest ask a Needs-you item shows: one line. */
@@ -220,7 +220,7 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
   return { ask, kind: input.kind, ...(decisions.length ? { decisions } : {}), ...(questions.length ? { questions: [...new Set(questions)] } : {}), ...(context?.trim() ? { context: context.trim() } : {}), ...(input.links ? { links: checked } : {}), ...(command ? { command } : {}) };
 }
 
-// ---------- sources and precedence (§5) ----------
+// ---------- sources and precedence (section 5) ----------
 
 export type PrState = { key: string; number: number; url: string | null; title: string; facts: BriefFact[]; mergeable: boolean;
   /** Set when Follow-up just saw CI go red or review threads arrive (an S5 headline). */
@@ -297,7 +297,7 @@ export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "que
 }
 
 /**
- * §5.2: blocking states win the headline (permission > paused > error) and keep the agent's statement below a divider;
+ * section 5.2: blocking states win the headline (permission > paused > error) and keep the agent's statement below a divider;
  * otherwise the agent's needs_you, with the facts of the PR it references (subjectPr); a PR event headlines on its own
  * when nothing else exists; otherwise the honest fallback. Never invents an ask.
  */
@@ -366,7 +366,7 @@ export function briefOrigin(source: BriefSource): BriefOrigin {
   return "structured";
 }
 
-/** The inbox row's reason line for an open brief: "Decision · Pick how...". The fallback reads NO_ASK_LINE. */
+/** The inbox row's reason line for an open brief: "Decision - Pick how...". The fallback reads NO_ASK_LINE. */
 export function briefLine(b: Pick<Brief, "source" | "ask" | "state">): string | null {
   if (b.state !== "open") return null;
   return b.source === "none" ? NO_ASK_LINE : b.ask;
@@ -375,7 +375,7 @@ export function briefLine(b: Pick<Brief, "source" | "ask" | "state">): string | 
 /**
  * R1: on a phone, or a window too short for the whole card, the card must still show the header, the ask, the options
  * and its move above the composer. Consequences then sit behind a tap on each option, and context and facts behind Details.
- * The estimate is deliberately simple (rows × typical heights) so the layout doesn't jump while it renders.
+ * The estimate is deliberately simple (rows x typical heights) so the layout doesn't jump while it renders.
  */
 export function isTight(b: Pick<Brief, "decisions" | "context" | "facts" | "mono" | "moves">, compact: boolean, windowHeight: number): boolean {
   if (compact) return true;
@@ -416,7 +416,7 @@ const OWN_OUTCOMES: readonly string[] = Object.values(RESOLVED);
  */
 export function pastAsk(ask: string): string {
   // Only a status word followed by punctuation or a question id: "Open the PR when CI is green" is an ask, not a status.
-  const t = ask.replace(/^\s*(still open|open|pending|waiting on|needs you|blocked)(\s*[:,·-]\s*|\s+(?=Q\d+\b))(Q\d+\s*[:,·-]?\s*)?/i, "").trim();
+  const t = ask.replace(/^\s*(still open|open|pending|waiting on|needs you|blocked)(\s*[:,\u00b7-]\s*|\s+(?=Q\d+\b))(Q\d+\s*[:,\u00b7-]?\s*)?/i, "").trim();
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : ask;
 }
 
@@ -471,7 +471,7 @@ function prFactsOf(pr: Pr, event: string | null): PrState {
   return { key: pr.key, number: pr.number, url: prLink(pr).url, title: s.title, facts, mergeable, event };
 }
 
-// ---------- lifecycle (§6) ----------
+// ---------- lifecycle (section 6) ----------
 
 export type BriefEvent =
   | { type: "create"; id: string; turnId: string | null; content: BriefContent; flagged: boolean; seq: number; questionIds?: string[]; workspaceId?: string | null }
@@ -606,7 +606,7 @@ export function briefStep(prev: Brief | null, event: BriefEvent, now: string): {
 
 /** A pick on a decision: one of its letters, or Something else with words. The server and the lifecycle share it. */
 export const validPick = (d: Pick<BriefDecision, "options">, choice: string, words?: string | null) => isOther(choice) ? d.options.length > 0 && !!words?.trim() : d.options.some(o => o.letter === choice);
-/** What a decision's pick reads as: "B · label", or `Something else · "words"`. */
+/** What a decision's pick reads as: "B - label", or `Something else - "words"`. */
 export const pickLabel = (d: Pick<BriefDecision, "options" | "chosen" | "words">) => d.chosen ? answerLabel(d, d.chosen, d.words) : null;
 
 /** Decisions that have options to pick: the ones a multi-decision card sends together. */
@@ -661,7 +661,7 @@ export function pastRows(b: Pick<Brief, "decisions" | "ask">): { id: string; que
 /** Whether a past card has more than its one line to show behind "Show full question" / "Show original". */
 export const hasOriginal = (b: Pick<Brief, "decisions" | "context" | "mono" | "facts" | "links">) => b.decisions.length > 0 || !!b.context || !!b.mono || b.facts.length > 0 || b.links.length > 0;
 
-/** "You picked 1. A · 2. B · 3. skipped" for a multi-decision answer; one decision reads as before. */
+/** "You picked 1. A - 2. B - 3. skipped" for a multi-decision answer; one decision reads as before. */
 export function answeredOutcome(decisions: BriefDecision[]): string {
   const asked = decisions.filter(d => d.options.length);
   if (asked.length <= 1) { const d = asked.find(d => d.chosen); if (!d) return "You replied"; return isOther(d.chosen) ? `You answered ${pickLabel(d)}` : `You picked ${pickLabel(d)}`; }
@@ -675,9 +675,9 @@ export function answeredOutcome(decisions: BriefDecision[]): string {
  */
 export const quietDone = (b: Pick<Brief, "kind" | "source" | "flagged">): boolean => b.kind === "done" && b.source === "agent" && !b.flagged;
 
-/** F7: the one muted timeline line for a "Nothing needed" turn: "Nothing needed · <what was finished>". */
+/** F7: the one muted timeline line for a "Nothing needed" turn: "Nothing needed - <what was finished>". */
 export function nothingNeededLine(ask: string): string {
-  const rest = ask.replace(/^\s*nothing(?: is)? needed(?: from you)?\s*[.:·\u2014\u2013-]?\s*/i, "").trim();
+  const rest = ask.replace(/^\s*nothing(?: is)? needed(?: from you)?\s*[.:\u00b7\u2014\u2013-]?\s*/i, "").trim();
   return rest ? `Nothing needed · ${rest}` : "Nothing needed";
 }
 
@@ -706,7 +706,7 @@ export const newAnswerId = (): string => `a${Date.now().toString(36)}-${Math.ran
  * is never trusted on its own. A card is actionable only when the live brief is this exact brief and open.
  *  - `live` undefined: not loaded yet. The card shows its row but isn't actionable.
  *  - the live brief is another one (or none): this card is history. If its questions were answered, it says so
- *    ("You picked B · ..."); otherwise "Replaced by a newer update".
+ *    ("You picked B - ..."); otherwise "Replaced by a newer update".
  *  - every question it points at is answered: answered, even if the stored brief hasn't caught up.
  * Decisions backed by a stored question show that question's live, full text and its recorded answer.
  */
@@ -853,14 +853,14 @@ export function briefCardShown<B extends Pick<Brief, "state" | "kind" | "source"
  * What a brief card says, on every surface that draws one (the chat's card included): the brief's ask when
  * `briefCardShown` lets it draw, else what Needs you holds, so "No ask stated" or "Nothing needed" never sits beside
  * an ask (a-brief-without-an-ask-never-sits-beside-needs-you). Only an open brief points away; an answered or
- * closed one keeps its own words as history. 2026-11-22: the chat's card read "Finished · No ask stated" beside a
+ * closed one keeps its own words as history. 2026-11-22: the chat's card read "Finished - No ask stated" beside a
  * Needs you of "Send 7 tasks" and "Merge 3 PRs"; it checked only for open questions, on its own.
  */
 export function briefCardAsk<B extends Pick<Brief, "state" | "kind" | "source" | "ask">>(brief: B, row: { needs?: unknown } | null | undefined, drawn: readonly { kind: string; title: string; questionId?: string }[]): string {
   if (!liveBrief(brief) || briefCardShown(brief, row, drawn.length)) return brief.ask;
   const questions = drawn.flatMap(i => i.kind === "question" && i.questionId ? [i.questionId] : []);
   if (questions.length === drawn.length) return `Waiting on your answer to ${questions.join(", ")}`;
-  // "and N more" in words, unbreakable: "+1 more" after a title with its own " · " read as part of its last clause, and
+  // "and N more" in words, unbreakable: "+1 more" after a title with its own " - " read as part of its last clause, and
   // wrapped "more" alone onto a phone's second line.
   return `Needs you: ${drawn[0]!.title}${drawn.length > 1 ? `, and\u00a0${drawn.length - 1}\u00a0more` : ""}`;
 }

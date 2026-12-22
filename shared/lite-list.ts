@@ -183,7 +183,7 @@ export function liteHistory<X extends W>(w: X): X & Lite {
   // shared/your-questions.ts questionLine, which the card applies again (idempotent): the first line, cut at LINK_LINE.
   const line = (s: string | undefined) => { const l = (s ?? "").split("\n")[0]!.trim(); return l.length > LINK_LINE ? `${l.slice(0, LINK_LINE - 1)}…` : l; };
   const settledQuestions = [...w.settledQuestions ?? [], ...w.questions.filter(q => !keptQuestions.has(q)).map((q): SettledQuestion => ({ id: q.id, title: q.title,
-    // Only the chosen option: the card names it ("A · West").
+    // Only the chosen option: the card names it ("A - West").
     options: (q.options ?? []).filter(o => o.letter === q.answer?.choice).map(o => ({ letter: o.letter, label: o.label })),
     ...(q.askedBy !== undefined ? { askedBy: q.askedBy } : {}),
     answer: q.answer ? { choice: q.answer.choice, by: q.answer.by, ...(q.answer.at ? { at: q.answer.at } : {}), ...(q.answer.agentTitle !== undefined ? { agentTitle: q.answer.agentTitle } : {}), ...(q.answer.words ? { words: line(q.answer.words) } : {}),
