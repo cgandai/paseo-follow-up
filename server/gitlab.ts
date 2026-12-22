@@ -11,6 +11,7 @@ import { GITLAB_LIMITED, GITLAB_NO_PIPELINE, gitlabPipelineOnHead, realPrError }
 import { GithubWriteError, ReviewRequestError, type Observation } from "./github";
 import { ReadBackoff } from "./read-backoff";
 import { httpStatusOf } from "./http-status";
+import { mergeUnread } from "./deployment-anchor";
 
 /**
  * GitLab merge requests, read through `glab api` (invariant 335, `gitlab-reads-load-on-demand`). Loaded only by a
@@ -289,7 +290,7 @@ export function parseMr(mr: Node, parts: { trunk: string; approvals: Node | null
     graphiteMergeStatus: null, reviewDecision: reviewDecision(mr, parts.approvals), changesRequested: null,
     mergeWhenReady: open ? (mr.merge_when_pipeline_succeeds || mr.auto_merge_enabled ? "on" : "off") : "unknown",
     threads: parts.threads, ...checksOf(mr, parts.jobs), reviewers: reviewersOf(mr, parts.approvals),
-    mergeCommit: mr.merge_commit_sha ?? mr.squash_commit_sha ?? null, mergedAt: mr.merged_at ?? null, closedAt: mr.closed_at ?? mr.merged_at ?? null,
+    mergeCommit: mr.merge_commit_sha ?? mr.squash_commit_sha ?? null, mergedAt: mr.merged_at ?? null, closedAt: mr.closed_at ?? mr.merged_at ?? (open ? null : undefined),
     complete: !open || parts.whole && mergeStateStatus !== "UNKNOWN", observedAt: parts.observedAt,
     prWorkflow: "gitlab", mergeStateStatus,
     // Invariant 381: the developer opened it when its author is the signed-in user; unknown when glab didn't say.
@@ -338,7 +339,7 @@ export const REFRESH_REUSE_MS = 30_000;
 /** One read's glab calls, to settle what it reserved from the host's pace. */
 type Spend = { calls: number };
 const hostOf = (p: Pr) => gitlabParts(p.repo).host;
-const finalMerged = (p: Pr) => (p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") && !!p.snapshot.complete;
+const finalMerged = (p: Pr) => (p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") && !!p.snapshot.complete && !mergeUnread(p.snapshot);
 
 export class Gitlab {
   private last = new Map<string, Observation>();
