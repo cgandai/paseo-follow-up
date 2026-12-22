@@ -192,6 +192,8 @@ export const obligationSchema = lazySchema(() => z.object({
   command: z.string().max(2000).optional(),
   /** While blocked on the developer: what the ask is about (a shown card, a page, a file), drawn on its card (an-ask-carries-what-it-points-at). */
   links: z.array(questionLinkSchema).max(10).optional(),
+  /** What earlier evidence linked under the same ask, while the ask names it or says links are below; the card reads it after `links` (an-ask-shows-its-links). */
+  pastLinks: z.array(questionLinkSchema).max(10).optional(),
   /** Background the task carries for whoever works it: Make a task from Your questions puts the question and its answer here. */
   note: z.string().max(2000).optional(),
   /**
