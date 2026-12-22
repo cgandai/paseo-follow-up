@@ -1211,7 +1211,8 @@ export default function contribute(host: PluginServerContext) {
   // provider's modes are, and what its config says about Auto Accept. Read only when an agent is about to start.
   const helperLaunch: HelperLaunch = async (provider, mode, kind) => {
     const id = provider.split("/")[0]!;
-    const config = await paseoConfig();
+    const config = await paseoConfig(); // first: it says what a custom provider extends
+    if (picksOwnMode(id)) return launchConfig(id, mode, { modes: null }, kind);
     const entry = (await providerCatalog.read().catch(() => null))?.providers.find(p => p.id === id);
     return launchConfig(id, mode, { modes: entry?.modes ?? null, defaultMode: entry?.defaultMode, autoAccept: configuredAutoAccept(config, id), configUnread: !config }, kind);
   };

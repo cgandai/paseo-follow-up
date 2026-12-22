@@ -1,5 +1,5 @@
 import { clipText } from "../shared/clip-text";
-import { withoutFacts, type HelperLaunch } from "../shared/launch-mode";
+import { picksOwnMode, withoutFacts, type HelperLaunch } from "../shared/launch-mode";
 import { workspaceName } from "../shared/workspace-name";
 import { writeFileAtomic } from "./atomic-write";
 import { CARD_CLICKS_MAX, clickLine, type CardClick } from "../shared/card-prs";
@@ -763,7 +763,7 @@ export class Overseer {
       // start_workspace's own pick (provider, model, thinking) wins over it.
       const providerId = own?.pick.provider ?? fallback;
       const selection = own?.pick.model ? `${providerId}/${own.pick.model}` : await providerModel(paseo, providerId);
-      const agent = await w.agents.create({ config: { provider: selection, ...await this.launch(providerId, providerId === "claude" ? "bypassPermissions" : null), ...(own?.pick.thinking ? { thinkingOptionId: own.pick.thinking } : {}) }, title, prompt: plan.firstMessage });
+      const agent = await w.agents.create({ config: { provider: selection, ...await this.launch(providerId, providerId === "claude" ? "bypassPermissions" : picksOwnMode(providerId) ? null : own?.pick.mode), ...(own?.pick.thinking ? { thinkingOptionId: own.pick.thinking } : {}) }, title, prompt: plan.firstMessage });
       const origin = args.pr === false ? await this.relayOrigin(paseo, s.agentId!) : null;
       if (args.pr === false) await this.d.handoffs?.started({ workspaceId: w.id, agentId: agent.id, title, origin }).catch(() => undefined);
       return { started: true, workspaceId: w.id, agentId: agent.id, title, branch, ...(args.pr === false ? { note: handoffNote(title, origin) } : {}) };
