@@ -63,7 +63,8 @@ export function ShippingSettings({ theme, compact }: { theme: Theme; compact: bo
     queryKey: shippingKey, write: (input: Write & { toast?: string }) => { const { toast: _, ...rest } = input; return write(rest); }, apply: shippingShown,
     onSuccess: (v, input) => { if (input.toast) toast.show(input.toast, { variant: "success" }); void cache.invalidateQueries({ queryKey: ["follow-up", "workspace"] });
       // Review lives in the reviewer-settings payload too, which Needs you reads: set it now, then fetch it again.
-      setReviewRules(viewRules(v)); void cache.invalidateQueries({ queryKey: reviewerSettingsKey }); void cache.invalidateQueries({ queryKey: overviewKey }); },
+      // From the copy on screen, not this reply: an older one landing last must not put its rules back.
+      setReviewRules(viewRules(cache.getQueryData<PrWorkflowView>(shippingKey) ?? v)); void cache.invalidateQueries({ queryKey: reviewerSettingsKey }); void cache.invalidateQueries({ queryKey: overviewKey }); },
   };
   // Adding or removing a workflow waits for the reply (the server names it, or moves its repositories), so it is a write of its own: another setting's change never ends its wait.
   const change = useOptimisticSetting(saving); const remake = useOptimisticSetting(saving);

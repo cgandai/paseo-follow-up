@@ -110,3 +110,30 @@ test("a-click-draws-in-its-frame: setup's pick for one repository shows its ship
   assert.deepEqual([row!.setting, row!.inherits, row!.effective], ["graphite", false, "graphite"]);
   assert.deepEqual(shippingShown(before, { define: { from: "team-review", name: "Copy" } }), before, "a new workflow is the server's to name");
 });
+
+test("a-click-draws-in-its-frame: an older Shipping reply never puts back the review rules Needs you reads", async () => {
+  const { act, create, createElement, theme } = await import("./support/render");
+  const { testQueryClient } = await import("./support/query-client");
+  const { QueryClientProvider } = await import("@tanstack/react-query");
+  const { ShippingSettings } = await import("../client/shipping");
+  const { reviewRules } = await import("../shared/pr-workflow");
+  const { rpc } = await import("./support/native/plugin-client.mjs" as string) as { rpc: { reply: (name: string, input: unknown) => unknown } };
+  const prior = rpc.reply; const config = emptyPrWorkflowConfig(); const replies: (() => void)[] = [];
+  rpc.reply = (name, input) => {
+    if (name !== "follow.set-pr-workflow") return name === "follow.pr-workflow" ? shippingView(config, ["example/app"], []) : null;
+    applyChange(config, input as SetPrWorkflowInput, []); const v = structuredClone(shippingView(config, ["example/app"], []));
+    return new Promise(res => replies.push(() => res(v)));
+  };
+  const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
+  let r!: ReturnType<typeof create>;
+  await act(async () => { r = create(createElement(QueryClientProvider, { client }, createElement(ShippingSettings, { theme, compact: false }))); });
+  await act(async () => { await new Promise(res => setImmediate(res)); });
+  const pick = async (id: string) => { const [s] = r.root.findAll(n => n.props.value === config.rule.other && typeof n.props.onValueChange === "function" && /other/i.test(String(n.props.label))); assert.ok(s, "the rule's select"); await act(async () => { s!.props.onValueChange(id); }); };
+  const first = config.rule.other;
+  await pick("agent-merges"); await pick(first);
+  assert.equal(replies.length, 2);
+  await act(async () => { replies[1]!(); }); const now = reviewRules().other;
+  await act(async () => { replies[0]!(); });
+  assert.equal(reviewRules().other, now, "the newest choice's rules stay");
+  await act(async () => { r.unmount(); }); client.clear(); rpc.reply = prior;
+});
