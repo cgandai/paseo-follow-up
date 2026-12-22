@@ -580,7 +580,9 @@ export class Github {
     return this.withSettledQueues(result);
   }
   /** The Forgejo reader (server/forgejo.ts, invariant 1004); null when the worker has none (tests, no daemon). */
-  forgejo: Pick<Forgejo, "known" | "available" | "observe" | "forget"> | null = null;
+  forgejo: Pick<Forgejo, "known" | "available" | "observe" | "forget" | "keep"> | null = null;
+  /** The engine's regular pass says which PRs are still tracked (a-map-by-id-forgets-what-is-gone). */
+  keepTracked(tracked: () => ReadonlySet<string>): void { this.forgejo?.keep(tracked); }
   /** Whether an `owner/name` repository is read through paseo-forgejo, not GitHub (invariant 1004): GitHub off says nothing for it. */
   onForgejo(repo: string): boolean { return !!this.forgejo?.known(repo); }
   /**
