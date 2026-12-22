@@ -11,7 +11,7 @@ import { followUpObligations, deployState, recoveryBatch } from "./follow-up";
 import { communicationSchema, replyRecorded } from "./communication";
 import { taskTriggerSchema } from "./task-trigger";
 import { queueEntrySchema, queueEventSchema, repoQueueSchema } from "./merge-queue";
-import { blockedOnDeveloper, isOpen as questionOpen, questionSchema, waitsOnDeveloper } from "./questions";
+import { blockedOnDeveloper, deferredNow, isOpen as questionOpen, questionSchema, waitsOnDeveloper, type Question } from "./questions";
 /** The most conditions an Auto-send baseline keeps (invariant 203); past it, the rest count as new. */
 export const AUTO_BASELINE_MAX = 2000;
 /**
@@ -27,6 +27,7 @@ import { storedMilestoneSchema } from "./now";
 import type { ListPr, ListWorkspace } from "./list";
 import { repoSchema, fullRefOf } from "./forge";
 import { lazySchema } from "./lazy-schema";
+import { SCALE } from "./scale";
 import { finishGitSchema } from "./finish";
 
 /** Why a main-agent turn ended canceled (shared/status.ts cancelCause). */
@@ -80,9 +81,11 @@ export const snapshotSchema = lazySchema(() => z.object({
   failedChecks: z.array(z.string()), otherFailedChecks: z.array(z.string()).optional(), checksPending: z.boolean(),
   /**
    * Required checks whose newest run was cancelled, with no newer run of them (invariant 855): a timeout-minutes limit or
-   * a hand-cancel. Never failed and never awaited: its own final state, which Rerun failed checks offers to run again.
+   * a hand-cancel; or the optional ones whose cancel kept a required check from reporting (invariant 1170). Never failed and never awaited: its own final state, which Rerun failed checks offers to run again.
    */
   cancelledChecks: z.array(z.string()).optional(),
+  /** Required checks that never reported on the head, while nothing runs (invariant 1170): what `wait_for_checks` names. */
+  missingChecks: z.array(z.string()).optional(),
   /** Any check still running, required or not (a non-required one can still fail). Drives polling cadence (shared/poll.ts). */
   checksRunning: z.boolean().optional(),
   /**
@@ -264,6 +267,11 @@ export const obligationSchema = lazySchema(() => z.object({
    * linked agents hear once. Dropped when the task reopens (a new PR, an open question, reopen_task).
    */
   closedBy: z.object({ at: z.string(), landedAt: z.string(), notice: z.string().max(600) }).optional(),
+  /**
+   * one-row-for-old-tasks (shared/still-needed.ts): the last Keep on the Still needed? row, the developer's or an agent's
+   * (`actorBy` form). It counts as a change, so the task is quiet again only after another period.
+   */
+  kept: z.object({ at: z.string(), by: z.string().max(200) }).optional(),
   /** every-developer-turn-has-a-disposition: the developer turns (4 hex characters) this task records, oldest first, at most 10. */
   turns: z.array(z.string().max(8)).max(10).optional(),
 }));
@@ -489,6 +497,11 @@ export const workspaceSchema = lazySchema(() => z.object({
 }));
 export const stateSchema = lazySchema(() => z.object({
   version: z.literal(1), workspaces: z.array(workspaceSchema),
+  /**
+   * The Assistant's own asks (invariant 1153): its needs_you decisions and actions as questions, under the reserved
+   * `assistant` key. Kept beside `workspaces`, never in it, so no list, count or repair ever sees it as a workspace.
+   */
+  assistant: workspaceSchema.optional(),
   /** Per-project opt-outs (false) and, with Follow every workspace off, opt-ins (true). */
   projectDefaults: z.record(z.string(), z.boolean()).optional(),
   /** 1.3.0-beta.2: tracking is invisible. Absent means on. */
@@ -522,6 +535,20 @@ export type Task = z.infer<typeof taskSchema>;
 export type Batch = z.infer<typeof batchSchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;
 export type State = z.infer<typeof stateSchema>;
+/** The reserved key the Assistant's asks are kept under (its cards use the same one, shared/cards.ts ASSISTANT_CARDS). */
+export const ASSISTANT_KEY = "assistant";
+/** The Assistant's record, made on its first ask: only its questions are ever filled in. */
+export const assistantRecord = (agentId: string, now: number): Workspace => workspaceSchema.parse({
+  id: ASSISTANT_KEY, title: "Assistant", goal: "Asks you", mainAgentId: agentId, enable_tracking: true, enable_auto_sends: false, hold: null, archived: false,
+  prs: [], obligations: [], batches: [], prActions: [], excludedStacks: [], questions: [], spec: null, artifacts: [], completion: null,
+  updatedAt: new Date(now).toISOString(), managedDoneLabel: false, runtimeReason: null, runtimeBusy: false, backgroundBusy: false, inventory: null,
+}) as Workspace;
+/** The Assistant's open asks, oldest first: open and not put off for later (shared/questions.ts deferredNow). */
+export const assistantAsks = (state: Pick<State, "assistant">, now: number): Question[] => (state.assistant?.questions ?? []).filter(q => questionOpen(q) && !deferredNow(q, now)).slice(0, SCALE.perWorkspace);
+/** Every record that holds questions: the followed workspaces, then the Assistant's own (invariant 1153). */
+export const questionHolders = (state: Pick<State, "workspaces" | "assistant">): Workspace[] => state.assistant ? [...state.workspaces, state.assistant] : state.workspaces;
+/** A workspace by id, the Assistant's record included (`assistant`). */
+export const holderOf = (state: Pick<State, "workspaces" | "assistant">, id: string): Workspace | undefined => id === ASSISTANT_KEY ? state.assistant : state.workspaces.find(w => w.id === id);
 
 /**
  * A PR nothing waits on any more: merged or closed (`closed-prs-are-settled`). A disposition on a closed PR is optional

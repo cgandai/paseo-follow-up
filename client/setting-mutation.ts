@@ -13,11 +13,16 @@ export type SettingSpec<D, I, R> = {
 };
 
 /** The writes out on one cached copy: shared by every hook on that cache and key, so a remount keeps the order. */
-type Coordination = { out: number; latest: number; reconcile: boolean };
+type Coordination = {
+  out: number; latest: number; reconcile: boolean;
+  /** The changes still out, oldest first: a read that lands meanwhile carried none of them, so they go back on top. */
+  pending: Map<number, (data: unknown) => unknown>;
+  unsubscribe?: () => void;
+};
 const coordination = new WeakMap<QueryClient, Map<string, Coordination>>();
 function coordinationOf(cache: QueryClient, queryKey: QueryKey): Coordination {
   let byKey = coordination.get(cache); if (!byKey) coordination.set(cache, byKey = new Map());
-  const k = hashKey(queryKey); let c = byKey.get(k); if (!c) byKey.set(k, c = { out: 0, latest: 0, reconcile: false });
+  const k = hashKey(queryKey); let c = byKey.get(k); if (!c) byKey.set(k, c = { out: 0, latest: 0, reconcile: false, pending: new Map() });
   return c;
 }
 
@@ -27,8 +32,8 @@ function coordinationOf(cache: QueryClient, queryKey: QueryKey): Coordination {
  * trip, and it is never disabled while one is out. Only the newest write's reply becomes the copy, so an older reply,
  * in whatever order it lands, never undoes a later choice. Writes that overlapped, or a refusal, read the server's copy
  * again once none is out (never sooner: a read then could land before another write commits), so the control ends on
- * what the server holds (invariant 1070's rule: reconcile, never guess). The order lives with the cache and key, not
- * the hook, so a remount mid-write keeps it.
+ * what the server holds (invariant 1070's rule: reconcile, never guess). A read that lands while a change is out keeps
+ * the pending changes on top. The order lives with the cache and key, not the hook, so a remount mid-write keeps it.
  */
 export function settingMutation<D, I, R>(cache: QueryClient, say: (text: string) => void, spec: SettingSpec<D, I, R>): MutationOptions<R, unknown, I, { seq: number }> {
   const { queryKey, write, apply, reply = true } = spec;
@@ -38,18 +43,30 @@ export function settingMutation<D, I, R>(cache: QueryClient, say: (text: string)
     onMutate: async (input: I) => {
       const seq = ++c.latest;
       if (++c.out > 1) c.reconcile = true;
+      c.pending.set(seq, data => apply(data as D, input));
+      // A read that lands while a change is out (a poll, another setting's refresh) started before the server had it:
+      // its copy goes under the pending changes, never over them. Our own setQueryData is `manual` and passes through.
+      c.unsubscribe ??= cache.getQueryCache().subscribe(event => {
+        if (event.type !== "updated" || event.query.queryHash !== hashKey(queryKey) || event.action.type !== "success" || event.action.manual) return;
+        const data = event.query.state.data; if (data === undefined) return;
+        let next: unknown = data; for (const change of c.pending.values()) next = change(next);
+        cache.setQueryData(queryKey, next);
+      });
       await cache.cancelQueries({ queryKey });
       const now = cache.getQueryData<D>(queryKey);
       if (now !== undefined) cache.setQueryData<D>(queryKey, apply(now, input));
       return { seq };
     },
     onSuccess: (value, input, context) => {
+      if (context) c.pending.delete(context.seq);
       if (context?.seq === c.latest) { if (reply) cache.setQueryData(queryKey, value); else c.reconcile = true; }
       spec.onSuccess?.(value, input);
     },
     onError: (error, input) => { say(errorText(error)); c.reconcile = true; spec.onError?.(error, input); },
-    onSettled: () => {
+    onSettled: (_value, _error, _input, context) => {
+      if (context) c.pending.delete(context.seq);
       c.out = Math.max(0, c.out - 1);
+      if (c.out === 0) { c.unsubscribe?.(); c.unsubscribe = undefined; }
       if (c.out === 0 && c.reconcile) { c.reconcile = false; void cache.invalidateQueries({ queryKey }); }
     },
   };

@@ -56,10 +56,10 @@ export type WatchedPr = {
   key: string; repo: string; number: number; error: string | null;
   snapshot: {
     url: string; state: "OPEN" | "MERGED" | "CLOSED"; head: string; conflict: boolean; complete: boolean; observedAt: string;
-    failedChecks: string[]; otherFailedChecks?: string[]; cancelledChecks?: string[]; checksPending: boolean; checksRunning?: boolean; checksHead?: string | null; checksSeen?: number;
+    failedChecks: string[]; otherFailedChecks?: string[]; cancelledChecks?: string[]; missingChecks?: string[]; checksPending: boolean; checksRunning?: boolean; checksHead?: string | null; checksSeen?: number;
   } | null;
 };
-export type VerdictKind = "passed" | "failed" | "cancelled" | "merged" | "closed" | "conflict" | "expired" | "gone";
+export type VerdictKind = "passed" | "failed" | "cancelled" | "unreported" | "merged" | "closed" | "conflict" | "expired" | "gone";
 export type Verdict = { kind: VerdictKind; prKey: string; head: string | null; failed: string[]; text: string };
 
 const short = (sha: string | null | undefined) => sha ? sha.slice(0, 7) : "unknown";
@@ -67,13 +67,14 @@ const checksUrl = (pr: WatchedPr) => pr.snapshot?.url ? `${pr.snapshot.url.repla
 export const WATCH_HEADER = "Follow-up checks";
 
 /** The message (or the tool's immediate answer) for a verdict: one header line, then what happened and what to do. */
-export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: string[]; cancelled?: string[]; pending?: boolean; running?: boolean; none?: boolean } = {}): string {
+export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: string[]; cancelled?: string[]; missing?: string; seen?: number; running?: boolean; none?: boolean } = {}): string {
   const name = fullRefOf(pr.repo, pr.number);
   const head = short(pr.snapshot?.head);
   const link = checksUrl(pr);
   switch (kind) {
     case "passed": if (extra.none) return `${WATCH_HEADER} ${name}: no checks ran on ${head} in ${WATCH_NO_CHECKS_MS / 60_000} minutes, so there is nothing to wait for.`;
-      return `${WATCH_HEADER} ${name}: all checks passed on ${head}.${extra.pending ? " A required check hasn't reported yet, so GitHub may still block the merge." : ""}`;
+      return `${WATCH_HEADER} ${name}: all checks passed on ${head}.`;
+    case "unreported": return `${WATCH_HEADER} ${name}: ${extra.seen ? `${extra.seen} check${extra.seen === 1 ? "" : "s"} passed on ${head}` : `no check has reported on ${head}`}. ${extra.missing} and nothing is running, so GitHub still blocks the merge.${link ? ` Details: ${link}` : ""}`;
     case "failed": {
       const failed = extra.failed ?? [];
       const cancelled = extra.cancelled?.length ? ` Cancelled: ${extra.cancelled.join(", ")}.` : "";
@@ -82,7 +83,7 @@ export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: 
     case "cancelled": {
       const cancelled = extra.cancelled ?? [];
       const one = cancelled.length === 1;
-      return `${WATCH_HEADER} ${name}: ${cancelled.length} check${one ? "" : "s"} cancelled on ${head}: ${cancelled.join(", ")}, and no newer run of ${one ? "it" : "them"} is running (a time limit or a manual cancel). It isn't a failure; rerun ${one ? "it" : "them"} with rerun_checks if ${one ? "it" : "they"} should pass.${link ? ` Details: ${link}` : ""}`;
+      return `${WATCH_HEADER} ${name}: ${cancelled.length} check${one ? "" : "s"} cancelled on ${head}: ${cancelled.join(", ")}, and no newer run of ${one ? "it" : "them"} is running (a time limit or a manual cancel). It isn't a failure; rerun ${one ? "it" : "them"} with rerun_checks if ${one ? "it" : "they"} should pass.${extra.missing ? ` ${extra.missing}, so GitHub still blocks the merge.` : ""}${link ? ` Details: ${link}` : ""}`;
     }
     case "merged": return `${WATCH_HEADER} ${name}: merged.`;
     case "closed": return `${WATCH_HEADER} ${name}: closed without merging.`;
@@ -102,8 +103,11 @@ export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: 
  * - a required check failed: at once (the agent has to fix it whatever else runs); other failures once nothing runs.
  * - a required check cancelled with no newer run, no failure and nothing running: "cancelled", once the head has been
  *   quiet WATCH_CANCELLED_SETTLE_MS (a newer run lists its own jobs within seconds of cancelling the older one).
+ * - a required check that hasn't reported, nothing running: never "passed" (passed-needs-every-required-check). The gap
+ *   between a job and the one that needs it looks the same, so "unreported" waits WATCH_SETTLE_MS of quiet when checks
+ *   were seen running on this head, WATCH_CANCELLED_SETTLE_MS when none were, WATCH_NO_CHECKS_MS when none is listed.
  * - no check that counts on the head: "no checks ran", only after WATCH_NO_CHECKS_MS quiet.
- * - all finished and none failed: "passed", once checks were seen running on this head or the head has been quiet
+ * - all finished, every required one reported and none failed: "passed", once checks were seen running on this head or the head has been quiet
  *   WATCH_SETTLE_MS (`quietSince`: when the PR's content last changed, or null when unknown).
  */
 export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: number, quietSince: number | null = null): { fire: Verdict | null; next: CheckWatch } {
@@ -127,11 +131,15 @@ export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: 
   const others = s.otherFailedChecks ?? [];
   if (others.length) return end("failed", pr, { failed: others, cancelled });
   // A cancelled required check with nothing newer is a final answer, once a newer run had time to list its jobs.
-  if (cancelled.length) return quietSince !== null && now - quietSince >= WATCH_CANCELLED_SETTLE_MS ? end("cancelled", pr, { cancelled, failed: cancelled }) : keep();
+  const names = s.missingChecks ?? [];
+  const missing = s.checksPending ? names.length ? `Required check${names.length === 1 ? "" : "s"} ${names.join(", ")} ${names.length === 1 ? "hasn't" : "haven't"} reported` : "A required check hasn't reported" : undefined;
+  const quiet = (ms: number) => quietSince !== null && now - quietSince >= ms;
+  if (cancelled.length) return quiet(WATCH_CANCELLED_SETTLE_MS) ? end("cancelled", pr, { cancelled, failed: cancelled, missing }) : keep();
+  // passed-needs-every-required-check: nothing runs, yet a required one is missing. Its job may be about to be listed.
+  if (s.checksPending) return quiet(s.checksSeen === 0 ? WATCH_NO_CHECKS_MS : watch.runningHead === s.head ? WATCH_SETTLE_MS : WATCH_CANCELLED_SETTLE_MS) ? end("unreported", pr, { missing, seen: s.checksSeen }) : keep();
   // No check on this head yet (just pushed, CI not started): never "passed" on an empty head until the long quiet.
-  if (s.checksSeen === 0) return quietSince !== null && now - quietSince >= WATCH_NO_CHECKS_MS ? end("passed", pr, { none: true }) : keep();
-  const settled = watch.runningHead === s.head || quietSince !== null && now - quietSince >= WATCH_SETTLE_MS;
-  return settled ? end("passed", pr, { pending: s.checksPending }) : keep();
+  if (s.checksSeen === 0) return quiet(WATCH_NO_CHECKS_MS) ? end("passed", pr, { none: true }) : keep();
+  return watch.runningHead === s.head || quiet(WATCH_SETTLE_MS) ? end("passed", pr) : keep();
 }
 /**
  * a-waited-for-failure-is-sent-once: a failure the agent waits for that a repair message will carry anyway (the agent

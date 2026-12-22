@@ -116,13 +116,14 @@ async function fakeGh(dir: string, logs: string[], status = "completed") {
   await writeFile(path, `#!/usr/bin/env node
 const fs = require("fs"); const a = process.argv.slice(2); const out = x => process.stdout.write(typeof x === "string" ? x : JSON.stringify(x));
 const started = fs.existsSync(${JSON.stringify(state)}); const logs = JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, "logs.json"))}, "utf8"));
-const run = { id: 77, status: ${JSON.stringify(status)}, conclusion: ${status === "completed" ? "\"success\"" : "null"}, display_title: "scale probe ${b.SCALE_PROBE_BASE} vs c0ffee0000000000000000000000000000000001", html_url: "https://github.com/acme/app/actions/runs/77" };
+const run = { id: 77, status: ${JSON.stringify(status)}, conclusion: ${status === "completed" ? "\"success\"" : "null"}, display_title: "scale probe ${b.SCALE_PROBE_BASE} vs c0ffee0000000000000000000000000000000001 [release]", html_url: "https://github.com/acme/app/actions/runs/77" };
 if (a[0] === "workflow" && a[1] === "run") { fs.appendFileSync(${JSON.stringify(state)}, a.join(" ") + "\\n"); process.exit(0); }
 const p = a[a.length - 1];
 if (/commits\\?sha=main/.test(p)) out([{ sha: "c0ffee0000000000000000000000000000000001" }]);
 else if (/check-runs\\?check_name=scale-drift/.test(p)) out({ check_runs: [{ status: "completed", conclusion: "failure" }] });
 else if (/commits\\/main$/.test(p)) out({ sha: "c0ffee0000000000000000000000000000000001" });
 else if (/workflows\\/scale-probe.yml\\/runs/.test(p)) out({ workflow_runs: started ? [run] : [] });
+else if (/workflows\\/scale-planted.yml\\/runs/.test(p)) out({ workflow_runs: [] });
 else if (/runs\\/77\\/jobs/.test(p)) out({ jobs: logs.map((_, i) => ({ id: 100 + i, name: "pair (" + (i + 1) + ")" })) });
 else if (/runs\\/77$/.test(p)) out(run);
 else if (/jobs\\/(\\d+)\\/logs$/.test(p)) out(logs[Number(/jobs\\/(\\d+)/.exec(p)[1]) - 100]);
@@ -151,7 +152,7 @@ test("scale-probe --release-check: a probe still running at --wait-min refuses n
   const first = release();
   assert.equal(first.status, 3, first.stdout + first.stderr);
   assert.match(first.stdout, /started the probe .*waiting up to 0\.002 min/);
-  assert.match(first.stdout, /didn't finish within .*it keeps running, and rerunning the release reuses it.*SKIP_DRIFT_OK/s);
+  assert.match(first.stdout, /didn't finish within .*is still running; rerun the release when it's done.*SKIP_DRIFT_OK/s);
   const second = release();
   assert.equal(second.status, 3, second.stdout + second.stderr);
   assert.match(second.stdout, /reusing the probe https:\/\/github\.com\/acme\/app\/actions\/runs\/77/);
@@ -171,7 +172,7 @@ test("scale-probe.yml: started by hand or by a release only, read-only, pinned, 
   assert.match(wf, /max-parallel: 2\b/);
   assert.equal(/n: \[([^\]]*)\]/.exec(wf)![1]!.split(",").length, b.PROBE_PAIRS);
   assert.match(wf, /timeout-minutes: \d+/);
-  assert.match(wf, /^run-name: scale probe \$\{\{ inputs\.base \}\} vs \$\{\{ inputs\.head \}\}$/m, "the title scale-probe.mjs finds a probe by");
+  assert.match(wf, /^run-name: scale probe \$\{\{ inputs\.base \}\} vs \$\{\{ inputs\.head \}\}\$\{\{ inputs\.by && format\(' \[\{0\}\]', inputs\.by\) \|\| '' \}\}$/m, "the title scale-probe.mjs finds a probe by, and who started it");
   assert.match(wf, /echo "PROBE-TREE \$t"/, "each tree's marker, which probePair reads");
   // Its runs are scale-probe.yml's, never ci.yml's, so scale-readings never counts them as gate readings.
   assert.match(await readFile("scripts/scale-readings.mjs", "utf8"), /actions\/workflows\/ci\.yml\/runs/);
@@ -239,6 +240,9 @@ async function scenarioGh(dir: string, s: { runs?: readonly object[]; logs?: rea
   await writeFile(path, `#!/usr/bin/env node
 const fs = require("fs"); const a = process.argv.slice(2); const out = x => process.stdout.write(typeof x === "string" ? x : JSON.stringify(x));
 const s = JSON.parse(fs.readFileSync(${JSON.stringify(spec)}, "utf8")); const started = fs.existsSync(${JSON.stringify(writes)}) && /workflow run/.test(fs.readFileSync(${JSON.stringify(writes)}, "utf8"));
+// The started run's title carries who started it (the dispatch's by= input), as scale-probe.yml's run-name does.
+const by = started ? (/by=(\\w+)/.exec(fs.readFileSync(${JSON.stringify(writes)}, "utf8")) || [])[1] : null;
+if (by && s.startedRun && !/\\]$/.test(s.startedRun.display_title)) s.startedRun.display_title += " [" + by + "]";
 const runs = started && s.startedRun ? [s.startedRun, ...s.runs] : s.runs;
 if (a[0] === "workflow" && a[1] === "run") { if (s.dispatchFails) { process.stderr.write("HTTP 403: Resource not accessible by integration"); process.exit(1); } fs.appendFileSync(${JSON.stringify(writes)}, a.join(" ") + "\\n"); process.exit(0); }
 if (a.includes("-X")) { fs.appendFileSync(${JSON.stringify(writes)}, a.join(" ") + "\\n"); out("{}"); process.exit(0); }
@@ -249,8 +253,9 @@ else if (/check-runs\\?check_name=scale-drift$/.test(p)) out({ check_runs: [{ st
 else if (/commits\\/main$/.test(p)) out({ sha: s.mainSha });
 else if (/compare\\/(\\w+)\\.\\.\\.(\\w+)$/.test(p)) { const [, x] = /compare\\/(\\w+)\\.\\.\\./.exec(p); out({ status: s.ancestors.includes(x) ? "ahead" : "diverged" }); }
 else if (/workflows\\/scale-probe.yml\\/runs/.test(p)) out({ workflow_runs: runs });
+else if (/workflows\\/scale-planted.yml\\/runs/.test(p)) out({ workflow_runs: [] });
 else if (/issues\\?labels=/.test(p)) out(s.openAlert ? [s.openAlert] : []);
-else if (/runs\\/(\\d+)\\/jobs/.test(p)) out({ jobs: s.logs.map((_, i) => ({ id: 100 + i, name: "pair (" + (i + 1) + ")" })) });
+else if (/runs\\/(\\d+)\\/jobs/.test(p)) { const r = [...runs, s.startedRun].find(r => r && r.id === Number(/runs\\/(\\d+)\\/jobs/.exec(p)[1])); const st = !r || r.status === "queued" ? "queued" : r.status === "completed" ? "completed" : "in_progress"; out({ jobs: s.logs.map((_, i) => ({ id: 100 + i, name: "pair (" + (i + 1) + ")", status: st })) }); }
 else if (/runs\\/(\\d+)$/.test(p)) { const id = Number(/runs\\/(\\d+)$/.exec(p)[1]); out([...runs, s.startedRun].find(r => r && r.id === id)); }
 else if (/jobs\\/(\\d+)\\/logs$/.test(p)) out(s.logs[Number(/jobs\\/(\\d+)/.exec(p)[1]) - 100]);
 else { process.stderr.write("fake gh: unexpected " + a.join(" ")); process.exit(1); }
@@ -339,7 +344,8 @@ test("scale-probe --release-check: a green scale-drift that saw a step waits for
   const earlier = await scenarioGh(fileTempDir("release-earlier-"), { mainSha: SHA2, drift: "success", probeCheck: "success", runs: [probeRun(70, SHA1, "in_progress", null)], ancestors: [SHA1], startedRun: probeRun(77, SHA2), logs: [...realStep] });
   const e = earlier.run("--release-check");
   assert.equal(e.status, 3, e.stdout + e.stderr);
-  assert.doesNotMatch(e.stdout, /runs\/70/, "never an earlier commit's probe");
+  assert.doesNotMatch(e.stdout, /reusing the probe .*runs\/70/, "never an earlier commit's probe");
+  assert.match(e.stdout, /left .*runs\/70 .*a leg has started/, "a-release-probe-goes-first: a probe with a leg running keeps its place");
   assert.match(e.stdout, /started the probe .*runs\/77[\s\S]*refused: the paired probe confirms/);
   assert.match((await earlier.written()).join("\n"), new RegExp(`workflow run scale-probe.yml .*-f head=${SHA2}`), "it started a probe of the release head");
   const quiet = await scenarioGh(fileTempDir("release-quiet-"), { drift: "success", probeCheck: "skipped" });

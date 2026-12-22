@@ -5,7 +5,7 @@ import { taskSchedule } from "../shared/task-trigger";
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
 import { DEVELOPER, type Actor } from "../shared/actor";
 import { randomUUID } from "node:crypto";
-import { AUTO_BASELINE_MAX, AUTO_BASELINE_SETTLE_MS, completionBlockers, completionCheck, completionGate, DONE_CHECK_DECLARED, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task } from "../shared/model";
+import { AUTO_BASELINE_MAX, AUTO_BASELINE_SETTLE_MS, completionBlockers, completionCheck, completionGate, DONE_CHECK_DECLARED, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task, ASSISTANT_KEY, holderOf, questionHolders } from "../shared/model";
 import { Store } from "./store";
 import { Github } from "./github";
 import { forgeOf, sameRepo } from "../shared/forge";
@@ -148,7 +148,7 @@ export function isHot(w: Workspace): boolean {
 export const OBSERVE_FULL_MS = 60_000;
 
 /** activate()'s refusal when the workspace was opted out while its discovery ran. */
-export const FOLLOW_TURNED_OFF = "Following was turned off meanwhile";
+export const FOLLOW_TURNED_OFF = "A newer Follow choice replaced this one";
 
 export class Engine {
   error: string | null = null;
@@ -541,8 +541,20 @@ export class Engine {
     };
     return runningAutoTurns(live, now, inFlight) + ahead < limit;
   }
-  async activate(workspaceId: string): Promise<Workspace> {
+  /** The newest Follow choice per workspace (server/follow-choices.ts): taken inside the write's commit, so commit order decides. */
+  private followChoices = new Map<string, number>();
+  private followChoiceSeq = 0;
+  chooseFollow(workspaceId: string): number { const n = ++this.followChoiceSeq; this.followChoices.set(workspaceId, n); return n; }
+  /**
+   * `choice`: the token of the Follow choice this activation carries out (set-follow-settings, after its reply). A newer
+   * choice for the workspace (an Unfollow, or a later Follow that runs its own) makes this one stand down, whenever it
+   * was made, before discovery or during it. Without it (a direct call), an opt-out made while discovery ran stands
+   * this down, and an opt-out from before is ended: following an opted-out workspace directly still works.
+   */
+  async activate(workspaceId: string, o: { choice?: number } = {}): Promise<Workspace> {
     if (this.stopped || !this.gateway.discover) throw new Error("Workspace tracking is unavailable");
+    const stale = () => o.choice !== undefined && this.followChoices.get(workspaceId) !== o.choice;
+    if (stale()) throw new Error(FOLLOW_TURNED_OFF);
     const before = await this.store.snapshot();
     const optedOut = (state: { workspaceOptOuts?: string[] }) => !!state.workspaceOptOuts?.includes(workspaceId);
     const wasOptedOut = optedOut(before);
@@ -551,7 +563,7 @@ export class Engine {
     await this.store.mutate(state => {
       // An opt-out made while discovery ran is a later choice (a quick Follow → Unfollow): it stays, and this
       // activation stands down (a-click-draws-in-its-frame; tests/follow-choice-supersedes.test.ts).
-      if (!wasOptedOut && optedOut(state)) throw new Error(FOLLOW_TURNED_OFF);
+      if (stale() || !wasOptedOut && optedOut(state)) throw new Error(FOLLOW_TURNED_OFF);
       applyDiscovery(state, rows.filter(row => row.id === workspaceId), this.now());
       const w = findWorkspace(state, workspaceId);
       if (!w.enable_tracking && startsWithAutoSend(state, w)) turnAutoSendOn(w, this.now());
@@ -686,7 +698,7 @@ export class Engine {
     const queue = this.queue;
     const inputs: QueueItemInput[] = [];
     const at = new Date(this.now()).toISOString();
-    for (const w of (await this.store.snapshot()).workspaces) for (const q of w.questions) {
+    for (const w of questionHolders(await this.store.snapshot())) for (const q of w.questions) {
       const d = q.answer?.delivery;
       if (!d?.messageId || !["sending", "queued", "unconfirmed", "retrying", "failed"].includes(d.state) || queue.get(answerItemId(w.id, q))) continue;
       const left = d.state !== "queued";
@@ -696,7 +708,7 @@ export class Engine {
     await queue.adopt("answers-v1", inputs);
   }
   private async resolveAnswer(item: QueueItem): Promise<Resolution> {
-    const w = (await this.store.snapshot()).workspaces.find(w => w.id === item.ref.workspaceId);
+    const w = holderOf(await this.store.snapshot(), item.ref.workspaceId!);
     // An outside answer: the owner's file and answers are read again right now, so one answered there isn't sent.
     if (item.ref.askedAt) return resolveOutside(w, item, w && this.gateway.outsideRun ? await this.gateway.outsideRun(w).catch(() => undefined) : undefined);
     if (!w) return { cancel: "The workspace is gone, so the answer wasn't sent." };
@@ -706,7 +718,8 @@ export class Engine {
     if (!q?.answer || q.answer.delivery.messageId !== item.messageId) return { settled: "cancelled", reason: "The answer was replaced." };
     if (["sent", "recorded", "signed-off"].includes(q.answer.delivery.state)) return { settled: "sent" };
     // Resolved now, not when queued: an asker archived or replaced since falls back to the workspace's main agent.
-    return { target: { workspaceId: w.id, recipients: answerRecipients(w, q) } };
+    // The Assistant's record has no Paseo workspace of its own to match recipients against (invariant 1153).
+    return { target: { workspaceId: w.id === ASSISTANT_KEY ? null : w.id, recipients: answerRecipients(w, q) } };
   }
   private async projectAnswer(item: QueueItem): Promise<void> {
     if (item.ref.askedAt) {
@@ -717,7 +730,7 @@ export class Engine {
       return;
     }
     const state = deliveryOf(item);
-    const snapshot = (await this.store.snapshot()).workspaces.find(w => w.id === item.ref.workspaceId);
+    const snapshot = holderOf(await this.store.snapshot(), item.ref.workspaceId!);
     const before = snapshot?.questions.find(q => q.id === item.ref.questionId)?.answer?.delivery;
     if (!before || before.messageId !== item.messageId || ["recorded", "signed-off"].includes(before.state)) return;
     const to = item.to ?? item.envelope?.to ?? before.to;
@@ -1208,7 +1221,8 @@ export function doneGuidance(gate: CompletionGate, alreadyDone = false, stored =
 }
 
 export function findWorkspace(state: State, id: string): Workspace {
-  const w = state.workspaces.find(w => w.id === id);
+  // The Assistant's asks answer through the same paths as a workspace's (invariant 1153).
+  const w = holderOf(state, id);
   if (!w) throw new Error("Workspace tracking is initializing; try again shortly.");
   return w;
 }

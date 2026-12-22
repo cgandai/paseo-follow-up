@@ -35,7 +35,7 @@ export const CLIENT_BUDGET = { raw: 2_439_378, gzip: 765_221 };
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
 
-// A merge train over the allowance builds each member's step (about 8 s each), hence the longer timeout.
+// A merge train over the allowance builds each member alone on its base (about 8 s each), hence the longer timeout.
 test("the compiled client fits its budget: a PR its own growth and main's cap, main its cap", { timeout: 1_200_000 }, async () => {
   const head = sizeOf(await paseoCompile(shipped, root, CLIENT_EXTERNALS));
   const found = growthBase({ root });
@@ -126,7 +126,7 @@ test("a merge train with one member over its own allowance fails, unless that me
   const extra = { raw: base.raw + 2_400 + GROWTH_ALLOWANCE.raw + 10, gzip: base.gzip + 700 };
   const rest = judgeClientSize({ head: extra, base, cap, baseCap: cap, train: [{ name: "#51", growth: small, reasons: [] }, { name: "#53", growth: small, reasons: [] }] });
   assert.equal(rest.ok, false);
-  assert.match(rest.lines.join("\n"), /The train's own commits \+4,106 raw .*: over/);
+  assert.match(rest.lines.join("\n"), /The train's own commits and overlap between members \+4,106 raw .*: over/);
 });
 
 test("a merge train whose members each fit still fails when the merged tree is over main's cap", () => {
@@ -139,59 +139,134 @@ test("a merge train whose members each fit still fails when the merged tree is o
   assert.match(v.lines.join("\n"), /over main's cap \(2000000 \/ 600000\): over \(raw, gzip\)/);
 });
 
-test("trainMembers reads a train's member merges from git, and trainGrowth measures each member's own step", async t => {
-  // A made-up repo: each commit's size.json stands in for its compiled client.
+/**
+ * A made-up repo for the git-level train tests: each file under parts/ holds its own `raw gzip` bytes, and a third word
+ * names a part it costs those bytes with (nothing without it). A tree's client is main's 1,000 / 30 plus its parts.
+ */
+async function fakeRepo(t: import("node:test").TestContext) {
   const { execFileSync } = await import("node:child_process");
   const dir = await tempDir(t, "follow-up-train-");
-  const g = (...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.com" } }).trim();
-  const put = async (raw: number, gzip: number, msg: string, files: Record<string, string> = {}) => {
-    await writeFile(join(dir, "size.json"), JSON.stringify({ raw, gzip }));
+  const g = (...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.com" } }).trim();
+  const commit = async (msg: string, files: Record<string, string>) => {
     for (const [f, text] of Object.entries(files)) { await mkdir(join(dir, f, ".."), { recursive: true }); await writeFile(join(dir, f), text); }
     g("add", "-A"); g("commit", "-qm", msg);
   };
-  g("init", "-q", "-b", "main"); await put(1_000, 300, "main");
+  const branch = async (name: string, from: string, files: Record<string, string>) => { g("checkout", "-q", "-B", name, from); await commit(name, files); };
+  const train = (order: number[], subject = (n: number) => `Merge pull request #${n} from acme/part-${n}`) => {
+    g("checkout", "-q", "-B", "train/acme", "main");
+    for (const n of order) g("merge", "-q", "--no-ff", `part-${n}`, "-m", subject(n));
+    return g("rev-parse", "HEAD");
+  };
+  const size = (c: string) => {
+    const names = g("ls-tree", "-r", "--name-only", c).split("\n").filter(f => f.startsWith("parts/"));
+    const out = { raw: 1_000, gzip: 30 };
+    for (const f of names) for (const line of g("show", `${c}:${f}`).split("\n")) {
+      const [raw, gzip, needs] = line.split(" ");
+      if (needs && !names.includes(`parts/${needs}`)) continue;
+      out.raw += Number(raw); out.gzip += Number(gzip);
+    }
+    return out;
+  };
+  g("init", "-q", "-b", "main"); await commit("main", { "README.md": "made up" });
   const base = g("rev-parse", "HEAD");
-  g("checkout", "-qb", "feat-a"); await put(4_000, 1_300, "a", { "tests/client-growth/acme-a.md": "raw: 10\ngzip: 0\n\nThe made-up feature A needs a few bytes more." });
-  g("checkout", "-q", "main"); g("checkout", "-qb", "train");
-  g("merge", "-q", "--no-ff", "feat-a", "-m", "Merge pull request #71 from acme/feat-a");
-  g("checkout", "-qb", "feat-b"); await put(7_000, 2_300, "b");
-  g("checkout", "-q", "train"); g("merge", "-q", "--no-ff", "feat-b", "-m", "Merge pull request #72 from acme/feat-b");
-  await put(7_100, 2_310, "fix: train cross-PR check");
-  const tip = g("rev-parse", "HEAD");
-  const members = trainMembers(dir, base, tip);
-  assert.deepEqual(members?.map(m => m.name), ["#71", "#72"]);
-  const sizeAt = async (c: string) => ({ size: JSON.parse(g("show", `${c}:size.json`)) as { raw: number; gzip: number } });
-  const split = await trainGrowth(dir, members!, sizeAt);
-  assert.deepEqual(split.members!.map(m => [m.name, m.growth, m.reasons.map(r => r.name)]), [
-    ["#71", { raw: 3_000, gzip: 1_000 }, ["tests/client-growth/acme-a.md"]],
-    ["#72", { raw: 3_000, gzip: 1_000 }, []],
+  const judge = (tip: string, more: Partial<Parameters<typeof judgeMaybeTrain>[0]> = {}) => judgeMaybeTrain({ root: dir, env: { CLIENT_SIZE_BASE: "main" }, found: { base, tip },
+    head: size(tip), base: size(base), cap: { raw: 99_999, gzip: 99_999 }, reasons: addedReasons(dir, base, tip), sizeAt: async c => ({ size: size(c) }), ...more });
+  return { dir, g, commit, branch, train, size, base, judge };
+}
+
+test("a train's verdict is the same in any merge order (2026-12-21, train 2.10-w10)", async t => {
+  // Invented sizes, W10's shape: #91 alone 2,900 / 1,200, #92 alone 400 / 190, and 420 / 230 more only together. Measured
+  // step by step, #91 merged second paid for both and was over the gzip allowance; merged first it passed.
+  const r = await fakeRepo(t);
+  await r.branch("part-91", "main", { "parts/a": "2900 1200" });
+  await r.branch("part-92", "main", { "parts/b": "400 190\n420 230 a" });
+  const one = r.train([91, 92]), other = r.train([92, 91]);
+  assert.equal(r.g("rev-parse", `${one}^{tree}`), r.g("rev-parse", `${other}^{tree}`), "one final tree");
+  const [first, second] = [await r.judge(one), await r.judge(other)];
+  assert.equal(first.ok, true, first.lines.join("\n"));
+  assert.deepEqual(second, first, "the same verdict and the same words");
+  assert.match(first.lines.join("\n"), /Member #91 \+2,900 raw \/ \+1,200 gzip/);
+  assert.match(first.lines.join("\n"), /The train's own commits and overlap between members \+420 raw \/ \+230 gzip, allowed 4096 \/ 1280: within/);
+  // And a member over its own allowance fails in both orders, whatever the other leaves unused.
+  await r.branch("part-92", "main", { "parts/b": `${GROWTH_ALLOWANCE.raw + 10} 60` });
+  for (const order of [[91, 92], [92, 91]]) {
+    const v = await r.judge(r.train(order));
+    assert.equal(v.ok, false);
+    assert.match(v.lines.join("\n"), /Member #92 .*: over\./);
+  }
+});
+
+test("stacked members are judged together, with one allowance each, in any merge order", async t => {
+  // #94 is stacked on #93, which then got one more commit, so both are merges in either order. #95 stands alone.
+  const r = await fakeRepo(t);
+  await r.branch("part-93", "main", { "parts/c": "3000 1200" });
+  await r.branch("part-94", "part-93", { "parts/d": "2000 60" });
+  r.g("checkout", "-q", "part-93"); await r.commit("one more", { "parts/c2": "10 1" });
+  await r.branch("part-95", "main", { "parts/e": "3300 70" });
+  const [first, ...rest] = await Promise.all([[93, 94, 95], [94, 93, 95], [95, 94, 93]].map(order => r.train(order)).map(tip => r.judge(tip)));
+  assert.equal(first!.ok, true, first!.lines.join("\n"));
+  for (const v of rest) assert.deepEqual(v, first);
+  assert.match(first!.lines.join("\n"), /A merge train of 3 PRs/);
+  assert.match(first!.lines.join("\n"), /Stacked members #93 \+ #94, judged together: \+5,010 raw \/ \+1,261 gzip, allowed 8192 \/ 2560: within/);
+  assert.match(first!.lines.join("\n"), /Member #95 \+3,300 raw/);
+  // A stack over its members' allowances together fails, though #95 leaves most of its own unused.
+  await r.branch("part-94", "part-93", { "parts/d": "5500 60" });
+  for (const order of [[93, 94, 95], [95, 93, 94]]) {
+    const v = await r.judge(r.train(order));
+    assert.equal(v.ok, false);
+    assert.match(v.lines.join("\n"), /Stacked members #93 \+ #94, judged together: .*: over\./);
+  }
+});
+
+test("a member with no size of its own is named and judged with the train's own commits", async t => {
+  // #97 conflicts with main, so only the train, which resolved it, holds its bytes.
+  const r = await fakeRepo(t);
+  await r.branch("part-96", "main", { "parts/f": "3000 60" });
+  await r.branch("part-97", "main", { "README.md": "theirs", "parts/g": "4500 70" });
+  r.g("checkout", "-q", "main"); await r.commit("main moves", { "README.md": "ours" });
+  const base = r.g("rev-parse", "HEAD");
+  const tips = [[96, 97], [97, 96]].map(order => {
+    r.g("checkout", "-q", "-B", "train/acme", "main");
+    for (const n of order) r.g("merge", "-q", "--no-ff", "-X", "ours", `part-${n}`, "-m", `Merge #${n} into the train`);
+    return r.g("rev-parse", "HEAD");
+  });
+  const [first, second] = await Promise.all(tips.map(tip => r.judge(tip, { found: { base, tip } })));
+  assert.equal(first!.ok, true, first!.lines.join("\n"));
+  assert.deepEqual(second, first);
+  assert.match(first!.lines.join("\n"), /Member #97 has no size of its own \(conflicts when merged alone\)/);
+  assert.match(first!.lines.join("\n"), /#97 and the train's own commits, judged together: \+4,500 raw \/ \+70 gzip, allowed 8192 \/ 2560: within/);
+  // A member that doesn't build without the others is named the same way.
+  const split = await trainGrowth(r.dir, base, r.size(base), trainMembers(r.dir, base, tips[0]!)!, async () => ({ broken: "made-up error" }));
+  assert.deepEqual(split.unsized.map(m => m.name), ["#96", "#97"]);
+  assert.match(split.unsized[0]!.why, /does not build alone: made-up error/);
+});
+
+test("trainMembers reads a train's member merges from git, and trainGrowth measures each member alone on the base", async t => {
+  const r = await fakeRepo(t);
+  await r.branch("part-71", "main", { "parts/a": "3000 1200", "tests/client-growth/acme-a.md": "raw: 10\ngzip: 0\n\nThe made-up feature A needs a few bytes more." });
+  await r.branch("part-72", "main", { "parts/b": "3000 1200" });
+  r.train([72, 71]); await r.commit("fix: train cross-PR check", { "parts/fix": "100 10" });
+  const tip = r.g("rev-parse", "HEAD"), members = trainMembers(r.dir, r.base, tip);
+  assert.deepEqual(members, [{ name: "#71", head: r.g("rev-parse", "part-71") }, { name: "#72", head: r.g("rev-parse", "part-72") }]);
+  const split = await trainGrowth(r.dir, r.base, r.size(r.base), members!, async c => ({ size: r.size(c) }));
+  assert.deepEqual(split.unsized, []);
+  assert.deepEqual(split.members.map(m => [m.name, m.growth, m.reasons.map(x => x.name)]), [
+    ["#71", { raw: 3_000, gzip: 1_200 }, ["tests/client-growth/acme-a.md"]],
+    ["#72", { raw: 3_000, gzip: 1_200 }, []],
   ]);
-  const v = judgeClientSize({ head: { raw: 7_100, gzip: 2_310 }, base: { raw: 1_000, gzip: 300 }, cap: { raw: 99_999, gzip: 99_999 }, train: split.members! });
+  const v = await r.judge(tip);
   assert.equal(v.ok, true, v.lines.join("\n"));
-  assert.match(v.lines.join("\n"), /The train's own commits \+100 raw \/ \+10 gzip/);
-  // One merged PR is not a train; a step that doesn't build falls back to the sum.
-  assert.equal(trainMembers(dir, base, g("rev-parse", "HEAD~2")), null);
-  assert.match((await trainGrowth(dir, members!, async () => ({ broken: "made-up error" }))).broken!, /#71's step .* does not build/);
+  assert.match(v.lines.join("\n"), /The train's own commits and overlap between members \+100 raw \/ \+10 gzip/);
+  assert.equal(trainMembers(r.dir, r.base, r.g("rev-parse", "HEAD~2")), null, "one merged PR is not a train");
 });
 
 test("only a same-repo train/ branch is judged per member: a fork's made-up merges are one sum (2026-12-21 review)", async t => {
-  // A made-up repo whose branch merges three branches under "Merge #N" subjects, each +3,000 / +1,000: inside one
-  // allowance each, 9,000 / 3,000 together. Any branch can write those subjects, and each member gets a full allowance.
-  const { execFileSync } = await import("node:child_process");
-  const dir = await tempDir(t, "follow-up-fake-train-");
-  const g = (...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.com" } }).trim();
-  const put = async (raw: number, gzip: number, msg: string) => { await writeFile(join(dir, "size.json"), JSON.stringify({ raw, gzip })); g("add", "-A"); g("commit", "-qm", msg); };
-  g("init", "-q", "-b", "main"); await put(1_000, 30, "main");
-  const baseCommit = g("rev-parse", "HEAD");
-  g("checkout", "-qb", "acme"); let raw = 1_000, gzip = 30;
-  for (const n of [81, 82, 83]) {
-    g("checkout", "-qb", `part-${n}`); raw += 3_000; gzip += 1_000; await put(raw, gzip, `part ${n}`);
-    g("checkout", "-q", "acme"); g("merge", "-q", "--no-ff", `part-${n}`, "-m", `Merge #${n} into acme`);
-  }
-  const found = { base: baseCommit, tip: g("rev-parse", "HEAD") };
-  const sizeAt = async (c: string) => ({ size: JSON.parse(g("show", `${c}:size.json`)) as { raw: number; gzip: number } });
-  const judge = (env: Record<string, string>, event?: object) => judgeMaybeTrain({ root: dir, env, readEvent: () => event, found, sizeAt,
-    head: { raw, gzip }, base: { raw: 1_000, gzip: 30 }, cap: { raw: 99_999, gzip: 99_999 } });
+  // A branch that merges three branches under "Merge #N" subjects, each +3,000 / +1,200: inside one allowance each,
+  // 9,000 / 3,600 together. Any branch can write those subjects, and each member gets a full allowance.
+  const r = await fakeRepo(t);
+  for (const n of [81, 82, 83]) await r.branch(`part-${n}`, "main", { [`parts/p${n}`]: "3000 1200" });
+  const tip = r.train([81, 82, 83], n => `Merge #${n} into acme`);
+  const judge = (env: Record<string, string>, event?: object) => r.judge(tip, { env, readEvent: () => event });
   const pr = (headRepo: string, ref: string) => ({ pull_request: { head: { ref, repo: { full_name: headRepo } }, base: { repo: { full_name: "acme/app" } } } });
   const run = { GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: "/made-up/event.json" };
   const fork = await judge(run, pr("someone/app", "train/acme"));
@@ -213,37 +288,20 @@ test("a train's own reason file never lifts the sum past the per-member gate (20
   // The review's example: members grow 1,200 and GROWTH_ALLOWANCE + 2,500 raw, the train's own commit adds a file for
   // 9,000 raw. As one sum with every file it passes; before, that one-sum pass skipped the members and #52 went through
   // without its own reason file.
-  const { execFileSync } = await import("node:child_process");
-  const dir = await tempDir(t, "follow-up-train-file-");
-  const g = (...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.com" } }).trim();
-  const put = async (raw: number, gzip: number, msg: string, files: Record<string, string> = {}) => {
-    await writeFile(join(dir, "size.json"), JSON.stringify({ raw, gzip }));
-    for (const [f, text] of Object.entries(files)) { await mkdir(join(dir, f, ".."), { recursive: true }); await writeFile(join(dir, f), text); }
-    g("add", "-A"); g("commit", "-qm", msg);
-  };
-  g("init", "-q", "-b", "main"); await put(1_000, 30, "main");
-  const baseCommit = g("rev-parse", "HEAD");
-  const bigRaw = GROWTH_ALLOWANCE.raw + 2_500;
-  g("checkout", "-qb", "train/acme");
-  g("checkout", "-qb", "part-51"); await put(1_000 + 1_200, 40, "part 51");
-  g("checkout", "-q", "train/acme"); g("merge", "-q", "--no-ff", "part-51", "-m", "Merge pull request #51 from acme/part-51");
-  g("checkout", "-qb", "part-52"); await put(1_000 + 1_200 + bigRaw, 50, "part 52");
-  g("checkout", "-q", "train/acme"); g("merge", "-q", "--no-ff", "part-52", "-m", "Merge pull request #52 from acme/part-52");
-  await put(1_000 + 1_200 + bigRaw, 50, "test: client growth file for train acme", { "tests/client-growth/train-acme.md": "raw: 9000\ngzip: 0\n\nA made-up train file that tries to cover a member." });
-  const found = { base: baseCommit, tip: g("rev-parse", "HEAD") };
-  const reasons = addedReasons(dir, baseCommit, found.tip);
-  assert.deepEqual(reasons.map(r => r.name), ["tests/client-growth/train-acme.md"]);
-  const event = { pull_request: { head: { ref: "train/acme", repo: { full_name: "acme/app" } }, base: { repo: { full_name: "acme/app" } } } };
-  const head = { raw: 1_000 + 1_200 + bigRaw, gzip: 50 }, base = { raw: 1_000, gzip: 30 }, cap = { raw: 99_999, gzip: 99_999 };
-  assert.equal(judgeClientSize({ head, base, cap, reasons }).ok, true, "as one sum, the train file covers it all");
-  const v = await judgeMaybeTrain({ root: dir, env: { GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: "/made-up/event.json" }, readEvent: () => event,
-    found, head, base, cap, reasons, sizeAt: async (c: string) => ({ size: JSON.parse(g("show", `${c}:size.json`)) as { raw: number; gzip: number } }) });
+  const r = await fakeRepo(t), file = "tests/client-growth/train-acme.md";
+  await r.branch("part-51", "main", { "parts/a": "1200 10" });
+  await r.branch("part-52", "main", { "parts/b": `${GROWTH_ALLOWANCE.raw + 2_500} 10` });
+  r.train([51, 52]); await r.commit("test: client growth file for train acme", { [file]: "raw: 9000\ngzip: 0\n\nA made-up train file that tries to cover a member." });
+  const tip = r.g("rev-parse", "HEAD"), reasons = addedReasons(r.dir, r.base, tip);
+  assert.deepEqual(reasons.map(x => x.name), [file]);
+  assert.equal(judgeClientSize({ head: r.size(tip), base: r.size(r.base), cap: { raw: 99_999, gzip: 99_999 }, reasons }).ok, true, "as one sum, the train file covers it all");
+  const v = await r.judge(tip);
   assert.equal(v.ok, false, "member #52 is over its own allowance and the train's file can't cover it");
   assert.match(v.lines.join("\n"), /Member #52 .*: over\./);
   // A local run (no head named) reads reason files from the working tree, so an uncommitted edit counts.
-  await writeFile(join(dir, "tests/client-growth/train-acme.md"), "raw: 9500\ngzip: 0\n\nThe same made-up train file, edited and not committed yet.");
-  assert.equal(addedReasons(dir, baseCommit)[0]!.raw, 9_500);
-  assert.equal(addedReasons(dir, baseCommit, found.tip)[0]!.raw, 9_000, "a named revision reads that commit's file");
+  await writeFile(join(r.dir, file), "raw: 9500\ngzip: 0\n\nThe same made-up train file, edited and not committed yet.");
+  assert.equal(addedReasons(r.dir, r.base)[0]!.raw, 9_500);
+  assert.equal(addedReasons(r.dir, r.base, tip)[0]!.raw, 9_000, "a named revision reads that commit's file");
 });
 
 test("a PR that raises CLIENT_BUDGET is judged against its own cap, at most main + CAP_HEADROOM", () => {
