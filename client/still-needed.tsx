@@ -39,7 +39,13 @@ export function StillNeededRow({ theme, compact, stacked, alert, onAnswered }: {
     label: choice === "keep" ? tr("app.stillNeeded.keep") : tr("app.stillNeeded.drop"), toast,
     run: () => answer({ workspaceId: t.workspaceId, obligationId: t.obligationId, expectedRevision: t.revision, answer: choice }),
     success: r => r.text,
-    onSuccess: () => { setDone(s => new Set([...s, `${t.workspaceId}:${t.obligationId}`])); onAnswered(); },
+    // Off the row on the click, back if the server refuses (a-click-draws-in-its-frame).
+    optimistic: () => {
+      const id = `${t.workspaceId}:${t.obligationId}`;
+      setDone(s => new Set([...s, id]));
+      return { confirm() {}, drop: () => setDone(s => new Set([...s].filter(x => x !== id))) };
+    },
+    onSuccess: onAnswered,
     failure: choice === "keep" ? tr("app.stillNeeded.couldnTKeepIt") : tr("app.stillNeeded.couldnTDropIt"),
   }, `still-needed:${t.obligationId}:${choice}`);
   if (!tasks.length) return null;
