@@ -1,5 +1,5 @@
 import { isBotActor } from "../shared/bot";
-import { checkVerdict, latestChecks } from "../shared/latest-checks";
+import { CHECK_COUNTS, checkVerdict, latestChecks } from "../shared/latest-checks";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { Graphite } from "./graphite";
@@ -148,15 +148,13 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   };
 }
 
-/** Check counts by state: the whole connection's, whatever page of nodes comes back. */
-const COUNTS = "checkRunCountsByState{state count} statusContextCountsByState{state count}";
 /**
  * A probe's fields (shared/poll.ts, change-first reads): everything the full read decides on that GitHub can report
  * without per-check or per-comment nodes. ~3 requests per PR, so ~1 point per 33 PRs; the full read is ~107 per PR.
  */
 const PROBE = `updatedAt state headRefOid baseRefName isDraft mergeable mergeStateStatus reviewDecision isInMergeQueue mergeQueueEntry{position} autoMergeRequest{enabledAt}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved}}
-commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:1){${COUNTS}}}}}}`;
+commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:1){${CHECK_COUNTS}}}}}}`;
 /** PRs per probe query (one account, any number of its repositories): ~300 requests, about 3 points. */
 const PROBE_CHUNK = 100;
 const RUNNING_STATES = new Set(["QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED", "EXPECTED"]);
@@ -210,7 +208,7 @@ reviewRequests(first:100){pageInfo{hasNextPage} nodes{requestedReviewer{__typena
 latestReviews(first:100){pageInfo{hasNextPage} nodes{state submittedAt commit{oid} author{__typename login}}}
 baseRef{branchProtectionRule{requiredStatusCheckContexts} ${RULES} associatedPullRequests(first:100,states:[OPEN]){nodes{number headRefName state headRepository{nameWithOwner}}} ${MERGED_BASE_FIELDS}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved first:comments(first:1){nodes{author{login} viewerDidAuthor}} comments(last:1){nodes{updatedAt viewerDidAuthor}}}}
-commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS} pageInfo{hasNextPage} nodes{
+commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${CHECK_COUNTS} pageInfo{hasNextPage} nodes{
 ...on CheckRun{name status conclusion databaseId startedAt checkSuite{workflowRun{databaseId workflow{databaseId}}}} ...on StatusContext{context state}
 }}}}}}`;
 

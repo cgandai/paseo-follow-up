@@ -1050,6 +1050,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **The waiting line holds its place** (invariant 874, `the-waiting-line-holds-its-place`): when the PR's workspace
   waits on the developer, Home says so before the PR's read (`waitingForPr`), and the head skeleton holds the waiting
   line and Open workspace's slot, so the pane doesn't move when the PR's text lands.
+- **Checks past the first 50:** a row reads 50 checks by name (100 brought heavy accounts back to GitHub's timeout) plus
+  GitHub's counts by state in the same query, at no extra cost. `pastPage` (`shared/latest-checks.ts`) turns the counts into
+  failed and running checks past that page, without names, so such a PR never reads as passed or ready to merge.
 - **Ids first, then the PRs** (invariant 400): each account's read is an ids-only search, then the PRs' fields by id in
   chunks of 20 (`nodes(ids:)`, in parallel, each retried once), so no request runs into GitHub's 10 s timeout. A chunk
   that fails keeps its PRs' rows from the last read and the error line says so; under the reserve no chunk is read and
