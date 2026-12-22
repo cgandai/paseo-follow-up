@@ -36,4 +36,3 @@ export async function vendorAscii() {
     writeFileAtomicSync(out, text);
   }
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) await vendorAscii();
