@@ -4,7 +4,8 @@ import {
   type AskCall, type AskItem, type AskSeen,
 } from "../shared/ask";
 import type { ReadTool } from "../shared/brief-sources";
-import { isIdInput, replyJson, runSteps, toStep, VALUE_GONE, type Clock, type PlanStep, type SourcePlan, type StepResult } from "../shared/source-plan";
+import { isIdInput, madeUpAddress, replyJson, runSteps, toStep, VALUE_GONE, type Clock, type PlanStep, type SourcePlan, type StepResult } from "../shared/source-plan";
+import { isWriteShaped } from "../shared/source-hosts";
 import type { AiJobs } from "./ai-jobs";
 import type { SourceDirectory } from "./source-tools";
 
@@ -38,7 +39,8 @@ export async function askSource(d: AskDeps, server: string, opts: AskOpts): Prom
   const at = new Date(opts.now).toISOString();
   const fail = (error: string, plan: AskPlan | null = null, calls: AskCall[] = []): AskResult => ({ at, items: [], calls, error, plan });
   try {
-    const tools = await d.tools.serverTools(server);
+    // A tool whose name says it changes things is never offered, even when the server doesn't mark it.
+    const tools = (await d.tools.serverTools(server)).filter(t => !isWriteShaped(t.name));
     if (!tools.length) return fail("Its server lists no read-only tools now.");
     const hash = toolsHash(tools);
     const role = await d.role();
@@ -68,7 +70,7 @@ export async function askSource(d: AskDeps, server: string, opts: AskOpts): Prom
       reads = ran.reads;
     }
     if (!plan) {
-      const planned = await planSteps(d, server, tools, { ...opts, job, clock, call });
+      const planned = await planSteps(d, server, tools, { ...opts, job, call });
       if (!planned.ok) return fail(planned.error);
       const ran = await runSteps(planned.steps, { clock, lookups: false, call });
       plan = { v: 2, at, hash, says: planned.says, steps: ran.steps };
@@ -85,14 +87,17 @@ export async function askSource(d: AskDeps, server: string, opts: AskOpts): Prom
   } catch (e) { return fail(oneLine(e)); }
 }
 
+const DAY_MS = 86_400_000;
 type PlanJob = { provider: string; model: string | undefined; thinking: string | null; trigger: "developer" | "background" };
 /**
  * The steps, planned: at most ASK.turns turns of the model, and one round of at most ASK.lookups calls it wants to see
  * the replies to (an id another tool gives). The model only names calls. Code finds where each value came from
  * (`toStep`), so an id that no reply holds and the tool itself doesn't offer is refused, with why, on its next turn.
  */
-async function planSteps(d: AskDeps, server: string, tools: readonly ReadTool[], o: AskOpts & { job: PlanJob; clock: Clock; call: Call }): Promise<{ ok: true; steps: PlanStep[]; says: string | null } | { ok: false; error: string }> {
-  const base = askPlanPrompt(server, tools, new Date(o.since).toISOString(), new Date(o.now).toISOString(), o.timeZone);
+async function planSteps(d: AskDeps, server: string, tools: readonly ReadTool[], o: AskOpts & { job: PlanJob; call: Call }): Promise<{ ok: true; steps: PlanStep[]; says: string | null } | { ok: false; error: string }> {
+  // Planned with a day between the two times, so which one a bare date means is never in doubt; run with the real ones.
+  const clock: Clock = { now: o.now, since: Math.min(o.since, o.now - DAY_MS) };
+  const base = askPlanPrompt(server, tools, new Date(clock.since).toISOString(), new Date(o.now).toISOString(), o.timeZone);
   const lookups: PlanStep[] = []; const replies: { step: number; reply: unknown }[] = []; const seen: AskSeen[] = [];
   let looked = false;
   /** Why the last answer couldn't be used, for the model, and the id it lacked, for the developer. */
@@ -105,7 +110,9 @@ async function planSteps(d: AskDeps, server: string, tools: readonly ReadTool[],
       refuse(v.error, t && id ? `${t.name} needs ${id}` : null);
       return [];
     }
-    const s = toStep(use, tools.find(t => t.name === v.call.tool)!, v.call.args, replies, o.clock);
+    const address = seen.length ? madeUpAddress(tools, v.call.args, seen.map(s => s.error ?? s.reply)) : null;
+    if (address) { refuse(`${v.call.tool} was given an address that no reply has; copy one exactly or leave it out`); return []; }
+    const s = toStep(use, tools.find(t => t.name === v.call.tool)!, tools, v.call.args, replies, clock);
     if (s.ok) return [s.step];
     refuse(`${v.call.tool}'s ${s.input} isn't in a reply you saw${looked ? "" : ", so look it up first"}`, `${v.call.tool} needs ${s.input}`);
     return [];

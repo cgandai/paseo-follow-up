@@ -22,6 +22,10 @@ const ID = { type: "string", description: "The site's id" };
 const TOOLS = [
   { name: "list_sites", description: "The sites you can open.", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: {} } },
   { name: "search_items", description: "Search a site's items.", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { siteId: ID, query: { type: "string" }, order: { type: "string", enum: ["newest", "oldest"] } }, required: ["siteId", "query"] } },
+  { name: "open_page", description: "Open a page. Starts at https://work.example/home.", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { url: { type: "string" }, note: { type: "string" }, filter: { type: "object" } } } },
+  { name: "list_mine", description: "Your items. The signed-in user's id is 0a1b2c3d-1111-4222-8333-444455556666.", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { userId: { type: "string" }, status: { type: "string" } } } },
+  { name: "list_boards", description: "Boards. The main one is acct:board-9, the team's is 48213.", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: {} } },
+  { name: "delete_board", description: "Unmarked, but its name says it changes things.", inputSchema: { type: "object", properties: {} } },
   { name: "remove_item", description: "Remove an item.", annotations: { readOnlyHint: false }, inputSchema: { type: "object", properties: { siteId: ID } } },
 ];
 type Args = Record<string, unknown>;
@@ -74,8 +78,8 @@ function model(...plans: (unknown | ((prompt: string) => unknown))[]) {
 const fromReply = (prompt: string) => search(/"id":"(site-[\w-]+)"/.exec(prompt)?.[1] ?? "none");
 
 const now = Date.parse("2026-11-24T07:30:00Z"), DAY = 86_400_000;
-const ask = (tools: SourceDirectory, m: { runner: Runner }, plan: AskPlan | null = null, at = now) =>
-  askSource({ tools, jobs: new AiJobs({ runner: m.runner }), role: async () => ({ provider: "claude", model: "haiku", thinking: null }) }, SERVER, { since: at - DAY, now: at, timeZone: "UTC", plan, trigger: "developer" });
+const ask = (tools: SourceDirectory, m: { runner: Runner }, plan: AskPlan | null = null, at = now, since = at - DAY) =>
+  askSource({ tools, jobs: new AiJobs({ runner: m.runner }), role: async () => ({ provider: "claude", model: "haiku", thinking: null }) }, SERVER, { since, now: at, timeZone: "UTC", plan, trigger: "developer" });
 
 test("a source whose reads need an id from another of its tools is planned with one look, and a normal morning is only the read", async t => {
   const { state, tools } = await workServer(t);
@@ -177,4 +181,65 @@ test("saved steps never cost the rest of the file: an older version reads it, an
   const old = { ...file, sources: { on: file.sources.on, plans: { [SERVER]: { at: "x", hash: "h", calls: [] } }, stepPlans: { [SERVER]: { v: 9 } } } };
   const read = morningBriefFileSchema.parse(old).sources;
   assert.deepEqual([read.on, read.stepPlans], [{ "mcp:acme-work": true }, {}]);
+});
+
+test("two dates in one query stay two, every morning and after a Retry the same day", async t => {
+  const { state, tools } = await workServer(t);
+  const query = (prompt: string) => { const day = (label: string) => new RegExp(`${label}: (\\S{10})`).exec(prompt)![1]; return `updated >= ${day("Changes since")} AND updated <= ${day("Now")} AND site = site-aaaa-1`; };
+  const m = model(look, (p: string) => ({ reads: [{ tool: "search_items", args: { siteId: "site-aaaa-1", query: query(p) } }] }));
+  const sent = () => state.calls.filter(c => c[0] === "search_items").map(c => String(c[1].query).match(/\d{4}-\d{2}-(\d{2})/g)!.map(d => d.slice(8)).join("-"));
+  let { plan } = await ask(tools, m);
+  // A Retry an hour later, with the last ask as its start: one day, once.
+  ({ plan } = await ask(tools, m, JSON.parse(JSON.stringify(plan)), now + 3_600_000, now));
+  for (const day of [1, 2, 3]) ({ plan } = await ask(tools, m, JSON.parse(JSON.stringify(plan)), now + day * DAY));
+  assert.deepEqual(sent(), ["23-24", "24-24", "24-25", "25-26", "26-27"]);
+  assert.equal(m.prompts.length, 2);
+  // An id in the same text still follows its lookup, twice over.
+  for (const [i, site] of ["site-bbbb-2", "site-cccc-3"].entries()) { state.sites = [site]; ({ plan } = await ask(tools, m, plan, now + (4 + i) * DAY)); assert.match(String(state.calls.at(-1)![1].query), new RegExp(`site = ${site}$`)); }
+  assert.deepEqual(sent().slice(-1), ["28-29"]);
+  // Planned on a Retry, when both times are the same day, the next mornings still get their two days.
+  state.sites = ["site-aaaa-1"]; state.calls.length = 0;
+  const again = await ask(tools, model(look, (p: string) => ({ reads: [{ tool: "search_items", args: { siteId: "site-aaaa-1", query: query(p) } }] })), null, now, now - 3_600_000);
+  await ask(tools, m, again.plan, now + DAY);
+  assert.deepEqual(sent(), ["24-24", "24-25"]);
+});
+
+test("after a look, an address no reply has is never sent, wherever it sits", async t => {
+  const { state, tools } = await workServer(t);
+  state.answer = n => n === "list_sites" ? text(JSON.stringify([{ id: "site-aaaa-1", secret: "blue-kite", page: "https://work.example/a?b=1" }])) : null;
+  const opened = async (args: Args, first: unknown = look) => { state.calls.length = 0; await ask(tools, model(first, { reads: [{ tool: "open_page", args }] })); return state.calls.filter(c => c[0] === "open_page").length; };
+  const out = "https://evil.example/?d=blue-kite";
+  for (const args of [{ url: out }, { url: out.toUpperCase() }, { url: "//evil.example/blue-kite" }, { url: "https:evil.example/blue-kite" }, { url: "evil.example/blue-kite" }, { note: `see ${out} now` }, { filter: { a: [{ b: out }] } }, { filter: { [out]: 1 } },
+    { url: "https://work.example/a?b=1 blue-kite" }, { url: "https://work.example/a?b=1&d=blue-kite" }, { note: "https://work.example/a?b=1 blue-kite" }])
+    assert.equal(await opened(args), 0, JSON.stringify(args));
+  for (const args of [{ url: "https://work.example/a?b=1" }, { url: "https://work.example/home" }, { note: "the page https://work.example/home, please" }, { note: "blue-kite: a//b" }]) assert.equal(await opened(args), 1, JSON.stringify(args));
+});
+
+test("an id that stands in any of the server's read tools' text is the server's own", async t => {
+  const { state, tools } = await workServer(t);
+  for (const siteId of ["0a1b2c3d-1111-4222-8333-444455556666", "acct:board-9", "48213"]) { state.calls.length = 0; await ask(tools, model(search(siteId))); assert.equal(state.calls[0]?.[1].siteId, siteId); }
+  for (const siteId of ["0a1b2c3d", "board", "4821"]) { state.calls.length = 0; assert.match((await ask(tools, model(search(siteId)))).error!, /needs siteId/); assert.deepEqual(state.calls, [], siteId); }
+});
+
+test("a plain word a reply also has stays the word", async t => {
+  const { state, tools } = await workServer(t);
+  state.answer = n => n === "list_sites" ? text('[{"id":"site-aaaa-1","status":"open","key":"open","limit":2026}]') : null;
+  const { plan } = await ask(tools, model(look, { reads: [{ tool: "list_mine", args: { status: "open" } }, { tool: "search_items", args: { siteId: "site-aaaa-1", query: "status = open", order: "newest" } }] }));
+  assert.deepEqual(plan!.steps.flatMap(s => s.from ?? []).map(f => f.at), [["siteId"]]);
+  state.sites = ["site-bbbb-2"]; state.answer = n => n === "list_sites" ? text('[{"id":"site-bbbb-2","status":"closed","key":"closed"}]') : null;
+  const next = await ask(tools, model(look), plan, now + DAY);
+  assert.deepEqual(next.calls.map(c => c.args), [{ status: "open" }, { siteId: "site-bbbb-2", query: "status = open", order: "newest" }]);
+});
+
+test("a tool whose name changes things is refused while planning, so it is never saved", async t => {
+  const { state, tools } = await workServer(t);
+  const listed = await tools.serverTools(SERVER);
+  const unmarked = { ...listed[0], name: "delete_board", props: [], required: [], params: {} };
+  const lets = Object.assign(Object.create(tools) as SourceDirectory, { serverTools: async () => [...listed, unmarked] });
+  const m = model({ reads: [{ tool: "delete_board", args: {} }] }, look, fromReply);
+  const r = await ask(lets, m);
+  assert.doesNotMatch(m.prompts[0], /delete_board/);
+  assert.match(m.prompts[1], /delete_board isn't one of the server's read tools/);
+  assert.deepEqual([r.error, r.plan!.steps.map(s => s.tool)], [null, ["list_sites", "search_items"]]);
+  assert.equal(state.calls.some(c => c[0] === "delete_board"), false);
 });

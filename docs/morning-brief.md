@@ -492,12 +492,13 @@ preview and on Retry:
    all, and a refused answer goes back to it with why.
 2. **Check.** Every call, a lookup's too, is validated (`validateCall`): the tool is one of that server's read tools (a
    write it proposes is refused), each argument is one its schema takes, of its type, strings capped, and every required
-   one is there. An id must be one a reply holds, or a value the tool itself offers (`toStep`): code finds it, so a
-   made-up id is never sent. When the id can't be had, the row says which input is missing ("search_items needs siteId,
+   one is there. An id must be one a reply holds, or one that stands in the text of the server's own read tools
+   (`toStep`): code finds it, so a made-up id is never sent. After a look, an address in any argument must be one a
+   reply or that text has, exactly (`madeUpAddress`), so nothing the model read can leave in a link it wrote. When the id can't be had, the row says which input is missing ("search_items needs siteId,
    and none of its other tools gave it.").
 3. **Read.** Valid calls run through `SourceDirectory.callTool` (`tool-read`, 20 s each).
 
-   The plan is kept as steps (`shared/source-plan.ts`: each call, and where each value came from) in `morning-brief.json`
+   The plan is kept as steps (`shared/source-plan.ts`: each call as the model wrote it, and where each value came from) in `morning-brief.json`
    (`sources.stepPlans`) and reused for `ASK.planMs` (a week) while the server's tools hash the same, checked again against
    the tools as they are now. So most mornings are the reads, with today's times, plus one model call. When a read that
    takes an id from a lookup fails, the lookups run again with no model, and the read once more if the id changed; an id
