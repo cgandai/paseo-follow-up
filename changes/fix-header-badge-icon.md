@@ -1,1 +1,0 @@
-- With one sidebar row, a count no longer covers its button's icon: it sits at the icon's corner, so Pull requests and Catch up stay recognisable with any number.
