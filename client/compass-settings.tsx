@@ -86,6 +86,8 @@ export function CompassSection({ theme, compact, after }: { theme: Theme; compac
     onError: error => toast.error(errorText(error)),
   });
   const [editing, setEditing] = useState<string | "new" | null>(null);
+  // Its own promise, not mutate's callback: a switch pressed while the save is out would drop that callback.
+  const close = (input: CompassChange) => void change.mutateAsync(input).then(() => setEditing(null), () => undefined);
   const data = query.data;
   const full = !!data && data.settings.sources.length >= COMPASS.sources;
   return <SettingsSection title="What sets your priorities" info={tr("settings.hints.compassSources")}>
@@ -99,11 +101,11 @@ export function CompassSection({ theme, compact, after }: { theme: Theme; compac
       </View>}
       {data.settings.sources.map((s, i) => editing === s.id
         ? <SourceEditor key={s.id} view={data} source={s} first={i === 0} busy={change.isPending} theme={theme} compact={compact} onCancel={() => setEditing(null)}
-            onSave={input => change.mutate(input, { onSuccess: () => setEditing(null) })} onRemove={() => change.mutate({ remove: s.id }, { onSuccess: () => setEditing(null) })} />
+            onSave={input => close(input)} onRemove={() => close({ remove: s.id })} />
         : <SourceRow key={s.id} view={data} source={s} first={i === 0} theme={theme} compact={compact} onEdit={() => setEditing(s.id)}
             onToggle={on => change.mutate({ source: { id: s.id, enabled: on } })} />)}
       {editing === "new" && <SourceEditor view={data} first={data.settings.sources.length === 0} busy={change.isPending} theme={theme} compact={compact} onCancel={() => setEditing(null)}
-        onSave={input => change.mutate(input, { onSuccess: () => setEditing(null) })} />}
+        onSave={input => close(input)} />}
       {/* Right under the sources it adds to, before the built-in inputs: on a phone it never sits a screen below them. */}
       {editing !== "new" && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingHorizontal: compact ? 14 : 12, paddingVertical: compact ? 10 : 10, borderTopWidth: data.settings.sources.length || editing ? 1 : 0, borderTopColor: c.border }}>
         {full

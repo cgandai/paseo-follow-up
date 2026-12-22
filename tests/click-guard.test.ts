@@ -23,7 +23,21 @@ export type Site = { where: string; line: number; drawn: boolean };
 export function clickWrites(file: string, src: string): { sites: Site[]; waiting: string[] } {
   const ast = parse(src, { sourceType: "module", plugins: ["typescript", "jsx"], errorRecovery: true }).program as unknown as N;
   const text = (n: N) => src.slice(n.start, n.end);
-  const readsPending = (name: string) => new RegExp(`(?<![\\w.])${name}\\.(?:isPending|variables)\\b`).test(src);
+  // Read in the function that declares it: another function's mutation of the same name is not this one's feedback.
+  const readsPending = (name: string, scope: N | undefined) => new RegExp(`(?<![\\w.])${name}\\.(?:isPending|variables)\\b`).test(scope ? text(scope) : src);
+  const FN = /^(?:FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/;
+  /** The names `hook`'s callers here give its mutation: the hook's own result, or (`key`) that field taken from it. */
+  const callers = (hook: string, key = "") => { const out: { name: string; scope: N | undefined }[] = [];
+    (function find(n: N, fn: N | undefined) {
+      const init = n.type === "VariableDeclarator" ? n.init as N | null : null;
+      if (init?.type === "CallExpression" && (init.callee as N).name === hook) {
+        const id = n.id as N;
+        if (!key && id.type === "Identifier") out.push({ name: id.name as string, scope: fn });
+        for (const p of key && id.type === "ObjectPattern" ? id.properties as N[] : []) if ((p.key as N | undefined)?.name === key && (p.value as N).type === "Identifier") out.push({ name: (p.value as N).name as string, scope: fn });
+      }
+      for (const k of kids(n)) find(k, FN.test(n.type) ? n : fn);
+    })(ast, undefined);
+    return out; };
   const sites: Site[] = []; const waiting: string[] = []; const seen = new Map<string, number>();
   (function visit(n: N, up: N[]) {
     const callee = n.type === "CallExpression" ? n.callee as N : null;
@@ -34,10 +48,11 @@ export function clickWrites(file: string, src: string): { sites: Site[]; waiting
       const props = new Map((spec?.properties as N[] | undefined ?? []).filter(p => p.key).map(p => [(p.key as N).name as string, p]));
       const label = props.get("label"); const fnName = ((fn?.id as N | undefined)?.name ?? "") as string;
       // A hook that hands its mutation back: its callers in the file hold the pending state.
-      const held = /^use[A-Z]/.test(fnName) && parent.type === "ReturnStatement" ? [...src.matchAll(new RegExp(`const (\\w+) = ${fnName}\\(`, "g"))].map(m => m[1]!) : [];
+      const held = /^use[A-Z]/.test(fnName) && parent.type === "ReturnStatement" ? callers(fnName)
+        : /^use[A-Z]/.test(fnName) && name && new RegExp(`return \\{[^{}]*\\b${name}\\b[^{}:]*\\}`).test(text(fn!)) ? callers(fnName, name) : [];
       const base = [file, fnName, kase?.test ? (kase.test as N).value : name || (label ? text(label.value as N).replace(/^.*?["'`]([^"'`]+)["'`].*$/s, "$1") : "")].filter(Boolean).join(" ");
       const nth = (seen.get(base) ?? 0) + 1; seen.set(base, nth);
-      const drawn = props.has("optimistic") || props.has("onMutate") || /\b(?:patchNow|hideNow|settingMutation)\(/.test(text(n)) || !!name && readsPending(name) || held.length > 0 && held.every(readsPending);
+      const drawn = props.has("optimistic") || props.has("onMutate") || /\b(?:patchNow|hideNow|settingMutation)\(/.test(text(n)) || !!name && readsPending(name, up.findLast(p => FN.test(p.type))) || held.length > 0 && held.every(h => readsPending(h.name, h.scope));
       sites.push({ where: nth > 1 ? `${base} #${nth}` : base, line: n.loc.start.line, drawn });
     }
     if (n.type === "JSXOpeningElement" && CONTROLS.has((n.name as N).name as string)) {
@@ -104,6 +119,10 @@ test("a-click-draws-in-its-frame: the sweep tells a write that draws on the clic
   const hook = "function useIt() { return useMutation({ mutationFn }); }";
   assert.deepEqual(drawn(`${hook} function A() { const m = useIt(); return <B loading={m.isPending} />; }`), [["x.tsx useIt", true]]);
   assert.deepEqual(drawn(`${hook} function A() { const m = useIt(); return <B loading={m.isPending} />; } function C() { const n = useIt(); return <B onPress={n.mutate} />; }`), [["x.tsx useIt", false]], "every caller shows it");
+  assert.deepEqual(drawn("function A() { const m = useMutation({ mutationFn }); return <B loading={m.isPending} />; } function C() { const m = useMutation({ mutationFn }); return <B onPress={m.mutate} />; }"), [["x.tsx A m", true], ["x.tsx C m", false]], "another function's mutation of the same name");
+  const given = "function useIt() { const m = useMutation({ mutationFn }); return { query, m }; }";
+  assert.deepEqual(drawn(`${given} function A() { const { m } = useIt(); return <B loading={m.isPending} />; }`), [["x.tsx useIt m", true]], "handed back in an object");
+  assert.deepEqual(drawn(`${given} function A() { const { m } = useIt(); return <B onPress={m.mutate} />; }`), [["x.tsx useIt m", false]]);
   assert.deepEqual(clickWrites("x.tsx", 'const a = <SettingsSwitch label="On" value={v} disabled={save.isPending} />; const b = <SettingsSwitch label="Two" value={v} disabled={!can} />;').waiting, ['x.tsx SettingsSwitch "On"']);
 });
 

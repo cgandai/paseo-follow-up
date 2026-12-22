@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { compassShown, inputsShown, planShown, queueShown, shippingShown } from "../client/settings-shown";
 import { applyCompassChange, emptyCompass, type CompassChange, type CompassSettings } from "../shared/compass";
+import { clockFor } from "../shared/linear-queue";
 import { applyPlanChange, applyQueueChange, effectivePlan, emptyMorningBrief, type BriefSettingsView, type PlanChange, type QueueChange } from "../shared/morning-brief";
 import { applySourcesChange, type BriefSource, type SourcesView } from "../shared/brief-sources";
 import { applyChange, emptyPrWorkflowConfig, workflowById, workflowFor, type PrWorkflowConfig, type PrWorkflowView, type SetPrWorkflowInput } from "../shared/workflows";
@@ -46,6 +47,17 @@ test("a-click-draws-in-its-frame: the queue's settings show what set_brief_setti
     assert.deepEqual(queueShown(v, change).queue, applyQueueChange(v.queue, change));
 });
 
+test("a-click-draws-in-its-frame: a time zone or workday pick moves the clock the page names with it", () => {
+  const v = briefView();
+  const shown = queueShown(v, { timeZone: "Asia/Jerusalem" });
+  assert.deepEqual(shown.clock, { ...clockFor(shown.queue, null), zoneFrom: "setting" });
+  assert.equal(shown.clock.timeZone, "Asia/Jerusalem");
+  assert.ok(shown.clock.workdays.includes("Sun") && !shown.clock.workdays.includes("Fri"), "its usual week");
+  assert.deepEqual(queueShown(v, { workdays: ["Mon"] }).clock.workdays, ["Mon"]);
+  // Automatic: which zone that is, only the server knows; the old one stays until it answers.
+  assert.equal(queueShown(shown, { timeZone: null }).clock.timeZone, "Asia/Jerusalem");
+});
+
 test("a-click-draws-in-its-frame: the plan's mode and Replace when newer show the plan the server would use; a pasted link waits", () => {
   const v = briefView(); const file = emptyMorningBrief();
   for (const change of [{ mode: "off" }, { mode: "compass" }, { replaceWhenNewer: true }] as PlanChange[]) {
@@ -83,6 +95,13 @@ test("a-click-draws-in-its-frame: every Shipping PRs pick shows what set_pr_work
     applyChange(config, change, logins);
     assert.deepEqual(shippingShown(before, change), shippingView(config, repos, logins), JSON.stringify(change));
   }
+});
+
+test("a-click-draws-in-its-frame: a second repository's setup pick never undoes the first one's before its reply", () => {
+  const before = shippingView(emptyPrWorkflowConfig(), ["example/app", "example/lib"], []);
+  const first = shippingShown(before, { repo: "example/app", setting: "graphite" });
+  const both = shippingShown(first, { repo: "example/lib", setting: "github" });
+  assert.deepEqual(both.repos.map(x => [x.repo, x.setting, x.effective, x.inherits]), [["example/app", "graphite", "graphite", false], ["example/lib", "github", "github", false]]);
 });
 
 test("a-click-draws-in-its-frame: setup's pick for one repository shows its shipping tool on the click", () => {

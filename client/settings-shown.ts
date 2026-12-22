@@ -1,6 +1,7 @@
 import type { CompassChange, CompassSettings } from "../shared/compass";
 import type { SourcesChange, SourcesView } from "../shared/brief-sources";
 import { applyQueueChange, effectivePlan, type BriefSettingsView, type PlanChange, type QueueChange } from "../shared/morning-brief";
+import { clockFor } from "../shared/linear-queue";
 import { isOwnRepo } from "../shared/pr-workflow";
 import type { PrWorkflowView, SetPrWorkflowInput } from "../shared/workflows";
 
@@ -19,7 +20,11 @@ export function compassShown<V extends CompassCopy>(v: V, c: CompassChange): V {
 export const inputsShown = (v: SourcesView, { on }: SourcesChange): SourcesView =>
   on ? { ...v, sources: v.sources.map(r => r.id in on ? { ...r, on: on[r.id]! } : r) } : v;
 
-export const queueShown = (v: BriefSettingsView, c: QueueChange): BriefSettingsView => ({ ...v, queue: applyQueueChange(v.queue, c) });
+/** The clock moves with a zone or a workday; an automatic zone is the server's to name, so the old one stays until it answers. */
+export function queueShown(v: BriefSettingsView, c: QueueChange): BriefSettingsView {
+  const queue = applyQueueChange(v.queue, c);
+  return { ...v, queue, clock: { ...clockFor(queue, v.clock.timeZone), zoneFrom: c.timeZone ? "setting" : v.clock.zoneFrom } };
+}
 
 /** A pasted link is checked by the server, so it waits for the reply. */
 export function planShown(v: BriefSettingsView, c: PlanChange): BriefSettingsView {
@@ -41,8 +46,10 @@ export function shippingShown(v: PrWorkflowView, i: SetPrWorkflowInput): PrWorkf
     const id = from !== "repo" ? rule[from] : mine && i.workflow || r.workflow;
     const w = workflows.find(x => x.id === id); if (!w) return r;
     // Setup's pick for one repository: the workflow it lands on is the server's to choose, its shipping tool is known.
-    const picked = mine && i.setting !== undefined;
-    const ship = picked ? i.setting ?? v.default : w.ship;
+    // One still out for another repository stays: its row differs from its workflow only until its reply.
+    const out = !mine && id === r.workflow && r.setting !== v.workflows.find(x => x.id === id)?.ship;
+    const picked = out || mine && i.setting !== undefined;
+    const ship = out ? r.setting : picked ? i.setting ?? v.default : w.ship;
     return { ...r, workflow: id, workflowFrom: from, inherits: from !== "repo" && !picked, setting: ship, effective: ship === "auto" ? r.detected : ship,
       mergeMethod: w.mergeMethod, review: w.review, reviewFix: w.reviewFix, reviewComments: w.reviewComments,
       queueSetting: mine && i.mergeQueue !== undefined ? i.mergeQueue : r.queueSetting };

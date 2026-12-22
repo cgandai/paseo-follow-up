@@ -47,7 +47,7 @@ export function StillNeededRow({ theme, compact, stacked, alert, onAnswered }: {
     },
     onSuccess: onAnswered,
     failure: choice === "keep" ? tr("app.stillNeeded.couldnTKeepIt") : tr("app.stillNeeded.couldnTDropIt"),
-  }, `still-needed:${t.obligationId}:${choice}`);
+  }, `still-needed:${t.workspaceId}:${t.obligationId}`);
   if (!tasks.length) return null;
   const toggle = <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={open ? tr("app.stillNeeded.hideTasks") : tr("app.stillNeeded.showTasks", { count: tasks.length })}
     onPress={() => setOpen(o => !o)} hitSlop={6}
