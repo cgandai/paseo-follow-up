@@ -12,8 +12,7 @@ import { followUpObligations } from "../shared/follow-up";
 import { resolveTask } from "../shared/task-dup";
 import { clipText } from "../shared/clip-text";
 import { linksFor, pointsAtLinks, pointsOutside } from "../shared/points-at";
-import { askLinksFor, type AskLink } from "../shared/ask-links";
-import { changeOfUrl, refsNamed } from "../shared/change-refs";
+import { ASK_LINKS_MAX, askLinksFor, linksStillAsked, type AskLink } from "../shared/ask-links";
 import { reopenForQuestion } from "./obligations";
 import { deferralUntil } from "../shared/question-later";
 import { DISMISS_REASON, OTHER, QUESTION_ASK_TITLE_MAX, QUESTION_TITLE_MAX, questionTitle, TASK_DONE, currentQuestion, findTaskCover, pointedQuestions, taskCardsFor, turnQuestions, taskNeed, OTHER_LABEL, QUESTION_MODE_RULES, choiceError, findDismissedMatch, findOpenMatch, isDismissed, isOpen, isOther, nextQuestionId, validChoice, type Question, type QuestionMode } from "../shared/questions";
@@ -103,7 +102,7 @@ export function askQuestion(w: Workspace, agentId: string, input: AskInput, mode
   const toLinks = pointsAtLinks(pointsOutside(input));
   const find = (given: readonly AskLink[] | undefined) => askLinksFor(w, { words, task: taskId ? w.obligations.find(o => o.id === taskId) : null, given, allPages: toLinks });
   // What the replaced question linked and these words name or point at comes along; the rest of it was about the old words.
-  const was = input.links ? [] : (replace?.links ?? []).filter(l => { const c = changeOfUrl(l.url); return toLinks ? !!l.url : !!c && refsNamed(words.filter(Boolean).join("\n"), [c]).some(r => r.found); });
+  const was = input.links ? [] : linksStillAsked(w, words.filter(Boolean).join("\n"), replace?.links ?? [], toLinks);
   const said = linksFor(input, input.links, { cards: w.shownCards ?? [], agentId, kept: replace?.links, canShow: opts.canShow, found: find(input.links ?? was) });
   const own = [...said, ...was.filter(l => !said.some(x => "url" in x && x.url === l.url))];
   const links = [...own, ...find(own).links].slice(0, 10);
@@ -290,10 +289,12 @@ export function syncTaskQuestions(w: Workspace, now: number): boolean {
   return changed;
 }
 
-/** What a blocked task's card links: the agent's own links, then what Follow-up found (an-ask-shows-its-links). */
+/** What a blocked task's card links: the agent's own links, what Follow-up found, then what earlier evidence linked and the ask still calls for (an-ask-shows-its-links). */
 function taskCardLinks(w: Workspace, o: Workspace["obligations"][number]): AskLink[] {
-  const given = o.links ?? [];
-  return [...given, ...askLinksFor(w, { words: [o.ask], task: o, given, allPages: pointsAtLinks(pointsOutside({ question: o.ask })) }).links];
+  const given = o.links ?? [], allPages = pointsAtLinks(pointsOutside({ question: o.ask }));
+  const links: AskLink[] = [...given, ...askLinksFor(w, { words: [o.ask], task: o, given, allPages }).links];
+  const kept = linksStillAsked(w, o.ask ?? "", o.pastLinks ?? [], allPages).filter(l => !links.some(x => x.url === l.url));
+  return [...links, ...kept].slice(0, ASK_LINKS_MAX);
 }
 
 /**
