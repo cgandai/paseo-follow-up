@@ -1,0 +1,3 @@
+- PRs with more than 100 checks are read in full: agents hear when the checks finish, and these PRs no longer use up your GitHub limit, even after they merge.
+- An agent waiting on checks is now told when Follow-up can't read the PR, instead of waiting for hours.
+- "All checks passed" no longer comes from an old read when GitHub can't be read, and waiting on a reopened PR no longer answers that it's closed.

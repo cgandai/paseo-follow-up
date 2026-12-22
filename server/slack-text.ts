@@ -22,8 +22,8 @@ export const slackText = {
   relayFailed: (name: string, why: string) => `${esc(name)} couldn't take your question${why ? ` (${esc(why)})` : ""}. Ask again, or open it in Paseo.`,
   relayStatus: (name: string) => `Still with ${esc(name)}. Its answer comes here as soon as it replies.`,
   /** A decision an agent opened: its question and lettered options, and how to answer from here. */
-  decision: (name: string, q: { title: string; question: string; options: readonly { letter: string; label: string }[]; recommend?: string | null }) =>
-    [`*${esc(name)}* needs a decision: *${esc(q.title)}*`, "", esc(q.question), ...(q.options.length ? ["", ...q.options.map(o => esc(optionLine(o, q.recommend)))] : []), "",
+  decision: (name: string, q: { title: string; question: string; options: readonly { letter: string; label: string }[]; recommend?: string | null; /** Linked cards it can't send: named, to open in Paseo. */ cards?: readonly string[] }) =>
+    [`*${esc(name)}* needs a decision: *${esc(q.title)}*`, "", esc(q.question), ...(q.cards?.length ? ["", ...q.cards.map(c => `In Paseo: *${esc(c)}*`)] : []), ...(q.options.length ? ["", ...q.options.map(o => esc(optionLine(o, q.recommend)))] : []), "",
       q.options.length ? "Press an option, or reply in this thread with its letter or your own answer." : "Reply in this thread with your answer."].join("\n"),
   decisionButton: (o: { letter: string; label: string }, recommend?: string | null) => optionLine(o, recommend).slice(0, 75),
   /** The decision's message once it's settled: the question stays, the way to answer becomes who answered what. */
