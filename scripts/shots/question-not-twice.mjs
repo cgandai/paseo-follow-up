@@ -1,0 +1,46 @@
+// --only question-not-twice (invariant 1160, a-question-never-repeats-its-title): an agent ends its turn with a
+// needs_you decision whose question is short, so the question is also its title. Before the fix the card drew the
+// question twice (the title, then the same words as its body); after it, the title then the context. Home's detail
+// pane at 1440, light. Writes question-not-twice.json (the box from the title to the context). All data fictional.
+import * as fs from "node:fs/promises";
+import { join } from "node:path";
+import { openHomeRow } from "../ui-home.mjs";
+
+let kit;
+const rpc = (name, input) => ({ rpc: name, input });
+const msg = text => ({ item: { type: "assistant_message", text } });
+const SPEC = { key: "question-not-twice", title: "Retry rollout", minute: 202, prompt: "ACME-418: roll out the payment retry change." };
+const ASK = "Ship the retry change today or wait for Monday?";
+const CONTEXT = "The retry change is green and reviewed. Today puts it out before the weekend with two people on call; Monday gives the full team.";
+
+export default {
+  names: ["question-not-twice"],
+  review: true,
+  init: k => { kit = k; },
+  states: () => [{ ...SPEC, steps: [rpc("follow.enroll", { goal: "ACME-418 Retry rollout" }), msg("The retry change is ready. One decision waits on you."),
+    rpc("follow.needs-you", { kind: "decision", ask: ASK, context: CONTEXT,
+      decisions: [{ question: ASK, options: [{ label: "Ship today, behind the flag", consequence: "Out today with retries off" }, { label: "Wait for Monday", consequence: "Nothing goes out until Monday" }], recommend: 0 }] })] }],
+  run: ({ shoot }) => shots({ shoot }),
+};
+
+async function shots({ shoot }) {
+  const { openHome, out, BASE_DESKTOP } = kit;
+  const boxes = {};
+  const name = "question-not-twice-1440-light";
+  await shoot(name, BASE_DESKTOP, "light", async page => {
+    await openHome(page); await openHomeRow(page, SPEC.title);
+    await page.getByText(CONTEXT).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+    // Off the row, so its hover peek closes and the pane shows whole.
+    await page.mouse.move(BASE_DESKTOP.width - 5, BASE_DESKTOP.height - 5); await page.waitForTimeout(1500);
+    // The pane's copies only (the sidebar and Home's list draw the title too): the right half of the window.
+    const found = [];
+    for (const l of [...await page.getByText(ASK, { exact: true }).all(), ...await page.getByText(CONTEXT).all()]) {
+      const b = await l.boundingBox().catch(() => null);
+      if (b && b.width && b.x > BASE_DESKTOP.width / 2) found.push(b);
+    }
+    const x = Math.min(...found.map(b => b.x)), y = Math.min(...found.map(b => b.y));
+    boxes[name] = { x, y, w: Math.max(...found.map(b => b.x + b.width)) - x, h: Math.max(...found.map(b => b.y + b.height)) - y, copies: found.length - 1 };
+    kit.log(`question-not-twice: ${JSON.stringify(boxes[name])}`);
+  });
+  await fs.writeFile(join(out, "question-not-twice.json"), JSON.stringify(boxes, null, 1));
+}

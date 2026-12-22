@@ -52,10 +52,16 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); r
 // --live-sized: --realistic plus the live install's outliers (scripts/scale-seed.ts BIG_*: one 153-PR workspace and a
 // live-shaped inbox.json), the seed test:scale:live runs its busy window on.
 const LIVE_SIZED = process.argv.includes("--live-sized");
-// --budgets-report-only: the RSS, CPU and request budgets are printed as "[report]" lines instead of failing. Only
-// test:scale:live uses it, until its derived budgets land; dormant wakes and unsettled sends still fail.
+// --budgets-report-only: every budget below (idle, peak, busy, cpu, requests, drain) prints as a "[report]" line instead
+// of failing (the paired round's own reads use it); dormant wakes, unsettled sends, pages, the feed and burst-return
+// still fail. --report-only-budgets <kinds> does it for the named kinds only (live-scale-enforces-its-memory: test:scale:live
+// judges idle and peak, and reports busy, cpu, requests and drain, whose budgets aren't derived for the live path yet).
 const REPORT_ONLY = process.argv.includes("--budgets-report-only");
-const over = message => { console.error(REPORT_ONLY ? `[report] ${message}` : message); if (!REPORT_ONLY) process.exitCode = 1; };
+const BUDGET_KINDS = ["idle", "peak", "busy", "cpu", "requests", "drain"];
+const REPORT_ONLY_KINDS = new Set(String(arg("report-only-budgets", "")).split(",").map(k => k.trim()).filter(Boolean));
+for (const k of REPORT_ONLY_KINDS) if (!BUDGET_KINDS.includes(k)) throw new Error(`--report-only-budgets: unknown budget "${k}" (one of ${BUDGET_KINDS.join(", ")})`);
+const reportOnly = kind => REPORT_ONLY || REPORT_ONLY_KINDS.has(kind);
+const over = (message, kind) => { const only = reportOnly(kind); console.error(only ? `[report] ${message}` : message); if (!only) process.exitCode = 1; };
 // same-server-skips-memory-gates: CI names the server fingerprint's verdict (scripts/server-fingerprint.mjs) in
 // SCALE_SAME_SERVER. When the worker is byte-identical to the base's, the memory gates (idle, peak, the busy window's
 // growth, burst-return) print their readings with a note instead of judging. Unset (local runs, the publish gate) or
@@ -369,7 +375,7 @@ try {
         const state = drainState(polls, plan);
         if (state.settled || state.expired) { drain = { after: BUSY_MS > 0 ? "busy" : "send", settled: state.settled, clean: polls.at(-1).clean ?? null, seconds: Math.round(state.atMs / 1000), quietSeconds: plan.quietMs / 1000, boundSeconds: DRAIN_BOUND_MS / 1000 }; break; }
       }
-      if (!drain.settled) over(`The ${drain.after === "busy" ? "busy window" : "send phase"} didn't drain within ${DRAIN_BOUND_MS / 1000} s (agents running, the worker still reading timelines or re-reading the directory${plan.awaitRelist ? ", or no directory re-read" : ""}, or the directory still owing a re-read); the idle window starts anyway`);
+      if (!drain.settled) over(`The ${drain.after === "busy" ? "busy window" : "send phase"} didn't drain within ${DRAIN_BOUND_MS / 1000} s (agents running, the worker still reading timelines or re-reading the directory${plan.awaitRelist ? ", or no directory re-read" : ""}, or the directory still owing a re-read); the idle window starts anyway`, "drain");
     }
     // --cycles <n>,<burstS>,<gapS> (memory-returns-after-a-burst): n bursts, each followed by a gap. A burst is live's
     // busy afternoon at once: awake agents end turns at twice the busy window's rate, an open app reads at 4 RPCs a
@@ -566,8 +572,8 @@ try {
   const overLeg = (leg, mb, budgetMb) => {
     const line = budgetLine({ leg, mb, budgetMb });
     if (SAME_SERVER) console.log(`${line} ${sameServerNote(SAME_SERVER)}`);
-    else if (process.env.SCALE_PAIRED_FALLBACK && !REPORT_ONLY) { pairedLegs[leg] = { mb, budgetMb }; console.error(`${line} Judged next on this runner against the PR's base (scripts/scale-paired.mjs).`); }
-    else over(line);
+    else if (process.env.SCALE_PAIRED_FALLBACK && !reportOnly(leg)) { pairedLegs[leg] = { mb, budgetMb }; console.error(`${line} Judged next on this runner against the PR's base (scripts/scale-paired.mjs).`); }
+    else over(line, leg);
   };
   if (SAME_SERVER) {
     if (worker?.busy && budget.busyGrowthMb && busyVerdict(worker.busy.samplesMb, budget.busyGrowthMb).over) console.log(`Worker RSS grew ${worker.busy.growthMb} MB across the ${worker.busy.seconds} s busy window, over ${budget.busyGrowthMb} MB. ${sameServerNote(SAME_SERVER)}`);
@@ -576,7 +582,7 @@ try {
   }
   if (budget.idleRssMb && worker) { const v = idleVerdict(worker.idleSamplesMb, budget.idleRssMb); console.log(budgetLine({ leg: "idle", mb: v.medianMb, budgetMb: budget.idleRssMb })); if (v.over) overLeg("idle", worker.idleMedianRssMb, budget.idleRssMb); }
   // The busy window's growth (2026-11-13: live stepped 315 → 405 MB under agent turns while an idle check passed).
-  if (worker?.busy && budget.busyGrowthMb && busyVerdict(worker.busy.samplesMb, budget.busyGrowthMb).over) { over(`Worker RSS grew ${worker.busy.growthMb} MB across the ${worker.busy.seconds} s busy window (${worker.busy.firstMb} → ${worker.busy.lastMb}), over ${budget.busyGrowthMb} MB`); }
+  if (worker?.busy && budget.busyGrowthMb && busyVerdict(worker.busy.samplesMb, budget.busyGrowthMb).over) { over(`Worker RSS grew ${worker.busy.growthMb} MB across the ${worker.busy.seconds} s busy window (${worker.busy.firstMb} → ${worker.busy.lastMb}), over ${budget.busyGrowthMb} MB`, "busy"); }
   // Every list pages: enforced even with --budgets-report-only (scripts/scale-budget.mjs PAGED_REPLY_BUDGET_BYTES).
   if (worker?.pagedReplies?.over.length) { console.error(`A paged read outgrew its page: ${worker.pagedReplies.over.join("; ")}`); process.exitCode = 1; }
   if (worker?.pagedReplies?.replies.some(r => r.error)) { console.error(`A paged read failed: ${worker.pagedReplies.replies.filter(r => r.error).map(r => `${r.method} ${r.label}: ${r.error}`).join("; ")}`); process.exitCode = 1; }
@@ -587,8 +593,8 @@ try {
   if (worker?.cycles?.over) { const c = worker.cycles; const gaps = `(last gap's floor ${c.floorMb} MB, gap medians: ${c.gapMediansMb.join(", ")} MB)`; console.error(c.returnFrom === "trough" ? `No HeapSettler settle in the last gap although its RSS never came within ${c.growthBudgetMb} MB of the worker's ${c.baselineMb} MB baseline before the bursts (its trough ${c.troughMb} MB, ${c.returnMb} over): the first quiet minute after a burst settles what it left (settle-after-a-burst), so the settler missed it or the gap never went quiet ${gaps}` : c.returnMb !== null ? `The worker's settles after the last burst bottomed at ${c.settleMb} MB, ${c.returnMb} MB over its ${c.baselineMb} MB baseline before the bursts (its last settle, or the settler's floor), over ${c.growthBudgetMb} MB: memory a burst grows didn't come back ${gaps}` : `No baseline before the bursts: heartbeat.json reported neither a settle nor the settler's floor (floorMb) before the first burst, so the burst's return went unmeasured (burst-return-has-a-baseline) ${gaps}`); process.exitCode = 1; }
   if (budget.rssMb && worker) { const c = worker.coldPeaks; console.log(`${budgetLine({ leg: "peak", mb: c.medianMb, budgetMb: budget.rssMb })} (cold starts ${c.peaksMb.join(", ")}; lifetime ${worker.lifetimePeakRssMb})`); if (c.over) overLeg("peak", c.medianMb, budget.rssMb); }
   if (Object.keys(pairedLegs).length) writeFileSync(process.env.SCALE_PAIRED_FALLBACK, JSON.stringify({ legs: pairedLegs, idleMb: worker.idleMedianRssMb, inPhase: worker.idleInPhase, peakMb: worker.coldPeaks.medianMb }));
-  if (budget.requestsPerMin && worker && worker.daemonRequestsPerMin.total > budget.requestsPerMin) { over(`Worker sent ${worker.daemonRequestsPerMin.total} daemon requests/min while idle, over ${budget.requestsPerMin}: ${JSON.stringify(worker.daemonRequestsPerMin.byType)}`); }
-  if (budget.cpuPct && worker && worker.cpuPct > budget.cpuPct) { over(`Worker CPU ${worker.cpuPct}% exceeds ${budget.cpuPct}% while idle`); }
+  if (budget.requestsPerMin && worker && worker.daemonRequestsPerMin.total > budget.requestsPerMin) { over(`Worker sent ${worker.daemonRequestsPerMin.total} daemon requests/min while idle, over ${budget.requestsPerMin}: ${JSON.stringify(worker.daemonRequestsPerMin.byType)}`, "requests"); }
+  if (budget.cpuPct && worker && worker.cpuPct > budget.cpuPct) { over(`Worker CPU ${worker.cpuPct}% exceeds ${budget.cpuPct}% while idle`, "cpu"); }
 } finally {
   await stop().catch(() => {}); await counter.close().catch(() => {}); await github?.close().catch(() => {});
   if (!process.argv.includes("--keep")) await rm(root, { recursive: true, force: true }).catch(() => {});

@@ -1,3 +1,4 @@
+import { workspaceKey } from "./keys";
 import { useMemo, useState } from "react";
 import { confirmRemoval, dropRemoval, hideNow } from "./pending-removals";
 import { View } from "react-native";
@@ -47,7 +48,7 @@ function TriggerEditor({ obligation: o, workspace, theme, compact }: { obligatio
   // Quick action: Save doesn't wait on the server; a toast confirms it, or says what failed with Retry.
   const save = { isPending: false, mutate: () => void runAction({
     label: "Schedule", toast, run: () => rpc({ workspaceId: workspace.id, obligationId: o.id, expectedRevision: o.revision, afterPrs: event === "now" ? [] : prs, trigger: event === "manual" ? null : event === "at" ? { event, delayDays: 0, at: new Date(at!).toISOString() } : { event, delayDays: gated ? Number(days) : 0 } }),
-    success: () => ({ message: "Schedule saved" }), onSuccess: () => { void cache.invalidateQueries(); }, onError: () => { void cache.invalidateQueries(); },
+    success: () => ({ message: "Schedule saved" }), onSuccess: () => { void cache.invalidateQueries({ queryKey: workspaceKey(workspace.id) }); }, onError: () => { void cache.invalidateQueries({ queryKey: workspaceKey(workspace.id) }); },
     failure: `Schedule for ${o.title} not saved`,
   }) };
   const busy = save.isPending;
@@ -254,7 +255,7 @@ function NotNeededBody({ o, w, theme, compact, onClose }: { o: Obligation; w: Wo
     // Quick action: the sheet closes at once; a toast confirms it, or says what failed with Retry.
     void runAction({
       label: "Not needed", toast, run: () => { for (const k of asks) hideNow(w.id, k); return rpc({ workspaceId: w.id, obligationId: o.id, expectedRevision: o.revision, reason: words }); },
-      success: () => ({ message: "Marked not needed" }), onSuccess: () => { for (const k of asks) confirmRemoval(w.id, k); void cache.invalidateQueries(); }, onError: () => { for (const k of asks) dropRemoval(w.id, k); void cache.invalidateQueries(); },
+      success: () => ({ message: "Marked not needed" }), onSuccess: () => { for (const k of asks) confirmRemoval(w.id, k); void cache.invalidateQueries({ queryKey: workspaceKey(w.id) }); }, onError: () => { for (const k of asks) dropRemoval(w.id, k); void cache.invalidateQueries({ queryKey: workspaceKey(w.id) }); },
       failure: `${o.title} not marked`,
     });
   };

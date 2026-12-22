@@ -257,16 +257,17 @@ test("burst-return-is-settle-to-settle: the budget is derived from main's record
 });
 
 /**
- * scale-gate-never-reports-only (2026-11-13): the live-sized busy window (`test:scale:live`) reports its budgets until
- * their derived values land, so the memory fix could merge. The gate in `verify` keeps failing on every budget, and
- * the report-only run still runs in PR CI, so its numbers stay visible.
+ * scale-gate-never-reports-only (2026-11-13): the live-sized busy window (`test:scale:live`) reported its budgets until
+ * their derived values landed, so the memory fix could merge. The gate in `verify` keeps failing on every budget.
+ * live-scale-enforces-its-memory (2026-12-20): test:scale:live judges its own derived idle and peak budgets; busy
+ * growth, CPU, requests and drain stay reported (not derived for the live path).
  */
-test("scale gate: test:scale fails on its budgets; test:scale:live reports them and runs in PR CI", async () => {
+test("scale gate: test:scale fails on its budgets; test:scale:live fails on its memory and reports the rest", async () => {
   const { readFile } = await import("node:fs/promises");
   const pkg = JSON.parse(await readFile("package.json", "utf8")) as { scripts: Record<string, string> };
   const gate = pkg.scripts["test:scale"]!, live = pkg.scripts["test:scale:live"]!;
   assert.ok(pkg.scripts.verify!.includes("npm run test:scale &&"), "verify runs the gate");
-  assert.ok(!gate.includes("--budgets-report-only"), "the gate fails on its budgets");
+  assert.ok(!gate.includes("--budgets-report-only") && !gate.includes("--report-only-budgets"), "the gate fails on its budgets");
   for (const flag of ["--request-budget 2"]) {
     assert.ok(gate.includes(flag), `test:scale keeps ${flag}`);
     assert.ok(live.includes(flag), `test:scale:live reports ${flag}`);
@@ -274,12 +275,66 @@ test("scale gate: test:scale fails on its budgets; test:scale:live reports them 
   assert.ok(gate.includes("--cpu-budget realistic"), "test:scale's CPU budget is the derived REALISTIC_CPU_BUDGET_PCT, not a typed-in number");
   assert.ok(live.includes("--cpu-budget 3"), "test:scale:live reports its CPU against 3 %");
   assert.ok(gate.includes("--rss-budget realistic"), "test:scale's peak budget is the derived REALISTIC_PEAK_BUDGET_MB, not a typed-in number");
-  assert.ok(live.includes("--rss-budget 300"), "test:scale:live reports its peak against 300 MB");
   assert.ok(gate.includes("--idle-rss-budget realistic"), "test:scale's idle budget is the derived REALISTIC_IDLE_BUDGET_MB, not a typed-in number");
+  // live-scale-enforces-its-memory: the live path's memory budgets are its own derived ones, judged, not reported.
+  assert.ok(live.includes("--rss-budget live") && live.includes("--idle-rss-budget live"), "test:scale:live judges LIVE_PEAK_BUDGET_MB and LIVE_IDLE_BUDGET_MB");
+  assert.ok(!live.includes("--budgets-report-only"), "test:scale:live no longer reports every budget");
+  const kinds = live.match(/--report-only-budgets (\S+)/)?.[1]?.split(",") ?? [];
+  assert.deepEqual([...kinds].sort(), ["busy", "cpu", "drain", "requests"], "only the budgets not derived for the live path stay reported");
+  assert.ok(!kinds.includes("idle") && !kinds.includes("peak"));
   assert.ok(live.includes("--live-sized") && live.includes("--busy 180"), "test:scale:live is the live-sized busy window");
+  // scale-check: every budget's failure names its kind, so --report-only-budgets reaches each one, and a kind it doesn't
+  // know is refused rather than silently judged.
+  const check = await readFile("scripts/scale-check.mjs", "utf8");
+  assert.match(check, /const BUDGET_KINDS = \["idle", "peak", "busy", "cpu", "requests", "drain"\];/);
+  assert.match(check, /unknown budget/);
+  const calls = (check.match(/(?<!const )\bover\(/g) ?? []).length;
+  const named = (check.match(/, (leg|"(busy|cpu|requests|drain)")\);/g) ?? []).length;
+  assert.ok(calls >= 5 && calls === named, `every over() names its kind: ${named} of ${calls}`);
+  assert.match(check, /SCALE_PAIRED_FALLBACK && !reportOnly\(leg\)/, "a reported leg never goes to the paired round");
   // Its own workflow (scale-live.yml, scale-live-waits-for-ready), so the ~20-minute run goes alongside verify instead of after it.
   const job = await readFile(".github/workflows/scale-live.yml", "utf8");
   assert.match(job, /^\s+- run: npm run test:scale:live$/m, "scale-live.yml runs test:scale:live");
+});
+
+/**
+ * live-scale-enforces-its-memory (2026-12-20, Tom Q336: re-measure on today's code, common sense): the live budgets come
+ * from main's own scale-live readings (tests/fixtures/ci-live-readings.txt), none of which fails them, and they catch
+ * what the live gate is for: a large live-only step (2026-11-13: +90 MB under agent turns). A +10 MB step is the capped
+ * gate's (test:scale, every PR), which runs the same code.
+ */
+test("scale live: the live memory budgets match main's live readings, pass them all and catch a large step", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const b = await import("../scripts/scale-budget.mjs");
+  const rows = (await readFile("tests/fixtures/ci-live-readings.txt", "utf8")).split("\n").filter(l => l.trim() && !l.startsWith("#"))
+    .map(l => { const [idle, peak, inPhase] = l.trim().split(/\s+/); return { idle: Number(idle), peak: Number(peak), inPhase: inPhase === "true" }; });
+  assert.ok(rows.length >= b.MIN_READINGS && rows.every(r => Number.isFinite(r.idle) && Number.isFinite(r.peak)), `at least ${b.MIN_READINGS} live readings`);
+  const idle = rows.map(r => r.idle), peak = rows.map(r => r.peak);
+  // Computed from named terms, not typed in.
+  assert.equal(b.LIVE_IDLE_BUDGET_MB, b.LIVE_IDLE_P50_MB + b.IDLE_SPREAD_SDS * b.LIVE_IDLE_UPPER_SD_MB);
+  assert.equal(b.LIVE_PEAK_BUDGET_MB, Math.round((b.LIVE_PEAK_P50_MB + b.PEAK_SPREAD_SDS * b.LIVE_PEAK_UPPER_SD_MB) * 10) / 10);
+  assert.equal(b.idleBudgetMb("live"), b.LIVE_IDLE_BUDGET_MB); assert.equal(b.peakBudgetMb("live"), b.LIVE_PEAK_BUDGET_MB);
+  assert.equal(b.LIVE_IDLE_BUDGET_MB, 287); assert.equal(b.LIVE_PEAK_BUDGET_MB, 393.1);
+  // The terms match the readings: the median, and the spread above it held so the highest reading passes with
+  // LIVE_FLAKE_MARGIN_MB to spare (scale-live is required on every train PR: a reading at main's edge stalls the train).
+  assert.equal(b.LIVE_FLAKE_MARGIN_MB, 5);
+  for (const [name, xs, p50, sd, sds] of [["idle", idle, b.LIVE_IDLE_P50_MB, b.LIVE_IDLE_UPPER_SD_MB, b.IDLE_SPREAD_SDS], ["peak", peak, b.LIVE_PEAK_P50_MB, b.LIVE_PEAK_UPPER_SD_MB, b.PEAK_SPREAD_SDS]] as const) {
+    assert.ok(Math.abs(median(xs) - p50) <= 1, `${name}: P50 ${p50} vs the readings' ${median(xs)}`);
+    const want = Math.max(b.upperSpreadMb(xs), (Math.max(...xs) + b.LIVE_FLAKE_MARGIN_MB - median(xs)) / sds);
+    assert.ok(Math.abs(want - sd) <= 0.3, `${name}: spread ${sd} vs the readings' ${want.toFixed(2)}`);
+  }
+  // gates-never-fail-their-own-readings: no reading of main's fails its live gate.
+  assert.deepEqual(rows.filter(r => b.idleVerdict([r.idle], b.LIVE_IDLE_BUDGET_MB).over).map(r => r.idle), []);
+  assert.deepEqual(rows.filter(r => b.peakVerdict([r.peak], b.LIVE_PEAK_BUDGET_MB).over).map(r => r.peak), []);
+  assert.ok(b.LIVE_IDLE_BUDGET_MB - Math.max(...idle) >= b.LIVE_FLAKE_MARGIN_MB && b.LIVE_PEAK_BUDGET_MB - Math.max(...peak) >= b.LIVE_FLAKE_MARGIN_MB, "at least the margin over main's highest");
+  // What it catches: a large step every run, on both legs (the fixture shifted); a +10 MB step mostly not (said, not hidden).
+  const rate = (xs: number[], step: number, budget: number) => xs.filter(x => x + step > budget).length / xs.length;
+  assert.equal(rate(idle, 50, b.LIVE_IDLE_BUDGET_MB), 1, "idle +50 MB fails every run");
+  assert.ok(rate(peak, 50, b.LIVE_PEAK_BUDGET_MB) >= 0.95, `peak +50 MB: ${rate(peak, 50, b.LIVE_PEAK_BUDGET_MB).toFixed(2)}`);
+  assert.ok(rate(idle, 30, b.LIVE_IDLE_BUDGET_MB) >= 0.8, `idle +30 MB: ${rate(idle, 30, b.LIVE_IDLE_BUDGET_MB).toFixed(2)}`);
+  assert.ok(rate(idle, 10, b.LIVE_IDLE_BUDGET_MB) <= 0.2 && rate(peak, 10, b.LIVE_PEAK_BUDGET_MB) <= 0.05, "+10 MB is not the live gate's: one uncapped run can't see it");
+  // The old typed-in budgets (240 idle, 300 peak) sat under every reading: a gate that only ever reported.
+  assert.ok(idle.every(x => x > 240) && peak.every(x => x > 300));
 });
 
 /**
