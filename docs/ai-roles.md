@@ -74,7 +74,7 @@ Auto Accept on for an unattended ACP or OpenCode agent unless the launch says no
 
 With Auto Accept off, a helper can stop at a permission prompt; the developer answers it in Paseo, or picks a mode that
 doesn't ask. A mode never makes a provider guarded: jobs that read other people's words stay refused there (invariant
-81). Tests: `tests/launch-mode.test.ts`.
+81). Invariant 1212; tests: `tests/launch-mode.test.ts`.
 
 ## AI jobs (`server/ai-jobs.ts`)
 
