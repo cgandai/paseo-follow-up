@@ -86,3 +86,15 @@ test("a folding card's header controls wrap under its title instead of drawing o
   const title = r!.root.findAll(n => n.props.accessibilityRole === "header" && typeof n.type === "string")[0];
   assert.equal(flat(title.props.style).minWidth, CARD_TITLE_MIN, "the title keeps its room before the controls wrap");
 });
+
+test("an action item's buttons pass the column's width on, so Open a workspace and ⋯ fit a narrow pane", async () => {
+  // 2026-12-22 (pane-width at 860, after the Assistant redesign): the row holding Open a workspace and ⋯ kept its
+  // words' full width, so both ran 22 px past the ~230 px pane; the kit Button never got a narrower room to fit.
+  const src = await readFile(join(import.meta.dirname, "..", "client", "daily-message.tsx"), "utf8");
+  const wrapper = /\{buttons && <View style=\{\{([^}]*)\}\}>\{buttons\}<\/View>\}/.exec(src);
+  assert.ok(wrapper, "ActionRow's button wrapper is where this test expects it");
+  assert.match(wrapper![1], /maxWidth: "100%"/, "the wrapper is at most as wide as its column");
+  assert.match(wrapper![1], /flexShrink: 1/, "it gives way in a tight row");
+  assert.match(wrapper![1], /minWidth: 0/, "it can shrink below its words' width");
+  assert.match(src, /title=\{tr\("home\.actionRow\.openAWorkspace"\)\} shortTitle=\{tr\("home\.actionRow\.openShort"\)\}/, "Open a workspace has a short form before its icon alone");
+});
