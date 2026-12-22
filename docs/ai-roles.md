@@ -63,6 +63,23 @@
 - **Codex:** `codex exec --ephemeral` with no user config, no shell and a read-only sandbox in an empty temp folder.
 - **Pi:** `pi -p --no-tools` with no extensions, skills, prompt templates or context files and no saved session
   (`piArgs`); the prompt on stdin, from the temp folder.
+- **Models from the developer's own setup** (`server/job-models.ts`, `an-offered-model-can-run-a-job`). Settings offers
+  every model Paseo lists, and some exist only in that setup, so each CLI gets back the part that says where its
+  models live, and nothing else:
+  - Claude Code: `settings.json`'s endpoint variables (`ANTHROPIC_*`, Bedrock, Vertex, proxies) and the settings that
+    fetch its credentials (`claudeEndpoint`). The agent reader's turns get them too.
+  - Codex: the `model_provider` its config names, asked from Codex itself (`config/read`) only when `config.toml` has
+    one, passed with `-c`; a key or header written there goes by environment variable (`codexEndpoint`). A custom
+    provider with an `OPENAI_BASE_URL` gets the provider Paseo gives its sessions. If Codex can't say, the job fails:
+    its prompt never goes to the default endpoint instead.
+  - Pi: when `pi --list-models --no-extensions` doesn't list the model, the developer's extensions load for that job
+    (`piPlan`, kept 6 h, dropped when the model fails). `--no-tools` takes their tools away too from Pi 0.68.0; an older
+    Pi is refused with a line saying to update. An extension also sees what is typed (Pi's own inline-bash example runs
+    `!{command}` found there), so the material goes in a private file given as the system prompt, never through Pi's
+    input, and the job runs in its own empty folder. Checked on real Pi 0.67.68, 0.68.0, 0.70.0, 0.73.1, 0.74.0, 0.87.1,
+    0.99.0, 1.0.4 and 1.11.0 with an extension that adds a model, a tool, a command and an input hook.
+- **A model that can't run** ends the job with reason `model` and one line: the provider, the model, the cause and
+  Settings → Agents (`modelProblem`). Ask and Compass show that line.
 - **OpenCode:** a job agent (`server/job-agent.ts`) whose session carries `permission: "deny"` (every tool, Paseo's
   MCP tools included, refused by OpenCode before it runs) and Auto Accept off (`lockedConfig`); a job that still asks
   for a permission fails and is archived.

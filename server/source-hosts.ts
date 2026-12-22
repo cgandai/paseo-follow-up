@@ -9,6 +9,7 @@ import {
 } from "../shared/source-hosts";
 import { childEnv, parseJsonReply, spawnJob, type AiJobs, type Runner } from "./ai-jobs";
 import { guardFor, refusedCalls, type ToolGrant } from "./job-guard";
+import { claudeEndpoint } from "./job-models";
 import { JsonFileStore } from "./json-file-store";
 import { cacheAge } from "../shared/cache-age";
 import type { UsageTrigger } from "../shared/usage-record";
@@ -312,7 +313,7 @@ export class AgentReader {
     const runner: Runner = async input => {
       const cwd = await realpath(await mkdtemp(join(tmpdir(), "follow-up-read-")));
       try {
-        const guard = guardFor(t.grant);
+        const guard = guardFor(t.grant, await claudeEndpoint(process.env));
         return await spawnJob(command, [...readerArgs({ model: input.model, system: input.system, maxTurns: t.maxTurns, allowed: Object.keys(t.grant), mcp }), ...guard.args], input.prompt, stdout => {
           const s = parseReaderStream(stdout);
           if (s.error && !s.calls.length) throw new Error(`Claude returned no reply (${s.error}).`);

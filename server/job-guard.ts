@@ -52,11 +52,14 @@ export function nodeRuntime(runtime = { execPath: process.execPath, electron: pr
   return { command: runtime.electron ? runtime.appImage ?? runtime.execPath : runtime.execPath, env: runtime.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {} };
 }
 
-/** The `--settings` argument and environment that put the guard on one `claude -p` job. */
-export function guardFor(grant: ToolGrant, runtime = nodeRuntime()): { args: string[]; env: Record<string, string> } {
+/**
+ * The `--settings` argument and environment that put the guard on one `claude -p` job. `endpoint`: the settings and variables that reach the
+ * developer's own model endpoint (server/job-models.ts claudeEndpoint); the guard's hooks always win.
+ */
+export function guardFor(grant: ToolGrant, endpoint: { env: Record<string, string>; settings: Record<string, unknown> } = { env: {}, settings: {} }, runtime = nodeRuntime()): { args: string[]; env: Record<string, string> } {
   const command = `${shellQuote(runtime.command)} -e ${shellQuote(GUARD_SCRIPT)}`;
-  const settings = { hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command, timeout: 10 }] }] } };
-  return { args: ["--settings", JSON.stringify(settings)], env: { ...runtime.env, [GRANT_ENV]: JSON.stringify(grant) } };
+  const settings = { ...endpoint.settings, hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command, timeout: 10 }] }] } };
+  return { args: ["--settings", JSON.stringify(settings)], env: { ...endpoint.env, ...runtime.env, [GRANT_ENV]: JSON.stringify(grant) } };
 }
 
 /** The refused calls in a `claude -p` reply, as "Tool.action" names only (never their inputs). */
