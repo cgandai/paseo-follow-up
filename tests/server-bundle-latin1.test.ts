@@ -1,9 +1,9 @@
 // The worker's code stays one byte a character in memory (invariant 1024, server-bundle-is-latin1). Paseo compiles
 // index.server.ts with esbuild (compiler-build.js compileTarget: cjs, node20, platform node, the plugin SDK and zod
 // external) and the worker holds the whole bundle as one V8 string. V8 can keep a string at one byte a character up to
-// U+00FF, and this check allowed that at first (2.9.0-beta.9, 2026-12-17). But the bundle reaches the worker from
-// another process, and a string with any character above U+007F arrived there at two bytes a character (2026-12-22):
-// ~5 MB more in every worker. So the bundle is plain ASCII.
+// U+00FF, and this check allowed that at first (2.9.0-beta.9, 2026-12-17). But esbuild's output is UTF-8, and Node
+// decodes a UTF-8 text over ~1 MB at two bytes a character when it holds any character above U+007F (2026-12-22). The
+// string keeps that width all the way to the worker, ~5 MB more in each. So the bundle is plain ASCII.
 //
 // esbuild escapes non-ASCII in strings and untagged templates (its default charset is ascii), but keeps many comments
 // as they are (JSDoc and // comments inside objects, schemas and expressions) and copies regex literals and tagged

@@ -1,7 +1,8 @@
 1024. **The worker's code is one byte a character** (`server-bundle-is-latin1`).
    The server bundle Paseo compiles from the packed `index.server.ts` is plain ASCII: no character above U+007F. The
-   worker keeps the whole bundle as one V8 string and gets it from another process, and a string with any character
-   above U+007F arrived there at two bytes a character, ~5 MB more in every worker. esbuild already escapes non-ASCII
+   worker keeps the whole bundle as one V8 string. Node decodes esbuild's UTF-8 output, when it's over ~1 MB, at two
+   bytes a character if it holds any character above U+007F, and the string keeps that width all the way to the worker,
+   ~5 MB more in each. Escaping it afterwards doesn't shrink it. esbuild already escapes non-ASCII
    in strings and untagged templates, but it keeps many comments as written and copies regex literals and tagged
    templates, and Follow-up can't set Paseo's esbuild options. So the sources the server bundles write comments in
    ASCII (`->`, `...`, `-`) and regex characters as `\u` escapes; UI text in strings stays as written. A runtime

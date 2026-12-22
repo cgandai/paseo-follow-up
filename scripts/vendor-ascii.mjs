@@ -1,6 +1,6 @@
 // The runtime dependencies the worker bundles, each written as one pure-ASCII module (invariant 1024). Paseo compiles
 // index.server.ts itself with esbuild, whose options Follow-up can't set, and any character above U+007F in that bundle
-// makes the worker hold all of it at two bytes a character. esbuild escapes strings, but copies a tagged template as
+// makes the worker hold all of it at two bytes a character (Node decodes a UTF-8 text over ~1 MB that way). esbuild escapes strings, but copies a tagged template as
 // written, and packages embed binaries in one (opus-decoder's wasm is a String.raw). So this step bundles each package
 // with templates lowered to plain strings, which are escaped; the package itself is never edited.
 import { mkdirSync, readFileSync } from "node:fs";

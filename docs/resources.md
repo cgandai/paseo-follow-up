@@ -81,7 +81,7 @@ loaded for an hour.
     process that starts the worker (Paseo does), not from inside the plugin.
 - **The worker's code is one byte a character** (invariant 1024, `server-bundle-is-latin1`). Paseo compiles `index.server.ts` and
   everything it imports into one bundle, and the worker holds it as one V8 string: ~5 MB when every character is
-  U+007F or below, twice that if a single one isn't (it reaches the worker from another process). esbuild escapes
+  U+007F or below, twice that if a single one isn't (Node decodes a UTF-8 text over ~1 MB that way). esbuild escapes
   non-ASCII in strings and untagged templates, but it keeps many comments as written and copies regex literals and
   tagged templates, so in the sources the server bundles, comments are ASCII (`->`, `...`, `-`) and a regex spells
   other characters as `\u` escapes (`/[\u2018\u2019]/`). UI text in strings stays as written. A runtime dependency is
