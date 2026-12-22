@@ -261,6 +261,7 @@ let cancelling = null;
 for (const [sig, code] of [["SIGTERM", 143], ["SIGINT", 130]]) {
   process.once(sig, async () => {
     stopping = true;
+    console.log(`${sig}: cancelling nothing more${cancelling ? "; waiting for the cancel in flight" : ""}`);
     await cancelling;
     console.log(`${sig}: starting the ${pending.length} cancelled run(s) again before exiting`);
     do await requeue(); while (pending.length);

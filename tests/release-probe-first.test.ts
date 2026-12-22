@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import * as b from "../scripts/scale-budget.mjs";
 import { fileTempDir } from "./support/store-temp-dir";
+import { until } from "./support/until";
 
 // a-release-probe-goes-first (invariant 1176, 2026-12-21): a release's probe sat 40 min behind two others in the shared
 // probe runner slots (follow-up-leaves-runner-headroom), never finished inside the release's wait, and the beta went out
@@ -154,13 +155,9 @@ test("a-release-probe-goes-first: a TERM during a cancel starts that run again a
   child.stdout.on("data", d => { stdout += d; });
   child.stderr.on("data", d => { stdout += d; });
   const exited = new Promise<number | null>(res => child.on("exit", code => res(code)));
-  const deadline = Date.now() + 30_000;
-  while (!(await g.written()).includes("cancel-start 60")) {
-    assert.ok(Date.now() < deadline, "run 60's cancel never started: " + stdout);
-    await new Promise(r => setTimeout(r, 20));
-  }
+  await until(async () => (await g.written()).includes("cancel-start 60"), "run 60's cancel to start", 30_000);
   child.kill("SIGTERM");
-  await new Promise(r => setTimeout(r, 200)); // the handler is waiting on the cancel in flight
+  await until(() => stdout.includes("SIGTERM: cancelling nothing more; waiting for the cancel in flight"), "the handler to wait on the cancel in flight", 30_000);
   await writeFile(join(g.dir, "go"), "");
   const code = await Promise.race([exited, new Promise<"hung">(r => setTimeout(() => r("hung"), 30_000))]);
   if (code === "hung") child.kill("SIGKILL");
