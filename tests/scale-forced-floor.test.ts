@@ -5,11 +5,11 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tempDir } from "./support/store-temp-dir.ts";
+import { until } from "./support/until.ts";
 import * as b from "../scripts/scale-budget.mjs";
 
 /** idle-floor-is-forced-once (invariant 1177): one full collection, asked for from outside after every other reading. */
 const PRELOAD = resolve("scripts/scale-forced-gc.cjs");
-const until = async <T>(read: () => Promise<T | null>): Promise<T | null> => { for (let i = 0; i < 100; i++) { const v = await read().catch(() => null); if (v !== null) return v; await new Promise(r => setTimeout(r, 50)); } return null; };
 
 test("forced floor: the median of FLOOR_SAMPLES samples after the worker's own answer, or null with the reason", () => {
   const askedAt = 50_000; const pid = 41; const at = askedAt + 40;
@@ -33,11 +33,13 @@ test("forced floor: the preload collects in a plugin process on SIGUSR2, says wh
   await writeFile(script, "for (let i = 0; i < 300; i++) new Array(131072).fill(i + 0.5);\nsetInterval(() => {}, 1e3);\n");
   const child = spawn(process.execPath, ["--require", PRELOAD, script], { env: { ...process.env, SCALE_FORCED_GC_FILE: file }, stdio: "ignore" });
   t.after(() => { child.kill("SIGKILL"); });
-  assert.equal(await until(async () => Number(await readFile(`${file}.ready`, "utf8")) || null), child.pid, "ready names the process with the handler");
+  await until(() => existsSync(`${file}.ready`), "the preload's ready file");
+  assert.equal(Number(await readFile(`${file}.ready`, "utf8")), child.pid, "ready names the process with the handler");
   assert.equal(existsSync(file), false, "no collection before it is asked for");
   const askedAt = Date.now(); child.kill("SIGUSR2");
-  const answer = await until(async () => JSON.parse(await readFile(file, "utf8")) as { pid: number; at: number; ok: boolean; error?: string });
-  assert.ok(answer?.ok, JSON.stringify(answer));
+  await until(() => existsSync(file), "the answer after the collection");
+  const answer = JSON.parse(await readFile(file, "utf8")) as { pid: number; at: number; ok: boolean; error?: string };
+  assert.ok(answer.ok, JSON.stringify(answer));
   assert.equal(answer.pid, child.pid);
   assert.ok(answer.at >= askedAt);
   assert.equal(child.exitCode, null, "the process lives on");
