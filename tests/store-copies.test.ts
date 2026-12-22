@@ -85,6 +85,7 @@ const EXEMPT: Record<string, string> = {
   "server/agent-hooks.ts": "the provider's settings.json/hooks.json, written on install and lease renewals only",
   "server/agent-settings.ts": "Settings → Agents (a few hundred bytes), written on the developer's change",
   "server/background-agents.ts": "a list of background agent ids, written when one appears",
+  "server/helper-workspaces.ts": "a small map of workspace id to two flags, replaced whole when a mark changes",
   "server/daemon.ts": "a recovery context file, written once per recovery batch",
   "server/cards.ts": "media a card shows, one content-addressed file written once (never mutated), not a JSON store; cards.json is a JsonFileStore (row above)",
   "server/image-store.ts": "pasted images, one file written once per image (write-once, never mutated), not a JSON store",

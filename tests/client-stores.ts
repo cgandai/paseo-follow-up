@@ -38,7 +38,7 @@ export type Stores = {
   noteBuiltSidebar(model: unknown): void;
   resetKeptSidebar(): void;
   storesFilled(sources: unknown): boolean;
-  createPaseoWorkspaces(client: never, hooks?: { onAdd?: (id: string) => void; onRemove?: (id: string) => void }): { stop(): Promise<void>; all(): { id: string; name: string; pr?: { title: string } | null }[]; adopt(state: unknown, hostId?: string | null): () => void; details(id: string): void; whole(): void; listed(): boolean };
+  createPaseoWorkspaces(client: never, hooks?: { onAdd?: (id: string) => void; onRemove?: (id: string) => void }): { stop(): Promise<void>; all(): { id: string; name: string; pr?: { title: string } | null; background?: boolean }[]; get(id: string): { id: string; name: string; background?: boolean } | undefined; markHelpers(ids: readonly string[]): void; adopt(state: unknown, hostId?: string | null): () => void; details(id: string): void; whole(): void; listed(): boolean };
 };
 
 let bundled: Promise<Stores> | null = null;

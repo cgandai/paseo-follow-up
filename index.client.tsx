@@ -200,6 +200,10 @@ export default function contribute(host: PluginClientContext) {
   };
   const paseoWorkspaces = createPaseoWorkspaces(client, { onAdd: register, onRemove: id => { headers.get(id)?.remove(); headers.delete(id); } });
   const extras = createHomeExtras(client);
+  // background-only-workspaces-never-list: the worker names the helper-only workspaces; the Paseo list draws them as
+  // background workspaces, so they list only with Show background on.
+  paseoWorkspaces.markHelpers(extras.helperOnly());
+  const offHelperOnly = extras.subscribe(() => paseoWorkspaces.markHelpers(extras.helperOnly()));
   // One store of More context asks for every question surface (client/more-context.tsx).
   setContextSource(extras);
   const searchKey = createSearchKey();
@@ -477,6 +481,7 @@ export default function contribute(host: PluginClientContext) {
     offActivity(); visibility.dispose(); removeDisplay(); removeCatchUpRow(); offSettle(); store.stop(); inbox.stop();
     for (const r of removers) void r();
     for (const button of headers.values()) button.remove();
+    offHelperOnly();
     await paseoWorkspaces.stop();
     setContextSource(null);
     await extras.stop();

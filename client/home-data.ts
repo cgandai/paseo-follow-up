@@ -66,6 +66,13 @@ const fromHost = (w: HostWorkspace): Descriptor => ({ id: w.id, projectId: w.pro
  */
 export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAdd?: (id: string) => void; onRemove?: (id: string) => void } = {}) {
   const map = new Map<string, PaseoWorkspaceLite>();
+  /**
+   * background-only-workspaces-never-list: workspaces that only ever held helper agents (the worker's memo, on the
+   * home feed). Every row `all` and `get` hand out for one is a background workspace, so it lists only with Show
+   * background on (arrangeHome), like Paseo's own background workspaces.
+   */
+  let helpers: ReadonlySet<string> = new Set();
+  const dressed = (w: PaseoWorkspaceLite | undefined) => w && helpers.has(w.id) && !w.background ? { ...w, background: true } : w;
   let version = 0;
   let stopped = false;
   let release: (() => Promise<void>) | null = null;
@@ -210,9 +217,14 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     version: () => version,
     watchHost,
-    all: () => [...map.values()].map(w => view(w)!),
+    all: () => [...map.values()].map(w => dressed(view(w))!),
     listed: () => listedAll,
-    get: (id: string) => view(map.get(id)),
+    get: (id: string) => dressed(view(map.get(id))),
+    /** The helper-only workspaces (the home feed's `helperOnly`), drawn as background workspaces; a change redraws every list. */
+    markHelpers(ids: readonly string[]) {
+      if (ids.length === helpers.size && ids.every(id => helpers.has(id))) return;
+      helpers = new Set(ids); emit();
+    },
     adopt,
     /** A row's archive facts, read now if the host's state drew it alone (the row menu, before its Archive confirm). */
     details,

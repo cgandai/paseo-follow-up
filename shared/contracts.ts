@@ -892,6 +892,8 @@ export const homeFeed = subscription("follow.home-feed", lazySchema(() => z.obje
   compass: compassLinesSchema.optional(),
   /** Today's message on the Overseer row (invariant 323): its title, the unread dot (host-scoped) and whether a build runs. */
   day: daySignalSchema.nullable().optional(),
+  /** Workspaces that only ever held helper agents (background-only-workspaces-never-list): background rows, listed only with Show background on. Absent from an older worker. */
+  helperOnly: z.array(z.string().max(200)).max(SCALE.helperWorkspaces).optional(),
   /** The installed version, so a reconnected or reloaded app refetches what it read for the old one (invariant 198). */
   version: z.string().max(64).optional(),
 })));
