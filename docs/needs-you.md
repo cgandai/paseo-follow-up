@@ -322,6 +322,16 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   points at), "Replaced by a newer card" or "No longer needed · the agent moved on". A resolved card drops a status
   prefix the agent wrote into its ask (`pastAsk`: "Still open: Q35, …"). A card shows a stored question's live, full text; `decisionOf` never
   cuts it.
+- **A card stays until its last item is settled** (invariant 1224, `a-card-stays-until-its-last-item-is-settled`,
+  `shared/card-items.ts`). A chat's card is the agent's ask with every other open item of its workspace
+  (`NeedsYouBlock`, `ChatAsk` in `client/brief.tsx`). Each settled item becomes one short line where it stood (`SettledLine`:
+  "Removed · …", "Done · …", "You picked B · …"), leaves the header's count, and comes back there on Undo; the rest stay
+  whole and answerable. Only when nothing on it is open does the card collapse to the ask's one line. While the ask is
+  open the card holds everything in Needs you; as it closes the server records what the card held (`Brief.beside`,
+  `cardItemKeys`, set in `Inbox.step`), so a reload draws the same card and an item that arrives later never re-opens an
+  old one. A newer ask's card takes over what is still open. A question's and a dismissal's line are read back from the
+  store; a row that ends by itself (a merged PR, a written secret) has no record, so its line lasts until the page
+  reloads. A settled line shows a pasted PR URL as its short link (`shortPrLinks`).
 - **A card settles only three ways** (invariant 280, `a-card-never-says-answered-while-its-question-is-open`), whatever
   its kind (question, Action, Review, decision): (1) the developer's Done (or a pick on the card); (2) the card's
   **Reply** with words, which sends them tied to the card (`briefReply`: `Reply to your card "<ask>":` then the words)

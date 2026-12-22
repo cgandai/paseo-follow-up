@@ -45,6 +45,7 @@ import { triggerWaits } from "./task-trigger";
 import { cadence, movingReason, OBSERVATION_FRESH_MS, POLL_IDLE_MS, RUNNING_POLL_MS, TICK_MS } from "./poll";
 import { staleUpdatePhase, type UpdatePhase } from "./updates";
 import { foldedAsk, needsYouBlock, onceViolation } from "./needs-block";
+import { cardHolds, cardItemKeys, settledQuestions } from "./card-items";
 import { compactPrStatus, prLink, prPresentation } from "./presentation";
 import { checksState } from "./pr-status";
 import { agentMerges, whoMerges } from "./pr-workflow";
@@ -1169,6 +1170,20 @@ export const INVARIANTS: Invariant[] = [
       if (after.appends.length || after.brief?.state !== "open" || after.brief.outcome) return `a message turned a done brief into ${after.brief?.state} "${after.brief?.outcome}"`;
       for (const state of ["answered", "superseded", "signed"] as const) if (!quietDone({ ...open, state, outcome: "You replied" } as Brief)) return `a ${state} done brief draws as a closed card`;
       return null;
+    },
+  },
+  {
+    id: "a-card-stays-until-its-last-item-is-settled",
+    why: "2026-12-22, the developer dismissed the first of two items on a chat's Needs you card and the whole card collapsed to \"Removed · <its text>\": the second, still open, was gone. The chat drew the block only while the agent's own ask was open. A card holds its items until each is settled: what its ask recorded as it closed (Brief.beside) covers everything open then, nothing that comes later joins it, and a settled item is a line, never an open item too.",
+    check(w, now) {
+      const card = { at: new Date(0).toISOString(), questionIds: [] };
+      const open = liveNeedItems(w, now);
+      const keys = cardItemKeys(w, w.mainAgentId, card, now);
+      const lost = needsYou(w, now).flatMap(i => i.kind === "group" ? i.members : [i]).slice(0, 25).find(i => !cardHolds(keys, i.key));
+      if (lost) return `${lost.key} is open but not on the card its agent's ask left`;
+      if (cardHolds(keys, "question:Q0")) return "a card holds an item it never had";
+      const lines = settledQuestions(w, w.mainAgentId, { ...card, keys }).map(q => `question:${q.id}`).find(k => open.some(i => i.key === k));
+      return lines ? `${lines} is drawn as settled while it is open` : null;
     },
   },
   {

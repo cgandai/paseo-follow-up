@@ -264,6 +264,7 @@ import { updatesViewSchema, type UpdatesView } from "./shared/updates";
 import { PLUGIN_NAME, releaseNotesViewSchema, type ReleaseNote, type ReleaseNotesView } from "./shared/changelog";
 import { BRIEF_KIND, BRIEF_VERSION, cardHoldsRow, prState, prStates, validateNeedsYou, type NeedsYouRecord } from "./shared/brief";
 import { POINTER_FOLD_MIGRATION, foldedAsk } from "./shared/needs-block";
+import { cardItemKeys } from "./shared/card-items";
 import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
 import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
@@ -752,6 +753,11 @@ export default function contribute(host: PluginServerContext) {
       },
       async asks(agentId, ids) {
         await openAsks.note(agentId, ids, (await trackedMain(agentId))?.questions ?? []);
+      },
+      beside(agentId, brief) {
+        const s = store.peek();
+        const w = s && brief.workspaceId ? holderOf(s, brief.workspaceId) : undefined;
+        return w ? cardItemKeys(w, agentId, brief, Date.now()) : [];
       },
       async settled(agentId, brief) {
         if (brief.state !== "answered" && brief.state !== "superseded") return;
