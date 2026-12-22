@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 /**
  * The one guard on every Claude job (sources-are-read-only): an AI job that reads outside content can only read.
  *
@@ -60,6 +64,22 @@ export function guardFor(grant: ToolGrant, endpoint: { env: Record<string, strin
   const command = `${shellQuote(runtime.command)} -e ${shellQuote(GUARD_SCRIPT)}`;
   const settings = { ...endpoint.settings, hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command, timeout: 10 }] }] } };
   return { args: ["--settings", JSON.stringify(settings)], env: { ...endpoint.env, ...runtime.env, [GRANT_ENV]: JSON.stringify(grant) } };
+}
+
+/**
+ * Runs one `claude -p` job under the guard. The developer's endpoint settings can hold a credential (an `apiKeyHelper`
+ * that prints a key), and other users on the machine can read a command line, so with any of them `--settings` names a
+ * private file, gone with the job. Claude Code refuses to start when that file is missing, so the guard can't be lost.
+ */
+export async function withGuard<T>(grant: ToolGrant, endpoint: { env: Record<string, string>; settings: Record<string, unknown> }, run: (guard: { args: string[]; env: Record<string, string> }) => Promise<T>): Promise<T> {
+  const guard = guardFor(grant, endpoint);
+  if (!Object.keys(endpoint.settings).length) return run(guard);
+  const dir = await mkdtemp(join(tmpdir(), "follow-up-guard-"));
+  try {
+    const file = join(dir, "settings.json");
+    await writeFile(file, guard.args[1]!, { mode: 0o600 });
+    return await run({ args: ["--settings", file], env: guard.env });
+  } finally { await rm(dir, { recursive: true, force: true }).catch(() => undefined); }
 }
 
 /** The refused calls in a `claude -p` reply, as "Tool.action" names only (never their inputs). */

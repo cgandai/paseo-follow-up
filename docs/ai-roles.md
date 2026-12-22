@@ -67,17 +67,23 @@
   every model Paseo lists, and some exist only in that setup, so each CLI gets back the part that says where its
   models live, and nothing else:
   - Claude Code: `settings.json`'s endpoint variables (`ANTHROPIC_*`, Bedrock, Vertex, proxies) and the settings that
-    fetch its credentials (`claudeEndpoint`). The agent reader's turns get them too.
+    fetch its credentials (`claudeEndpoint`), in a private file, never on the command line (`withGuard`). The agent
+    reader's turns get them too.
   - Codex: the `model_provider` its config names, asked from Codex itself (`config/read`) only when `config.toml` has
     one, passed with `-c`; a key or header written there goes by environment variable (`codexEndpoint`). A custom
     provider with an `OPENAI_BASE_URL` gets the provider Paseo gives its sessions. If Codex can't say, the job fails:
     its prompt never goes to the default endpoint instead.
-  - Pi: when `pi --list-models --no-extensions` doesn't list the model, the developer's extensions load for that job
-    (`piPlan`, kept 6 h, dropped when the model fails). `--no-tools` takes their tools away too from Pi 0.68.0; an older
-    Pi is refused with a line saying to update. An extension also sees what is typed (Pi's own inline-bash example runs
-    `!{command}` found there), so the material goes in a private file given as the system prompt, never through Pi's
-    input, and the job runs in its own empty folder. Checked on real Pi 0.67.68, 0.68.0, 0.70.0, 0.73.1, 0.74.0, 0.87.1,
-    0.99.0, 1.0.4 and 1.11.0 with an extension that adds a model, a tool, a command and an input hook.
+  - Pi: a model only an extension adds loads that one extension for the job, and no other (`--no-extensions -e <it>`).
+    `piPlan` asks Pi for its models without extensions and with them, then, for the enabled extensions Pi itself
+    resolves (its packages included, never one the developer turned off), which one adds the model alone. No job text
+    exists yet; the answer is kept 6 h and dropped when a job on it fails. If it can't tell (a Pi installed as a
+    standalone binary, a model that needs two extensions), the job is refused with a line saying so. An id on no list
+    runs without extensions, as Pi allows on a provider it knows.
+    What stays true: that one extension runs its own code and can read the material and change the request. Its tools
+    are off (`--no-tools` covers them from Pi 0.68.0; an older Pi is refused with a line saying to update), and the
+    material goes in a private file given as the system prompt, never through Pi's input, where Pi's own inline-bash
+    example runs `!{command}`; the job runs in its own empty folder. Checked on real Pi 0.68.0, 0.74.0, 0.87.1, 0.99.0,
+    1.0.4 and 1.11.0, beside an extension that adds a provider's web search to every request and must not load.
 - **A model that can't run** ends the job with reason `model` and one line: the provider, the model, the cause and
   Settings → Agents (`modelProblem`). Ask and Compass show that line.
 - **OpenCode:** a job agent (`server/job-agent.ts`) whose session carries `permission: "deny"` (every tool, Paseo's

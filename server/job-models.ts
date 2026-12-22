@@ -1,8 +1,10 @@
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { codexRequest } from "./codex-hooks";
+import { nodeRuntime } from "./job-guard";
 
 /**
  * Any model Settings offers can run a job (an-offered-model-can-run-a-job, docs/ai-roles.md#ai-jobs). A job's CLI runs
@@ -105,31 +107,85 @@ function ask(command: string, args: string[], env: NodeJS.ProcessEnv, signal: Ab
   return new Promise((resolve, reject) => execFile(command, args, { env, signal, timeout: 30_000, maxBuffer: 8_000_000 }, (e, stdout, stderr) => e ? reject(e) : resolve(`${stdout}\n${stderr}`)).stdin?.end());
 }
 
-export type PiPlan = { extensions: false } | { extensions: true; noMcp: boolean };
+/**
+ * The enabled extensions as Pi itself resolves them (its settings, its extensions folder, its packages, minus what the
+ * developer turned off), asked of the package manager in the installed Pi. Run by Node with `-e`; none of them loads.
+ * An installed Pi whose own packages drifted apart can fail to load whole (1.0.4 today) and still run: then its parts.
+ */
+const LIST_EXTENSIONS = `const dist = process.argv[1], part = path => import(dist + path);
+part("index.js").catch(async () => Object.assign({}, ...await Promise.all(["config.js", "core/settings-manager.js", "core/package-manager.js"].map(part)))).then(async pi => {
+  const cwd = process.cwd(), agentDir = pi.getAgentDir();
+  const manager = new pi.DefaultPackageManager({ cwd, agentDir, settingsManager: pi.SettingsManager.create(cwd, agentDir) });
+  const found = await manager.resolve(async () => "skip");
+  process.stdout.write("\\n" + JSON.stringify(found.extensions.filter(e => e.enabled).map(e => e.path)) + "\\n", () => process.exit(0));
+}).catch(() => process.exit(1));`;
+
+/** The installed Pi package behind a command (`pi` on PATH, or a script it is started with), or null (a standalone binary). */
+async function piPackage(command: string, prefix: string[], env: NodeJS.ProcessEnv): Promise<string | null> {
+  for (const word of [command, ...prefix]) {
+    const places = isAbsolute(word) ? [word] : (env.PATH ?? "").split(delimiter).filter(Boolean).map(dir => join(dir, word));
+    for (const place of places) {
+      const file = await realpath(place).catch(() => null);
+      if (!file) continue;
+      for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
+        const name = await readFile(join(dir, "package.json"), "utf8").then(text => String(JSON.parse(text).name), () => "");
+        if (name.endsWith("pi-coding-agent")) return dir;
+      }
+      break; // the first match on PATH is the one that runs
+    }
+  }
+  return null;
+}
+
+type PiCall = { command: string; prefix: string[]; model: string; env: NodeJS.ProcessEnv };
+/** The one enabled extension that adds the model when it loads alone, or null when none does or Pi can't be asked. */
+async function piExtension(o: PiCall & { signal: AbortSignal }): Promise<string | null> {
+  const home = await piPackage(o.command, o.prefix, o.env);
+  if (!home) return null;
+  const node = nodeRuntime();
+  let paths: string[];
+  try { paths = JSON.parse((await ask(node.command, ["-e", LIST_EXTENSIONS, `${pathToFileURL(join(home, "dist")).href}/`], { ...o.env, ...node.env }, o.signal)).split("\n").find(line => line.startsWith("["))!); }
+  catch { if (o.signal.aborted) throw new Error("Stopped."); return null; }
+  const queue = paths.filter(path => path !== "builtin:mcp"); let found: string | null = null;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let path = queue.shift(); path !== undefined && !found; path = queue.shift()) {
+      const text = await ask(o.command, [...o.prefix, "--list-models", "--no-extensions", "-e", path], o.env, o.signal).catch(() => "");
+      if (piListed(text).has(o.model)) found ??= path;
+    }
+  }));
+  if (o.signal.aborted) throw new Error("Stopped.");
+  return found;
+}
+
+/** `extension`: the one extension this model needs, null when Pi runs it by itself. */
+export type PiPlan = { extension: null } | { extension: string; noMcp: boolean };
 const needs = new Map<string, { at: number; plan: PiPlan }>();
 /**
- * Whether this model runs only with the developer's extensions loaded: Pi without them doesn't list it. Asked rather
- * than tried, because Pi takes an unknown id on a known provider as a custom model and calls that provider with it.
+ * Whether this model comes from one of the developer's Pi extensions, and which. Only that one loads for a job: any
+ * loaded extension sees the material and may change the request, a provider's own tools included, so an unrelated one
+ * never does. Pi's lists are read before any job text exists. A model on no list runs without extensions, as before:
+ * Pi takes an unknown id on a provider it knows. One that is listed only with all of them, and by none alone, is refused.
  */
-export async function piPlan(o: { command: string; prefix: string[]; model: string; env: NodeJS.ProcessEnv; signal: AbortSignal; now?: number }): Promise<PiPlan> {
-  if (!o.model.includes("/")) return { extensions: false };
+export async function piPlan(o: PiCall & { signal: AbortSignal; now?: number }): Promise<PiPlan> {
+  if (!o.model.includes("/")) return { extension: null };
   const now = o.now ?? Date.now();
   const key = piKey(o);
   const kept = needs.get(key);
   if (kept && now - kept.at >= 0 && now - kept.at < PI_NEEDS_MS) return kept.plan;
-  const listed = piListed(await ask(o.command, [...o.prefix, "--list-models", "--no-extensions"], o.env, o.signal));
-  let plan: PiPlan = { extensions: false };
-  if (!listed.has(o.model)) {
-    const text = await ask(o.command, [...o.prefix, "--version"], o.env, o.signal);
-    const version = piVersion(text);
+  const lists = async (...args: string[]) => piListed(await ask(o.command, [...o.prefix, "--list-models", ...args], o.env, o.signal)).has(o.model);
+  let plan: PiPlan = { extension: null };
+  if (!await lists("--no-extensions") && await lists()) {
+    const version = piVersion(await ask(o.command, [...o.prefix, "--version"], o.env, o.signal));
     if (!version || !atLeast(version, PI_NO_TOOLS_COVERS_EXTENSIONS)) throw new ModelError(`it comes from a Pi extension, and Follow-up can take an extension's tools away only on Pi ${PI_NO_TOOLS_COVERS_EXTENSIONS.join(".")} or later. Update Pi`);
-    plan = { extensions: true, noMcp: atLeast(version, PI_NO_MCP) };
+    const extension = await piExtension(o);
+    if (!extension) throw new ModelError("it comes from a Pi extension, and Follow-up can't tell which one. A job never loads them all, because each one would see its text");
+    plan = { extension, noMcp: atLeast(version, PI_NO_MCP) };
   }
   needs.set(key, { at: now, plan });
   return plan;
 }
-const piKey = (o: { command: string; prefix: string[]; model: string; env: NodeJS.ProcessEnv }) => JSON.stringify([o.command, o.prefix, o.model, o.env.PI_CODING_AGENT_DIR ?? null]);
-export function forgetPiPlan(o: { command: string; prefix: string[]; model: string; env: NodeJS.ProcessEnv }): void { needs.delete(piKey(o)); }
+const piKey = (o: PiCall) => JSON.stringify([o.command, o.prefix, o.model, o.env.PI_CODING_AGENT_DIR ?? null]);
+export function forgetPiPlan(o: PiCall): void { needs.delete(piKey(o)); }
 
 // ---------- a job that failed on its model ----------
 

@@ -24,18 +24,33 @@ async function fake(dir: string, name: string, body: string): Promise<string> {
   await chmod(bin, 0o755);
   return bin;
 }
-/** A Pi with one built-in model it can use, and one from an extension; it prints its lists on stderr when old. */
-const fakePi = (dir: string, version: string) => fake(dir, "pi", `
+/**
+ * A Pi with one built-in model and the developer's extensions (path: the models it adds). Like the real one it loads them
+ * all, or with --no-extensions only the -e ones, and its package says which are enabled. It prints its lists on stderr
+ * when old, and takes an unknown id on a provider it knows.
+ */
+const EXTENSIONS = { "/ext/memory.ts": [], "/ext/acme.ts": ["acme/acme-chat"], "/pkg/node_modules/acme-models/index.ts": ["acme/pkg-chat"], "/ext/off.ts": ["acme/off-chat"] };
+async function fakePi(dir: string, version: string, o: { standalone?: boolean } = {}): Promise<string> {
+  if (!o.standalone) {
+    await mkdir(join(dir, "dist"));
+    await writeFile(join(dir, "package.json"), JSON.stringify({ name: "@acme/pi-coding-agent" }));
+    await writeFile(join(dir, "dist", "package.json"), JSON.stringify({ type: "module" }));
+    await writeFile(join(dir, "dist", "index.js"), `export const getAgentDir = () => "/agent"; export const SettingsManager = { create: () => ({}) };
+export class DefaultPackageManager { async resolve() { return { extensions: ${JSON.stringify(Object.keys(EXTENSIONS).map(path => ({ path, enabled: path !== "/ext/off.ts" })))} }; } }`);
+  }
+  return fake(dir, "pi", `
 fs.appendFileSync(D + "/runs", JSON.stringify(a) + "\\n");
-const say = ${/^0\.[1-7]/.test(version)} ? process.stderr : process.stdout;
+const say = ${/^0\.[1-7]/.test(version)} ? process.stderr : process.stdout, all = ${JSON.stringify(EXTENSIONS)};
 if (has("--version")) { say.write("${version}\\n"); process.exit(0); }
-const known = ["google  flash-mini", ...(has("--no-extensions") ? [] : ["acme    acme-chat"])];
-if (has("--list-models")) { say.write("provider  model       context  max-out  thinking  images\\n" + known.map(k => k + "  128K     8.2K     no        no").join("\\n") + "\\n"); process.exit(0); }
-if (!known.some(k => k.replace(/ +/, "/") === val("--model"))) { process.stderr.write('Error: Model "' + val("--model") + '" not found. Use --list-models to see available models.\\nWarning: See:\\n  /somewhere/docs.md\\n'); process.exit(1); }
+const loaded = has("--no-extensions") ? a.filter((x, i) => a[i - 1] === "-e") : Object.keys(all).filter(x => x !== "/ext/off.ts");
+const known = ["google/flash-mini", ...loaded.flatMap(x => all[x])];
+if (has("--list-models")) { say.write("provider  model       context  max-out  thinking  images\\n" + known.map(k => k.replace("/", "    ") + "  128K     8.2K     no        no").join("\\n") + "\\n"); process.exit(0); }
+if (!known.includes(val("--model")) && !/^google[/](?!gone)/.test(val("--model"))) { process.stderr.write('Error: Model "' + val("--model") + '" not found. Use --list-models to see available models.\\nWarning: See:\\n  /somewhere/docs.md\\n'); process.exit(1); }
 const sys = val("--system-prompt");
-fs.writeFileSync(D + "/last.json", JSON.stringify({ args: a, stdin: fs.readFileSync(0, "utf8"), cwd: process.cwd(), files: fs.readdirSync("."), sys: fs.existsSync(sys) ? fs.readFileSync(sys, "utf8") : sys }));
+fs.writeFileSync(D + "/last.json", JSON.stringify({ args: a, loaded, stdin: fs.readFileSync(0, "utf8"), cwd: process.cwd(), files: fs.readdirSync("."), sys: fs.existsSync(sys) ? fs.readFileSync(sys, "utf8") : sys }));
 process.stdout.write('{"ok":true}\\n');`);
-const last = async (dir: string) => JSON.parse(await readFile(join(dir, "last.json"), "utf8")) as { args: string[]; stdin: string; cwd: string; sys: string };
+}
+const last = async (dir: string) => JSON.parse(await readFile(join(dir, "last.json"), "utf8")) as { args: string[]; loaded: string[]; stdin: string; cwd: string; sys: string };
 const runs = async (dir: string) => (await readFile(join(dir, "runs"), "utf8")).trim().split("\n").map(l => JSON.parse(l) as string[]);
 
 test("Pi: a model from an extension runs the job, still with no tools, and outside words never pass through Pi's input", async () => {
@@ -47,7 +62,7 @@ test("Pi: a model from an extension runs the job, still with no tools, and outsi
       const r = await jobs.run({ ...job, system: "Reply with JSON.", provider: "pi", model: "acme/acme-chat" });
       assert.equal(r.ok, true, `${version}: ${!r.ok && r.error}`);
       const ran = await last(home);
-      assert.ok(ran.args.includes("--no-tools")); assert.ok(!ran.args.includes("--no-extensions"));
+      assert.ok(ran.args.includes("--no-tools")); assert.deepEqual(ran.loaded, ["/ext/acme.ts"], "only the extension that adds the model loads, never the others");
       for (const flag of ["--no-skills", "--no-prompt-templates", "--no-context-files", "--no-session"]) assert.ok(ran.args.includes(flag), flag);
       assert.equal(ran.args.includes("--no-mcp"), version === "1.11.0", "only a Pi that knows the flag gets it");
       // An extension may act on what is typed (Pi's own inline-bash example runs !{command}): it only sees our fixed line.
@@ -56,9 +71,40 @@ test("Pi: a model from an extension runs the job, still with no tools, and outsi
       assert.ok(!existsSync(ran.cwd), "its private folder, prompt included, is gone");
       // The answer is kept: the next job asks Pi nothing first.
       await jobs.run({ ...job, provider: "pi", model: "acme/acme-chat" });
-      assert.deepEqual((await runs(home)).map(a => a.includes("--list-models") ? "list" : a.includes("--version") ? "version" : "job"), ["list", "version", "job", "job"]);
+const asked = (await runs(home)).filter(a => !a.includes("-p"));
+      assert.equal(asked.filter(a => a.includes("--version")).length, 1); assert.ok((await runs(home)).length - asked.length === 2, "two jobs");
+      assert.equal(asked.filter(a => a.includes("--list-models") && !a.includes("-e")).length, 2, "without extensions, and with them");
+      assert.ok(!asked.some(a => a.includes("/ext/off.ts")), "one the developer turned off is never loaded");
     }
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("Pi: a model from an extension in a Pi package loads that one alone", async () => {
+  const dir = fileTempDir("offered-pi-package-");
+  try {
+    assert.equal((await new AiJobs({ runners: { pi: piRunner(await fakePi(dir, "1.11.0")) } }).run({ ...job, provider: "pi", model: "acme/pkg-chat" })).ok, true);
+    assert.deepEqual((await last(dir)).loaded, ["/pkg/node_modules/acme-models/index.ts"]);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("Pi: when Follow-up can't tell which extension adds the model, the job is refused, never run with all of them", async () => {
+  const dir = fileTempDir("offered-pi-unclear-");
+  try {
+    const r = await new AiJobs({ runners: { pi: piRunner(await fakePi(dir, "1.11.0", { standalone: true })) } }).run({ ...job, provider: "pi", model: "acme/acme-chat" });
+    assert.ok(!r.ok); assert.equal(r.reason, "model"); assert.match(r.error, /can't tell which one\. .*Settings → Agents\.$/);
+    assert.ok(!existsSync(join(dir, "last.json")), "no turn ran");
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("Pi: an id no list has, on a provider Pi knows, runs as before on any version, with no extension", async () => {
+  for (const version of ["0.67.68", "1.11.0"]) {
+    const dir = fileTempDir("offered-pi-custom-");
+    try {
+      const r = await new AiJobs({ runners: { pi: piRunner(await fakePi(dir, version)) } }).run({ ...job, provider: "pi", model: "google/brand-new" });
+      assert.equal(r.ok, true, `${version}: ${!r.ok && r.error}`);
+      const ran = await last(dir); assert.deepEqual(ran.loaded, []); assert.equal(ran.stdin, OUTSIDE);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  }
 });
 
 test("Pi: a model Pi has by itself still runs with extensions off and the prompt on stdin", async () => {
@@ -128,13 +174,15 @@ test("Codex: a job goes to the model provider the config names, its key by envir
 test("Claude Code: a job reaches the endpoint settings.json names, and gets nothing else from it", async () => {
   const dir = fileTempDir("offered-claude-");
   try {
-    const bin = await fake(dir, "claude", `fs.writeFileSync(D + "/last.json", JSON.stringify({ args: a, env: process.env })); console.log(JSON.stringify({ result: '{"ok":true}' }));`);
+    const bin = await fake(dir, "claude", `fs.writeFileSync(D + "/last.json", JSON.stringify({ args: a, env: process.env, settings: val("--settings").startsWith("{") ? null : fs.readFileSync(val("--settings"), "utf8"), mode: val("--settings").startsWith("{") ? null : fs.statSync(val("--settings")).mode & 0o777 })); console.log(JSON.stringify({ result: '{"ok":true}' }));`);
     await writeFile(join(dir, "settings.json"), JSON.stringify({ model: "acme-claude", apiKeyHelper: "/opt/acme/key", hooks: { PreToolUse: [] }, permissions: { allow: ["Bash"] }, env: { ANTHROPIC_BASE_URL: "https://models.acme.example", CLAUDE_CODE_USE_BEDROCK: "1", ACME_DEBUG: "1" } }));
     const r = await new AiJobs({ runner: claudeRunner(bin, undefined, { CLAUDE_CONFIG_DIR: dir }) }).run({ ...job, model: "acme-claude" });
     assert.equal(r.ok, true);
-    const ran = JSON.parse(await readFile(join(dir, "last.json"), "utf8")) as { args: string[]; env: Record<string, string> };
+    const ran = JSON.parse(await readFile(join(dir, "last.json"), "utf8")) as { args: string[]; env: Record<string, string>; settings: string; mode: number };
     assert.equal(ran.env.ANTHROPIC_BASE_URL, "https://models.acme.example"); assert.equal(ran.env.CLAUDE_CODE_USE_BEDROCK, "1"); assert.equal(ran.env.ACME_DEBUG, undefined);
-    const settings = JSON.parse(ran.args[ran.args.indexOf("--settings") + 1]!) as { apiKeyHelper?: string; permissions?: unknown; hooks: { PreToolUse: unknown[] } };
+    const settings = JSON.parse(ran.settings) as { apiKeyHelper?: string; permissions?: unknown; hooks: { PreToolUse: unknown[] } };
+    // A helper can hold the key itself, and other users can read a command line: it goes in a private file, gone after.
+    assert.ok(!ran.args.join(" ").includes("/opt/acme/key")); assert.equal(ran.mode, 0o600); assert.ok(!existsSync(ran.args[ran.args.indexOf("--settings") + 1]!));
     assert.equal(settings.apiKeyHelper, "/opt/acme/key"); assert.equal(settings.permissions, undefined);
     assert.equal(settings.hooks.PreToolUse.length, 1, "the job guard stays");
   } finally { await rm(dir, { recursive: true, force: true }); }

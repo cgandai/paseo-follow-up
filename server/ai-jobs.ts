@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { z } from "zod";
-import { guardFor, refusedCalls, type ToolGrant } from "./job-guard";
+import { refusedCalls, withGuard, type ToolGrant } from "./job-guard";
 import { claudeEndpoint, codexEndpoint, forgetPiPlan, modelProblem, piPlan } from "./job-models";
 import { guardedProvider } from "../shared/agent-settings";
 import { GUARDED_PHRASE, baseProvider, providerKind } from "../shared/provider-support";
@@ -265,14 +265,14 @@ const codexError = (raw: string) => { try { const j = JSON.parse(raw); return St
  * or context files, no saved session (flags from Pi's README). The prompt goes on stdin, which print mode merges into
  * the message; the reply is the printed text. Pi reports no cost.
  *
- * `extensions`: the model comes from one of the developer's Pi extensions, so they load (server/job-models.ts piPlan).
- * `--no-tools` still takes every tool away, theirs included (Pi 0.68+). But an extension also sees what is typed: Pi's
- * own example runs `!{command}` it finds there. So the material never goes through Pi's input: `file` holds the system
- * text and the material, and the message is one fixed line.
+ * `extension`: the one Pi extension the model comes from (server/job-models.ts piPlan); no other loads. `--no-tools`
+ * still takes every tool away, its own included (Pi 0.68+). But an extension also sees what is typed: Pi's own example
+ * runs `!{command}` it finds there. So the material never goes through Pi's input: `file` holds the system text and the
+ * material, and the message is one fixed line. The extension can still read both in the model request.
  */
-export function piArgs(input: Pick<RunInput, "model" | "system"> & { thinking?: string | null; extensions?: { file: string; noMcp: boolean } }): string[] {
-  const ext = input.extensions;
-  return ["-p", "--no-tools", ...(ext ? ext.noMcp ? ["--no-mcp"] : [] : ["--no-extensions"]), "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-session",
+export function piArgs(input: Pick<RunInput, "model" | "system"> & { thinking?: string | null; extension?: { path: string; file: string; noMcp: boolean } }): string[] {
+  const ext = input.extension;
+  return ["-p", "--no-tools", "--no-extensions", ...(ext ? ["-e", ext.path, ...(ext.noMcp ? ["--no-mcp"] : [])] : []), "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-session",
     ...(input.model ? ["--model", input.model] : []), ...(input.thinking ? ["--thinking", input.thinking] : []), "--system-prompt", ext ? ext.file : input.system,
     ext ? "Answer as the system prompt says." : "Answer the material below as the system prompt says."];
 }
@@ -289,15 +289,15 @@ export function piRunner(command = "pi", prefix: string[] = [], env: Record<stri
     const asked = { command, prefix, model: input.model, env: child };
     const plan = await piPlan({ ...asked, signal: input.signal });
     try {
-      if (!plan.extensions) return await spawnJob(command, [...prefix, ...piArgs(input)], input.prompt, parsePiOutput, input, child);
+      if (plan.extension === null) return await spawnJob(command, [...prefix, ...piArgs(input)], input.prompt, parsePiOutput, input, child);
       // Its own empty folder (an extension may act on the folder it runs in), and the prompt's file beside it.
       const dir = await mkdtemp(join(tmpdir(), "follow-up-job-"));
       try {
         const file = join(dir, "prompt.md");
         await writeFile(file, piFileText(input), { mode: 0o600 });
-        return await spawnJob(command, [...prefix, ...piArgs({ ...input, extensions: { file, noMcp: plan.noMcp } })], "", parsePiOutput, input, child, { cwd: dir });
+        return await spawnJob(command, [...prefix, ...piArgs({ ...input, extension: { path: plan.extension, file, noMcp: plan.noMcp } })], "", parsePiOutput, input, child, { cwd: dir });
       } finally { await rm(dir, { recursive: true, force: true }).catch(() => undefined); }
-    } catch (error) { if (modelProblem(error)) forgetPiPlan(asked); throw error; }
+    } catch (error) { if (plan.extension !== null || modelProblem(error)) forgetPiPlan(asked); throw error; }
   };
 }
 
@@ -335,10 +335,8 @@ export function childEnv(env: Record<string, string> = {}, defaults: Record<stri
  * guard (job-guard.ts): a tool call outside `grant` is refused before it runs. The default grant is nothing.
  */
 export function claudeRunner(command = "claude", args: (input: RunInput) => string[] = claudeArgs, env: Record<string, string> = {}, grant: ToolGrant = {}): Runner {
-  return async input => {
-    const guard = guardFor(grant, await claudeEndpoint(childEnv(env)));
-    return spawnJob(command, [...args(input), ...guard.args], input.prompt, parseClaudeEnvelope, input, childEnv({ ...env, ...guard.env }));
-  };
+  return async input => withGuard(grant, await claudeEndpoint(childEnv(env)), guard =>
+    spawnJob(command, [...args(input), ...guard.args], input.prompt, parseClaudeEnvelope, input, childEnv({ ...env, ...guard.env })));
 }
 
 /** Spawns `codex exec` the same way, from an empty private temp directory that is removed afterwards. */
