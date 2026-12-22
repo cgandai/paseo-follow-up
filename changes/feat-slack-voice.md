@@ -1,1 +1,0 @@
-- Voice clips sent to the Slack line are transcribed with your dictation engine and reach the Assistant like typed messages. Clips from Slack's phone apps (AAC) need ffmpeg on the host; Settings shows whether it's there.

@@ -1,1 +1,0 @@
-- With more than one host, archiving a workspace from Paseo takes it off Follow-up's lists at once, and an archived workspace no longer flashes back before its agents leave the list.

@@ -1,1 +1,0 @@
-- On a phone with the keyboard up, the / list on a workspace's reply box opens above the box again, instead of under the keyboard.

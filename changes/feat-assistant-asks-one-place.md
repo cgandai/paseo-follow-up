@@ -1,1 +1,0 @@
-- The Assistant's asks are real questions: the top of its panel lists them, its row counts them, and an answer in the panel, the chat, Telegram or Slack settles them everywhere.

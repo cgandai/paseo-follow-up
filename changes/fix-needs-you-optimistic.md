@@ -1,1 +1,0 @@
-- Done on an agent's card, the x and Not needed on a task now take the ask out of Needs you the moment you click, and bring it back if something fails.

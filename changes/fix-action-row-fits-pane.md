@@ -1,1 +1,0 @@
-- In a narrow Home pane, the Assistant's action items and sources row now fit: Open a workspace shortens to Open, and a source that needs you, such as a sign-in, always shows in full.

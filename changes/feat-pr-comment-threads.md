@@ -1,2 +1,0 @@
-- On GitHub, each comment on a PR's description or image is now its own thread the author can resolve, shown back in place in the description.
-- Pressing a comment's quote takes you to that text or image in the description and marks it.

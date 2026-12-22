@@ -1,1 +1,0 @@
-- Settings switches and choices change the moment you click them, even on a slow connection, and stay usable while they save. "Change N followed" saves in one go.

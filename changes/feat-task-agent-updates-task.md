@@ -1,1 +1,0 @@
-- An agent working on a task, and any agent it started, can now update that task's status and evidence on its own, without going through the main agent.

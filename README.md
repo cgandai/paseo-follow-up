@@ -50,7 +50,7 @@ Use Follow-up's view makes it the whole sidebar in one click.
 
 Running Paseo on more than one machine? Follow-up acts as one across them. Home, Catch up, the sidebar and every count
 are one list across your hosts, and each row acts on its own host. There's one Assistant, on one host (its header says
-which); that host alone writes today's message and runs Compass, AI priority and PR statistics, and the Assistant still
+which); that host alone writes today's message, reads your sources and runs AI priority and PR statistics, while the Assistant still
 sees and reaches the work on every host. Your settings are the same everywhere: change one on any host and the others
 follow, with one card to pick from if two hosts were set up differently before. Settings → General starts with a Hosts
 card: each host's Follow-up version and what its update is doing, with Update per host and Update all to bring every
@@ -89,14 +89,15 @@ and send it all as one review: on GitHub each comment is its own thread the auth
 the description, and a press on any quote takes you to its text. Add your own sections from search words, and drive it all from the keyboard.
 
 Hover a PR link anywhere in Follow-up to preview it beside what you're reading: status, checks, reviews and
-description. Group the page by stack to see each stack as one card with its progress, what holds it and one Merge.
+description. Turn on Group by stack and each stack's PRs sit together, connected, inside your sections;
+Copy stack copies them as a list of links for Slack or Linear.
 Merge uses your repository's merge queue on GitHub and Graphite, and each PR shows its place in it. Rerun failed checks
 from any PR's row, its Needs you card or a whole selection; a cancelled check never reads as failed. ⌘⇧C copies the
 open PR's link: its Graphite page where the repository ships through Graphite, with Copy GitHub link in its menu.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-prs-dark.png">
-  <img alt="The Pull requests page: PRs in sections by what each needs from you, Approve and Merge on the rows, and one PR's description and conversation open beside the list" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-prs-light.png">
+  <img alt="The Pull requests page: PRs in sections by what each needs from you, Approve and Merge on the rows, and one PR's description open beside the list" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-prs-light.png">
 </picture>
 
 ### One inbox of what needs you, ranked by AI
@@ -108,7 +109,7 @@ it. Agents ask for decisions as cards with lettered options and a recommendation
 opening the chat or loading its context.
 
 Answer a question right from its row, with a few seconds to Undo. When an agent needs a secret, like an API key,
-paste it into its row: it's saved to a file on the agent's machine, and the agent only gets the path. A command an
+paste it into its row or its card in the agent's chat: it's saved to a file on the agent's machine, and the agent only gets the path. A command an
 agent asks you to run has Copy and Open in terminal, which types it into a terminal tab for you to check and run.
 
 Finished work leaves on its own terms: once every PR merged or closed, no agent is at work, nothing is armed or
@@ -128,18 +129,20 @@ answerable right there.
 
 One agent with every workspace's context. Ask it anything from Home's search box, like "what's blocked on review?",
 and it answers or passes your words to the agent doing the work. A bigger job it moves to a new workspace of its own,
-tells you where it went, and tells you again when that work finishes or needs you. It can re-rank the inbox too. Each morning it has a
+tells you where it went, and tells you again when that work finishes or needs you. What it needs from you sits at the
+top of its panel, and an answer there, in its chat or from your phone settles it everywhere. It can re-rank the inbox too. Each morning it has a
 message for your day: what changed since yesterday and your main tasks, each a click from its workspace. It also connects your tools
 for you: Set up has it find what your agents can already reach (Slack, Linear, your calendar), test each with one read,
 and add what's missing after you OK the exact change. Today's message shows the sources it read as logos, red or amber
 when one failed or needs a sign-in, and every item in it shows what it's based on, one click away.
 
 You can also talk to it from your phone over Telegram, with text or voice notes, once you connect a bot and pair
-your account. Telegram bot chats are cloud chats, not end-to-end encrypted: Telegram keeps them on its servers, and
+your account. A question you ask there gets its answer there, a decision comes with a button per option, and agents can
+send you pictures. Telegram bot chats are cloud chats, not end-to-end encrypted: Telegram keeps them on its servers, and
 the Assistant's words go there as written, from every workspace. Only the bot token is always cut out; anything else
 an agent writes, a secret included, goes as written unless a redaction rule rewrites it. Rules are off by default.
 
-Or in a Slack DM, with your own Slack app (off by default; turn it on in Settings → Agents → Slack). Settings shows
+Or, in beta, in a Slack DM with your own Slack app (off by default; turn it on in Settings → Agents → Slack). Settings shows
 the app's manifest. The app connects over Socket Mode, so the host needs no public address, and it answers one member,
 you, in one workspace. Answers come in the thread, decisions come with a button per option, and voice clips are
 transcribed with your dictation engine. AAC clips (Slack's phone apps) need ffmpeg on the host. The tokens go in as

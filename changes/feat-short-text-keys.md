@@ -1,1 +1,0 @@
-- The Follow-up page downloads about 12 KB less, so it opens a little faster.

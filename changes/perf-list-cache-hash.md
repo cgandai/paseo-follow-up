@@ -1,1 +1,0 @@
-- Follow-up keeps about 1 MB less in memory when you have many workspaces.

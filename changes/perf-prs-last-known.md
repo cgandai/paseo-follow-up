@@ -1,1 +1,0 @@
-- The Pull requests page opens on the list from your last visit at once, and updates it in place.

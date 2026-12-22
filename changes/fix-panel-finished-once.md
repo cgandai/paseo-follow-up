@@ -1,1 +1,0 @@
-- The Assistant's panel says "Finished" once for a workspace that finished today, then what its agent said.

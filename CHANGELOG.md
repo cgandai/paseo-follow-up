@@ -2,6 +2,194 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
+## 2.10.0 (2026-12-22)
+
+The Assistant asks you in one place and gives big jobs their own workspace, finished work leaves Home, and most clicks answer at once.
+
+### The Assistant
+
+- Everything the Assistant needs from you is at the top of its panel, and its row shows the count. Answer there, in its chat or from your phone, and it's settled everywhere.
+- A big job you give it runs in its own workspace, with its own tasks and cards. It tells you where the work went, and again with a link when it finishes or needs you.
+- It answers status questions like "are we ready for the release?" itself, and asks an agent only when it needs that agent's judgement.
+
+![The Assistant's chat beside its panel: Asks you lists two open asks on top, a decision with lettered options and a sign-in to approve, and its sidebar row shows the count](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/398b15a47e4c140fa74e6a5acb463ff77e38397c/docs/screenshots/follow-up-notes-2100-assistant.png#900x563)
+
+### From Telegram and Slack
+
+- A question you ask on Telegram gets its answer on Telegram, even when another agent has to answer it. If that takes over 10 minutes, you get a short status first.
+- A decision an agent needs while it works on your question comes to the same chat, with a button for each option.
+- Agents can send you pictures on Telegram, one or an album of up to 10.
+- Beta: talk to the Assistant in a Slack DM, through your own Slack app. It answers only you, in the thread. It's off until you turn it on in Settings → Agents → Slack.
+
+### Finished work leaves
+
+- Once every PR is merged or closed, no agent is working, nothing waits on you and git has nothing unsaved, a workspace reads Finished and moves to Ready to archive.
+- Archive N clears them all after one confirm. It wakes no agent and skips anything with unsaved work.
+- Every other idle workspace says in one line what keeps it, like an open PR or 3 changed files.
+- Tasks nobody touched for two weeks ask once, in one "still needed?" row: Keep or Drop each. Nothing is dropped without your answer.
+
+![Home's Ready to archive list with three finished workspaces and one confirm that says what archiving them does](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/398b15a47e4c140fa74e6a5acb463ff77e38397c/docs/screenshots/follow-up-notes-2100-archive.png#900x563)
+
+### Pull requests
+
+- Group by stack now keeps your sections: a stack's PRs sit together, connected, inside each one. Every section shows what it's sorted by.
+- On GitHub, each comment you leave on a description or an image is its own thread the author can resolve. Click a comment's quote to jump to what it's about.
+- Copy an open PR's link with one button or ⌘⇧C (Ctrl+Shift+C). In a repository that ships through Graphite, it's the Graphite link.
+- Copy stack gives you a list with links and line counts, ready to paste in Slack or Linear.
+
+![The Pull requests page grouped by stack: a stack's pull requests connected inside Ready to merge, with a line saying one more is in Returned to you](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/398b15a47e4c140fa74e6a5acb463ff77e38397c/docs/screenshots/follow-up-notes-2100-stacks.png#900x563)
+
+![A comment on a pull request's description, shown under the words it quotes, with Reply and Resolve](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/398b15a47e4c140fa74e6a5acb463ff77e38397c/docs/screenshots/follow-up-notes-2100-threads.png#900x563)
+
+### Needs you
+
+- One request is one item: when an agent and another plugin ask for the same thing, you see one card with the plugin's button on it.
+- A decision card shows the pictures and links its agent attached, and no longer repeats its title as the question.
+- When an agent needs a secret, you can paste it right on the card in its chat.
+
+### Clicks answer at once
+
+- Most settings, Mark important, Later, Done, Stop following and Archive show their result as you click, even on a slow connection. If a change fails, it goes back.
+- Opening a workspace responds right away, and the Pull requests page opens on the list from your last visit.
+
+### Smaller changes and fixes
+
+- Pull requests: the page remembers where you drag its divider, a PR reviewed only by bots counts as having no reviewers, and GitLab's archived projects no longer show.
+- Workspaces without a project are followed like any other, under No project.
+- Text: everything an agent writes, and a PR's description and comments, follow Paseo's Content size. Long titles end at a whole word.
+- Agents: one waiting for checks no longer hears "all checks passed" while a required check is missing, and the agent on a task can update it itself.
+- Sources: signing in waits for you instead of expiring, and Slack's own MCP server works as a source.
+
+<details><summary>All 93 changes since 2.9.2</summary>
+
+### Home and Needs you
+
+- Big jobs you give the Assistant now run in their own workspace, with a sidebar, tasks and cards. It tells you where the work went, and again with a link when it finishes or needs you, wherever you asked.
+- Finished work leaves Needs you on its own: once every PR merged or closed, no agent is working, nothing is waiting on you and git holds nothing unsaved, the workspace reads Finished and moves to Ready to archive.
+- Workspaces that only ever held another plugin's helper agents now count as background workspaces: hidden from Home, the sidebar, counts and search unless Show background is on.
+- Tasks nobody touched for two weeks ask you once, in one "Still needed?" row in Needs you. Keep or Drop each; none is dropped without your answer. Change when it asks, or turn it off with Never, in Settings → Agents.
+- Waiting tasks now say when nothing named will wake them, a task's set time goes to the agent that owns it, and a question you answer "later" comes back tomorrow or at the time you name. Settings has a switch.
+- In a narrow Home pane, the Assistant's action items and sources row now fit: Open a workspace shortens to Open, and a source that needs you, such as a sign-in, always shows in full.
+- Archiving a workspace takes it off Home and the sidebar at once, whether you archive from Follow-up or from Paseo. It comes back if the archive fails or you undo it.
+- An answer option written with code, like `30_000` ms, now reads as code on Home's answer chips and in the card that shows a cut option whole, instead of showing its backticks.
+- Done on an agent's card, the x and Not needed on a task now take the ask out of Needs you the moment you click, and bring it back if something fails.
+- Answer chips on Home show an option's code and bold as they look in the question, not as raw backticks and asterisks.
+- Opening settings from a page's gear or a settings search now stays on the setting while the rest of the page loads, instead of drifting off screen.
+- Stop following now clears the workspace from Needs you: Follow-up's own PR flags on its agent (a merge conflict, red checks) leave with the following instead of staying for good.
+- A Needs-you card for a blocked task shows the task's whole title, not one cut off mid-word.
+- On the Pull requests page, actions on selected PRs start at once instead of waiting for a fresh GitHub search, and a row's final word ("Auto-merge on", "Reviewers asked") shows as soon as the write is done.
+- Undo's take-backs (back to draft, auto-merge off, a review request taken back) now say what they're doing on the row while they run.
+- Clicks that change a workspace (Mark important, Stop following, a switch) show up at once even while Follow-up is checking your PRs, instead of a few seconds later.
+- Opening a workspace on Home, or tapping one on a phone, responds at once: the row and the pane's title show in the click's own frame, and the rest of the pane follows right after.
+- Mark important, Later, Bring back, Make main agent, Resume, Pin, Unpin, rename and the Auto-send switch show their result the moment you click, even on a slow connection. If the change is refused, it goes back and a note says why.
+- On Telegram, /send right after a voice note now sends as soon as the note is transcribed, instead of 30 seconds later.
+
+### Questions and answers
+
+- A question's background, its options and every other line an agent writes in Follow-up now follow Paseo's Content size, not only its formatted messages.
+- The Assistant's asks are real questions: the top of its panel lists them, its row counts them, and an answer in the panel, the chat, Telegram or Slack settles them everywhere.
+- Questions about pull requests that have since merged or closed stop asking.
+- Tasks whose PRs all landed (merged, or released where you name a release) close by themselves after a settle time, unless an agent on them is still at work; a new PR or question reopens them. Starts in a dry run.
+- Talk to the Assistant from a Slack DM: messages sent close together arrive as one, answers come back in the thread, and a reply in an agent's thread goes to that agent.
+- Decisions asked while it handles a question from Slack come with a button per option, and the answer to a relayed question comes back to the thread it was asked in.
+- The Assistant on Slack, a second line next to Telegram (off by default): your own Slack app over Socket Mode, so the machine needs no public address, answering only you in one workspace.
+- Slack's own MCP server now works as your chat source: the brief reads your DMs and mentions through it, and Sources and Compass read conversations through it.
+- Settings → Agents → Slack: turn the Slack line on, copy the app manifest, connect through the Assistant (the tokens go in as secrets, never typed into Settings), set the one member it answers, and copy the link that opens the DM.
+- A decision an agent asks while handling your Telegram question arrives on Telegram with a button per option; tap one or reply with its letter.
+- Answered or closed in Paseo, the Telegram message says so. Optional: send every open question to Telegram while you're on it (off by default).
+- Agents can send you pictures on Telegram: one image, or an album of up to 10, with captions. A card's pictures can go too, and a decision about a card with pictures brings them along on Telegram, right above the question.
+- Replies with another plugin's card (a chart, a form) now show the card in the Chat section, as in the agent's chat.
+- An agent's answer to something you asked the Assistant comes back to where you asked it: the message the agent gets says how to answer, and the answer lands on Telegram or in Your questions.
+- The Assistant answers status questions such as "are we ready for the release?" itself from what Follow-up already knows, and asks an agent only when its judgement is needed.
+- A brief's links, a question's links and a removed linked item show their code and bold the same way.
+- An agent asking again on the same blocked task updates its open card instead of adding a second one.
+- Following several workspaces at once in Settings answers at once, and an Auto-send choice you make right after turning Follow on is kept.
+- On a card with several questions, a question you answer on its own now leaves the card at once, and the count reads what is left.
+- A question you ask on Telegram gets its answer on Telegram, however the agent answers it, and you can reply to that message to continue with the agent.
+- If an agent hasn't answered after 10 minutes, Telegram gets one short status, and the answer still follows.
+
+### Repairs and PRs
+
+- Copy stack now copies a pasteable list: one linked line per PR with its line counts, which pastes as links in Slack and Linear.
+- Forgejo pull requests show their real status, reviews and Forgejo Actions checks when the paseo-forgejo plugin is installed, instead of "checks unknown".
+- On GitHub, each comment on a PR's description or image is now its own thread the author can resolve, shown back in place in the description.
+- On the Pull requests page, ⌘⇧C (Ctrl+Shift+C) copies the open PR's link.
+- In a repository that ships through Graphite, Copy Graphite link copies the PR's Graphite page, and Copy GitHub link sits in the PR's menu.
+- A pull request's description, reviews and comments now read at regular text size, and follow Paseo's Content size setting.
+- Workspaces without a project are now followed like any other: agents can enroll and register PRs in them, and lists show them under No project.
+- The Pull requests page remembers where you drag the divider between the list and the open PR, after a reload, an update and on your other devices.
+- A pull request reviewed only by bots or by its own author now counts as having no reviewers, so Add reviewers works on it and it shows under No reviewers yet.
+- Following a workspace again brings back its merge conflict, failed checks or review threads when they still hold, instead of staying quiet until the PR changes.
+
+### Summary and Linked items
+
+- Voice clips sent to the Slack line are transcribed with your dictation engine and reach the Assistant like typed messages. Clips from Slack's phone apps (AAC) need ffmpeg on the host; Settings shows whether it's there.
+
+### Providers and helper agents
+
+- The main agent hears tasks nothing moves in one list, at most hourly and each once; tasks still being worked on stay quiet. Off: Settings → Agents → One list of tasks nothing moves.
+- When nothing moves a task for a while, the agent above it can hear it once, then the next one up. It starts as a dry run that only logs. Off: Settings → Agents → Wake a task's owner when nothing moves it.
+
+### Agents and tools
+
+- The main agent now hears how many tasks its coordinators finished since its last turn, each once, with no extra turn and no backlog at install. Off with One list of tasks nothing moves.
+- An agent working on a task, and any agent it started, can now update that task's status and evidence on its own, without going through the main agent.
+- Follow-up now logs requests to the main agent that end their turn with no task, to judge a reminder before agents ever hear it. Settings has a switch.
+
+### Setup, Settings and updates
+
+- Settings switches and choices change the moment you click them, even on a slow connection, and stay usable while they save. "Change N followed" saves in one go.
+- The Pull requests page opens on the list from your last visit at once, and updates it in place.
+
+### Performance
+
+- The Follow-up page downloads about 12 KB less, so it opens a little faster.
+- Follow-up starts with less memory: its worker cleans up once after loading, so its start-up peak is about 60 MB lower.
+- Follow-up keeps about 1 MB less in memory when you have many workspaces.
+
+### Phone
+
+- On a phone, pressing a comment's quote scrolls the Pull requests pane to its place in the description and outlines the comment.
+- On a phone with the keyboard up, the / list on a workspace's reply box opens above the box again, instead of under the keyboard.
+
+### More
+
+- A pull request's page now copies its link in one press, beside the button that opens it in your browser.
+- Ready to archive has Archive N: one confirm archives them all through Paseo, without waking any agent, and skips any with unsaved work.
+- Every other idle workspace says in one line what keeps it, like an open pull request or "3 changed files".
+- Pressing a comment's quote takes you to that text or image in the description and marks it.
+- Pull requests: Group by stack now keeps your sections. Inside each one, a stack's pull requests sit together, connected, where its most urgent one sorts; the stack cards are gone.
+- Every section shows what it is sorted by, and a stack split over two sections says where its other pull requests are.
+- Follow-up now tracks pull requests in local workspaces started by an agent on another Paseo host.
+- The Assistant's panel says "Finished" once for a workspace that finished today, then what its agent said.
+- The workspace view's list width now follows you to your other devices too.
+- Signing in to a source from Follow-up now waits for you to paste the address back instead of expiring first.
+- Testing a source you signed in to from Claude Code works without signing in again, and a failed read says why.
+- Icons and short buttons show their name when you rest the pointer on them, in the desktop app too.
+- Telegram redaction rules now match the text you read, so an id written with HTML entities or split by bold or italic markup is still redacted.
+- Titles, names and labels that are too long now end at a whole word with "…" everywhere, so a shortened one never reads as complete.
+- Stop following takes the workspace's row and Follow-up's flags on its agents off the list right away.
+
+### Fixes
+
+- Cmd+Shift+C (Ctrl+Shift+C) on the Pull requests page now shows a short toast saying which link it copied.
+- The Pull requests page no longer lists open GitLab merge requests from archived projects, which you could never act on or clear.
+- With more than one host, archiving a workspace from Paseo takes it off Follow-up's lists at once, and an archived workspace no longer flashes back before its agents leave the list.
+- A picture or link an agent attaches to a decision now shows on its card, on your phone too, instead of only the options.
+- When an agent asks you for a secret, the Needs-you card in its chat now shows the secret's field and Write, the same as the sidebar, so you can give it right there.
+- A Needs-you card about something other than a PR, such as renewing a login, no longer shows "Rerun failed checks".
+- An agent waiting for checks no longer hears "all checks passed" while a required check was cancelled or never reported. It hears how many passed and which required check is missing.
+- Taking PRs out of a workspace no longer refuses because of a task that's already done or not needed, and no longer reports an error after it worked. The exclusion keeps the stack name you gave.
+- At a larger Interface size, a narrow Home row no longer draws "+N" over its time, and a red chip is never cut to a sliver.
+- One request is one item in Needs you. When another plugin asks for the same thing an agent's blocked task asks (a sign-in, say), the task's card shows the plugin's button and the plugin's row no longer sits beside it.
+- A question card no longer repeats its title as its body: a short decision reads once, then its context and options.
+- An answered card with one question no longer shows it again under the title when an agent gave it a title that says the same in other capitals or without the question mark.
+- An agent can no longer register a PR in a repository that doesn't exist, such as a mistyped org; it's told the slug to check.
+- An agent can now take out one wrongly registered PR, with a reason, without editing files.
+- A source that only Codex lists no longer blocks connecting a Claude source with the same name.
+
+</details>
+
 ## 2.9.2 (2026-12-21)
 
 Two fixes for 2.9.1.
