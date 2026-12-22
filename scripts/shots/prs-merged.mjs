@@ -26,9 +26,10 @@ async function prsMergedShots({ shoot }) {
     await shoot(shot, vp, theme, async page => {
       await page.setViewportSize(vp); await openHome(page);
       await page.goto(`${kit.ORIGIN.replace(/\/$/, "")}/h/${kit.SERVER_ID}/plugin/follow-up/surface/prs?param.n=${Date.now()}`);
-      const row = page.locator(`[data-pr-key="example/app#${n}"]`).first(); await row.waitFor({ timeout: 60_000 });
-      await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(900); // a row just placed refuses a press (MOVED_MS)
-      await row.getByRole("button", { name: /^Merge/ }).first().click();
+      // The list may still redraw its rows, so each step finds the row again. A row just placed refuses a press (MOVED_MS).
+      const merge = page.locator(`[data-pr-key="example/app#${n}"]`).getByRole("button", { name: /^Merge/ }).filter({ visible: true }).first();
+      await merge.waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+      await merge.click();
       const said = await visible(page.getByText(new RegExp(`^Merged #${n}\\.`))).waitFor({ timeout: 45_000 }).then(() => true, () => false);
       const button = await page.locator(`[data-pr-key="example/app#${n}"]`).getByRole("button", { name: /^Merge/ }).filter({ visible: true }).count();
       results.push({ shot, said, button, ok: said && button === 0 });
