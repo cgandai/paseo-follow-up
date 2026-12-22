@@ -7,6 +7,7 @@ import { communicationKey, communicationSchema, replyRecorded, type Communicatio
 import { storedTrigger, type TaskTrigger, type TaskTriggerInput } from "../shared/task-trigger";
 import { currentQuestion } from "../shared/questions";
 import { RECHECK_DAYS } from "../shared/task-due";
+import { linksFor } from "../shared/points-at";
 import { resolveTask, sameTask, similarLines, similarOpen, tasksListed } from "../shared/task-dup";
 import { dropEvidence } from "../shared/still-needed";
 
@@ -37,6 +38,10 @@ type Update = {
   new?: boolean;
   /** The files it edits, paths or globs (coordination's lanes and hot files). [] clears them; left out keeps them. */
   touches?: string[];
+  /** What a blocked ask is about, on its card (an-ask-carries-what-it-points-at). [] clears them; left out keeps them while the ask stays. */
+  links?: Obligation["links"];
+  /** False with agent cards off: the refusal then never says to show one. */
+  canShow?: boolean;
   /** An upstream issue or PR link it waits for (working-means-something-is-moving); null clears, left out keeps. */
   waitsFor?: string | null;
   /** every-developer-turn-has-a-disposition: the developer turn this write records (one ask, one task). */
@@ -118,6 +123,10 @@ function applyUpdate(w: Workspace, input: Update): Obligation {
   if (givenCommand && (!ask || pointed)) throw new Error("command goes with a blocked task's own ask (status=blocked, ask, need=action), not with question.");
   if (givenCommand && input.need === "decision") throw new Error("command goes with need=action: something the developer runs and reports back.");
   const command = !ask || pointed ? undefined : givenCommand !== undefined ? givenCommand || undefined : input.need === "decision" || (input.ask && input.ask.trim() !== existing?.ask) ? undefined : existing?.status === "blocked" ? existing.command : undefined;
+  if (input.links?.length && (!ask || pointed)) throw new Error("links go with a blocked task's own ask (status=blocked, ask); a question asked with ask_question has its own.");
+  // Only an agent's new ask is read for a pointer: a status write on the same ask is never refused.
+  const sameAsk = !!ask && existing?.status === "blocked" && existing.ask === ask;
+  const links = !ask || pointed ? [] : input.links ?? (sameAsk || !input.caller ? existing?.links ?? [] : linksFor({ question: ask }, undefined, { cards: w.shownCards ?? [], agentId: input.caller, kept: existing?.links, canShow: input.canShow }));
   const needWithCommand = command ? "action" as const : need;
   if (finishedTask({ status }) && !(existing?.status === status ? evidence.trim() : input.evidence?.trim())) throw new Error("Completed or waived work requires result evidence.");
   if (afterPrs.some(key => !w.prs.some(p => p.key === key))) throw new Error("Register dependency PRs before referencing them.");
@@ -166,6 +175,7 @@ function applyUpdate(w: Workspace, input: Update): Obligation {
     if (ask) existing.ask = ask; else delete existing.ask;
     if (needWithCommand) existing.need = needWithCommand; else delete existing.need;
     if (command) existing.command = command; else delete existing.command;
+    if (links.length) existing.links = links; else delete existing.links;
     if (recheckAt) existing.recheckAt = recheckAt; else delete existing.recheckAt;
     if (finishedAt) existing.finishedAt = finishedAt; else delete existing.finishedAt;
     if (blockedAt) existing.blockedAt = blockedAt; else delete existing.blockedAt;
@@ -178,7 +188,7 @@ function applyUpdate(w: Workspace, input: Update): Obligation {
     else if (input.waitsFor && input.waitsFor !== existing.waitsFor?.url) existing.waitsFor = { url: input.waitsFor, at: new Date().toISOString() };
     return existing;
   }
-  const added = { ...record, ...(recheckAt ? { recheckAt } : {}), ...(finishedAt ? { finishedAt } : {}), ...(blockedAt ? { blockedAt } : {}), ...(ask ? { ask } : {}), ...(needWithCommand ? { need: needWithCommand } : {}), ...(command ? { command } : {}), ...(pointed && ask ? { coveredBy: pointed.id } : {}), ...(input.caller ? { createdBy: input.caller } : {}), ...(input.note ? { note: input.note } : {}), ...(input.touches?.length ? { touches: [...new Set(input.touches)] } : {}), ...(input.waitsFor ? { waitsFor: { url: input.waitsFor, at: new Date().toISOString() } } : {}), id: randomUUID(), revision: 0 };
+  const added = { ...record, ...(recheckAt ? { recheckAt } : {}), ...(finishedAt ? { finishedAt } : {}), ...(blockedAt ? { blockedAt } : {}), ...(ask ? { ask } : {}), ...(needWithCommand ? { need: needWithCommand } : {}), ...(command ? { command } : {}), ...(links.length ? { links } : {}), ...(pointed && ask ? { coveredBy: pointed.id } : {}), ...(input.caller ? { createdBy: input.caller } : {}), ...(input.note ? { note: input.note } : {}), ...(input.touches?.length ? { touches: [...new Set(input.touches)] } : {}), ...(input.waitsFor ? { waitsFor: { url: input.waitsFor, at: new Date().toISOString() } } : {}), id: randomUUID(), revision: 0 };
   w.obligations.push(added); return added;
 }
 
