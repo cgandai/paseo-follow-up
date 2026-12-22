@@ -483,7 +483,10 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     `hotFileLine` to the reply: "AGENTS.md is in 4 open PRs and 2 tasks: give its edits to one owner, or land them in
     one PR after the rest." Computed on demand (the write, the status read, the panel), nothing kept between calls.
   - **The main agent's load** (invariant 886, `the-main-agents-load-is-counted`, `server/turn-load.ts`). The inbox's
-    `turnStarted` already classifies what started each root turn; `TurnLoad` keeps the last hour of those starts per
+    `turnStarted` already classifies what started each root turn, and the messages that joined a running turn (Paseo adds
+    another agent's message to it, so it starts none) are classified the same way when that turn's own read passes them
+    (`takeJoined` in `server/turn-timeline.ts`, `countJoined`), so they count at the turn's end with the time they
+    arrived. `TurnLoad` keeps the last hour of both per
     agent in memory (at most 200, nothing on the tick, an agent with an empty hour is dropped) by source (`loadSource`):
     **developer** (their message or a decision they clicked), **agents** (another agent's message or a child's report),
     **Follow-up** (a batch, recovery, hook continuation, Assistant forward or scheduled start) and **other** (Paseo
@@ -491,8 +494,8 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     `workspace_status` `load` = `lastHour` (the counts; null while the Needs-you inbox is off, since that is what
     classifies), `handoffsWaiting` (open tasks handed to another agent) and `agentMessagesPerHour` (the threshold,
     agents.json `agent_messages_per_hour`, default 12, set with `set_agent_setting`). Advice, gated by
-    `coordination:load`: when the main agent's agent-started turns reach the threshold, its next `sync_workspace` reply
-    carries `coordination` (`loadLine`): "14 of your 20 turns this hour started from agent reports: give each area a
+    `coordination:load`: when the main agent's messages from agents reach the threshold, its next `sync_workspace` reply
+    carries `coordination` (`loadLine`): "14 of the 20 messages you got this hour came from other agents: give each area a
     coordinator so its reports stop there. The developer's own instructions win.", at most once an hour. The
     developer's phrase: above the threshold only, the main agent's line in the workspace view adds "20 messages in the
     last hour · 14 from agents" (the inbox row carries the turn times, `load`, and the client counts them on its own
@@ -725,8 +728,10 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   archived agent or gone agent cancels, and the row says why ("Didn't go out · the agent was archived") in amber.
   Old stored cancellation reasons stay as recorded. The engine's untouched-pass skip ends at the earliest due time
   (`nextDue`), so it fires within a tick and never before; a worker down at the time fires it once on its first pass,
-  and the message says it is late. Paused with the rest of background work while the governor holds it. Developer
-  lines (row "Sends 12:15", then "Sent 12:15"; the live line and Home's Waiting row "<title> · checks back 12:15")
+  and the message says it is late. Paused with the rest of background work while the governor holds it, so a time
+  inside a hold goes out on the first pass after it. A message more than 5 min late says why (`lateReason`): Follow-up
+  only started after the time, or the machine was short on memory or CPU. When those leave more than 5 min unexplained
+  it gives no reason. Developer lines (row "Sends 12:15", then "Sent 12:15"; the live line and Home's Waiting row "<title> · checks back 12:15")
   use the device's clock; what an agent reads is ISO. Once it went out, due by fact holds the task again.
 - **Due by fact** (`shared/task-due.ts`, invariant `due-by-fact`). Every open task knows what moves it, and none is
   "Manual". With `afterPrs` it comes due when every PR reaches `dependencyStage` (merged, or deployed; a repository
