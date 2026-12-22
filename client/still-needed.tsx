@@ -39,6 +39,19 @@ export function StillNeededRow({ theme, compact, stacked, alert, index = 0, onAn
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
+  const undo = (after: StillNeededAfter) => void runAction({ label: tr("needsYou.dismiss.undo"), toast,
+    optimistic: () => { restoreNow(...ROW, { need: alert as unknown as { key: string }, index }); return { confirm: () => confirmRemoval(...ROW), drop: () => dropRemoval(...ROW) }; },
+    run: () => hideRow({ hide: "show", after }), onSuccess: onAnswered, failure: tr("app.stillNeeded.couldnTShowIt"),
+    success: tr("needsYou.dismiss.isBackInNeedsYou", { subject: alert.title.charAt(0), detail: alert.title.slice(1) }) }, "still-needed:row");
+  const hide = (choice: "2w" | "never") => void runAction({ label: choice === "2w" ? tr("app.stillNeeded.hideTwoWeeks") : tr("app.stillNeeded.dontAskAgain"), toast,
+    optimistic: () => { hideNow(...ROW); return { confirm: () => confirmRemoval(...ROW), drop: () => dropRemoval(...ROW) }; },
+    run: () => hideRow({ hide: choice }), onSuccess: onAnswered, failure: tr("app.stillNeeded.couldnTHideIt"),
+    success: r => {
+      const message = choice === "2w" ? tr("app.stillNeeded.hiddenTwoWeeks") : tr("app.stillNeeded.wontAskAgain");
+      if (!hasToastHost()) return message;
+      pushToast("success", message, [{ label: tr("needsYou.dismiss.undo"), onPress: () => undo(r.was) }], { durationMs: DISMISS_UNDO_MS, keep: true });
+      return null;
+    } }, "still-needed:row");
   const tasks = (alert.tasks ?? []).filter(t => !done.has(`${t.workspaceId}:${t.obligationId}`));
   const tone = c.statusWarning;
   const when = age(alert.since, Date.now());
@@ -55,19 +68,6 @@ export function StillNeededRow({ theme, compact, stacked, alert, index = 0, onAn
     onSuccess: onAnswered,
     failure: choice === "keep" ? tr("app.stillNeeded.couldnTKeepIt") : tr("app.stillNeeded.couldnTDropIt"),
   }, `still-needed:${t.workspaceId}:${t.obligationId}`);
-  const undo = (after: StillNeededAfter) => void runAction({ label: tr("needsYou.dismiss.undo"), toast,
-    optimistic: () => { restoreNow(...ROW, { need: alert as unknown as { key: string }, index }); return { confirm: () => confirmRemoval(...ROW), drop: () => dropRemoval(...ROW) }; },
-    run: () => hideRow({ hide: "show", after }), onSuccess: onAnswered, failure: tr("app.stillNeeded.couldnTShowIt"),
-    success: tr("needsYou.dismiss.isBackInNeedsYou", { subject: alert.title.charAt(0), detail: alert.title.slice(1) }) }, "still-needed:row");
-  const hide = (choice: "2w" | "never") => void runAction({ label: choice === "2w" ? tr("app.stillNeeded.hideTwoWeeks") : tr("app.stillNeeded.dontAskAgain"), toast,
-    optimistic: () => { hideNow(...ROW); return { confirm: () => confirmRemoval(...ROW), drop: () => dropRemoval(...ROW) }; },
-    run: () => hideRow({ hide: choice }), onSuccess: onAnswered, failure: tr("app.stillNeeded.couldnTHideIt"),
-    success: r => {
-      const message = choice === "2w" ? tr("app.stillNeeded.hiddenTwoWeeks") : tr("app.stillNeeded.wontAskAgain");
-      if (!hasToastHost()) return message;
-      pushToast("success", message, [{ label: tr("needsYou.dismiss.undo"), onPress: () => undo(r.was) }], { durationMs: DISMISS_UNDO_MS, keep: true });
-      return null;
-    } }, "still-needed:row");
   if (!tasks.length) return null;
   const choice = (name: string, icon: string, value: "2w" | "never") => <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name, icon, key: null }} onPress={() => hide(value)} />;
   const x = <DismissX theme={theme} compact={compact} label={tr("app.stillNeeded.hideRow", { alert: alert.title })} ask={{ open: asking, toggle: () => setAsking(a => !a) }} />;
