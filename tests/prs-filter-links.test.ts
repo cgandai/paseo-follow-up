@@ -77,12 +77,24 @@ test("a-link-holds-any-words: a card's inline runs read a linked image as its li
 
 /**
  * Twice the text takes about twice the reads of it (a walk per marker takes four times as many). The reads are counted,
- * never timed: a time limit fails on a slow runner, and the count is the same on any machine.
+ * never timed: a time limit fails on a slow runner, and the count is the same on any machine. A search (indexOf,
+ * lastIndexOf, includes) counts every character it scans. Not counted: what a regular expression scans, and work on a
+ * slice of the text (a slice is one read), so a slice and a regex per marker would pass here.
  */
 function parsesInLinearReads(marker: string) {
   const reads = (n: number) => {
-    let count = 0;
-    const text = new Proxy(new String(marker.repeat(n)), { get(target, key) { count++; const value: unknown = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value; } });
+    const source = marker.repeat(n); let count = 0;
+    const searches: Record<string, unknown> = {
+      indexOf(find: string, from = 0) { const at = source.indexOf(find, from); count += Math.max(0, (at < 0 ? source.length : at + find.length) - from); return at; },
+      lastIndexOf(find: string, from = source.length) { const at = source.lastIndexOf(find, from); count += Math.max(0, Math.min(from + find.length, source.length) - Math.max(at, 0)); return at; },
+      includes(find: string, from = 0) { return (searches.indexOf as typeof source.indexOf)(find, from) >= 0; },
+    };
+    const text = new Proxy(new String(source), { get(target, key) {
+      count++;
+      if (typeof key === "string" && Object.hasOwn(searches, key)) return searches[key];
+      const value: unknown = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
     parseInline(text as unknown as string);
     return count;
   };
