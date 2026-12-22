@@ -155,7 +155,8 @@ export type InboxEvent =
    * (register_pr agentMerges) or its repository's maintainers did, so it wakes a "until this PR merges" snooze but flags nobody. Older events: neither. */
   | { type: "pr_closed"; dedupeKey: string; detail: string; prKey: string; merged?: boolean; quiet?: boolean; title?: string }
   /** The outside facts (FACT_REASONS) that still hold for this agent's PRs: a flag whose fact ended is withdrawn. */
-  | { type: "facts_live"; live: Reason[]; /** PRs with a review request sent or in flight: their reviewers card was answered, not moved on. */ requested?: string[] }
+  | { type: "facts_live"; live: Reason[]; /** PRs with a review request sent or in flight: their reviewers card was answered, not moved on. */ requested?: string[];
+      /** The agent's PRs on workspaces the developer stopped following: a flag withdrawn for that may come back on following again (invariant 1142). */ unfollowed?: string[] }
   /** The agent's open ask whose linked PRs all ended (shared/brief.ts askExpired): its finish stops asking. */
   | { type: "ask_ended"; briefId: string }
   /** `dismissed`: the developer's Dismiss, a sign-off that also remembers the brief's ask so it isn't flagged again. */
@@ -425,6 +426,11 @@ export function reduce(prev: Entry, event: InboxEvent, now: string): Entry {
         // No PR of this agent asks any more, so every "<pr>:reviewers" key goes.
         if (dead.includes("reviewers") && e.needs.reasons.some(r => r.reason === "reviewers"))
           e.notified = Object.fromEntries(Object.entries(e.notified ?? {}).map(([pr, kinds]) => { const { reviewers: _, ...rest } = kinds; return [pr, rest]; }));
+        // Stop following withdrew the flag, not its fact: forget the notified state of those PRs' withdrawn kinds, so
+        // following again flags a still-current conflict, red head or threads once (invariant 1142). Merged/closed stay.
+        const forget = [...dead.includes("ci") && e.needs.reasons.some(r => r.reason === "ci") ? ["checks"] : [], ...dead.includes("review") && e.needs.reasons.some(r => r.reason === "review") ? ["threads", "conflict"] : []];
+        if (forget.length && event.unfollowed?.some(pr => e.notified?.[pr]))
+          e.notified = Object.fromEntries(Object.entries(e.notified ?? {}).map(([pr, kinds]) => [pr, event.unfollowed!.includes(pr) ? Object.fromEntries(Object.entries(kinds).filter(([k]) => !forget.includes(k))) : kinds]));
         e.needs = withoutReasons(e.needs, dead); if (!e.needs) e.snooze = null;
       }
       break;
