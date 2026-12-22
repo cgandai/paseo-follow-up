@@ -515,7 +515,7 @@ test("scale budget: CI's scale-diag lines read back as readings, in log order", 
 test("ci.yml checks main's idle drift after every push to main", async () => {
   const { readFile } = await import("node:fs/promises");
   const job = (await readFile(".github/workflows/ci.yml", "utf8")).split(/^  scale-drift:$/m)[1]?.split(/^  \S/m)[0] ?? "";
-  assert.match(job, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
+  assert.match(job, /if: \$\{\{ !cancelled\(\) && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && needs\.tests\.result == 'success' \}\}/);
   assert.match(job, /needs: tests/);
   assert.match(job, /actions: read/);
   // drift-is-judged-by-its-probe: a step only warns here; scale-drift-probe and the judge decide (scale-drift-window.test.ts).

@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildDailyMessage, type MessageInput } from "../shared/daily-message";
 import { briefSources, GITHUB_SOURCE, PASEO_SOURCE, type BriefSource, type Upstream } from "../shared/brief-sources";
-import { briefReads, connectInFooter, liveLine, liveState, sourceFace, stripFit, stripLabel } from "../shared/source-display";
+import { briefReads, connectInFooter, liveLine, liveState, sourceFace, STRIP, stripFit, stripLabel } from "../shared/source-display";
 import { parseSlackSearch } from "../server/ranker";
 import type { SinceLine } from "../shared/brief-since";
 import type { NobodyNeed } from "../shared/nobody";
@@ -119,15 +119,27 @@ test("a chat search result's permalink becomes the ask's link, and leaves its te
 
 test("the header row stays on one line: names while they fit, logos only when they don't, then a count", () => {
   const names = ["Linear", "Slack", "Google Calendar", "GitHub", "Notion", "acme-notes"];
-  assert.deepEqual(stripFit({ names, width: 1400, compact: false, label: "The Assistant reads" }), { names: true, shown: 6 });
-  assert.deepEqual(stripFit({ names, width: 560, compact: false, label: "The Assistant reads" }), { names: false, shown: 6 });
+  assert.deepEqual(stripFit({ names, width: 1400, compact: false, label: "The Assistant reads" }), { names: true, shown: 6, label: true });
+  assert.deepEqual(stripFit({ names, width: 560, compact: false, label: "The Assistant reads" }), { names: false, shown: 6, label: true });
   // Phones: the label moves to the status line, so the row is marks only and six fit.
-  assert.deepEqual(stripFit({ names, width: 358, compact: true, label: null }), { names: false, shown: 6 });
+  assert.deepEqual(stripFit({ names, width: 358, compact: true, label: null }), { names: false, shown: 6, label: false });
   const ten = stripFit({ names: [...names, "a", "b", "c", "d"], width: 358, compact: true, label: null });
   assert.ok(ten.shown >= 5 && ten.shown < 10, `phone shows ${ten.shown} of 10`);
   // Every width keeps at least one chip and the count.
-  assert.deepEqual(stripFit({ names, width: 120, compact: true, label: "Sources" }), { names: false, shown: 1 });
-  assert.deepEqual(stripFit({ names: [], width: 400, compact: false, label: "Sources" }), { names: true, shown: 0 });
+  assert.deepEqual(stripFit({ names, width: 120, compact: true, label: "Sources" }), { names: false, shown: 1, label: false });
+  assert.deepEqual(stripFit({ names: [], width: 400, compact: false, label: "Sources" }), { names: true, shown: 0, label: true });
+});
+
+// 2026-12-22 (pane-width at 860): Home's pane gives the row ~200 px; beside "The Assistant reads" one mark, its "+5"
+// and Connect didn't fit, so the row (overflow hidden) clipped "+5" in half and hid Connect. The label gives way first.
+test("a desktop row too narrow for its label and one mark moves the label to the status line", () => {
+  const names = ["Linear", "Slack", "Google Calendar", "GitHub", "Notion", "acme-notes"];
+  const fit = stripFit({ names, width: 199, compact: false, label: "The Assistant reads" });
+  assert.equal(fit.label, false, "the label leaves the row");
+  const { mark, gap, more } = STRIP.desktop;
+  const drawn = fit.shown * (mark + gap) + (fit.shown < names.length ? more + gap : 0) + mark;
+  assert.ok(fit.shown >= 1 && drawn <= 199, `${fit.shown} marks, the count and Connect draw ${drawn} px of 199`);
+  assert.equal(stripFit({ names, width: 470, compact: false, label: "The Assistant reads" }).label, true, "a wider pane keeps it");
 });
 
 test("the label says the Assistant only while it is on", () => {
@@ -145,4 +157,37 @@ test("the status line says what isn't live, once per source", () => {
   assert.deepEqual(liveLine([{ name: "Linear", state: "ok" }, { name: "Slack", state: "ok" }]), { tone: "muted", text: "All 2 live" });
   assert.deepEqual(liveLine([{ name: "Linear", state: "ok" }, { name: "Slack", state: "failed" }, { name: "Google Calendar", state: "sign-in" }]), { tone: "danger", text: "Slack isn't answering · Google Calendar needs a sign-in" });
   assert.deepEqual(liveLine([]), { tone: "muted", text: "Nothing connected" });
+});
+
+// 2026-12-22 (#1183's review): at 860 the line read "The Assistant reads · GitHub needs …", the label pushing out the
+// one part to act on. The label goes on the line only when the whole line fits; the status is never cut.
+test("the status line puts its label in front only when the whole line fits; the status is never cut", async () => {
+  const { statusWithLabel } = await import("../shared/source-display");
+  assert.equal(statusWithLabel(null, 240), false, "unmeasured: the status alone");
+  assert.equal(statusWithLabel(300, undefined), false);
+  assert.equal(statusWithLabel(300, 240), true, "room for the whole line: the label too");
+  assert.equal(statusWithLabel(200, 240), false, "no room: the label gives way, not the status");
+  const { createElement } = await import("react");
+  const { act, create, theme } = await import("./support/render");
+  const { SourceStrip } = await import("../client/source-strip");
+  const row = (id: string, label: string, state: string) => ({ id, face: { name: label, brand: null, icon: "MessageSquare" }, state,
+    row: { id, kind: "recipe", recipe: "chat", label, server: id.slice(4), via: "mcpproxy", adds: "Asks", cost: null, on: true, canToggle: true, health: "ok", detail: null, command: null, readAt: null, readTools: 1 } }) as never;
+  for (const compact of [false, true]) {
+    let r: ReturnType<typeof create> | undefined;
+    await act(async () => { r = create(createElement(SourceStrip, { theme, compact, assistantOn: true, live: [row("mcp:acme-gh", "GitHub", "sign-in")], reads: null, selected: null, onSelect: () => {}, onConnect: () => {}, timeZone: "UTC" } as never)); });
+    const layout = (id: string, width: number) => act(async () => { r!.root.findAll(n => n.props.testID === id && typeof n.props.onLayout === "function")[0]?.props.onLayout({ nativeEvent: { layout: { width, height: 16 } } }); });
+    // A narrow desktop row moves its label to the line; a phone's label is always on the line.
+    if (!compact) await layout("follow-up-source-row", 199);
+    const status = () => r!.root.findAll(n => n.props.testID === "follow-up-source-status" && typeof n.type !== "string")[0];
+    const measure = r!.root.findAll(n => n.props.testID === "follow-up-source-status-measure" && typeof n.type !== "string")[0];
+    assert.ok(measure, `${compact ? "phone" : "desktop"}: the whole line is measured off screen`);
+    const wholeText = measure.findAll(n => typeof n.props.onLayout === "function" && n.props.children === "The Assistant reads · GitHub needs a sign-in")[0];
+    assert.ok(wholeText, "the measured form is the label and the status");
+    await act(async () => { wholeText.props.onLayout({ nativeEvent: { layout: { width: 250, height: 16 } } }); });
+    await layout("follow-up-source-status-line", 199);
+    assert.equal(status().props.children, "GitHub needs a sign-in", `${compact ? "phone" : "desktop"}: a line too narrow keeps the status whole`);
+    assert.equal(status().props.numberOfLines, undefined, "it wraps rather than cuts");
+    await layout("follow-up-source-status-line", 320);
+    assert.equal(status().props.children, "The Assistant reads · GitHub needs a sign-in", `${compact ? "phone" : "desktop"}: room for both draws both`);
+  }
 });

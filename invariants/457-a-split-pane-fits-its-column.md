@@ -12,6 +12,14 @@
    renders): at 860 the Assistant pane's Catch up button ran to the window's edge and the list's "Home" sat under
    Dispatch. Guarded by `tests/split-pane-fits.test.ts` and `scripts/screenshots.mjs --only pane-width` (both columns
    at 860 and 1440, light and dark, the Assistant and a selected workspace; writes `pane-width.json`).
+   2026-12-22 (after the Assistant redesign): at 860 an action item's Open a workspace and ⋯ ran 22 px past the pane
+   (their wrapper kept its words' width, so the kit Button never got less room; it now passes the column's width on
+   and has a short form, Open), and the sources row clipped its "+5" chip under its edge; the scene missed that,
+   because a clipped child is left to its ancestor. A control cut by a row that clips it (not a scroller) now fails
+   the scene too, and the row's label gives way first (`stripFit`'s `label`, moving to the status line as on phones). The status line
+   under the row is never cut (#1183's review): the label goes in front of it only when the whole line fits
+   (`statusWithLabel`, measured off screen); otherwise the status shows alone and wraps, and the label stays the row's
+   accessible name. The scene renders the longest status (every source down) at 320, 390 and 860.
    **A button never cuts a word** (`a-button-never-cuts-a-word`): fitting must not read as half-words. A kit `Button`
    lays its forms out off screen and draws the largest whole one that fits the room its slot gets (`buttonFit`): its
    label with its key hint, its label, its `shortTitle` ("Catch up · 2"), then its icon alone, its name kept as its

@@ -667,6 +667,8 @@ export default texts(() => ({
         "Today’s message, action item row. Workspace button accessible name; pressing opens the workspace already linked to this action item. {{title}} is the workspace, issue or meeting title."],
       "openAWorkspace": ["Open a workspace",
         "Today’s message, action item row. Button label; pressing starts a workspace for this action item using the first Dispatch action."],
+      "openShort": ["Open",
+        "Today’s message, action item row. Short form of the Open a workspace button, drawn when a narrow pane has no room for the whole label; its accessible name stays the full one."],
       "openAWorkspaceFor": ["Open a workspace for {{title}}",
         "Today’s message, action item row. Start button accessible name; pressing starts a workspace for this action item. {{title}} is the workspace, issue or meeting title."],
       "moreWaysToStart": ["More ways to start {{title}}",

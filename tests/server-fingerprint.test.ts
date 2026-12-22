@@ -45,7 +45,8 @@ test("scaleJobs: anything in a scale job that can move the worker's memory count
     ["a SCALE_ variable", wf.replace(verifyEnv, `${verifyEnv}          SCALE_YOUNG_CAP: "16"\n`)],
     ["the job's env", wf.replace("    env:\n      QUICK:", "    env:\n      CI_IDLE_WINDOW: \"120\"\n      QUICK:")],
     ["the workflow's env", wf.replace("permissions:\n  contents: read\n", "permissions:\n  contents: read\nenv:\n  NODE_OPTIONS: --max-semi-space-size=16\n")],
-    ["runs-on", wf.replace("runs-on: ubuntu-latest", "runs-on: ubuntu-26.04")],
+    // The tests job's (the slot job before it, pr-runs-take-the-least-busy-slot, is no scale job).
+    ["runs-on", wf.replace("    runs-on: ubuntu-latest\n    # The steps' own timeouts", "    runs-on: ubuntu-26.04\n    # The steps' own timeouts")],
     ["node-version", wf.replace("node-version: 24", "node-version: 26")],
     // The versions live in scripts/agent-pins.json (agent-pins-one-source; fingerprint's "scale jobs" case below);
     // which CLIs a step installs is still the step's.
