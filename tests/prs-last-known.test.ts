@@ -222,6 +222,23 @@ test("a-click-draws-in-its-frame: on the phone's PR page a refused press says wh
   assert.match(pageText(r), /Still updating\. Nothing was done/, "the hint is on the page the press was on");
 });
 
+test("a-click-draws-in-its-frame: a worker still on its first read never replaces the kept list, and the read mark waits for the read that finished", async t => {
+  await withReviewers(t);
+  const store = withStorage(t);
+  const base = { ...await baseView(t), seen: {} };
+  store.setItem(LAST_KNOWN_PREFIX + "prs", keptRecord({ ...base, at: Date.now() - 60_000 }));
+  const { r, client, release } = await slowPage(t, { ...base, at: null, reading: true, prs: [] });
+  const [row] = r.root.findAll(n => typeof n.type !== "string" && n.props.accessibilityRole === "button" && n.props["aria-selected"] !== undefined && /7312/.test(String(n.props.accessibilityLabel)));
+  await act(async () => { row!.props.onPress({}); });
+  await act(async () => { release(); await until(() => !client.isFetching(), "the unfinished reply"); });
+  const seen = () => rpcCalls.filter(c => c.name === "follow.pr-seen");
+  assert.match(pageText(r), /Trim the sync queue 7312/, "the kept rows stay, not the loading shapes");
+  assert.equal(seen().length, 0, "nothing is marked from an unfinished reply");
+  // The read finishes, without that PR in it: the version that was opened is still the one marked.
+  await act(async () => { client.setQueryData(["follow-up", "prs"], { ...base, at: Date.now(), prs: [] }); });
+  assert.deepEqual(seen().map(c => c.input), [{ key: KEY, updatedAt: base.prs[0]!.updatedAt }]);
+});
+
 test("a-click-draws-in-its-frame: a session that never opened the page leaves the kept list alone", async t => {
   const store = withStorage(t);
   const base = await baseView(t);

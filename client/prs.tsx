@@ -141,7 +141,9 @@ function useInboxRead(on: boolean, fleet: PrsFleet | null = null) {
   // The worker never waits on GitHub: while its search runs (`reading`) the page reads again shortly.
   const q = useQuery({ queryKey: prsPageKey(PRS_KEY, fleet), queryFn: () => read({}), enabled: on, refetchInterval: q => prsRefetchMs(q.state.data), refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev ?? kept ?? undefined });
   useEffect(() => { if (q.data && !q.isPlaceholderData) notePrsRead(hosts, q.data); }, [q.data, q.isPlaceholderData, hosts]);
-  return q;
+  // A worker still on its first read answers with nothing yet: the kept list stays up until a read that finished.
+  const data = kept && q.data && q.data.at === null && q.data.reading ? kept : q.data;
+  return { data, error: q.error, kept: isKeptPrs(data) };
 }
 
 type PrsPageProps = { theme: Theme; compact: boolean; params: PrsParams; deps: PrsDeps;
@@ -254,7 +256,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   useEffect(() => { if (!movedAt) return; const t = setTimeout(() => setMovedAt(0), HINT_MS); return () => clearTimeout(t); }, [movedAt]);
   const moves = useMoveGuard(placedRows(steady.sections, shownAll), () => { setRefusedKept(false); setMovedAt(n => n + 1); });
   // The list kept from the last visit is drawn, never acted on (invariant 489): every action waits for the server's read.
-  const kept = query.isPlaceholderData && isKeptPrs(v);
+  const kept = query.kept;
   const [refusedKept, setRefusedKept] = useState(false);
   const refuseKept = () => { setRefusedKept(true); setMovedAt(n => n + 1); };
   const guard = (key: string, run: () => void) => kept ? refuseKept() : moves.guard(key, run);
@@ -333,7 +335,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   };
   useEffect(() => {
     if (kept || !v) return;
-    const marks = new Map([...openedKept.current].filter(([key, at]) => inbox.rows.get(key)?.unread && (v.seen[key] ?? 0) < at));
+    const marks = new Map([...openedKept.current].filter(([key, at]) => (v.seen[key] ?? 0) < at));
     openedKept.current.clear(); markRead(marks);
   }, [kept, v === undefined]);
   /**

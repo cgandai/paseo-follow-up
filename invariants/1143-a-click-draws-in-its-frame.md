@@ -12,4 +12,6 @@
    header draw, per host with several) and drawn in the first frame while the read runs, with its age on the "Updated
    … ago" line. A kept copy never acts (invariant 489): every row, batch and section action is refused with a
    hint until the server's read lands; a PR opened from it opens at once, and its read mark is sent when that read
-   lands. Only a list that was read is kept: never a starting worker's, nor an empty one beside an error or a limit. Guarded by `tests/prs-last-known.test.ts`.
+   lands. The pane's own writes (a review, a thread, Add to repairs) are not the
+   list's: the server checks each against the PR as it is now, so they run at once. The kept list stays up until a
+   read that finished: a worker still on its first read never replaces it. Only a list that was read is kept: never a starting worker's, nor an empty one beside an error or a limit. Guarded by `tests/prs-last-known.test.ts`.
