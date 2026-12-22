@@ -4,22 +4,13 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 ## 2.10.0 (2026-12-22)
 
-The Assistant asks you in one place and gives big jobs their own workspace, finished work leaves Home, and most clicks answer at once.
+We made Follow-up snappier and easier to use: most clicks answer right away, finished work gets out of your way, and the Pull requests page is clearer. We also improved the Assistant and fixed lots of small things.
 
-### The Assistant
+### Snappier
 
-- Everything the Assistant needs from you is at the top of its panel, and its row shows the count. Answer there, in its chat or from your phone, and it's settled everywhere.
-- A big job you give it runs in its own workspace, with its own tasks and cards. It tells you where the work went, and again with a link when it finishes or needs you.
-- It answers status questions like "are we ready for the release?" itself, and asks an agent only when it needs that agent's judgement.
-
-![The Assistant's chat beside its panel: Asks you lists two open asks on top, a decision with lettered options and a sign-in to approve, and its sidebar row shows the count](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/398b15a47e4c140fa74e6a5acb463ff77e38397c/docs/screenshots/follow-up-notes-2100-assistant.png#900x563)
-
-### From Telegram and Slack
-
-- A question you ask on Telegram gets its answer on Telegram, even when another agent has to answer it. If that takes over 10 minutes, you get a short status first.
-- A decision an agent needs while it works on your question comes to the same chat, with a button for each option.
-- Agents can send you pictures on Telegram, one or an album of up to 10.
-- Beta: talk to the Assistant in a Slack DM, through your own Slack app. It answers only you, in the thread. It's off until you turn it on in Settings → Agents → Slack.
+- Most settings, Keep, Drop, Mark important, Later, Done, Stop following and Archive show their result as you click, even on a slow connection. If a change fails, it goes back.
+- Opening a workspace responds right away, and the Pull requests page opens on the list from your last visit.
+- Press a button there while the list is still loading and it runs once the list is in. If that PR changed meanwhile, nothing happens and the page says so.
 
 ### Finished work leaves
 
@@ -47,11 +38,13 @@ The Assistant asks you in one place and gives big jobs their own workspace, fini
 - A decision card shows the pictures and links its agent attached, and no longer repeats its title as the question.
 - When an agent needs a secret, you can paste it right on the card in its chat.
 
-### Clicks answer at once
+### The Assistant
 
-- Most settings, Keep, Drop, Mark important, Later, Done, Stop following and Archive show their result as you click, even on a slow connection. If a change fails, it goes back.
-- Opening a workspace responds right away, and the Pull requests page opens on the list from your last visit.
-- Press a button there while the list is still loading and it runs once the list is in. If that PR changed meanwhile, nothing happens and the page says so.
+- What it needs from you is listed at the top of its panel.
+- Bigger jobs run in their own workspace, and it tells you when they finish.
+- It answers simple status questions itself instead of asking an agent.
+- Ask it something on Telegram and the answer comes back there, with buttons when it needs a decision. Agents can send you pictures there too.
+- Beta: talk to it in a Slack DM, through your own Slack app. It's off until you turn it on in Settings → Agents → Slack.
 
 ### Smaller changes and fixes
 
