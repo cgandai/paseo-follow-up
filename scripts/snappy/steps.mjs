@@ -18,7 +18,8 @@ const flipped = idx => async (page, cap) => {
 const clickSwitch = idx => async page => { const s = page.getByRole("switch").filter({ visible: true }).nth(idx); await page.evaluate(w => { window.__was = w; }, await s.getAttribute("aria-checked")); const name = (await s.getAttribute("aria-label")) ?? (await s.evaluate(e => e.closest("[class]")?.parentElement?.innerText?.slice(0, 60) ?? "")); await s.click(); return name; };
 
 const chip = (page, name) => v(page.getByRole("checkbox", { name, exact: true }));
-const checkedNow = (role, name, want = "true") => (page, cap) => v(page.locator(`[role="${role}"][aria-checked="${want}"]`).filter({ hasText: new RegExp(`^${name}$`) })).waitFor({ timeout: cap });
+const textShown = name => (page, cap) => v(page.getByText(name, { exact: true })).waitFor({ timeout: cap });
+const textGone = name => (page, cap) => page.getByText(name, { exact: true }).first().waitFor({ state: "hidden", timeout: cap });
 const otherRepos = page => v(page.getByRole("button", { name: /Other repositories/ }).or(page.getByRole("combobox", { name: /Other repositories/ })));
 const pick = (page, name) => v(page.getByRole("option", { name }).or(page.getByRole("menuitem", { name })).or(page.getByRole("menuitemradio", { name })));
 
@@ -119,10 +120,10 @@ export default [
     surface: "settings-sources",
     open: async (page, { openSettingsAt }) => { await openSettingsAt(page, "brief"); await chip(page, "Sun").waitFor({ timeout: 30000 }); },
     steps: [
-      ["Sources: a workday chip", async page => chip(page, "Sun").click(), checkedNow("checkbox", "Sun")],
-      ["Sources: a workday chip back", async page => chip(page, "Sun").click(), checkedNow("checkbox", "Sun", "false")],
-      ["Sources: this week's plan Off", async page => v(page.getByRole("radio", { name: "Off", exact: true })).click(), checkedNow("radio", "Off")],
-      ["Sources: this week's plan back", async page => v(page.getByRole("radio", { name: /^(From )?Compass$/ })).click(), checkedNow("radio", "Off", "false")],
+      ["Sources: a workday chip", async page => chip(page, "Sun").click(), textShown("Set here.")],
+      ["Sources: a workday chip back", async page => chip(page, "Sun").click(), textShown("The zone's usual week.")],
+      ["Sources: this week's plan Off", async page => v(page.getByRole("radio", { name: "Off", exact: true })).click(), textShown("No plan")],
+      ["Sources: this week's plan back", async page => v(page.getByRole("radio", { name: "From a source" })).click(), textGone("No plan")],
     ],
   },
   {
