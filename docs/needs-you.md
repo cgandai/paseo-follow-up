@@ -789,7 +789,7 @@ answers, on every surface and at phone width.
 
 ## An ask carries what it points at
 
-`an-ask-carries-what-it-points-at`: the developer answers in Needs you, on a phone or in Telegram, without the agent's
+`an-ask-carries-what-it-points-at` (invariant 1205): the developer answers in Needs you, on a phone or in Telegram, without the agent's
 chat. So an ask whose words point outside it ("the card above", "do these renders look right?", "text in chat", "the
 message I wrote") and that links nothing is refused, with the way out in the same reply.
 
