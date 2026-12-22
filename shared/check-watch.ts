@@ -1,7 +1,7 @@
 import { realPrError } from "./pr-error";
 import { z } from "zod";
 import { SCALE } from "./scale";
-import { numberOfKey, parsePrRef as forgePrRef, repoOfKey, fullRefOf } from "./forge";
+import { forgeOf, numberOfKey, parsePrRef as forgePrRef, repoOfKey, fullRefOf } from "./forge";
 import { lazySchema } from "./lazy-schema";
 
 /**
@@ -32,6 +32,11 @@ export const WATCH_NO_CHECKS_MS = 10 * 60_000;
  * every check reads cancelled (2026-12-15, the "3 checks failed" notice). A timeout or a hand-cancel stays cancelled.
  */
 export const WATCH_CANCELLED_SETTLE_MS = 3 * 60_000;
+/**
+ * When every read of the PR has failed or come back incomplete for this long, the wait ends and says so
+ * (`an-unread-pr-never-spins`): about six tries (`UNREAD_MAX_MS`, shared/poll.ts). A forge's rate limit isn't one: it ends by itself.
+ */
+export const WATCH_UNREAD_MS = 10 * 60_000;
 /** At most this many open watches per agent: a watch per PR of the biggest stack fits (pr-scale-lists-batch-not-throw); this only stops a runaway loop. */
 export const WATCHES_PER_AGENT = SCALE.perWorkspace;
 
@@ -59,7 +64,7 @@ export type WatchedPr = {
     failedChecks: string[]; otherFailedChecks?: string[]; cancelledChecks?: string[]; missingChecks?: string[]; checksPending: boolean; checksRunning?: boolean; checksHead?: string | null; checksSeen?: number;
   } | null;
 };
-export type VerdictKind = "passed" | "failed" | "cancelled" | "unreported" | "merged" | "closed" | "conflict" | "expired" | "gone";
+export type VerdictKind = "passed" | "failed" | "cancelled" | "unreported" | "merged" | "closed" | "conflict" | "unread" | "expired" | "gone";
 export type Verdict = { kind: VerdictKind; prKey: string; head: string | null; failed: string[]; text: string };
 
 const short = (sha: string | null | undefined) => sha ? sha.slice(0, 7) : "unknown";
@@ -88,7 +93,8 @@ export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: 
     case "merged": return `${WATCH_HEADER} ${name}: merged.`;
     case "closed": return `${WATCH_HEADER} ${name}: closed without merging.`;
     case "conflict": return `${WATCH_HEADER} ${name}: it has a merge conflict with its base on ${head}; checks may not run until it's resolved.`;
-    case "expired": return `${WATCH_HEADER} ${name}: stopped waiting after the time limit; the last read showed checks still running on ${head}. Call wait_for_checks again if you still need the result.`;
+    case "unread": return `${WATCH_HEADER} ${name}: Follow-up hasn't been able to read this PR's full status for ${WATCH_UNREAD_MS / 60_000} minutes, so it stopped waiting and can't say whether the checks finished. Look once yourself (${forgeOf(pr.repo) === "gitlab" ? "a single glab mr view" : "a single gh pr checks"}), never in a loop.${link ? ` Details: ${link}` : ""}`;
+    case "expired": return `${WATCH_HEADER} ${name}: stopped waiting after the time limit; ${pr.snapshot?.complete && (pr.snapshot.checksRunning ?? pr.snapshot.checksPending) ? `the last read showed checks still running on ${head}` : "no read gave a final result yet"}. Call wait_for_checks again if you still need the result.`;
     case "gone": return `${WATCH_HEADER} ${name}: Follow-up no longer follows this PR, so it stopped waiting.`;
   }
 }
@@ -98,7 +104,9 @@ export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: 
  * possibly updated (runningHead), when it keeps waiting. Only a read made after the watch began decides anything:
  * an older read may predate the agent's push. Never throws.
  *
- * - merged, closed, a merge conflict: at once.
+ * - merged or closed: at once, whatever else the read is missing and whenever it was made (a final PR isn't read again).
+ * - no read has worked for WATCH_UNREAD_MS (`unreadSince`: when the first of them failed): "unread", never silence.
+ * - a merge conflict: at once.
  * - check results read for a commit other than the head (`checksHead`): nothing yet, keep waiting.
  * - a required check failed: at once (the agent has to fix it whatever else runs); other failures once nothing runs.
  * - a required check cancelled with no newer run, no failure and nothing running: "cancelled", once the head has been
@@ -110,17 +118,18 @@ export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: 
  * - all finished, every required one reported and none failed: "passed", once checks were seen running on this head or the head has been quiet
  *   WATCH_SETTLE_MS (`quietSince`: when the PR's content last changed, or null when unknown).
  */
-export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: number, quietSince: number | null = null): { fire: Verdict | null; next: CheckWatch } {
+export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: number, quietSince: number | null = null, unreadSince: number | null = null): { fire: Verdict | null; next: CheckWatch } {
   const keep = (next: CheckWatch = watch) => ({ fire: null, next });
   const end = (kind: VerdictKind, p: WatchedPr, extra: Parameters<typeof verdictText>[2] = {}) =>
     ({ fire: { kind, prKey: watch.prKey, head: p.snapshot?.head ?? null, failed: extra.failed ?? [], text: verdictText(kind, p, extra) }, next: watch });
   if (!pr) return { fire: { kind: "gone", prKey: watch.prKey, head: null, failed: [], text: verdictText("gone", { key: watch.prKey, repo: repoOfKey(watch.prKey), number: Number(numberOfKey(watch.prKey)) || 0, error: null, snapshot: null }) }, next: watch };
   const s = pr.snapshot;
+  if (s?.state === "MERGED") return end("merged", pr);
+  if (s?.state === "CLOSED") return end("closed", pr);
   if (now >= Date.parse(watch.until)) return end("expired", pr);
+  if (unreadSince !== null && now - Math.max(unreadSince, Date.parse(watch.createdAt)) >= WATCH_UNREAD_MS) return end("unread", pr);
   if (!s || realPrError(pr.error) || !s.complete) return keep();
   if (Date.parse(s.observedAt) < Date.parse(watch.createdAt)) return keep();
-  if (s.state === "MERGED") return end("merged", pr);
-  if (s.state === "CLOSED") return end("closed", pr);
   if (s.conflict) return end("conflict", pr);
   // checks-belong-to-the-current-head: results read for another commit say nothing about this head; keep waiting.
   if (s.checksHead && s.checksHead !== s.head) return keep();

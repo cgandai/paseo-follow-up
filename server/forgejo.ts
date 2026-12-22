@@ -103,7 +103,7 @@ export function forgejoSnapshot(pull: ForgejoPull, askedAt: string): { snapshot:
       ...(cancelledChecks.length ? { cancelledChecks } : {}),
       checksHead: head || null, checksSeen: checks.length,
       // Checks Forgejo couldn't say: the status isn't complete, so no surface reads "passed" off an empty list.
-      complete: !checksError && !!head,
+      complete: !!head && (state !== "OPEN" || !checksError),
       observedAt: askedAt,
       mergedAt: pull.mergedAt ?? pull.merged_at ?? null,
       closedAt: state === "OPEN" ? null : pull.closedAt ?? pull.closed_at ?? pull.mergedAt ?? pull.merged_at ?? null,
@@ -111,7 +111,7 @@ export function forgejoSnapshot(pull: ForgejoPull, askedAt: string): { snapshot:
       ...(pull.labels ? { labels: pull.labels.map(l => typeof l === "string" ? l : l.name).slice(0, FORGEJO_LABELS_MAX) } : {}), // blind-cut-ok: a list of labels capped by count, no text cut
       prWorkflow: "github",
     },
-    error: checksError ? `Forgejo checks unavailable: ${checksError.slice(0, 200)}` : null,
+    error: checksError && state === "OPEN" ? `Forgejo checks unavailable: ${checksError.slice(0, 200)}` : null,
   };
 }
 

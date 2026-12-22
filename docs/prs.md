@@ -368,6 +368,14 @@ mergeability, or a content change in the last 5 minutes. The developer's Refresh
 `a-turn-end-never-reads-other-workspaces-prs`; until 2026-11-12 each one re-read every tracked PR fresh). A settled open PR's change shows within 75 s, inside the completion gate's 120 s
 freshness; the `poll-backoff-never-hides-a-moving-pr` invariant holds both. Opening a workspace's panel refreshes it.
 
+**A PR is read whole, or it backs off** (`an-unread-pr-never-spins`). GitHub serves an open PR's checks and review threads
+100 at a time, so `Github.readRest` follows both lists to their end: one query a page for every PR with more, about a
+point each. Pages of two different heads are never mixed. A PR with more than 100 threads is still probed, and read
+whole every 5 minutes for a thread resolved past the probe's page (`Fingerprint.partial`). Merged and closed PRs are
+final whatever their read was missing. A read that fails or stays incomplete, on GitHub or GitLab, is retried on the
+next tick, then after twice as long each time up to 5 minutes (`unreadPace`), in a busy workspace too; a Refresh and an
+agent's new wait read at once, and a rate limit isn't a failed read. Guarded by `tests/unread-prs.test.ts`.
+
 **Waited-for PRs.** A PR an agent waits on with `wait_for_checks` is due once after its wait began, then at the
 running-checks cadence even when it looks settled, inside the reserve; the agent hears from these reads, never from one
 of its own ([wait-for-checks.md](wait-for-checks.md)).
