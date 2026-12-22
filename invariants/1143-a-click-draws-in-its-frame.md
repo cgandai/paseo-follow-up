@@ -33,4 +33,5 @@
    what they show is what the server's own rule writes (`client/settings-shown.ts`, `tests/settings-shown.test.ts`), and
    a pick only the server can work out (a new or edited source, a pasted link, a new workflow) shows its button busy.
    A control that stays usable while it saves can send a second change before the first lands, so the server applies
-   each change to the file inside its write, never to a copy read before it.
+   each change to the file inside its write, never to a copy read before it, and in the order the changes arrived when
+   it has to read something first (`server/in-turn.ts`): off then on ends on.

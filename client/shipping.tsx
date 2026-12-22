@@ -19,6 +19,7 @@ import {
 import { Button, errorText, text, type Theme, SubmitScope } from "./kit";
 import { Disclosure } from "./settings-shell";
 import { useOptimisticSetting } from "./optimistic-setting";
+import type { SettingSpec } from "./setting-mutation";
 import { shippingShown } from "./settings-shown";
 import { reviewerSettingsKey } from "./reviewers";
 import { overviewKey } from "./keys";
@@ -58,16 +59,16 @@ export function ShippingSettings({ theme, compact }: { theme: Theme; compact: bo
   const read = useRpc(prWorkflowRpc); const write = useRpc(setPrWorkflowRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: shippingKey, queryFn: () => read({}), staleTime: 60_000 });
   const recheck = useMutation({ mutationFn: () => read({ refresh: true }), onSuccess: v => { cache.setQueryData(shippingKey, v); toast.show("Checked again", { variant: "success" }); }, onError: e => toast.error(errorText(e)) });
-  const change = useOptimisticSetting({
+  const saving: SettingSpec<PrWorkflowView, Write & { toast?: string }, PrWorkflowView> = {
     queryKey: shippingKey, write: (input: Write & { toast?: string }) => { const { toast: _, ...rest } = input; return write(rest); }, apply: shippingShown,
     onSuccess: (v, input) => { if (input.toast) toast.show(input.toast, { variant: "success" }); void cache.invalidateQueries({ queryKey: ["follow-up", "workspace"] });
       // Review lives in the reviewer-settings payload too, which Needs you reads: set it now, then fetch it again.
       setReviewRules(viewRules(v)); void cache.invalidateQueries({ queryKey: reviewerSettingsKey }); void cache.invalidateQueries({ queryKey: overviewKey }); },
-  });
+  };
+  // Adding or removing a workflow waits for the reply (the server names it, or moves its repositories), so it is a write of its own: another setting's change never ends its wait.
+  const change = useOptimisticSetting(saving); const remake = useOptimisticSetting(saving);
   const data = query.data;
   const checked = query.dataUpdatedAt ? ago(query.dataUpdatedAt) : null;
-  // Only adding or removing a workflow waits for the reply: the server names it, or moves its repositories.
-  const busy = change.isPending && !!(change.variables.define || change.variables.delete);
   return <SettingsSection title="Shipping PRs" info={shippingInfo(data)}>
     {query.isPending && <SettingsSkeleton rows={1} control="select" c={c} label="Loading how PRs ship" />}
     {query.error && <SettingsCard><SettingsAction label="Couldn't load how PRs ship" hint={errorText(query.error)} actionLabel="Retry" onPress={() => void query.refetch()} /></SettingsCard>}
@@ -76,7 +77,7 @@ export function ShippingSettings({ theme, compact }: { theme: Theme; compact: bo
       <SettingsCard>
         {data.workflows.map((w, i) => <View key={w.id} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
           <Disclosure framed={false} id={`shipping.workflow.${w.id}`} title={w.name} summary={workflowSummary(w)} defaultOpen={false} theme={theme} compact={compact}>
-            <WorkflowFields w={w} view={data} theme={theme} compact={compact} busy={busy} change={(input, label) => change.mutate({ ...input, toast: label })} />
+            <WorkflowFields w={w} view={data} theme={theme} compact={compact} busy={remake.isPending} change={(input, label) => (input.define || input.delete ? remake : change).mutate({ ...input, toast: label })} />
           </Disclosure>
         </View>)}
       </SettingsCard>
