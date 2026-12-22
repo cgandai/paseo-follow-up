@@ -152,10 +152,13 @@ export class BriefSources {
     // The whole change is checked before anything is kept: a refused source id never leaves a new endpoint saved.
     if (change.endpoint) await checkEndpoint(change.endpoint);
     const rows = await this.rows();
-    const next = applySourcesChange((await this.d.store.read()).sources.on, rows, change, this.now());
-    if (!next.ok) throw new Error(next.error);
     const endpointChanged = change.endpoint !== undefined;
-    await this.d.store.mutate(f => { f.sources.on = next.on; if (endpointChanged) f.sources.endpoint = change.endpoint ?? null; });
+    // Applied to the file inside the write: two switches flipped at once both land (a-click-draws-in-its-frame).
+    await this.d.store.mutate(f => {
+      const next = applySourcesChange(f.sources.on, rows, change, this.now());
+      if (!next.ok) throw new Error(next.error);
+      f.sources.on = next.on; if (endpointChanged) f.sources.endpoint = change.endpoint ?? null;
+    });
     // A new endpoint: the host is asked again at once (after any check already running), so reads move to it, or off it.
     // Check sources again lists every server; turning one on that isn't listed yet lists it (the ones that are on).
     if (change.check) void this.check({ list: "all", renew: endpointChanged });

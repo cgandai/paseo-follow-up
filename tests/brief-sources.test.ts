@@ -252,3 +252,17 @@ test("a stale failure clears: Home's line drops 'no longer list it' once a later
   await sources.settled();
   await rm(dir, { recursive: true, force: true });
 });
+
+test("a-click-draws-in-its-frame: two sources switched at once both land (nothing disables the second while the first is out)", async () => {
+  const dir = fileTempDir("brief-sources-two-");
+  const store = testStore(MorningBriefStore, dir);
+  const run = async (_c: string, args: string[]) => discoveryReply(args) ?? wrap("{}");
+  const sources = new BriefSources({ store, tools: new SourceDirectory(run), deviceZone: () => "UTC", now: () => Date.parse("2026-11-24T05:00:00Z"),
+    ranker: async () => ({ lastRunAt: null, health: {}, errors: {} }), sweep: async () => null, githubAccounts: async () => ["alice"], probe: async () => {} });
+  await sources.view({ check: true }); await sources.settled();
+  const chat = (await sources.view()).sources.find(r => r.server === FAKE_SERVERS.chat)!;
+  await Promise.all([sources.set({ on: { [chat.id]: false } }), sources.set({ on: { gh: false } })]);
+  const rows = (await sources.view()).sources;
+  assert.deepEqual([rows.find(r => r.id === chat.id)!.on, rows.find(r => r.id === "gh")!.on], [false, false]);
+  await rm(dir, { recursive: true, force: true });
+});

@@ -141,10 +141,9 @@ export class MorningBrief {
 
   /** Change the plan settings. `find` reads the sources that post the plan now. A pasted link that isn't a claude.ai artifact is refused. */
   async setPlan(change: PlanChange): Promise<PlanView> {
-    const before = await this.read();
-    const next = applyPlanChange(before.plan, change, this.now());
-    if (!next.ok) throw new Error(next.error);
-    await this.d.store.mutate(f => { f.plan = next.plan; });
+    await this.read();
+    // Applied to the file inside the write: two choices made at once both land (a-click-draws-in-its-frame).
+    await this.d.store.mutate(f => { const next = applyPlanChange(f.plan, change, this.now()); if (!next.ok) throw new Error(next.error); f.plan = next.plan; });
     if (change.find) await this.d.readPlans?.().catch(() => undefined);
     this.d.onChange?.();
     return this.planView();

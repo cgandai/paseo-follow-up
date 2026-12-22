@@ -24,3 +24,13 @@
    copy. A click never refetches every query: `invalidateQueries` always names what changed. 2026-12-21, the audit:
    Mark important ~805 ms and the Auto-send switch ~895 ms at a 300 ms round trip; Stop following left the row for
    seconds. Guarded by `tests/workspace-patches.test.ts` and `INVARIANTS` (`a-click-draws-in-its-frame`).
+   Amended 2026-12-22 (the audit's guard): `tests/click-guard.test.ts` reads every write a click can start in `client/`
+   (`useMutation`, `runAction`, `runUndoable`) and fails one that is neither optimistic nor shows its own pending state,
+   unless the test lists it with what draws it. Two lists there hold what still waits (writes that draw nothing, setting
+   controls that are off until the reply) and only shrink. Settings → Sources (the Compass sources' switches, During the
+   day, Issues nobody's on, the built-in inputs, this week's plan, When) and Shipping PRs (the rule, a repository's
+   workflow and merge queue, a workflow's fields, setup's step) show a pick on the click through `useOptimisticSetting`;
+   what they show is what the server's own rule writes (`client/settings-shown.ts`, `tests/settings-shown.test.ts`), and
+   a pick only the server can work out (a new or edited source, a pasted link, a new workflow) shows its button busy.
+   A control that stays usable while it saves can send a second change before the first lands, so the server applies
+   each change to the file inside its write, never to a copy read before it.

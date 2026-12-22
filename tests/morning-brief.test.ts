@@ -204,3 +204,11 @@ test("the plan card: from Compass, pasted, none this week (amber, keeps last wee
   assert.equal(summary({ ...base, found: null, url: null }), "Sweeps 07:00 on workdays · waiting for the plan");
   assert.equal(summary({ ...base, sources: [], found: null, url: null }), "Sweeps 07:00 on workdays · no source posts the plan");
 });
+
+test("a-click-draws-in-its-frame: two plan choices made at once both land (nothing disables the second while the first is out)", async t => {
+  const { brief } = await setup(t);
+  await brief.planView();
+  await Promise.all([brief.setPlan({ mode: "off" }), brief.setPlan({ replaceWhenNewer: true })]);
+  const plan = await brief.planView();
+  assert.deepEqual([plan.mode, plan.replaceWhenNewer], ["off", true]);
+});
