@@ -5,7 +5,7 @@ import { readFileSync, unlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { stateSchema, workspaceSchema, type State, type Workspace } from "../shared/model";
+import { ASSISTANT_KEY, stateSchema, workspaceSchema, type State, type Workspace } from "../shared/model";
 import { sameJson, deepFreeze, copyOnAccess, detach } from "./cow";
 import { retryBackoff, SURFACE_AFTER, type WriteHealth } from "./write-behind";
 export { sameJson, deepFreeze } from "./cow";
@@ -177,8 +177,28 @@ export class Store {
    * it comes back unchanged. The engine observes every active workspace on each tick, and copying the whole state for
    * each (then re-parsing it at the next write) was most of the idle worker's garbage (1.4.0-beta.23 scale check).
    */
+  /**
+   * The Assistant's record (invariant 1153), made on its first ask and kept pointing at the Assistant that runs now, so
+   * an answer goes to it (an older Assistant's asks fall back to it as a workspace's do to its main agent).
+   */
+  async ensureAssistant(agentId: string, make: () => Workspace): Promise<Workspace> {
+    return this.apply(async current => {
+      const before = current.assistant;
+      if (before && before.mainAgentId === agentId) return { value: before, next: null };
+      const next = before ? { ...structuredClone(before), mainAgentId: agentId } : make();
+      return { value: next, next: { ...current, assistant: next } };
+    });
+  }
   async mutateWorkspace<T>(id: string, work: (workspace: Workspace) => T | Promise<T>): Promise<T> {
     return this.apply(async current => {
+      // The Assistant's record (invariant 1153): changed like any workspace, kept beside the list.
+      if (id === ASSISTANT_KEY) {
+        if (!current.assistant) throw new Error("The Assistant has no open asks.");
+        const before = current.assistant;
+        const draft = structuredClone(before);
+        const value = await work(draft);
+        return { value, next: sameJson(draft, before) ? null : { ...current, assistant: draft }, volatile: sameIgnoringReadTimes(draft, before) };
+      }
       const index = current.workspaces.findIndex(w => w.id === id);
       if (index < 0) throw new Error("Workspace tracking is initializing; try again shortly.");
       const before = current.workspaces[index];

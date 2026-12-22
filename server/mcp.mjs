@@ -243,9 +243,23 @@ const overseerNames = new Set(overseerTools.map(t => t[0]));
 /** Workspace tools the Assistant lists too: show_card, whose cards stay in its chat (docs/assistant-cards.md). */
 const OVERSEER_SHARED = ["show_card"];
 /** The Assistant's own tools plus the shared ones a Display switch left on, for a list that may already hold some. */
-const overseerList = (list = [], off = []) => [...overseerTools, ...tools.filter(t => OVERSEER_SHARED.includes(t[0]) && !off.includes(t[0]) && !list.some(l => l[0] === t[0]))];
+const overseerList = (list = [], off = []) => [...overseerTools, ...tools.filter(t => OVERSEER_SHARED.includes(t[0]) && !off.includes(t[0]) && !list.some(l => l[0] === t[0])).map(forAssistant)];
+/**
+ * A shared tool as the Assistant has it (invariant 1153): show_card's cards stay in its chat and it has no ask_question;
+ * needs_you has no blocked tasks or earlier questions to point at. Same handler, its own words, fewer tokens.
+ */
+function forAssistant(t) {
+  if (t[0] === "show_card") return [t[0], t[1].replace("in the workspace view instead of chat", "as a card in your chat").replace(" Link a question: ask_question links:[{card:id}].", ""), ...t.slice(2)];
+  if (t[0] === "needs_you") {
+    const { questions: _q, ...props } = t[3];
+    return [t[0], t[1].replace("; others: blocked tasks (need=action)", "").replace(" An open question or a blocked task's card goes in questions=[\"Q18\"], never restated.", ""), t[2], props, ...t.slice(4)];
+  }
+  return t;
+}
 // Setup by conversation: the Overseer lists its setup actions directly (the rest stay behind find_action/run_action).
 const SETUP_ACTIONS = ["sources_scan", "source_test", "source_connect", "source_sign_in", "set_compass"];
+/** Root-agent tools the Assistant never uses: it never pushes or runs long jobs, and has no workspace to claim. */
+const ASSISTANT_LACKS = ["wait_for_checks", "make_main_agent"];
 /** Actions the Assistant lists directly: setup by conversation, and its answer to a Telegram or Slack message. */
 const OVERSEER_ACTIONS = [...SETUP_ACTIONS, "telegram_send", "slack_send"];
 /**
@@ -254,6 +268,8 @@ const OVERSEER_ACTIONS = [...SETUP_ACTIONS, "telegram_send", "slack_send"];
  */
 const withOverseer = (list, overseer, acting, off = []) => {
   if (!overseer) return list;
+  // Only what it has (invariant 1153): it never pushes, waits on checks or claims a workspace (big work goes to one).
+  list = list.filter(t => !ASSISTANT_LACKS.includes(t[0])).map(forAssistant);
   const direct = acting ? actionTools.filter(t => OVERSEER_ACTIONS.includes(t[0]) && !off.includes(t[0]) && !list.some(a => a[0] === t[0])) : [];
   return [...list, ...overseerList(list, off), ...direct];
 };

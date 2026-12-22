@@ -56,7 +56,7 @@ export const SETTING_SCOPE = {
   state: {
     version: "record", workspaces: "record", projectDefaults: "project", enable_follow_every: "yours", enable_auto_sends_default: "yours",
     workspaceOptOuts: "workspace", migrations: "record", activeWindowDays: "yours", maxAutoSends: "yours", autoSendsParked: "workspace",
-    reportWorkspaceId: "machine",
+    reportWorkspaceId: "machine", assistant: "record",
   },
   /** `agents.json` (shared/agent-settings.ts): each role's provider, model, effort and mode; Wait; Progress runs. */
   agents: {

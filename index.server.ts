@@ -72,7 +72,7 @@ import { githubSetup } from "./server/github-setup";
 import { GithubOffError, githubOffText } from "./shared/github-setup";
 import { browserRepositories, browserWorkspaces, prClaims, prOwner } from "./server/pr-owner";
 import { bundleCounts, exportBundle, importLinks, importWorkspace, markMoved, parseBundle } from "./shared/workspace-transfer";
-import { type State, type Workspace } from "./shared/model";
+import { ASSISTANT_KEY, assistantAsks, assistantRecord, holderOf, questionHolders, type State, type Workspace } from "./shared/model";
 import { bandNote, hotNote, hotWhere, lanesOf } from "./shared/coordination";
 import { createdItems } from "./server/created-items";
 import { missingPrError, registerPr } from "./server/register-pr";
@@ -393,7 +393,9 @@ export default function contribute(server: PluginServerContext) {
   const repliedOpen = new RepliedOpen(directory);
   // Issue #928: the card's open asks, for the UserPromptSubmit hook to name at the turn's start (server/replied-open.ts).
   const openAsks = new RepliedOpen(directory, Date.now, "asks");
-  store.onChanged = async state => { mergeAsked(lastAskedFromHistory(state)); await writeScopes(state); void inbox.questionsChanged(state.workspaces).catch(() => undefined); void repliedOpen.prune(state.workspaces).catch(() => undefined); void openAsks.prune(state.workspaces).catch(() => undefined); feeds.workspaces(); };
+  // The Assistant's asks ride the home feed (overseer status), so its panel, row and chat card move when one is asked or answered.
+  let assistantSeen: Workspace | undefined;
+  store.onChanged = async state => { mergeAsked(lastAskedFromHistory(state)); await writeScopes(state); if (state.assistant !== assistantSeen) { assistantSeen = state.assistant; feeds.home(); } void inbox.questionsChanged(questionHolders(state)).catch(() => undefined); void repliedOpen.prune(state.workspaces).catch(() => undefined); void openAsks.prune(state.workspaces).catch(() => undefined); feeds.workspaces(); };
   const agentHooks = new AgentHooks(directory, clientEntry());
   // Whether Codex runs Follow-up's hooks (it skips one the developer hasn't reviewed in its /hooks): asked when a Codex
   // agent's turn starts, never at start-up (a-hook-codex-doesnt-run-falls-back).
@@ -673,7 +675,8 @@ export default function contribute(server: PluginServerContext) {
     void briefTimeline.changed(); void dayTimeline.changed(); void toolsOffCards.changed();
   };
   const needsYouPath = (agentId: string) => join(directory, "hook-state", `needs-you-${agentId}.json`);
-  const trackedMain = async (agentId: string) => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.mainAgentId === agentId) ?? null;
+  // The Assistant's record counts as its own (invariant 1153): its brief links the questions its needs_you made.
+  const trackedMain = async (agentId: string) => { const s = await store.snapshot(); return s.workspaces.find(w => w.enable_tracking && !w.archived && w.mainAgentId === agentId) ?? (s.assistant?.mainAgentId === agentId ? s.assistant : null); };
   let overseer: Overseer | null = null;
   // The Assistant's handoffs (assistant-hands-big-work-to-a-workspace): built with the Assistant, below.
   let handoffs: Handoffs | null = null;
@@ -725,7 +728,7 @@ export default function contribute(server: PluginServerContext) {
       // invariant 300: what the worker's whole store says of a brief's linked questions, so a pick a stale screen
       // shows for one already answered or removed is refused, whatever the screen's bounded history held.
       async settledQuestions(workspaceId, ids) {
-        const w = (await store.snapshot()).workspaces.find(x => x.id === workspaceId);
+        const w = holderOf(await store.snapshot(), workspaceId);
         return new Map((w?.questions ?? []).filter(q => ids.includes(q.id) && (q.answer || q.closed)).map(q => [q.id, q.answer ? "answered" as const : q.closed!.dismissed ? "removed" as const : "closed" as const]));
       },
       async replied(agentId, ids) {
@@ -2063,7 +2066,7 @@ export default function contribute(server: PluginServerContext) {
     const owner = (await store.snapshot()).workspaces.find(w => w.mainAgentId === agentId);
     return owner ? (await paseoWorkspaces()).find(w => w.id === owner.id)?.name || owner.title || "Agent" : "Agent";
   };
-  const workspaceName = async (workspaceId: string | null) => (workspaceId ? (await paseoWorkspaces()).find(w => w.id === workspaceId)?.name : null) || "The agent";
+  const workspaceName = async (workspaceId: string | null) => workspaceId === ASSISTANT_KEY ? "Assistant" : (workspaceId ? (await paseoWorkspaces()).find(w => w.id === workspaceId)?.name : null) || "The agent";
   // a-decision-asked-on-telegram-is-answered-there (docs/channels.md#decisions): a decision sent to Telegram with a
   // button per option; a press or a typed letter answers it as the card does. Built on the first decision sent, or at
   // start when decisions.json is there; until then nothing reads it.
@@ -2093,7 +2096,7 @@ export default function contribute(server: PluginServerContext) {
     },
   }));
   const questionsBefore = store.onChanged;
-  store.onChanged = async state => { await questionsBefore(state); if (decisionsMade) void decisionsMade.then(d => d.questionsChanged(state.workspaces)).catch(error => telegramLog(`telegram: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
+  store.onChanged = async state => { await questionsBefore(state); if (decisionsMade) void decisionsMade.then(d => d.questionsChanged(questionHolders(state))).catch(error => telegramLog(`telegram: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
   let relayKept: import("./server/relay-return").RelayReturn | null = null;
   let relayMade: Promise<import("./server/relay-return").RelayReturn> | null = null;
   relayChanged = async () => {
@@ -2261,7 +2264,7 @@ export default function contribute(server: PluginServerContext) {
   }));
   const slackQuestionsBefore = store.onChanged;
   // Only while the line is on: off, the settled decisions stay saved and are updated when it is on again.
-  store.onChanged = async state => { await slackQuestionsBefore(state); if (slackDecisionsMade && slackKept && !stopped) void gate("slack:run").then(on => on && slackDecisionsMade ? slackDecisionsMade.then(d => d.questionsChanged(state.workspaces)) : undefined).catch(error => telegramLog(`slack: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
+  store.onChanged = async state => { await slackQuestionsBefore(state); if (slackDecisionsMade && slackKept && !stopped) void gate("slack:run").then(on => on && slackDecisionsMade ? slackDecisionsMade.then(d => d.questionsChanged(questionHolders(state))) : undefined).catch(error => telegramLog(`slack: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
   // a-request-ends-where-it-started, for Slack: a question asked there gets its answer back in its thread.
   let slackRelayKept: import("./server/relay-return").RelayReturn<string> | null = null;
   let slackRelayMade: Promise<import("./server/relay-return").RelayReturn<string>> | null = null;
@@ -2742,7 +2745,7 @@ export default function contribute(server: PluginServerContext) {
     const role = await agentSettings.role("overseer");
     const configured = roleSummary(role, labelsFor(role, catalog));
     return { enabled: await overseerOn(), agentId: s.agentId, workspaceId: s.workspaceId, startedAt: s.startedAt, generation: s.generation, error: s.error,
-      model, restartWith: info.restart ? configured : null, configured };
+      model, restartWith: info.restart ? configured : null, configured, asks: assistantAsks(await store.snapshot(), Date.now()) };
   };
   handle(rpc.overseerStatusRpc, async () => { await requireReady(); return overseerStatus(); });
   handle(rpc.overseerStartRpc, async (_input, { paseo }) => { await requireReady(); seen(paseo); await overseer!.start(paseo as unknown as OverseerPaseo); return overseerStatus(); });
@@ -4362,8 +4365,11 @@ export default function contribute(server: PluginServerContext) {
     // Invariant 111: the main agent's ask from a workspace Follow-up read as archived reopens it when Paseo shows it
     // live; where Paseo still has it archived, the ask still reaches Needs you and the reply says so.
     const followed = !isRecovery(agent.labels) && await reopenForCaller(agent);
+    // The Assistant's asks are questions under its own key (invariant 1153): answered in its panel, its chat, its row and
+    // on Telegram or Slack, one record for all of them.
+    const assistant = isOverseerAgent(agent.labels) ? await store.ensureAssistant(agentId, () => assistantRecord(agentId, Date.now())) : null;
     const saved = await store.snapshot();
-    const tracked = saved.workspaces.find(w => w.id === agent.workspaceId && w.enable_tracking && !w.archived);
+    const tracked = assistant ?? saved.workspaces.find(w => w.id === agent.workspaceId && w.enable_tracking && !w.archived);
     const stillArchived = !followed && saved.workspaces.some(w => w.id === agent.workspaceId && w.enable_tracking && w.archived && w.mainAgentId === agentId);
     // F2: root agents only. Contributors and recovery sessions report to the main agent; subagents to their parent.
     if (isRecovery(agent.labels) || tracked && tracked.mainAgentId !== agentId) throw new Error("needs_you is for the workspace's main agent. Report to the main agent instead.");
@@ -4387,9 +4393,8 @@ export default function contribute(server: PluginServerContext) {
       const pictures = call.decisions?.length ? await askPictures(agentId, tracked.id, call.links, paseo) : null;
       pictureNotes = pictures?.notes ?? [];
       const asking = pictures ? { ...call, links: pictures.links } : call;
-      const linked = await store.mutate(state => {
-        const w = findWorkspace(state, tracked.id);
-        const result = needsYouQuestions(w, agentId, asking, mode, Date.now(), sameTurn ? previous : null, turn?.at ?? null);
+      const linked = await store.mutateWorkspace(tracked.id, w => {
+        const result = needsYouQuestions(w, agentId, asking, mode, Date.now(), sameTurn ? previous : null, turn?.at ?? null, { actionCard: !!assistant });
         if (result.createdIds.length) syncTaskQuestions(w, Date.now());
         if (result.questionIds.length || sameTurn) changed(w);
         return { ...result, ask: foldedAsk(call.ask, result.questionIds, w.questions), created: w.questions.filter(q => result.createdIds.includes(q.id)) };
@@ -4421,7 +4426,7 @@ export default function contribute(server: PluginServerContext) {
     await writeFileAtomic(needsYouPath(agentId), JSON.stringify(record));
     // The caller is running, so its Needs-you row is live: an archived (gone) row would hide the brief this turn makes.
     if (!restated && call.kind !== "done") { await inbox.reopen(agentId).catch(() => false); feeds.inbox(); }
-    const due = tracked ? await agentHooks.dueFor(tracked, agentId, Date.now(), listOf(tracked) === null) : undefined;
+    const due = tracked && !assistant ? await agentHooks.dueFor(tracked, agentId, Date.now(), listOf(tracked) === null) : undefined;
     return { ok: true as const, briefId: `brief:${turn?.turnId ?? record.at}`, ...(due ? { due } : {}),
       ...(restated ? { note: DISMISSED_ASK_NOTE }
         : stillArchived && call.kind !== "done" ? { note: ARCHIVED_NEEDS_YOU_NOTE }

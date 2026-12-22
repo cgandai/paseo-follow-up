@@ -37,6 +37,8 @@ import { MODE } from "./shared/catch-up";
 import { ROW_ICONS } from "./shared/sidebar-rows";
 import { FollowPanel } from "./client/panel";
 import { AssistantSide } from "./client/assistant-side";
+import { assistantAsksWorkspace } from "./client/assistant-asks";
+import { ASSISTANT_KEY } from "./shared/model";
 import { Dimensions } from "react-native";
 import { createPaseoWorkspaces, useHomeModel, HostWorkspaces, type PaseoWorkspaces } from "./client/home-data";
 import { waitingFor, waitingForPr } from "./shared/home";
@@ -224,10 +226,18 @@ export default function contribute(host: PluginClientContext) {
   setAppLocaleSource(() => i18n?.locale, typeof i18n?.subscribe === "function" ? listener => i18n.subscribe!.call(i18n, listener) : undefined);
   const removeDisplay = contributeDisplay(client, { id: "follow-up-overview", title: textNow()("app.index.followUp"), Component: sidebarItem(sources, OVERVIEW, { openSettings: category => openSettings(category as SettingsCategory), openDispatch: enterNew, openCatchUp: () => openCatchUp(), openPrs: openScreen => openScreen({ screenId: PRS_SCREEN }) }) });
   const removeCatchUpRow = contributeCatchUpRow(client, sources, OVERVIEW, () => openCatchUp());
+  // What a chat card reads its workspace from, and the one source it subscribes to: the workspace store, plus the
+  // Assistant's own asks (invariant 1153), which ride its status, so an answer from Telegram or Slack redraws its card.
+  const briefLive = {
+    get: (id: string) => id === ASSISTANT_KEY ? assistantAsksWorkspace(sources.extras.overseer()) ?? undefined : store.get(id),
+    subscribe(listener: () => void) { const a = store.subscribe(listener), b = extras.subscribe(listener); return () => { a(); b(); }; },
+    version: () => store.version() + extras.version(),
+  };
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,
     openAgent: agentId => client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), open: agentId } }),
-    workspace: id => store.get(id), live: store, openPanel, row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null,
+    // The Assistant's ask in its chat is the same block as in its panel (invariant 1153).
+    workspace: id => briefLive.get(id), live: briefLive, openPanel, row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null,
     noteDone: (agentId, cancel) => inbox.noteDone(agentId, cancel), endDone: agentId => inbox.endDone(agentId),
     holdAnswered: agentId => inbox.holdAnswered(agentId),
   };
@@ -260,6 +270,9 @@ export default function contribute(host: PluginClientContext) {
       const off = layout.subscribe?.(() => { if (chatThere()) place(); });
       const timer = setTimeout(place, 4000);
       if (chatThere()) place();
+    } else if (status.asks?.length) {
+      // A phone with an open ask (invariant 1153): the panel opens over the chat (Explorer), its asks first.
+      setTimeout(() => openAssistantPanel(workspaceId), 1200);
     }
     return true;
   };

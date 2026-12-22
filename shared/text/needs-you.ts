@@ -102,6 +102,8 @@ export default texts(() => ({
         "Label or status in the workspace Needs you list."],
       needsYou: ["Needs you",
         "Label or status in the workspace Needs you list."],
+      asksYou: ["Asks you",
+        "Header of the Assistant's open asks, at the top of its side panel and on its chat card: the same words its pinned row uses (\"Asks you · …\")."],
       wantsYourOK: ["Wants your OK",
         "Label or status in the workspace Needs you list."],
       open2: ["{{detail}} open",
