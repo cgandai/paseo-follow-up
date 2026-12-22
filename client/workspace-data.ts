@@ -12,6 +12,8 @@ import { pendingAnswers, pendingKey, settlePendingAnswers, subscribePendingAnswe
 import { settledAnswers, withPendingAnswers } from "../shared/optimistic-answers";
 import { pendingRemovals, settleRemovals, subscribePendingRemovals } from "./pending-removals";
 import { settledRemovals, withPendingRemovals } from "../shared/optimistic-removals";
+import { pendingPatches, settlePatches, subscribePendingPatches } from "./pending-patches";
+import { settledPatches, withPendingPatches } from "../shared/optimistic-patches";
 import { detailBehind, isArchivedEntry, newerReadStamps, provisionalWorkspace, splitReadStamps, type ListWorkspace } from "../shared/list";
 import { onReviewerConfig, reviewerConfig } from "../shared/reviewers";
 import { noReviewReposVersion, onNoReviewRepos } from "../shared/pr-workflow";
@@ -45,6 +47,7 @@ export async function readWorkspace(read: (input: { workspaceId: string }) => Pr
     if (settled.length) settlePendingAnswers(settled);
     const gone = settledRemovals(reply.workspace, pendingRemovals());
     if (gone.length) settleRemovals(gone);
+    settlePatches(settledPatches(reply.workspace, pendingPatches()));
   }
   return reply;
 }
@@ -84,7 +87,9 @@ export function useWorkspace(live: LiveStore | undefined, workspaceId: string, o
   const stamps = useMemo(() => listed ? splitReadStamps(listed).stamps : null, [listed]);
   // every-remove-is-instant: and its removals in flight, so a removed card or dismissed item is gone on the click.
   const removed = useSyncExternalStore(subscribePendingRemovals, pendingRemovals, pendingRemovals);
-  const base = useMemo(() => read$ && newerReadStamps(withPendingRemovals(withPendingAnswers(read$, pending, pendingKey), removed), stamps), [read$, pending, removed, stamps]);
+  // a-click-draws-in-its-frame: and its patches in flight, so a row-menu move or the Auto-send switch draws on the click.
+  const patched = useSyncExternalStore(subscribePendingPatches, pendingPatches, pendingPatches);
+  const base = useMemo(() => read$ && newerReadStamps(withPendingPatches(withPendingRemovals(withPendingAnswers(read$, pending, pendingKey), removed), patched), stamps), [read$, pending, removed, patched, stamps]);
   // Needs you is computed with the reviewer lists (shared/reviewers.ts, shared/pr-workflow.ts): when they change, the
   // copy already read is drawn again as a new object, so what was memoised on it is computed again, with no read.
   // Anything else keeps the object (a list push with no newer stamp redraws nothing).

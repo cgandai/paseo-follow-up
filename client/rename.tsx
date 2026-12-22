@@ -1,3 +1,5 @@
+import { patchNow } from "./pending-patches";
+import { PASEO } from "../shared/optimistic-patches";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View, type TextInput as NativeTextInput } from "react-native";
 import { Pressable, Text } from "./text";
@@ -82,17 +84,21 @@ export function RenameDialog({ request, theme, compact, onClose }: { request: Re
   const canRename = check.ok && (phase !== "suggesting" || edited);
   const refresh = () => { void cache.invalidateQueries({ queryKey: overviewKey }); void cache.invalidateQueries({ queryKey: ["follow-up"] }); };
 
-  const undo = (workspaceId: string) => void runAction({ label: "Undo rename", toast, run: () => rename({ workspaceId, undo: true }),
+  // a-click-draws-in-its-frame (invariant 1143): the new name is on Paseo's row in Follow-up's lists on the click
+  // (client/pending-patches.ts), and Undo's old one too; a refusal puts the name back.
+  const named = (workspaceId: string, name: string) => () => patchNow(workspaceId, "name", { name }, undefined, PASEO);
+  const undo = (workspaceId: string, was: string) => void runAction({ label: "Undo rename", toast, optimistic: was ? named(workspaceId, was) : undefined, run: () => rename({ workspaceId, undo: true }),
     success: r => `Name back to ${r.title}`, onSuccess: refresh, failure: "Couldn't undo the rename" }, `rename:${workspaceId}`);
 
   const apply = () => {
     if (!check.ok) return;
     const title = check.name; const workspaceId = request.workspaceId;
     onClose();
-    void runAction({ label: "Rename", toast, run: () => rename({ workspaceId, title }), onSuccess: refresh, failure: "Couldn't rename the workspace",
+    const was = now;
+    void runAction({ label: "Rename", toast, optimistic: named(workspaceId, title), run: () => rename({ workspaceId, title }), onSuccess: refresh, failure: "Couldn't rename the workspace",
       success: r => {
         if (!hasToastHost()) return `Renamed to ${r.title}`;
-        pushToast("success", `Renamed to ${r.title}`, [{ label: "Undo", onPress: () => undo(workspaceId) }], { durationMs: RENAME_UNDO_MS, keep: true });
+        pushToast("success", `Renamed to ${r.title}`, [{ label: "Undo", onPress: () => undo(workspaceId, was) }], { durationMs: RENAME_UNDO_MS, keep: true });
         return null;
       } }, `rename:${workspaceId}`);
   };
@@ -119,7 +125,7 @@ export function RenameDialog({ request, theme, compact, onClose }: { request: Re
         </View>
         {info?.last && <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: compact ? 12 : 10, flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <Text style={[t.small, { flex: 1, minWidth: 160 }]} numberOfLines={2}>Renamed from {info.last.from} {ago(info.last.at)}</Text>
-          <Button theme={theme} compact={compact} kind="ghost" icon="Undo2" title="Undo last rename" onPress={() => { onClose(); undo(request.workspaceId); }} />
+          <Button theme={theme} compact={compact} kind="ghost" icon="Undo2" title="Undo last rename" onPress={() => { onClose(); undo(request.workspaceId, info.last!.from); }} />
         </View>}
       </View>}>
         <View style={{ gap: 2 }}>
