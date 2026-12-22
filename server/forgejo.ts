@@ -171,6 +171,15 @@ export class Forgejo {
   /** The plugin was removed or turned off: forget what it answered, so GitHub reads those repositories again. */
   forget(): void { this.repos.clear(); this.last.clear(); }
 
+  /** Drops the status of every PR no longer tracked (a-map-by-id-forgets-what-is-gone); `tracked` is asked only when there is one. */
+  keep(tracked: () => ReadonlySet<string>): void {
+    if (!this.last.size) return;
+    const keys = tracked();
+    for (const key of this.last.keys()) if (!keys.has(key)) this.last.delete(key);
+  }
+  /** How many PRs' statuses are in memory, for tests. */
+  held(): number { return this.last.size; }
+
   private async read(p: Pr, o: { background?: boolean; fresh?: Set<string>; hot?: Set<string> }, fallback: (p: Pr) => Observation): Promise<Observation> {
     const fresh = !!o.fresh?.has(p.key);
     const last = this.last.get(p.key);

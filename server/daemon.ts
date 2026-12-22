@@ -589,6 +589,7 @@ export class PaseoGateway implements Gateway {
     }
     const known = new Set(agents.map(a => a.agent.id));
     for (const id of this.histories.keys()) if (!known.has(id)) this.histories.delete(id);
+    this.turnTimeline?.forget(known);
     await this.histories.save();
     return discovered;
   }
