@@ -385,7 +385,7 @@ function Past({ b, c, now, compact, height, bare = false, pending = false, onRes
     <BriefBody b={b} c={c} compact={compact} tight={false} embedded height={height} mode="readonly" picks={{}} onPick={() => undefined} busy={null} workspace={workspace} />
   </View>;
   if (bare) return <SettledLine line={collapsedLine(b)} done={answered} icon={b.state === "signed" ? undefined : icon} color={b.state === "signed" ? undefined : color} right={right} theme={{ colors: c } as Theme} compact={compact} open={expanded}
-    end={hasOriginal(b) ? <Pressable accessibilityRole="button" aria-expanded={expanded} accessibilityLabel={tr("home.past.showOriginal")} onPress={() => setExpanded(v => !v)} hitSlop={compact ? 12 : 6}
+    end={hasOriginal(b) ? <Pressable {...hoverTitle(tr("home.past.showOriginal"))} accessibilityRole="button" aria-expanded={expanded} accessibilityLabel={tr("home.past.showOriginal")} onPress={() => setExpanded(v => !v)} hitSlop={compact ? 12 : 6}
       style={({ focused }: { pressed: boolean; focused?: boolean }) => ({ ...ring(focused, c), padding: 2 })}><Icon name={expanded ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} /></Pressable> : null}>
     {undelivered(23)}
     {expanded && <View style={{ paddingLeft: 23 }}>{body}</View>}
