@@ -67,7 +67,7 @@ The Assistant asks you in one place and gives big jobs their own workspace, fini
 - Big jobs you give the Assistant now run in their own workspace, with a sidebar, tasks and cards. It tells you where the work went, and again with a link when it finishes or needs you, wherever you asked.
 - Finished work leaves Needs you on its own: once every PR merged or closed, no agent is working, nothing is waiting on you and git holds nothing unsaved, the workspace reads Finished and moves to Ready to archive.
 - Workspaces that only ever held another plugin's helper agents now count as background workspaces: hidden from Home, the sidebar, counts and search unless Show background is on.
-- Tasks nobody touched for two weeks ask you once, in one "Still needed?" row in Needs you. Keep or Drop each; none is dropped without your answer. Hide the row for 2 weeks or for good with its ×. Change when it asks, or turn it off with Never, in Settings → Agents.
+- Tasks nobody touched for two weeks ask you once, in one "Still needed?" row in Needs you: Keep or Drop each. None is dropped without your answer. Its × hides the row for 2 weeks or for good; Settings → Agents changes when it asks.
 - Waiting tasks now say when nothing named will wake them, a task's set time goes to the agent that owns it, and a question you answer "later" comes back tomorrow or at the time you name. Settings has a switch.
 - In a narrow Home pane, the Assistant's action items and sources row now fit: Open a workspace shortens to Open, and a source that needs you, such as a sign-in, always shows in full.
 - Archiving a workspace takes it off Home and the sidebar at once, whether you archive from Follow-up or from Paseo. It comes back if the archive fails or you undo it.
