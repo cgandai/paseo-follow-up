@@ -88,7 +88,7 @@ export function checkVerdict(c: CheckLike & { status?: string | null; conclusion
 export const CHECK_COUNTS = "checkRunCountsByState{state count} statusContextCountsByState{state count}";
 /**
  * The failed and running checks a rollup's counts report past the page of checks that came with it (invariant
- * `a-row-sees-every-check`). GitHub counts every run, so this subtracts what the page itself holds, replaced runs
+ * 1215, `a-row-sees-every-check`). GitHub counts every run, so this subtracts what the page itself holds, replaced runs
  * included. It can't tell a replaced run past the page from a current one: such a failure counts until its PR is read
  * whole. Without counts (GitLab, Forgejo) or with every check on the page: nothing.
  */

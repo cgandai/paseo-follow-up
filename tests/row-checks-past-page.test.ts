@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { detailsQuery, parsePrNode } from "../server/pr-inbox";
 import { sectionOf } from "../shared/pr-inbox";
 
-// Invariant `a-row-sees-every-check`: a Pull requests row reads 50 checks by name; GitHub's own counts say whether one
+// Invariant 1215 `a-row-sees-every-check`: a Pull requests row reads 50 checks by name; GitHub's own counts say whether one
 // past them failed or still runs. Every repository, name and number here is invented.
 
 type Node = Record<string, unknown>;
