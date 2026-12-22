@@ -10,6 +10,7 @@ import { morningBriefFileSchema, emptyMorningBrief } from "../shared/morning-bri
 import { replyJson } from "../shared/source-plan";
 import { askSource, type AskPlan } from "../server/ask";
 import { AiJobs, type Runner } from "../server/ai-jobs";
+import { ModelError } from "../server/job-models";
 import { HttpMcpHost } from "../server/http-mcp";
 import { SourceDirectory } from "../server/source-tools";
 
@@ -137,6 +138,17 @@ test("a lookup that failed is the row's error, never an empty morning, and nothi
   // A lookup that worked and leads nowhere is still a source with nothing to read.
   state.answer = null;
   assert.equal((await ask(tools, model(look, { reads: [] }))).error, null);
+});
+
+test("a model that can't run says which one and where to change it, whether it was planning or reading the replies", async t => {
+  const { tools } = await workServer(t);
+  const works = model(look, fromReply);
+  for (const [name, breaks] of [["planning", "You plan read-only lookups"], ["reading", ""]] as const) {
+    const runner: Runner = async input => { if (input.system.startsWith("You plan read-only lookups") === !!breaks) throw new ModelError("it is gone"); return works.runner(input); };
+    works.prompts.length = 0;
+    const r = await ask(tools, { runner });
+    assert.match(r.error!, /can't run .*: it is gone\. You can pick another model in Settings → Agents\.$/, name);
+  }
 });
 
 test("an id that changed is looked up again without planning; one that is gone is planned again, once", async t => {
