@@ -345,6 +345,8 @@ export class Gitlab {
   private readAt = new Map<string, number>();
   private changedAt = new Map<string, number>();
   private seenAt = new Map<string, number>();
+  /** Closed merge requests: when the newest read that still found one closed was asked. */
+  private closedAt = new Map<string, number>();
   private prints = new Map<string, string>();
   /** The last full read of each MR: its print, when, and the parts a lone MR read can't see. */
   private full = new Map<string, { notes: string; pipe: string; at: number; approvals: Node | null; threads: Snapshot["threads"]; whole: boolean; jobs: Node[]; jobsWhole: boolean }>();
@@ -569,7 +571,9 @@ export class Gitlab {
       const repoUrgent = inRepo.some(p => o.hot?.has(p.key) || o.fresh?.has(p.key) || this.hot(p));
       for (const p of inRepo) {
         const unread = o.background && this.last.has(p.key) && !o.fresh?.has(p.key) ? unreadPace(this.unread.failing(p.key), o.watched?.get(p.key), this.now()) : null;
-        const isDue = finalMerged(p) ? !!o.fresh?.has(p.key)
+        // Final, except a closed one an agent began to wait on since its last read: it may have been reopened.
+        const closedAsked = p.snapshot?.state === "CLOSED" ? Math.max(Date.parse(p.snapshot.observedAt), this.closedAt.get(p.key) ?? 0) : Infinity;
+        const isDue = finalMerged(p) ? !!o.fresh?.has(p.key) || closedAsked < (o.watched?.get(p.key) ?? 0) && unread !== "rest"
           : unread ? unread === "read"
           : !o.background || !this.last.has(p.key) || !!o.fresh?.has(p.key) || !!o.hot?.has(p.key)
             || dueForRead({ snapshot: this.last.get(p.key)!.snapshot, error: realError(p.error) || realError(this.last.get(p.key)!.error), changedAt: this.changedAt.get(p.key) ?? null, readAt: this.readAt.get(p.key) ?? 0, now: this.now(), tier: "normal", repoUrgent, since: this.changedAt.get(p.key) ?? this.seenAt.get(p.key) ?? null, watchedSince: o.watched?.get(p.key) ?? null });
@@ -692,6 +696,8 @@ export class Gitlab {
     const previous = this.prints.get(key);
     if (previous !== print) { if (previous !== undefined) this.changedAt.set(key, this.now()); this.prints.set(key, print); }
     this.last.set(key, value);
+    if (value.snapshot?.state !== "CLOSED") this.closedAt.delete(key);
+    else this.closedAt.set(key, Math.max(this.closedAt.get(key) ?? 0, Date.parse(value.snapshot.observedAt)));
     if (!this.seenAt.has(key)) this.seenAt.set(key, this.now());
   }
 }

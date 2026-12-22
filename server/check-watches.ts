@@ -37,6 +37,8 @@ export class CheckWatches {
     quietSince?: (prKey: string) => number | null;
     /** Since when no read of the PR worked, from the same reads; null: the last one did. */
     unreadSince?: (prKey: string) => number | null;
+    /** When the PR's newest read that worked was asked, from the same reads; null: none yet. */
+    readAt?: (prKey: string) => number | null;
     agent: (agentId: string) => Promise<WatchAgent>;
     now?: () => number;
   }) {
@@ -101,7 +103,7 @@ export class CheckWatches {
   async check(watch: CheckWatch): Promise<{ fire: Verdict | null; next: CheckWatch }> {
     const state = await this.deps.snapshot();
     const w = state.workspaces.find(x => x.id === watch.workspaceId);
-    return watchVerdict(watch, w?.prs.find(p => p.key === watch.prKey), this.now(), this.deps.quietSince?.(watch.prKey) ?? null, this.deps.unreadSince?.(watch.prKey) ?? null);
+    return watchVerdict(watch, w?.prs.find(p => p.key === watch.prKey), this.now(), this.deps.quietSince?.(watch.prKey) ?? null, this.deps.unreadSince?.(watch.prKey) ?? null, this.deps.readAt?.(watch.prKey) ?? null);
   }
   /**
    * After an engine pass: every watch on those workspaces (all when `ids` is absent) against the state the pass left.
@@ -118,7 +120,7 @@ export class CheckWatches {
       if (watch.answering || ids && !ids.has(watch.workspaceId)) continue;
       const w = state.workspaces.find(x => x.id === watch.workspaceId);
       const pr = w && w.enable_tracking && !w.archived ? w.prs.find(p => p.key === watch.prKey) : undefined;
-      const { fire, next: updated } = watchVerdict(watch, pr, now, this.deps.quietSince?.(watch.prKey) ?? null, this.deps.unreadSince?.(watch.prKey) ?? null);
+      const { fire, next: updated } = watchVerdict(watch, pr, now, this.deps.quietSince?.(watch.prKey) ?? null, this.deps.unreadSince?.(watch.prKey) ?? null, this.deps.readAt?.(watch.prKey) ?? null);
       if (!fire && updated === watch) continue;
       next ??= [...watches];
       const index = next.indexOf(watch);

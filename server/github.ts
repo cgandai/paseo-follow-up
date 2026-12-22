@@ -325,6 +325,8 @@ export class Github {
   private changedAt = new Map<string, number>();
   /** When each PR was first observed in this process: how long its checks have been running, at least. */
   private seenAt = new Map<string, number>();
+  /** Closed PRs: when the newest check that still found one closed was asked. */
+  private closedAt = new Map<string, number>();
   private api: GithubApi;
   /** Each repository's PR workflow; Graphite is asked only about PRs in Graphite repositories. Absent: all Graphite, as before. */
   workflow: ((repo: string) => Promise<PrWorkflow>) | null = null;
@@ -688,11 +690,13 @@ export class Github {
         // Merged or closed is final: one whose status is known isn't read again, not even on a cold start or a Refresh.
         // Only a closed one asked for fresh is checked (cheaply, in the probe) for a reopen.
         // A stored error doesn't undo that (2.0.1-beta.0 left some behind): the skip below reports no error, clearing it.
-        if (finalMerged(p) && !(finalClosed(p) && o.fresh?.has(p.key))) return false;
+        // An agent's wait on one that was closed before it began is the other check: it may have been reopened since.
+        const recheck = this.recheckClosed(p, o);
+        if (finalMerged(p) && !(finalClosed(p) && o.fresh?.has(p.key)) && !recheck) return false;
         if (tier === "critical") return false;
         // Under the reserve, background reads stop; the developer's Refresh and foreground reads (agent tools) still go.
         if (tier === "reserve" && o.background && !asked(p)) return false;
-        if (!o.background || !this.last.has(p.key) || asked(p)) return true;
+        if (!o.background || !this.last.has(p.key) || asked(p) || recheck) return true;
         const unread = unreadPace(this.unread.failing(p.key), o.watched?.get(p.key), this.now());
         if (unread) return unread === "read"; // before `hot`: a busy workspace reads every tick
         if (o.hot?.has(p.key)) return true;
@@ -724,7 +728,12 @@ export class Github {
           for (const p of chunk) {
             const data = payload.data?.[`r${byRepo.indexOf(p.repo)}`]?.[`p${p.number}`];
             // A closed PR on its workspace's Refresh: still closed (or not found) keeps its final status; reopened reads.
-            if (finalClosed(p)) { if (data?.state && data.state !== "CLOSED") reread(p, data.headRefOid); else result.set(p.key, { snapshot: { ...p.snapshot! }, error: null }); continue; }
+            if (finalClosed(p)) {
+              if (data?.state && data.state !== "CLOSED") { reread(p, data.headRefOid); continue; }
+              if (data?.state) { this.closedAt.set(p.key, Date.parse(askedAt)); this.unread.succeeded(p.key); }
+              else if (o.watched?.has(p.key)) this.unread.failed(p.key, "not found");
+              result.set(p.key, { snapshot: { ...p.snapshot! }, error: null }); continue;
+            }
             const seen = data ? fingerprint(data) : null;
             const before = this.fingerprints.get(p.key)!;
             if (!seen || probeVerdict(before, seen, this.now() - (this.fullAt.get(p.key) ?? 0)) === "read") { reread(p, data?.headRefOid); continue; }
@@ -735,7 +744,7 @@ export class Github {
         } catch (error) {
           if (rateLimited(error)) { if (!heldBack(error)) this.outOfBudget(owner, error); for (const p of chunk) result.set(p.key, this.standIn(p, owner)); continue; }
           // Any other probe failure: the full read decides (and reports) for these PRs; a closed one stays final.
-          for (const p of chunk) if (finalClosed(p)) result.set(p.key, { snapshot: { ...p.snapshot! }, error: null }); else reread(p);
+          for (const p of chunk) if (finalClosed(p)) { if (o.watched?.has(p.key)) this.unread.failed(p.key, error); result.set(p.key, { snapshot: { ...p.snapshot! }, error: null }); } else reread(p);
         }
       }
     }
@@ -958,6 +967,20 @@ export class Github {
   quietSince(key: string): number | null { return this.changedAt.get(key) ?? this.seenAt.get(key) ?? null; }
   /** Since when every read of this PR failed or came back incomplete; null when the last one worked (wait for checks' `unread`). */
   unreadSince(key: string): number | null { return this.unread.failing(key)?.since ?? null; }
+  /** When the PR's newest read that worked was asked, a closed one's check included; null before any (wait for checks). */
+  askedAt(key: string): number | null {
+    const snapshot = this.last.get(key)?.snapshot;
+    return Math.max(snapshot ? Date.parse(snapshot.observedAt) : 0, this.closedAt.get(key) ?? 0) || null;
+  }
+  /**
+   * An agent waits on a closed PR nothing has checked since its wait began: it may have been reopened (a closed PR is
+   * otherwise checked only on a Refresh). One check, retried like any read that fails.
+   */
+  private recheckClosed(p: Pr, o: ObserveOptions): boolean {
+    const since = o.watched?.get(p.key);
+    return since !== undefined && finalClosed(p) && Math.max(Date.parse(p.snapshot!.observedAt), this.closedAt.get(p.key) ?? 0) < since
+      && unreadPace(this.unread.failing(p.key), since, this.now()) !== "rest";
+  }
   waitUntil(repo: string): number | null {
     const budget = this.budgetOf(repo.split("/")[0]);
     const tier = budgetTier(budget, this.now());
@@ -971,6 +994,8 @@ export class Github {
     const previous = this.prints.get(key);
     if (previous !== print) { if (previous !== undefined) this.changedAt.set(key, this.now()); this.prints.set(key, print); }
     this.last.set(key, value);
+    if (value.snapshot?.state !== "CLOSED") this.closedAt.delete(key);
+    else this.closedAt.set(key, Math.max(this.closedAt.get(key) ?? 0, Date.parse(value.snapshot.observedAt)));
     if (!this.seenAt.has(key)) this.seenAt.set(key, this.now());
   }
 }

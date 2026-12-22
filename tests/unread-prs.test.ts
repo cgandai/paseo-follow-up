@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Github } from "../server/github";
+import { Forgejo } from "../server/forgejo";
 import { Gitlab, parseMr } from "../server/gitlab";
 import type { GithubApi } from "../server/github-api";
 import { TICK_MS, RUNNING_FULL_MS, UNREAD_MAX_MS, unreadPace } from "../shared/poll";
-import { WATCH_UNREAD_MS, watchVerdict, type CheckWatch, type WatchedPr } from "../shared/check-watch";
+import { WATCH_SETTLE_MS, WATCH_UNREAD_MS, watchVerdict, type CheckWatch, type WatchedPr } from "../shared/check-watch";
 import { pr } from "./fixtures";
 import { checkedApi } from "./support/checked-graphql";
 
@@ -15,7 +16,7 @@ const clock = () => { let at = Date.parse("2026-01-15T10:00:00Z"); return { now:
 type Row = { checks: { name: string; conclusion: string | null }[]; threads?: { id: string; isResolved: boolean }[]; state?: string; head?: string; mergeable?: string };
 const passed = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ name: `check-${from + i}`, conclusion: "SUCCESS" as string | null }));
 /** A fake GitHub that serves connections 100 at a time and follows `after`, as the real one does. */
-function fakeGithub(rows: Record<number, Row>, o: { onPage?: (number: number) => unknown } = {}) {
+function fakeGithub(rows: Record<number, Row>, o: { onPage?: (number: number) => unknown; onQuery?: () => void } = {}) {
   const calls = { queries: [] as string[], pages: 0 };
   const slice = <T,>(all: T[], query: string, connection: string) => {
     const m = new RegExp(`${connection}\\(first:(\\d+)(?:,after:"(\\d+)")?\\)`).exec(query);
@@ -25,7 +26,7 @@ function fakeGithub(rows: Record<number, Row>, o: { onPage?: (number: number) =>
   };
   const api: GithubApi = checkedApi({
     async graphql(_repo, query) {
-      calls.queries.push(query);
+      calls.queries.push(query); o.onQuery?.();
       const out: Record<string, unknown> = { defaultBranchRef: { name: "main", branchProtectionRule: null, rules: { pageInfo: { hasNextPage: false }, nodes: [] } } };
       const errors: unknown[] = [];
       for (const block of query.split(/(?=\b[pm]\d+:pullRequest\()/).slice(1)) {
@@ -209,4 +210,93 @@ test("Rerun failed checks finds a failure past the first hundred", async () => {
   });
   assert.deepEqual((await github.rerunFailed({ repo: "acme/app", number: 1 }, "abcdef1234")).reran, ["check-129"]);
   assert.deepEqual(posts, ["repos/acme/app/actions/runs/129/rerun-failed-jobs"]);
+});
+
+/** An agent's wait beside the reads: ticks until the wait ends or `ms` passes; the verdict and when it came. */
+async function waits(s: ReturnType<typeof setup>, ms: number, between: (at: number) => void = () => undefined) {
+  const start = s.time.now(); const target = s.prs[0]!;
+  let w: CheckWatch = { ...watch, createdAt: new Date(start).toISOString(), until: new Date(start + 3 * 3600_000).toISOString() };
+  const watched = new Map([[target.key, start]]);
+  let reads = 0;
+  s.time.advance(1_000);
+  for (; s.time.now() - start < ms; s.time.advance(TICK_MS)) {
+    between(s.time.now() - start);
+    reads += await s.tick({ watched });
+    const r = watchVerdict(w, target as unknown as WatchedPr, s.time.now(), s.github.quietSince(target.key), s.github.unreadSince(target.key), s.github.askedAt(target.key));
+    if (r.fire) return { kind: r.fire.kind, at: s.time.now() - start, reads };
+    w = r.next;
+  }
+  return { kind: null, at: ms, reads };
+}
+
+test("quiet is what a read showed: a wait never passes on reads that failed or were held back", async () => {
+  for (const [name, error] of [["a page that fails", { type: "INTERNAL" }], ["a page refused for the rate limit", { type: "RATE_LIMITED" }]] as const) {
+    let broken = false; const rows = { 1: { checks: passed(150) } as Row };
+    const r = await waits(setup(rows, { onPage: () => broken ? error : null }), 5 * 60_000, at => {
+      if (at > TICK_MS && !broken) { broken = true; rows[1].checks = [...passed(150), { name: "deploy", conclusion: null }, { name: "e2e", conclusion: "FAILURE" }]; }
+    });
+    assert.equal(r.kind, null, name);
+  }
+  let down = false; // a small PR, GitHub failing altogether
+  const r = await waits(setup({ 1: { checks: passed(20) } }, { onQuery: () => { if (down) throw new Error("HTTP 502"); } }), 30 * 60_000, at => { if (at > TICK_MS) down = true; });
+  assert.equal(r.kind, "unread"); assert.ok(r.at >= WATCH_UNREAD_MS);
+});
+
+test("a normal wait still settles on time: a minute after the push's checks passed", async () => {
+  for (const n of [20, 150]) {
+    const r = await waits(setup({ 1: { checks: passed(n) } }), 5 * 60_000);
+    assert.equal(r.kind, "passed"); assert.ok(r.at <= WATCH_SETTLE_MS + 2 * TICK_MS, `${n} checks: ${r.at} ms`);
+  }
+});
+
+test("quiet counts from the read that worked, a few seconds between asking and answering aside", () => {
+  const at = (asked: number, now: number, readAt: number | null = null) => watchVerdict(watch, seen({ complete: true, observedAt: new Date(T0 + asked).toISOString() }), T0 + now, T0 + 2_000, null, readAt === null ? null : T0 + readAt).fire?.kind ?? null;
+  assert.equal(at(1_000, 3600_000), null, "an old read shows nothing about the hour since");
+  assert.equal(at(WATCH_SETTLE_MS, WATCH_SETTLE_MS + 3_000), "passed");
+  assert.equal(at(1_000, 70_000, WATCH_SETTLE_MS + 1_000), "passed", "a read the store hasn't recorded, since nothing changed");
+});
+
+test("a wait on a closed PR gets one check: reopened goes on, still closed ends it, and a failing check is told", async () => {
+  const reopened = { 1: { checks: passed(3), state: "CLOSED" } as Row };
+  const s = setup(reopened); await s.tick(); s.time.advance(3600_000);
+  assert.equal(await s.tick(), 0, "nobody waits: final, not read");
+  Object.assign(reopened[1], { state: "OPEN", checks: [{ name: "x", conclusion: null }] });
+  assert.equal((await waits(s, 2 * 60_000)).kind, null); assert.equal(s.prs[0]!.snapshot!.state, "OPEN");
+  reopened[1].checks = passed(1);
+  assert.equal((await waits(s, 5 * 60_000)).kind, "passed");
+
+  const closed = setup({ 1: { checks: passed(3), state: "CLOSED" } }); await closed.tick(); closed.time.advance(3600_000);
+  const still = await waits(closed, 10 * 60_000);
+  assert.deepEqual([still.kind, still.reads], ["closed", 1]);
+  assert.equal(await closed.tick({ watched: new Map([[closed.prs[0]!.key, closed.time.now() - 60_000]]) }), 0, "checked once for that wait");
+
+  let down = false;
+  const failing = setup({ 1: { checks: passed(3), state: "CLOSED" } }, { onQuery: () => { if (down) throw new Error("HTTP 502"); } }); await failing.tick(); failing.time.advance(3600_000); down = true;
+  const told = await waits(failing, 30 * 60_000);
+  assert.equal(told.kind, "unread"); assert.ok(told.reads <= 9, `${told.reads} checks, not one a tick`);
+});
+
+test("GitLab: a wait on a closed MR reads it once more", async () => {
+  const time = clock(); let calls = 0; let state = "closed";
+  const lab = new Gitlab(async (_host, path) => { calls++; if (path.includes("/discussions")) return []; if (path.endsWith("/approvals")) return { approved_by: [] }; if (path === "user") return { username: "alice" }; if (path.endsWith("acme%2Fapp")) return { default_branch: "main" }; return { iid: 1, title: "MR", web_url: "https://gitlab.example.com/acme/app/-/merge_requests/1", state, sha: "h1", source_branch: "b", target_branch: "main", author: { username: "alice" }, detailed_merge_status: "mergeable", reviewers: [] }; }, () => time.now());
+  const mr = pr({ key: "gitlab.example.com/acme/app!1", repo: "gitlab.example.com/acme/app", number: 1, snapshot: null });
+  const read = async (watched?: Map<string, number>) => { const before = calls; const seen = (await lab.observe([mr], { background: true, ...(watched ? { watched } : {}) })).get(mr.key)!; mr.snapshot = seen.snapshot; return calls - before; };
+  await read(); assert.equal(mr.snapshot!.state, "CLOSED"); time.advance(60_000);
+  assert.equal(await read(), 0);
+  const watched = new Map([[mr.key, time.now()]]); time.advance(1_000);
+  assert.ok(await read(watched) > 0); time.advance(TICK_MS);
+  assert.equal(await read(watched), 0, "once per wait");
+  state = "opened"; time.advance(60_000); watched.set(mr.key, time.now()); time.advance(1_000);
+  await read(watched); assert.equal(mr.snapshot!.state, "OPEN");
+});
+
+test("Forgejo: a wait on a closed PR reads it once more", async () => {
+  const time = clock(); let state = "closed";
+  const forge = new Forgejo(async () => true, async () => ({ status: "ok", value: { number: 1, title: "PR", state, url: "https://forge.example.com/acme/app/pulls/1", head: { ref: "b", sha: "h1" }, base: { ref: "main" } } }) as never, () => time.now());
+  const target = pr({ key: "acme/app#1", repo: "acme/app", number: 1, snapshot: null });
+  const read = async (watched?: Map<string, number>) => { const before = forge.calls; target.snapshot = (await forge.observe([target], { background: true, ...(watched ? { watched } : {}) }, () => ({ snapshot: null, error: null }))).get(target.key)!.snapshot; return forge.calls - before; };
+  await read(); assert.equal(target.snapshot!.state, "CLOSED"); time.advance(3600_000);
+  assert.equal(await read(), 0);
+  state = "open"; const watched = new Map([[target.key, time.now()]]); time.advance(1_000);
+  assert.equal(await read(watched), 1); assert.equal(target.snapshot!.state, "OPEN");
 });

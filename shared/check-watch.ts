@@ -19,6 +19,11 @@ export const WATCH_DEFAULT_MS = 3 * 60 * 60_000;
  */
 export const WATCH_SETTLE_MS = 60_000;
 /**
+ * A head has been quiet only up to the last read that showed it (`quiet-is-what-a-read-showed`), and a read counts from when
+ * it was asked while quiet starts when an answer landed: the seconds between them don't make a wait sit out one more read.
+ */
+export const WATCH_READ_SLACK_MS = 5_000;
+/**
  * A head with no check that counts (`checksSeen` 0; a skipped review bot doesn't count) is "nothing ran" only after it
  * has been quiet this long (checks-belong-to-the-current-head). 2026-11-28, example/app#375: the Actions run was
  * created 88 s after the push, past WATCH_SETTLE_MS, so the empty head read "all checks passed". Actions can queue a run
@@ -104,7 +109,8 @@ export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: 
  * possibly updated (runningHead), when it keeps waiting. Only a read made after the watch began decides anything:
  * an older read may predate the agent's push. Never throws.
  *
- * - merged or closed: at once, whatever else the read is missing and whenever it was made (a final PR isn't read again).
+ * - merged: at once, whatever else the read is missing and whenever it was made (a merged PR can't change).
+ * - closed: at once from a read made after the watch began (a closed PR can be reopened; the wait gets it one check).
  * - no read has worked for WATCH_UNREAD_MS (`unreadSince`: when the first of them failed): "unread", never silence.
  * - a merge conflict: at once.
  * - check results read for a commit other than the head (`checksHead`): nothing yet, keep waiting.
@@ -116,20 +122,24 @@ export function verdictText(kind: VerdictKind, pr: WatchedPr, extra: { failed?: 
  *   were seen running on this head, WATCH_CANCELLED_SETTLE_MS when none were, WATCH_NO_CHECKS_MS when none is listed.
  * - no check that counts on the head: "no checks ran", only after WATCH_NO_CHECKS_MS quiet.
  * - all finished, every required one reported and none failed: "passed", once checks were seen running on this head or the head has been quiet
- *   WATCH_SETTLE_MS (`quietSince`: when the PR's content last changed, or null when unknown).
+ *   WATCH_SETTLE_MS (`quietSince`: when the PR's content last changed, or null when unknown), up to the last read that
+ *   worked: time in which reads failed or were held back shows nothing.
+ * `readAt`: when the newest read that worked was asked, if the stored snapshot doesn't say yet (a quiet workspace stores
+ * a read that changed nothing at most once a minute).
  */
-export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: number, quietSince: number | null = null, unreadSince: number | null = null): { fire: Verdict | null; next: CheckWatch } {
+export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: number, quietSince: number | null = null, unreadSince: number | null = null, readAt: number | null = null): { fire: Verdict | null; next: CheckWatch } {
   const keep = (next: CheckWatch = watch) => ({ fire: null, next });
   const end = (kind: VerdictKind, p: WatchedPr, extra: Parameters<typeof verdictText>[2] = {}) =>
     ({ fire: { kind, prKey: watch.prKey, head: p.snapshot?.head ?? null, failed: extra.failed ?? [], text: verdictText(kind, p, extra) }, next: watch });
   if (!pr) return { fire: { kind: "gone", prKey: watch.prKey, head: null, failed: [], text: verdictText("gone", { key: watch.prKey, repo: repoOfKey(watch.prKey), number: Number(numberOfKey(watch.prKey)) || 0, error: null, snapshot: null }) }, next: watch };
   const s = pr.snapshot;
   if (s?.state === "MERGED") return end("merged", pr);
-  if (s?.state === "CLOSED") return end("closed", pr);
+  const read = s ? Math.max(Date.parse(s.observedAt), readAt ?? 0) : 0;
+  const since = Date.parse(watch.createdAt);
+  if (s?.state === "CLOSED" && read >= since) return end("closed", pr);
   if (now >= Date.parse(watch.until)) return end("expired", pr);
-  if (unreadSince !== null && now - Math.max(unreadSince, Date.parse(watch.createdAt)) >= WATCH_UNREAD_MS) return end("unread", pr);
-  if (!s || realPrError(pr.error) || !s.complete) return keep();
-  if (Date.parse(s.observedAt) < Date.parse(watch.createdAt)) return keep();
+  if (unreadSince !== null && now - Math.max(unreadSince, since) >= WATCH_UNREAD_MS) return end("unread", pr);
+  if (!s || realPrError(pr.error) || !s.complete || read < since) return keep();
   if (s.conflict) return end("conflict", pr);
   // checks-belong-to-the-current-head: results read for another commit say nothing about this head; keep waiting.
   if (s.checksHead && s.checksHead !== s.head) return keep();
@@ -142,7 +152,7 @@ export function watchVerdict(watch: CheckWatch, pr: WatchedPr | undefined, now: 
   // A cancelled required check with nothing newer is a final answer, once a newer run had time to list its jobs.
   const names = s.missingChecks ?? [];
   const missing = s.checksPending ? names.length ? `Required check${names.length === 1 ? "" : "s"} ${names.join(", ")} ${names.length === 1 ? "hasn't" : "haven't"} reported` : "A required check hasn't reported" : undefined;
-  const quiet = (ms: number) => quietSince !== null && now - quietSince >= ms;
+  const quiet = (ms: number) => quietSince !== null && now - quietSince >= ms && read - quietSince >= ms - WATCH_READ_SLACK_MS;
   if (cancelled.length) return quiet(WATCH_CANCELLED_SETTLE_MS) ? end("cancelled", pr, { cancelled, failed: cancelled, missing }) : keep();
   // passed-needs-every-required-check: nothing runs, yet a required one is missing. Its job may be about to be listed.
   if (s.checksPending) return quiet(s.checksSeen === 0 ? WATCH_NO_CHECKS_MS : watch.runningHead === s.head ? WATCH_SETTLE_MS : WATCH_CANCELLED_SETTLE_MS) ? end("unreported", pr, { missing, seen: s.checksSeen }) : keep();

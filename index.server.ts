@@ -499,6 +499,7 @@ export default function contribute(host: PluginServerContext) {
     snapshot: () => store.snapshot(),
     quietSince: key => github.quietSince(key),
     unreadSince: key => github.unreadSince(key),
+    readAt: key => github.askedAt(key),
     agent: async id => {
       const a = gateway.directory.cached(id) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === id)?.agent;
       return a ? { status: a.status, archived: !!a.archivedAt, workspaceId: a.workspaceId ?? null } : null;
