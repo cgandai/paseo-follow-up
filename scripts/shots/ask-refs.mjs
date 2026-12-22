@@ -37,11 +37,11 @@ async function openPanel(page, title, view) {
 }
 
 async function shots({ shoot }) {
-  const { PHONE, openHome, out } = kit;
-  const DESK = { width: 1440, height: 900 }, boxes = {};
+  const { DESKTOP, PHONE, openHome, out } = kit;
+  const boxes = {};
   const surfaces = s => s.key === "ask-refs-task" ? ["phone", "desktop", "panel", "catchup"] : ["phone", "desktop"];
   for (const theme of ["light", "dark"]) for (const s of CASES) for (const size of surfaces(s)) {
-    const name = `${s.key}-${size}-${theme}`, view = size === "phone" || size === "catchup" ? PHONE : DESK;
+    const name = `${s.key}-${size}-${theme}`, view = size === "phone" || size === "catchup" ? PHONE : { ...DESKTOP };
     await shoot(name, view, theme, async page => {
       if (size === "panel") await openPanel(page, s.title, view);
       else {

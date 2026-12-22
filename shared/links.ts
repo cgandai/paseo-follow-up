@@ -22,7 +22,7 @@ export type KnownPrs = ReadonlyMap<number, NumberedPr> & { changes?: readonly Ch
 const URL = /https?:\/\/[^\s<>"'`]+/gi;
 // #123 or !123 on its own: not part of a word, a path, an owner/repo key or a URL fragment, and not followed by more digits.
 const BARE_PR = new RegExp(`(?<![\\w./-])(${REF_SOURCE})(?![\\w#])`, "g");
-const TRAILING = /[.,;:!?…]+$/;
+const TRAILING = /[.,;:!?\u2026]+$/;
 
 /** Drops sentence punctuation and an unbalanced closing bracket from the end of a matched URL. */
 function trimUrl(raw: string): string {
