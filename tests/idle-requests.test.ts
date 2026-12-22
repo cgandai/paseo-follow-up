@@ -6,7 +6,7 @@ import type { Daemon, withDaemon } from "../server/daemon";
 import { AiJobs } from "../server/ai-jobs";
 import { jobAgentRunner } from "../server/job-agent";
 import { tempDir } from "./support/store-temp-dir";
-import { AboutService, agentsMeta, type AboutDeps } from "../server/about";
+import { AboutService, agentsMeta, confirmTogether, summaryHistory, type AboutDeps } from "../server/about";
 import { BACKSTOP_REFRESH_MS, DaemonDirectory } from "../server/directory";
 import { OutsideRuns } from "../server/outside-runs";
 import { PluginList, PLUGIN_LIST_TTL_MS, type DaemonPluginRow } from "../server/plugin-list";
@@ -23,20 +23,21 @@ import { clock } from "./fixtures";
 const IDLE_TARGET_PER_MIN = 1;
 const WORKSPACES = 140;
 
-function fakeDaemon() {
+function fakeDaemon(loaded: (id: string) => boolean = () => true) {
   const requests: Record<string, number> = {};
   const hit = (type: string) => { requests[type] = (requests[type] ?? 0) + 1; };
   const page = <T>(all: T[], cursor?: string) => { const from = Number(cursor ?? 0); const entries = all.slice(from, from + 100); const next = from + 100 < all.length ? String(from + 100) : null; return { entries, pageInfo: { hasMore: !!next, nextCursor: next } }; };
-  const agents = Array.from({ length: WORKSPACES * 2 }, (_, i) => ({ agent: { id: `a${i}`, workspaceId: `w${i % WORKSPACES}`, status: "idle", labels: {} } }));
+  const agents = Array.from({ length: WORKSPACES * 2 }, (_, i) => ({ agent: { id: `a${i}`, workspaceId: `w${i % WORKSPACES}`, status: "idle", labels: {}, ...(loaded(`a${i}`) ? { activeTurn: null } : {}) } }));
   const workspaces = Array.from({ length: WORKSPACES }, (_, i) => ({ id: `w${i}`, name: `Synthetic ${i}`, projectId: i % 2 ? "project" : null }));
   const plugins: DaemonPluginRow[] = [{ id: "follow-up", enabled: true, status: "running", path: "/plugins/follow-up" }, { id: "progress", enabled: true, status: "running" }];
   const client = {
     fetchAgents: async (o: { page?: { cursor?: string } }) => { hit("fetch_agents_request"); return page(agents, o.page?.cursor); },
+    fetchAgent: async (id: string) => { hit("fetch_agent_request"); return agents.find(a => a.agent.id === id) ?? null; },
     fetchWorkspaces: async (o: { page?: { cursor?: string } }) => { hit("fetch_workspaces_request"); return page(workspaces, o.page?.cursor); },
     listProjects: async () => { hit("project.list.request"); return { projects: [] }; },
     listPlugins: async () => { hit("plugin.list.request"); return plugins; },
   } as unknown as Daemon;
-  return { requests, connect: (async work => work(client)) as typeof withDaemon, client };
+  return { requests, agents, connect: (async work => work(client)) as typeof withDaemon, client };
 }
 
 /** The worker's idle readers, wired as index.server.ts wires them. */
@@ -73,12 +74,12 @@ test("idle-daemon-reads-are-shared: 30 idle minutes stay under 1 daemon request 
 // 2.2 requests/min in test:scale, 14 in 6.7 minutes where 2.9 sent 8.
 const PASS = ["w0", "w1", "w2", "w3", "w4", "w5"]; // half of them have no project (fakeDaemon)
 /** The worker's directory with its engine tick, and one Summaries pass over PASS whose jobs run on `jobs`. */
-async function summariesPass(jobs: (directory: DaemonDirectory, wait: (ms: number) => void, now: () => number) => unknown, provider = "claude") {
-  const d = fakeDaemon(); let now = clock;
+async function summariesPass(jobs: (directory: DaemonDirectory, wait: (ms: number) => void, now: () => number) => unknown, provider = "claude", o: { loaded?: string[]; before?(d: ReturnType<typeof fakeDaemon>, directory: DaemonDirectory): void } = {}) {
+  const d = fakeDaemon(o.loaded && (id => o.loaded!.includes(id))); let now = clock;
   const { directory } = idleWorker(d.connect, () => now);
   const fullReads = () => d.requests["project.list.request"] ?? 0; // one per full read, whatever its pages
   const ticks = async (minutes: number) => { for (let t = 0; t < minutes * 60_000; t += TICK_MS) { now += TICK_MS; directory.tickStarted(); await directory.read(); } };
-  const found: (string | null)[] = [];
+  const live: string[] = []; // agents whose live history was read: found in the list, and confirmed loaded
   const file = { version: 1, entries: {}, failures: {} as Record<string, { error: string }>, daily: null };
   const about = new AboutService({
     store: { read: async () => file, mutate: async (change: (f: typeof file) => unknown) => change(file) }, now: () => now, usage: async () => ({ accounts: [] }),
@@ -86,15 +87,19 @@ async function summariesPass(jobs: (directory: DaemonDirectory, wait: (ms: numbe
     jobs: jobs(directory, ms => { now += ms; }, () => now),
     workspace: async (id: string) => ({ id, title: id, goal: "", mainAgentId: `a${id.slice(1)}`, prs: [], spec: null }),
     context: () => ({
-      history: async (id: string) => { found.push((await agentsMeta(directory)).get(id)?.id ?? null); return { first: ["Ship it"], items: [], source: "transcript" }; },
+      prepare: (ids: string[]) => confirmTogether(ids, { directory, hasTranscript: async () => false }),
+      history: (id: string) => summaryHistory(id, { directory, connect: d.connect, timeline: async () => { live.push(id); return []; }, disk: async () => null }),
       subagents: async (id: string) => [...(await agentsMeta(directory)).values()].filter(a => a.parent === id).map(a => a.title ?? ""),
     }),
   } as unknown as AboutDeps);
   await directory.read(); await ticks(5);
-  const before = fullReads();
+  o.before?.(d, directory);
+  const before = fullReads(), start = { ...d.requests };
   assert.equal((await about.background(PASS)).started, PASS.length);
+  const spent = (type: string) => (d.requests[type] ?? 0) - (start[type] ?? 0);
+  const pass = { confirms: spent("fetch_agent_request"), agentPages: spent("fetch_agents_request"), fullReads: fullReads() - before };
   await ticks(5);
-  return { fullReads: fullReads() - before, found, file };
+  return { fullReads: fullReads() - before, pass, live, file };
 }
 
 test("idle-daemon-reads-are-shared: events in the middle of a Summaries pass cost one full read, the engine tick's", async () => {
@@ -103,7 +108,48 @@ test("idle-daemon-reads-are-shared: events in the middle of a Summaries pass cos
     return { ok: false, reason: "failed", error: "Synthetic", costUsd: null, durationMs: 100 };
   } }));
   assert.equal(r.fullReads, 1, "one full read after the burst, never one inside it and another after");
-  assert.deepEqual(r.found, ["a0", "a1", "a2", "a3", "a4", "a5"], "every workspace's agent is found, with a project or without");
+  assert.deepEqual(r.pass, { confirms: 0, agentPages: 3, fullReads: 0 }, "six loaded agents to confirm, no transcript on disk: one agent list instead of six fetch_agent");
+  assert.deepEqual(r.live, ["a0", "a1", "a2", "a3", "a4", "a5"], "every workspace's agent is found, with a project or without");
+});
+
+const failing = (ms: number) => (directory: DaemonDirectory, wait: (ms: number) => void) => ({ run: async () => { wait(ms); return { ok: false, reason: "failed", error: "Synthetic", costUsd: null, durationMs: ms }; } });
+test("idle-daemon-reads-are-shared: a pass confirms its loaded agents with one agent list when that costs less than asking one by one", async () => {
+  const five = await summariesPass(failing(100), "claude", { loaded: ["a0", "a1", "a2", "a3", "a4"] });
+  assert.deepEqual(five.pass, { confirms: 0, agentPages: 3, fullReads: 0 });
+  assert.deepEqual(five.live, ["a0", "a1", "a2", "a3", "a4"], "each loaded agent's live history, never the unloaded one's");
+  for (const loaded of [["a0"], ["a0", "a1", "a2"]]) {
+    const few = await summariesPass(failing(100), "claude", { loaded });
+    assert.deepEqual(few.pass, { confirms: loaded.length, agentPages: 0, fullReads: 0 }, "the list costs as much or more: asked one by one");
+  }
+});
+test("idle-daemon-reads-are-shared: the agent list a pass takes is never the full read a dirty mark owes", async () => {
+  // Dirty, and the rows are over a minute old: read({ fresh: "agents" }) would re-read everything here.
+  const r = await summariesPass(failing(100), "claude", { before: (_, directory) => directory.markDirty() });
+  assert.deepEqual(r.pass, { confirms: 0, agentPages: 3, fullReads: 0 });
+  assert.equal(r.fullReads, 1, "the engine tick's");
+});
+test("a Summaries pass that outlives its agent list asks again before each live read", async () => {
+  // Paseo unloads every agent right after the list, with no event; the first job runs past the engine's next tick.
+  let fake!: ReturnType<typeof fakeDaemon>;
+  const r = await summariesPass((directory, wait) => ({ run: async () => {
+    for (const row of fake.agents) delete (row.agent as { activeTurn?: null }).activeTurn;
+    wait(TICK_MS); directory.tickStarted();
+    return { ok: false, reason: "failed", error: "Synthetic", costUsd: null, durationMs: TICK_MS };
+  } }), "claude", { before: d => {
+    fake = d;
+    const fetchAgents = d.client.fetchAgents.bind(d.client); // a list answers with copies, as a daemon does
+    d.client.fetchAgents = (async (o: never) => structuredClone(await fetchAgents(o))) as never;
+  } });
+  assert.deepEqual(r.live, ["a0"], "only the first, read in the list's own tick");
+  assert.equal(r.pass.confirms, PASS.length - 1);
+});
+test("a Summaries pass whose agent list fails reads no live history on the old rows", async () => {
+  const r = await summariesPass(failing(100), "claude", { before: d => {
+    const fetchAgents = d.client.fetchAgents.bind(d.client); let lists = 0;
+    d.client.fetchAgents = (async (o: never) => { if (!lists++) throw new Error("daemon away"); return fetchAgents(o); }) as never;
+    d.client.fetchAgent = async () => { throw new Error("daemon away"); };
+  } });
+  assert.deepEqual(r.live, []);
 });
 
 test("idle-daemon-reads-are-shared: Summaries jobs that can't start, each leaving a jobs workspace, cost one full read", async t => {

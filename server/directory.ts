@@ -14,6 +14,8 @@ export const DIRTY_REFRESH_MS = 60_000;
 export const BACKSTOP_REFRESH_MS = 600_000;
 /** Archived agents the directory remembers across re-reads (Paseo's list leaves them out), least recently used first out. */
 export const ARCHIVED_MEMO_MAX = 500;
+/** Agents per page of Paseo's agent list. */
+const AGENT_PAGE = 100;
 /** At most this many ids looked up by one call (the created-items RPC caps its input at 40 too). */
 export const LOOKUP_MAX = 40;
 
@@ -132,7 +134,7 @@ export class DaemonDirectory {
     let failedProjects = false;
     const loading = this.connect(async client => {
       const [agents, workspaces, catalog] = await Promise.all([
-        this.list("fetch_agents_request", cursor => client.fetchAgents({ page: { limit: 100, ...(cursor ? { cursor } : {}) } })),
+        this.list("fetch_agents_request", cursor => client.fetchAgents({ page: { limit: AGENT_PAGE, ...(cursor ? { cursor } : {}) } })),
         this.list("fetch_workspaces_request", cursor => client.fetchWorkspaces({ page: { limit: 100, ...(cursor ? { cursor } : {}) } }) as Promise<{ entries: WorkspaceRow[]; pageInfo: { hasMore: boolean; nextCursor: string | null } }>),
         // Projects only matter to discovery's defaults; a failed read keeps the last list and retries next time.
         Promise.resolve().then(() => { this.count("project.list.request"); return client.listProjects(); }).then(c => c.projects, () => { failedProjects = true; return this.rows?.projects ?? []; }),
@@ -165,6 +167,17 @@ export class DaemonDirectory {
     return rows && cacheAge(this.now(), rows.at) < BACKSTOP_REFRESH_MS ? rows : this.read();
   }
 
+  /**
+   * The agent list alone, once per tick, for a pass about to confirm many agents (Summaries): `confirmLoaded` then
+   * trusts it until the next tick. Unlike `read({ fresh: "agents" })` it never becomes the full re-read a dirty mark
+   * owes. `agentPages`: what it costs in requests.
+   */
+  async listAgentsNow(): Promise<void> {
+    if (this.loading) await this.loading.catch(() => undefined);
+    if (this.rows && this.tick > 0 && !this.listedThisTick()) await this.refreshAgents(false);
+  }
+  agentPages(): number { return Math.max(1, Math.ceil((this.rows?.agents.length ?? 0) / AGENT_PAGE)); }
+
   /** Joins a list already in flight, except for `force`: that caller needs a list started after it asked. */
   private refreshAgents(force: boolean): Promise<DirectoryRows> {
     if (this.loadingAgents && !force) return this.loadingAgents;
@@ -172,7 +185,7 @@ export class DaemonDirectory {
     this.loadingAgents = loading; return loading;
   }
   private async listAgents(): Promise<DirectoryRows> {
-    const agents = withoutHelpers({ agents: await this.connect(client => this.list("fetch_agents_request", cursor => client.fetchAgents({ page: { limit: 100, ...(cursor ? { cursor } : {}) } }))) }, this.onAgentsSeen).agents;
+    const agents = withoutHelpers({ agents: await this.connect(client => this.list("fetch_agents_request", cursor => client.fetchAgents({ page: { limit: AGENT_PAGE, ...(cursor ? { cursor } : {}) } }))) }, this.onAgentsSeen).agents;
     this.rememberArchived(this.rows?.agents); this.rememberArchived(agents);
     if (this.rows) { this.rows.agents = agents; this.rows.agentsAt = this.now(); this.agentsTick = this.tick; }
     this.onAgentsChanged();

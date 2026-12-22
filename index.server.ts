@@ -237,13 +237,13 @@ import { SecretRequests, withSecretWrites } from "./server/secret-requests";
 import { SECRET_SOURCE, secretLifetimeOf, secretRequestIdOf } from "./shared/secret-requests";
 import { SecretGuard, createSecretStore } from "./server/secret-core/index";
 import { markExpired } from "./server/secret-gives";
-import { AboutService, AboutStore, agentsMeta, liveSources, rootHistory, type AboutContext } from "./server/about";
+import { AboutService, AboutStore, agentsMeta, confirmTogether, liveSources, summaryHistory, type AboutContext } from "./server/about";
 import { LinkedService, LinkedStore, liveLinkedSources, type LinkResult } from "./server/linked";
 import { workspaceRefs } from "./shared/linked-extract";
 import { knownTeams } from "./shared/linked";
 import { projectLabel } from "./shared/project-label";
 import { wholePaseo, wholeServer } from "./server/whole-paseo";
-import { readTranscript, transcriptTurn } from "./server/transcript";
+import { hasTranscript, readTranscript, transcriptTurn } from "./server/transcript";
 import { lineReader } from "./server/agent-tree-lines";
 import { OutsideRuns } from "./server/outside-runs";
 import { AgentSettingsStore, enabledHarnesses, ProviderCatalog, type CatalogSource } from "./server/agent-settings";
@@ -3662,12 +3662,12 @@ export default function contribute(host: PluginServerContext) {
     const paseo = api;
     if (!paseo) return null;
     return {
+      prepare: ids => confirmTogether(ids, { directory: gateway.directory, hasTranscript: id => hasTranscript(paseoHome, id) }),
       async history(agentId, limit) {
-        const meta = (await agentsMeta(gateway.directory)).get(agentId);
-        return rootHistory(meta?.snapshot, async () => {
+        return summaryHistory(agentId, { directory: gateway.directory, connect: withDaemon, timeline: async () => {
           const page = await paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit, projection: "canonical" });
           return [...(page as unknown as { entries: { seqStart: number; item: unknown }[] }).entries].sort((a, b) => a.seqStart - b.seqStart).map(e => e.item);
-        }, async () => { const disk = await readTranscript(paseoHome, agentId, limit); return disk ? { first: disk.first.map(i => i.text ?? ""), items: disk.tail } : null; });
+        }, disk: async () => { const disk = await readTranscript(paseoHome, agentId, limit); return disk ? { first: disk.first.map(i => i.text ?? ""), items: disk.tail } : null; } });
       },
       async subagents(agentId) {
         return [...(await agentsMeta(gateway.directory)).values()].filter(r => r.parent === agentId && r.title).map(r => r.title!);

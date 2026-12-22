@@ -11,6 +11,7 @@ import { SessionGuard } from "../server/session-guard";
 import { Engine, type Gateway, type Runtime } from "../server/engine";
 import { ConversationGone } from "../server/delivery";
 import { Store } from "../server/store";
+import { AboutService, summaryHistory, type AboutDeps } from "../server/about";
 import { isLoaded, workspaceActive, conversationGone, DAY_MS } from "../server/agent-load";
 import { ACTIVE_SCOPE_MIGRATION, migrateActiveScope } from "../shared/settings";
 import type { State, Workspace } from "../shared/model";
@@ -232,4 +233,57 @@ test("a-tick-copies-the-state-at-most-once: observing 140 workspaces indexes the
   assert.equal(agentIndexStats.builds - before, 1, "one agent index for the directory snapshot");
   assert.ok(runtimes.every(r => r.busy && r.backgroundBusy && r.mainLoaded === false), "each workspace still sees only its own agents");
   assert.deepEqual(d.reads, [], "no timeline read");
+});
+
+// 2026-12-22: Summaries took its agents from the shared list, whose rows are up to ten minutes old, and read the live
+// history of any agent the list called loaded. Once Paseo has unloaded one, that read can load it again.
+type SummaryCase = { listed?: Partial<Agent>; saved: boolean; confirm(): Promise<{ agent: Agent } | null> };
+async function summaryOf({ listed, saved, confirm }: SummaryCase) {
+  let now = clock, asked = 0;
+  const d = daemon([agent("root", "w", { loaded: true, ...listed })], [{ id: "w", name: "Synthetic", projectId: "project" }]);
+  const directory = new DaemonDirectory(d.connect, () => now);
+  await directory.read(); now += 5 * 60_000;
+  (d.client as { fetchAgent: unknown }).fetchAgent = () => { asked++; return confirm(); };
+  assert.equal(isLoaded(directory.cached("root")), true, "the list says loaded");
+  const prompts: string[] = [];
+  const file = { version: 1, entries: {}, failures: {}, daily: null };
+  const about = new AboutService({
+    store: { read: async () => file, mutate: async (change: (f: typeof file) => unknown) => change(file) }, now: () => now, usage: async () => ({ accounts: [] }),
+    jobs: { run: async (spec: { prompt: string }) => { prompts.push(spec.prompt); return { ok: false, reason: "failed", error: "Synthetic", costUsd: null, durationMs: 1 }; } },
+    workspace: async () => ({ id: "w", title: "Synthetic", goal: "", mainAgentId: "root", prs: [], spec: null }),
+    context: () => ({
+      history: (id: string) => summaryHistory(id, { directory, connect: d.connect,
+        timeline: async () => (await d.client.fetchAgentTimeline(id, {})).entries.map(e => e.item),
+        disk: async () => saved ? { first: ["Make the export button faster"], items: [] } : null }),
+      subagents: async () => [],
+    }),
+  } as unknown as AboutDeps);
+  await about.background(["w"]);
+  return { reads: d.reads, asked, prompt: prompts[0] ?? "" };
+}
+// Paseo unloaded it and sent no event.
+const unloaded = async () => ({ agent: agent("root", "w") });
+test("a Summary of an idle agent with a transcript on disk asks Paseo nothing and reads no live history", async () => {
+  const r = await summaryOf({ saved: true, confirm: async () => ({ agent: agent("root", "w", { loaded: true }) }) });
+  assert.equal(r.asked, 0); assert.deepEqual(r.reads, []);
+  assert.match(r.prompt, /Make the export button faster/);
+});
+test("a Summary never reads the live history of an agent Paseo has unloaded, whatever the list says", async () => {
+  const saved = await summaryOf({ saved: true, confirm: unloaded });
+  assert.deepEqual(saved.reads, [], "no timeline read: it could load the agent");
+  assert.match(saved.prompt, /Make the export button faster/, "written from the transcript on disk");
+  const none = await summaryOf({ saved: false, confirm: unloaded });
+  assert.equal(none.asked, 1, "no transcript: Paseo is asked first"); assert.deepEqual(none.reads, []);
+});
+test("a Summary reads no live history when Paseo doesn't say whether the agent is loaded", async () => {
+  const away = async () => { throw new Error("daemon away"); };
+  assert.deepEqual((await summaryOf({ saved: false, confirm: away })).reads, []);
+  const saved = await summaryOf({ saved: true, confirm: away });
+  assert.deepEqual(saved.reads, []); assert.match(saved.prompt, /Make the export button faster/);
+});
+test("a Summary reads a running agent live without asking, and an idle one without a transcript once Paseo confirms it", async () => {
+  const running = await summaryOf({ listed: { status: "running" }, saved: true, confirm: unloaded });
+  assert.equal(running.asked, 0); assert.deepEqual(running.reads, ["root"]);
+  const idle = await summaryOf({ saved: false, confirm: async () => ({ agent: agent("root", "w", { loaded: true }) }) });
+  assert.equal(idle.asked, 1); assert.deepEqual(idle.reads, ["root"]);
 });
