@@ -1,1 +1,1 @@
-- The Assistant can ask you for a key or token. The field shows in its panel and its chat, and the value goes straight to a file it never reads.
+- The Assistant, and a workspace's other agents, can ask you for a key or token. The field shows where they ask, and the value goes straight to a file, never into their chat.

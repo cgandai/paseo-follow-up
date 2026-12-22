@@ -90,7 +90,7 @@
   `tests/helper-workspaces.test.ts`.
 - **Roles:**
   - **Main agent:** owns goal, tasks, questions, the spec and Done.
-  - **Contributors** (other root agents): get PR status, registration and sync only.
+  - **Contributors** (other root agents): get PR status, registration and sync, and the few actions their role lists ([rpcs-and-tools.md](rpcs-and-tools.md)).
   - **Recovery agents:** a separate agent that reads history for missed PRs and tasks, and never edits code.
     `server/recovery-config.ts` applies Settings → Agents' recovery role; `server/recovery-handoff.ts` proves a
     handoff without reading timelines.

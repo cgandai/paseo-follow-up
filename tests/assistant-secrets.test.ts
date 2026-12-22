@@ -17,7 +17,7 @@ import { ALERT_TTL } from "../shared/alerts";
 import { assistantAlerts, needsYou } from "../shared/attention";
 import { ASSISTANT_KEY, questionHolders, assistantAsks } from "../shared/model";
 import { needsYouBlock } from "../shared/needs-block";
-import { OVERSEER_LABEL, overseerRowState } from "../shared/overseer";
+import { OVERSEER_LABEL, assistantOpen, overseerRowState } from "../shared/overseer";
 import { SECRET_SOURCE } from "../shared/secret-requests";
 
 // a-caller-is-the-assistant-that-runs-now (invariant 1246). 2026-12-22: request_secrets was refused for the Assistant with "expected main
@@ -126,6 +126,19 @@ test("the ask request_secrets tells it to end on is the secret's row, never a Do
   // Any other action is still its own Done card.
   const other = await s.store.mutateWorkspace(ASSISTANT_KEY, w => needsYouQuestions(w, NOW_ID, { kind: "action", ask: "Sign in to the staging site" }, "work-around", Date.now(), null, null, { actionCard: true }));
   assert.deepEqual(other.createdIds, ["Q1"]);
+});
+
+test("a phone opens the Assistant's panel for a secret that waits alone, as for a question", async t => {
+  const s = await setup(t);
+  assert.equal(assistantOpen(await s.status()).length, 0);
+  await s.ask({ id: NOW_ID, labels: LABELS });
+  const status = await s.status();
+  assert.equal(status.asks.length, 0);
+  assert.equal(assistantOpen(status).length, 1);
+  // The phone's branch and the row's words read the same helper, never the questions alone.
+  const client = readFileSync(new URL("../index.client.tsx", import.meta.url), "utf8");
+  assert.match(client, /\} else if \(assistantOpen\(status\)\.length\) \{[\s\S]{0,250}openAssistantPanel\(workspaceId\)/);
+  assert.ok(!/status\.asks/.test(client));
 });
 
 test("every tool the Assistant lists that acts on the caller's own workspace asks the one check", async () => {

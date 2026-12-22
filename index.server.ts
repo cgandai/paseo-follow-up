@@ -184,6 +184,7 @@ import { ACTIVE_SCOPE_MIGRATION, PRUNE_MIGRATION, turnAutoSendOn, autoSendsByDef
 import { Overseer, OVERSEER_TOOLS, type OverseerPaseo, type OverseerTool, providerModel } from "./server/overseer";
 import { OVERSEER_LABEL } from "./shared/overseer";
 import { assistantCaller, assistantHolder } from "./server/assistant-caller";
+import { mayAct } from "./server/may-act";
 import { withDaemon } from "./server/daemon";
 import { AgentCommands, CommandsStore } from "./server/agent-commands";
 import { RenameService, RenameStore, renameDaemon } from "./server/rename";
@@ -1763,15 +1764,14 @@ export default function contribute(host: PluginServerContext) {
     await requireReady();
     // The Assistant's cards live in its chat only (docs/assistant-cards.md, Q2=A): kept under one reserved key for
     // read-back and the cap, never in a workspace view; blocks that read files are refused (its folder is home).
-    const caller = (await paseo.agents.ref(agentId).refresh())?.agent;
-    if (caller && await assistantCaller(caller, currentAssistant)) {
+    const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
+    if (agent && await assistantCaller(agent, currentAssistant)) {
       const refused = assistantBlockRefusal(input);
       if (refused) throw new Error(refused);
       return { workspaceId: null, ...await cards.show(ASSISTANT_CARDS, { agentId, title: "Assistant", root: directory }, input) };
     }
     const workspaceId = await callerWorkspaceId(agentId, paseo);
     const w = agentWorkspace(await store.snapshot(), agentId, "write", workspaceId, "pr");
-    const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
     if (!agent?.cwd) throw new Error("show_card: can't find your workspace's folder.");
     const out = await cards.show(w.id, { agentId, title: agent.title ?? null, root: agent.cwd }, input);
     // A read-back (the id alone) or a no-op remove writes nothing, so nothing moves.
@@ -4218,13 +4218,9 @@ export default function contribute(host: PluginServerContext) {
     await requireReady(); seen(paseo);
     if (!(AGENT_TOOLS as readonly string[]).includes(tool)) throw new Error(`Unknown Follow-up tool ${tool}.`);
     if (!/^[\w-]+$/.test(agentId)) throw new Error("Unsupported agent identity.");
-    // Root agents only, the same rule as needs_you: never recovery, contributors or subagents.
     const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
     if (!agent?.workspaceId || agent.archivedAt) throw new Error("Cannot locate the caller's workspace.");
-    if (isRecovery(agent.labels)) throw new Error("Recovery sessions can't act for the developer. Acknowledge your batch instead.");
-    // Contributors (the workspace's other root agents) get one tool: make_main_agent, with its claim rules.
-    if (tool !== "make_main_agent" && (await store.snapshot()).workspaces.some(w => w.enable_tracking && !w.archived && w.contributorAgentIds?.includes(agentId))) throw new Error("Contributor sessions can't act for the developer. Report to the main agent.");
-    if (!await isWorkspaceRoot(agent, async id => (await paseo.agents.ref(id).refresh())?.agent)) throw new Error("Follow-up's action tools are for root agents. Ask your parent agent.");
+    await mayAct(tool, agent, await store.snapshot(), async id => (await paseo.agents.ref(id).refresh())?.agent);
     const result = await agentActions.run(agentId, tool as AgentTool, args);
     void engine.nudge(agent.workspaceId);
     return result;

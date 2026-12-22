@@ -1,4 +1,5 @@
 import { assistantRecord } from "../shared/model";
+import { assistantOpen } from "../shared/overseer";
 import type { ListWorkspace } from "../shared/list";
 import type { Alert } from "../shared/alerts";
 import type { Question } from "../shared/questions";
@@ -12,6 +13,6 @@ export function assistantAsksWorkspace(status: { agentId: string | null; asks?: 
   // Parsed by the status RPC's schema on arrival (defaults filled in), so these are whole questions.
   const asks = (status?.asks ?? []) as readonly Question[];
   const alerts = (status?.alerts ?? []) as readonly Alert[];
-  if (!asks.length && !alerts.length || !status?.agentId) return null;
+  if (!assistantOpen(status).length || !status?.agentId) return null;
   return { ...assistantRecord(status.agentId, 0), questions: [...asks], ...(alerts.length ? { alerts: [...alerts] } : {}) } as unknown as ListWorkspace;
 }

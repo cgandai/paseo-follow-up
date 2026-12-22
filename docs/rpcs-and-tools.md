@@ -34,7 +34,7 @@ is missing from AGENTS.md or docs/, so add a line here when you add one.
 | Session | Lists | May also run (through `run_action`) |
 | --- | --- | --- |
 | Tracked main agent | Core tools (below), `needs_you` while the inbox is on, `make_main_agent`, `find_action`, `run_action`. About 5.8k tokens of schema. | Every action. |
-| Contributor (another root agent of a tracked workspace) | `workspace_status`, `workspace_now`, `register_pr`, `sync_workspace`, `show_card`, `link_item`, `unlink_item`, `note_question`, `context_reply`, `wait_for_checks`, `make_main_agent` (its claim rules apply), `find_action`, `run_action`. | `report_issue`, `request_secrets`. |
+| Contributor (another root agent of a tracked workspace) | `workspace_status`, `workspace_now`, `register_pr`, `sync_workspace`, `show_card`, `link_item`, `unlink_item`, `note_question`, `context_reply`, `wait_for_checks`, `make_main_agent` (its claim rules apply), `find_action`, `run_action`. | `report_issue`, `agent_tree`, `request_secrets`. `follow.agent-act` allows exactly the role's list (`mayAct`, `server/may-act.ts`). |
 | Recovery agent | Core tools except `declare_done`, `sync_workspace`, the question tools, `show_card`, `link_item`, `unlink_item`, `note_question`, `context_reply` and `wait_for_checks`. | Nothing. |
 | Untracked root agent | `wait_for_checks` (it names where else to wait), `make_main_agent`, `find_action`, `run_action`, and `needs_you` while the inbox is on. | Every action. |
 | Assistant | The untracked root agent's list and the Assistant tools. | Every action. |
