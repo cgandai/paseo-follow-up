@@ -18,7 +18,7 @@ import { type PluginClientContext, type PluginTimelineItemProps } from "@getpase
 import { useRoutedRpc as useRpc } from "./fleet";
 import { deliveryStatus } from "../shared/queue";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
-import { wholeBrief, BRIEF_KIND, briefCardAsk, BRIEF_VERSION, askedDecisions, stillAsked, cardPicks, decisionQuestion, notedCount, pickedCount, briefSchema, collapsedLine, outcomeLabel, extrasFit, hasOriginal, nothingNeededLine, quietDone, isTight, pastRows, pastTone, selectsFirst, sendBar, shownBrief, pastAsk, liveBrief, newAnswerId, answeredOutcome, type Brief, type BriefDecision, type BriefMove } from "../shared/brief";
+import { wholeBrief, decisionLine, BRIEF_KIND, briefCardAsk, BRIEF_VERSION, askedDecisions, stillAsked, cardPicks, decisionQuestion, notedCount, pickedCount, briefSchema, collapsedLine, outcomeLabel, extrasFit, hasOriginal, nothingNeededLine, quietDone, isTight, pastRows, pastTone, selectsFirst, sendBar, shownBrief, pastAsk, liveBrief, newAnswerId, answeredOutcome, type Brief, type BriefDecision, type BriefMove } from "../shared/brief";
 import { needsYou } from "../shared/attention";
 import { foldedAsk } from "../shared/needs-block";
 import { age, briefOutlived } from "../shared/inbox";
@@ -36,7 +36,7 @@ import { QuestionContextBlock } from "./question-context";
 import { CardAlert } from "./card-alert";
 import { QuestionBody } from "./questions";
 import { NeedsYouBlock } from "./needs-you";
-import { OTHER, OTHER_LABEL, OWN_ANSWER_HINT, briefAnswerStatus, isDoneOnly, isOpen, isOther, TASK_DONE, type Question } from "../shared/questions";
+import { OTHER, OTHER_LABEL, OWN_ANSWER_HINT, briefAnswerStatus, isDoneOnly, isOpen, isOther, repeatsTitle, TASK_DONE, type Question } from "../shared/questions";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
 import { useAnswerRead, useDetailGate, useWorkspace } from "./workspace-data";
 import { SubmitScope, focusRing, submitHint, text, useNow } from "./kit";
@@ -229,7 +229,7 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
   const rowAt = readonly ? null : [...b.decisions].reverse().find(d => isOther(picks[d.id]) || !!notesOpen[d.id])?.id ?? null;
   return <>
     {b.decisions.map((d, i) => { const done = !readonly && doneIds.includes(d.id); return <View key={d.id} accessibilityRole={mode === "select" ? "radiogroup" : undefined} accessibilityLabel={mode === "select" ? d.question : undefined} style={{ gap: 8 }}>
-      {(numbered || d.question.trim() !== b.ask.trim()) && <RichText style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: numbered ? "600" : "400" }}>{`${numbered ? `${i + 1}. ` : ""}${d.question}`}</RichText>}
+      {(line => !!line && <RichText style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: numbered ? "600" : "400" }}>{line}</RichText>)(decisionLine(b, d, numbered ? i + 1 : null))}
       {(() => { const q = workspace ? decisionQuestion(b, d.id, workspace.questions) : null; return q && workspace ? <><QuestionContextBlock workspace={workspace} question={q} theme={{ colors: c }} compact={compact} open={!readonly && isOpen(q)} openAgent={openAgent} />{!readonly && isOpen(q) && <CardAlert workspace={workspace} questionId={q.id} theme={{ colors: c } as Theme} compact={compact} />}</> : null; })()}
       {d.options.length > 0 && <View style={{ gap: 8 }}>
         <OptionList c={c}>
@@ -788,7 +788,8 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
 
       {/* one-question-block (invariant 206): a card about one open question draws the question block itself, the same
           component as the workspace view's Needs you, so the two look and behave the same and share one draft. */}
-      {asked ? <QuestionBody key={`carried-${carried}`} workspace={workspace!} question={asked} theme={theme} compact={compact} inline dismissAt="host" openAgent={deps.openAgent} />
+      {/* The header is the brief's ask, not the question's title: the body drops the question only when the header says it (invariant 1160). */}
+      {asked ? <QuestionBody key={`carried-${carried}`} workspace={workspace!} question={asked} theme={theme} compact={compact} inline dismissAt="host" openAgent={deps.openAgent} titled={repeatsTitle(askText, asked.title)} />
         : <BriefBody b={open} c={c} compact={compact} tight={tight} embedded={embedded} height={height} mode={multi ? "select" : "send"} picks={picks}
         onPick={(decisionId, letter) => { if (!busy) pick(decisionId, letter); }} busy={busy} onSend={sendOne}
         words={words} onWords={(decisionId, t) => setCardDraft(decisionId, { words: t })} onSendOther={sendOther}

@@ -32,6 +32,8 @@ import { pendingAnswers, pendingKey, settlePendingAnswers, subscribePendingAnswe
 import { settledAnswers, withPendingAnswers } from "../shared/optimistic-answers";
 import { pendingRemovals, settleRemovals, subscribePendingRemovals } from "./pending-removals";
 import { settledRemovals, withPendingRemovals } from "../shared/optimistic-removals";
+import { pendingPatches, settlePatches, subscribePendingPatches } from "./pending-patches";
+import { settledPatches, withPendingPatches } from "../shared/optimistic-patches";
 export { acceptWorkspace } from "./live-copies";
 import { z } from "zod";
 import { recallLastKnown, registerLastKnown } from "./last-known";
@@ -63,12 +65,13 @@ export function createLiveStore(client: PluginClientContext) {
    * overlaid (shared/optimistic-answers.ts). Cached per workspace object and per pending set, so selectors stay stable.
    */
   // every-remove-is-instant: the developer's removals in flight are overlaid the same way (shared/optimistic-removals.ts).
-  let shown = new Map<string, { from: ListWorkspace; pending: object; removed: object; w: ListWorkspace }>();
+  // a-click-draws-in-its-frame: and the developer's workspace patches in flight (shared/optimistic-patches.ts).
+  let shown = new Map<string, { from: ListWorkspace; pending: object; removed: object; patched: object; w: ListWorkspace }>();
   const view = (w: ListWorkspace): ListWorkspace => {
-    const pending = pendingAnswers(); const removed = pendingRemovals(); const hit = shown.get(w.id);
-    if (hit && hit.from === w && hit.pending === pending && hit.removed === removed) return hit.w;
-    const out = withPendingRemovals(withPendingAnswers(w, pending, pendingKey), removed);
-    shown.set(w.id, { from: w, pending, removed, w: out });
+    const pending = pendingAnswers(); const removed = pendingRemovals(); const patched = pendingPatches(); const hit = shown.get(w.id);
+    if (hit && hit.from === w && hit.pending === pending && hit.removed === removed && hit.patched === patched) return hit.w;
+    const out = withPendingPatches(withPendingRemovals(withPendingAnswers(w, pending, pendingKey), removed), patched);
+    shown.set(w.id, { from: w, pending, removed, patched, w: out });
     return out;
   };
   /** The worker's copy settled these answers (recorded, or answered or withdrawn elsewhere): drop what was kept. */
@@ -76,12 +79,15 @@ export function createLiveStore(client: PluginClientContext) {
     const entries = [...list];
     const removed = pendingRemovals();
     if (Object.keys(removed).length) { const gone = entries.flatMap(w => isArchivedEntry(w) ? [] : settledRemovals(w, removed)); if (gone.length) settleRemovals(gone); }
+    const patched = pendingPatches();
+    if (Object.keys(patched).length) { const done = entries.flatMap(w => settledPatches(w, patched)); if (done.length) settlePatches(done); }
     const pending = pendingAnswers(); if (!Object.keys(pending).length) return;
     const keys = entries.flatMap(w => isArchivedEntry(w) ? [] : settledAnswers(w, pending, pendingKey));
     if (keys.length) settlePendingAnswers(keys);
   };
   const offPending = subscribePendingAnswers(emit);
   const offRemovals = subscribePendingRemovals(emit);
+  const offPatches = subscribePendingPatches(emit);
   let feed: Feed | null = null;
   const pushed = () => feed?.live === true;
   /** Each workspace's read stamps (read-stamps-never-count): they arrive apart from its entry and are filled back in here. */
@@ -233,7 +239,7 @@ export function createLiveStore(client: PluginClientContext) {
     log: (since: number, workspaceIds?: readonly string[]): Promise<LogLine[]> => client.rpc(logRpc, { since, ...(workspaceIds && workspaceIds.length <= LOG_WORKSPACE_IDS_MAX ? { workspaceIds: [...workspaceIds] } : {}) })
       .then(r => { const only = workspaceIds && workspaceIds.length > LOG_WORKSPACE_IDS_MAX ? new Set(workspaceIds) : undefined; return (r.lines as LogLine[]).filter(l => !only || only.has(l.workspaceId)); })
       .catch(error => { if (!isMissingMethod(error, logRpc.name)) throw error; const only = workspaceIds && new Set(workspaceIds); return followUpLog([...workspaces.values()].map(view).filter(w => !only || only.has(w.id)), since); }),
-    stop() { stopped = true; offKeep(); recalled.cancel(); offPending(); offRemovals(); shown = new Map(); opened.delete(accept); resyncs.delete(resync); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
+    stop() { stopped = true; offKeep(); recalled.cancel(); offPending(); offRemovals(); offPatches(); shown = new Map(); opened.delete(accept); resyncs.delete(resync); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
   };
 }
 export type LiveStore = ReturnType<typeof createLiveStore>;

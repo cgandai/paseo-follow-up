@@ -2,6 +2,56 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
+## 2.9.2 (2026-12-21)
+
+Two fixes for 2.9.1.
+
+- Follow-up connects again to a Paseo on this machine that has a password set (Paseo 0.22 and later). There's nothing to configure.
+- A Home row no longer flickers between its PR chip and "+1" when the chip only just fits.
+
+<details><summary>All 2 changes since 2.9.1</summary>
+
+### Home and Needs you
+
+- Follow-up connects again to a local Paseo that has a password set, on Paseo 0.22 and later, with nothing to configure. A Paseo it reaches through `PASEO_DAEMON_URL` on another machine still needs `PASEO_PASSWORD`.
+
+### Fixes
+
+- A Home row no longer flickers between its PR chip and "+1" when the chip only just fits.
+
+</details>
+
+## 2.9.1 (2026-12-20)
+
+Five fixes for 2.9.0.
+
+- Follow-up's sidebar is one row by default, with buttons for Catch up, Dispatch, Pull requests and Settings. If you had turned One row off, turn it off once more in Settings → Chats & display.
+- With one row, a count sits at its button's corner and no longer covers the icon.
+- A PR link's hover preview opens right against the link, so the pointer reaches it without crossing a gap.
+- Open in terminal makes sure the tab it typed into is the one in front, and says so when it can't.
+- Installing or updating Follow-up gets the exact, checked versions of the voice note decoder it was tested with.
+
+<details><summary>All 5 changes since 2.9.0</summary>
+
+### Home and Needs you
+
+- Follow-up's sidebar is now one row by default, with buttons for Catch up, Dispatch, Pull requests and Settings. If you had turned One row off, turn it off once more in Settings → Chats & display; it stays off after that.
+
+### Repairs and PRs
+
+- Open in terminal now checks that the tab it typed the command into is the one in front, brings it forward if another terminal tab stayed in front, and says so plainly when it can't.
+- A PR link's hover preview now opens right under the link (above it near the bottom of the window), so the pointer reaches it without crossing a gap.
+
+### Setup, Settings and updates
+
+- Installing or updating Follow-up now gets the exact, integrity-checked versions of the voice note decoder it was tested with, never newer ones picked at install time.
+
+### Fixes
+
+- With one sidebar row, a count no longer covers its button's icon: it sits at the icon's corner, so Pull requests and Catch up stay recognisable with any number.
+
+</details>
+
 ## 2.9.0 (2026-12-19)
 
 Talk to the Assistant from Telegram, act on pull requests from anywhere, see what the Assistant's brief is built on, and run several hosts as one.

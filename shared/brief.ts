@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { agentMergesKey } from "./pr-workflow";
 import { reviewersAsk } from "./reviewers";
-import { ANSWER_PREFIX, CONTINUE_LINES, NOT_AN_OPTION, OTHER_LABEL, answerLabel, answerTitle, isOther, type Question } from "./questions";
+import { ANSWER_PREFIX, CONTINUE_LINES, NOT_AN_OPTION, OTHER_LABEL, answerLabel, answerTitle, isOther, repeatsTitle, type Question } from "./questions";
 import { numberOfKey, prRef, refsIn } from "./forge";
 import { lazySchema } from "./lazy-schema";
 import { checkedCommand, commandFromContext } from "./terminal-command";
@@ -632,6 +632,14 @@ export function stillAsked<B extends Pick<Brief, "state" | "decisions">>(b: B): 
 }
 /** How many asked decisions have a pick, for the card's "1 of 3 picked". */
 export const pickedCount = (b: Pick<Brief, "decisions">, picks: Record<string, string>) => askedDecisions(b).filter(d => picks[d.id]).length;
+/**
+ * A decision's question under its card's title: numbered (`n`) when there are several, null when a lone one only says
+ * the title again (a-question-never-repeats-its-title, invariant 1160). The title is the ask, or pastAsk's once resolved.
+ */
+export function decisionLine(b: Pick<Brief, "ask">, d: { question: string }, n: number | null): string | null {
+  if (n !== null) return `${n}. ${d.question}`;
+  return repeatsTitle(d.question, b.ask) || repeatsTitle(d.question, pastAsk(b.ask)) ? null : d.question;
+}
 /** The answered card's summary (1.4.0): each asked decision's question (numbered when there are several) and the pick. */
 /**
  * A past card's check: green once its outcome has landed on the daemon. A Done still waiting on its toast's Undo
@@ -643,7 +651,7 @@ export function pastTone(state: Brief["state"], pending: boolean): "success" | "
 
 export function pastRows(b: Pick<Brief, "decisions" | "ask">): { id: string; question: string | null; answer: string | null }[] {
   const asked = askedDecisions(b); const numbered = asked.length > 1;
-  return asked.map((d, i) => ({ id: d.id, question: numbered || d.question.trim() !== b.ask.trim() ? `${numbered ? `${i + 1}. ` : ""}${d.question}` : null, answer: pickLabel(d) }));
+  return asked.map((d, i) => ({ id: d.id, question: decisionLine(b, d, numbered ? i + 1 : null), answer: pickLabel(d) }));
 }
 /** Whether a past card has more than its one line to show behind "Show full question" / "Show original". */
 export const hasOriginal = (b: Pick<Brief, "decisions" | "context" | "mono" | "facts" | "links">) => b.decisions.length > 0 || !!b.context || !!b.mono || b.facts.length > 0 || b.links.length > 0;

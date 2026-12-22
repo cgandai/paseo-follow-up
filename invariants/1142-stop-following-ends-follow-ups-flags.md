@@ -3,6 +3,9 @@
    followed. Once the developer stops following it, every such flag on its main agent and its PRs' registered agents
    is withdrawn on the next pass, so the workspace leaves Needs you; an agent still on a followed workspace keeps its
    facts, and the agent's own asks (a permission, a question) stay. `liveFacts` (`server/inbox.ts`) is the one place
-   that decides which facts still hold, and it covers unfollowed workspaces too. 2026-12-21, the click-timing audit
+   that decides which facts still hold, and it covers unfollowed workspaces too. Withdrawing a flag for that also forgets
+   that its PR state (checks, threads, conflict) was notified (`unfollowedPrs`, `facts_live`'s `unfollowed`), so following
+   again brings a still-current flag back, once; a flag the developer had already handled stays gone, and merged/closed
+   records stay. 2026-12-21, the click-timing audit
    (task ead72c6f): after Stop following and its confirm, the row stayed on Home as "Review · Merge conflict to fix on
    #160" indefinitely. Guarded by `tests/stop-following-clears-flags.test.ts`.

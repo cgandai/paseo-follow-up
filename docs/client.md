@@ -163,6 +163,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/paged-list.tsx`, `shared/paged.ts`, `shared/history.ts` | Every long list in pages, and a workspace's history bounded on the wire. See [Paged lists](#paged-lists). |
 | `client/pr-sheet.tsx`, `client/pr-controls.tsx` | One PR's sheet, with merge and reviewer controls. |
 | `client/reviewers.tsx` | Reviewer lists and the picker. |
+| `client/assistant-asks.ts` | The Assistant's open asks (its status's `asks`) as a record `NeedsYouBlock` draws, for its panel and its chat card. |
 | `client/needs-you.tsx` | The workspace's one Needs you block: the asks (question cards, the brief), then the decision rows (Send repairs, Merge, Resume, Retry, Check). |
 | `client/question-context.tsx` | A question's own context, `QuestionContextBlock`: its note, links, PR line, task line and More context. `QuestionBody` draws it, and so does the chat's brief card under each decision that is a tracked question (`decisionQuestion`), so a question reads the same in the chat as on the panel (`one-answer-flow-for-every-question`). |
 | `client/questions.tsx` | The question dialog and answer form (`QuestionBody`), the one answer flow every question surface draws; its field's role comes from `answerDraft` (`one-answer-flow-for-every-question`). Send, then Put in chat with Copy as an icon on Paseo 0.16 (Copy keeps its label on 0.15). |
@@ -255,6 +256,16 @@ Paseo confirmed and every copy the model's sources hold dropped the workspace, i
 (`ownedArchives`). The removal store lives on the page, shared by every host's copy of Follow-up, so the fleet's
 merged lists hide an archive any host saw start. Agents archive with Paseo's own `archive_workspace` tool (the `ROW_ACTIONS` exemption). Follow-up never
 archives by itself (invariants 6 and 87, `tests/archive-on-click.test.ts`).
+
+The row menu's other moves on a workspace draw on the click too (`a-click-draws-in-its-frame`, invariant 1143): Mark
+important / Not important, Later and Bring back, Make main agent, Resume Follow-up, Stop following, Pin / Unpin, and
+the panel header's Auto-send switch and the rename dialog. Each passes `runAction` an `optimistic` patch
+(`client/pending-patches.ts` `patchNow`): the fields the server will write, drawn before the request through
+`withPendingPatches` (`shared/optimistic-patches.ts`) by the live store, `useWorkspace` and, for Pin and the name,
+Paseo's row in `createPaseoWorkspaces`. A reply confirms it until the server's copy shows it (`settledPatches`, at
+most `CONFIRMED_KEEP_MS`); a refusal drops it and the toast says why. Stop following also takes Follow-up's flags off
+its agents' rows in the inbox store (`withoutEndedFacts`, invariant 1142) until the worker's rows drop them. The store is the page's, shared by every
+host's copy; only an inbox that had the agents' rows ends a Stop following (`heldFollows`).
 
 The same menu opens from the workspace panel header's More button (`client/panel-menu.tsx`, the workspace's own
 `ws:<id>` row) and from the rows of Follow-up's sidebar view (`client/sidebar-view.tsx`), so there is one menu

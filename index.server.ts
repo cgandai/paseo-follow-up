@@ -17,6 +17,7 @@ import { fillLinkedTitles, fillWorkspaceTitles, localTitles, workspaceNeedsTitle
 import { settleWithin, stopWorker } from "./server/teardown";
 import { Alerts } from "./server/alerts";
 import { AgentApprovals } from "./server/approvals";
+import { stillNeededAlert, stillNeededDays, stillNeededList, stillNeededOf } from "./shared/still-needed";
 import { rpcBridge as makeRpcBridge } from "./server/rpc-bridge";
 import { realpathNearest } from "./server/write-through";
 import { pluginCaller } from "./server/call-plugin/index";
@@ -71,7 +72,7 @@ import { githubSetup } from "./server/github-setup";
 import { GithubOffError, githubOffText } from "./shared/github-setup";
 import { browserRepositories, browserWorkspaces, prClaims, prOwner } from "./server/pr-owner";
 import { bundleCounts, exportBundle, importLinks, importWorkspace, markMoved, parseBundle } from "./shared/workspace-transfer";
-import { type State, type Workspace } from "./shared/model";
+import { ASSISTANT_KEY, assistantAsks, assistantRecord, holderOf, questionHolders, type State, type Workspace } from "./shared/model";
 import { bandNote, hotNote, hotWhere, lanesOf } from "./shared/coordination";
 import { createdItems } from "./server/created-items";
 import { missingPrError, registerPr } from "./server/register-pr";
@@ -86,7 +87,8 @@ import { PriorityStore } from "./server/priorities";
 import { freshPriorities } from "./shared/priorities";
 import { UsageReader } from "./server/usage";
 import { quotaHintOf } from "./shared/quota-stop";
-import { Engine, agentWorkspace, findWorkspace } from "./server/engine";
+import { Engine, FOLLOW_TURNED_OFF, agentWorkspace, findWorkspace } from "./server/engine";
+import { applyFollowChoices } from "./server/follow-choices";
 import { turnStarted, turnEnded, agentTrackedWorkspace, settleFromChat } from "./server/turn-events";
 import { TurnTimeline } from "./server/turn-timeline";
 import { nextMessageInfo } from "./shared/task-rows";
@@ -142,7 +144,7 @@ import { taskStatus } from "./shared/task-status";
 import { TurnEnd, isTurnEndItem, turnEndDelivery, turnEndItemId } from "./server/turn-end";
 import { RepliedOpen, stillOpenAfterReply } from "./server/replied-open";
 import { ourSendCanceled } from "./shared/status";
-import { reopenTask, updateObligation, waiveTask } from "./server/obligations";
+import { answerStillNeeded, reopenTask, updateObligation, waiveTask } from "./server/obligations";
 import { LandedCloses, releaseReader } from "./server/landed-closes";
 import { FinishGitReader, restoreMcpConfig } from "./server/finish-git";
 import { archiveFinished, type ArchiveResult } from "./server/finish-archive";
@@ -396,7 +398,9 @@ export default function contribute(host: PluginServerContext) {
   const repliedOpen = new RepliedOpen(directory);
   // Issue #928: the card's open asks, for the UserPromptSubmit hook to name at the turn's start (server/replied-open.ts).
   const openAsks = new RepliedOpen(directory, Date.now, "asks");
-  store.onChanged = async state => { mergeAsked(lastAskedFromHistory(state)); await writeScopes(state); void inbox.questionsChanged(state.workspaces).catch(() => undefined); void repliedOpen.prune(state.workspaces).catch(() => undefined); void openAsks.prune(state.workspaces).catch(() => undefined); feeds.workspaces(); };
+  // The Assistant's asks ride the home feed (overseer status), so its panel, row and chat card move when one is asked or answered.
+  let assistantSeen: Workspace | undefined;
+  store.onChanged = async state => { mergeAsked(lastAskedFromHistory(state)); await writeScopes(state); if (state.assistant !== assistantSeen) { assistantSeen = state.assistant; feeds.home(); } void inbox.questionsChanged(questionHolders(state)).catch(() => undefined); void repliedOpen.prune(state.workspaces).catch(() => undefined); void openAsks.prune(state.workspaces).catch(() => undefined); feeds.workspaces(); };
   const agentHooks = new AgentHooks(directory, clientEntry());
   // Whether Codex runs Follow-up's hooks (it skips one the developer hasn't reviewed in its /hooks): asked when a Codex
   // agent's turn starts, never at start-up (a-hook-codex-doesnt-run-falls-back).
@@ -676,7 +680,8 @@ export default function contribute(host: PluginServerContext) {
     void briefTimeline.changed(); void dayTimeline.changed(); void toolsOffCards.changed();
   };
   const needsYouPath = (agentId: string) => join(directory, "hook-state", `needs-you-${agentId}.json`);
-  const trackedMain = async (agentId: string) => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.mainAgentId === agentId) ?? null;
+  // The Assistant's record counts as its own (invariant 1153): its brief links the questions its needs_you made.
+  const trackedMain = async (agentId: string) => { const s = await store.snapshot(); return s.workspaces.find(w => w.enable_tracking && !w.archived && w.mainAgentId === agentId) ?? (s.assistant?.mainAgentId === agentId ? s.assistant : null); };
   let overseer: Overseer | null = null;
   // The Assistant's handoffs (assistant-hands-big-work-to-a-workspace): built with the Assistant, below.
   let handoffs: Handoffs | null = null;
@@ -728,7 +733,7 @@ export default function contribute(host: PluginServerContext) {
       // invariant 300: what the worker's whole store says of a brief's linked questions, so a pick a stale screen
       // shows for one already answered or removed is refused, whatever the screen's bounded history held.
       async settledQuestions(workspaceId, ids) {
-        const w = (await store.snapshot()).workspaces.find(x => x.id === workspaceId);
+        const w = holderOf(await store.snapshot(), workspaceId);
         return new Map((w?.questions ?? []).filter(q => ids.includes(q.id) && (q.answer || q.closed)).map(q => [q.id, q.answer ? "answered" as const : q.closed!.dismissed ? "removed" as const : "closed" as const]));
       },
       async replied(agentId, ids) {
@@ -1204,8 +1209,9 @@ export default function contribute(host: PluginServerContext) {
   const wait = new Wait(join(directory, "wait"), { enabled: () => gate("wait:run"), config: async () => await paseoConfig() as WaitPaseoConfig | null, hostBackgroundWork, legacyDirectory: existsSync(dataDirs(paseoHome).legacy) ? join(dataDirs(paseoHome).legacy, "wait") : null });
   const currentWait = async () => waitStatus(await gate("wait:run"), await paseoConfig() as WaitPaseoConfig | null, await hostBackgroundWork());
   /**
-   * a-task-s-agent-updates-its-task: an agent's owner chain read from the directory the worker holds, never a fetch, so
-   * nothing wakes (`ownerChain` cuts it below the first root agent). `self` is an opening agent the directory may not
+   * a-task-s-agent-updates-its-task: an agent's owner chain read from the directory the worker holds, so nothing wakes
+   * (`ownerChain` cuts it below the first root agent). Only the root check asks Paseo for a parent the directory doesn't
+   * list, once per directory read (`parentAgent`): not listed isn't "on another host". `self` is an opening agent the directory may not
    * list yet; `roles` the tracked workspaces' root agents (scopes).
    */
   const cachedChain = (agentId: string, roles: Record<string, unknown>, self?: { workspaceId: string | null; labels: Record<string, string> }): Promise<string[]> => {
@@ -1213,7 +1219,7 @@ export default function contribute(host: PluginServerContext) {
     const lookup: ChainLookup = async id => {
       const a = id === agentId && self ? { id, workspaceId: self.workspaceId, labels: self.labels } : await find(id);
       if (!a) return null;
-      return { parent: a.labels?.["paseo.parent-agent-id"] ?? null, root: !!roles[id] || await isWorkspaceRoot({ ...a, labels: a.labels ?? {} }, find) };
+      return { parent: a.labels?.["paseo.parent-agent-id"] ?? null, root: !!roles[id] || await isWorkspaceRoot({ ...a, labels: a.labels ?? {} }, id => gateway.parentAgent(id)) };
     };
     return ownerChain(agentId, lookup);
   };
@@ -1404,26 +1410,20 @@ export default function contribute(host: PluginServerContext) {
     await requireReady();
     // One write for one workspace's exception or several (`workspaces`, Settings' "Change N followed").
     const changes = oneChangePerWorkspace([...workspace ? [workspace] : [], ...workspaces ?? []]);
+    let follows: { workspaceId: string; choice: number }[] = [];
     await store.mutate(state => {
       if (activeWindowDays !== undefined) state.activeWindowDays = activeWindowDays;
       if (maxAutoSends !== undefined) state.maxAutoSends = maxAutoSends;
       if (enable_follow_every !== undefined) state.enable_follow_every = enable_follow_every;
       if (enable_auto_sends_default !== undefined) state.enable_auto_sends_default = enable_auto_sends_default;
-      for (const workspace of changes) {
-        const w = state.workspaces.find(w => w.id === workspace.workspaceId && !w.archived);
-        if (!w) { if (changes.length === 1) throw new Error("This workspace is no longer available. Refresh settings."); continue; }
-        if (workspace.enable_auto_sends !== undefined) {
-          if (workspace.enable_auto_sends) turnAutoSendOn(w, Date.now()); else w.enable_auto_sends = false;
-          // An explicit choice replaces the migration's parking.
-          if (state.autoSendsParked) { state.autoSendsParked = state.autoSendsParked.filter(id => id !== w.id); if (!state.autoSendsParked.length) delete state.autoSendsParked; }
-        }
-        // Opting out stops following (discovery skips it); following again ends the opt-out below.
-        if (workspace.follow === false) { state.workspaceOptOuts = [...new Set([...state.workspaceOptOuts ?? [], w.id])]; w.enable_tracking = false; }
-        if (workspace.follow === true) state.workspaceOptOuts = (state.workspaceOptOuts ?? []).filter(id => id !== w.id);
-      }
+      // Follow on starts tracking here, with its default Auto-send, so the reply holds the choice (server/follow-choices.ts).
+      follows = applyFollowChoices(state, changes, Date.now(), id => engine.chooseFollow(id));
     });
-    // A failed activation still follows, unless the developer opted out meanwhile (a later Unfollow wins).
-    for (const workspace of changes) if (workspace.follow === true) await engine.activate(workspace.workspaceId).catch(() => store.mutate(state => { const w = state.workspaces.find(w => w.id === workspace.workspaceId); if (w && !state.workspaceOptOuts?.includes(w.id)) w.enable_tracking = true; }));
+    // Discovery fills in the rest after the reply, one workspace after another: a batch of N never holds the reply on N
+    // discoveries, and an activation a newer choice superseded stands down (engine.activate `choice`).
+    if (follows.length) void (async () => {
+      for (const { workspaceId, choice } of follows) await engine.activate(workspaceId, { choice }).catch(e => { if (!(e instanceof Error && e.message === FOLLOW_TURNED_OFF)) console.warn(`[follow-up] activating ${workspaceId} after the reply failed: ${e instanceof Error ? e.message : String(e)}`); });
+    })();
     if (changes.length === 1) void engine.nudge(changes[0]!.workspaceId); else void engine.nudge(undefined);
     return followSettings();
   });
@@ -2065,7 +2065,7 @@ export default function contribute(host: PluginServerContext) {
     const owner = (await store.snapshot()).workspaces.find(w => w.mainAgentId === agentId);
     return owner ? (await paseoWorkspaces()).find(w => w.id === owner.id)?.name || owner.title || "Agent" : "Agent";
   };
-  const workspaceName = async (workspaceId: string | null) => (workspaceId ? (await paseoWorkspaces()).find(w => w.id === workspaceId)?.name : null) || "The agent";
+  const workspaceName = async (workspaceId: string | null) => workspaceId === ASSISTANT_KEY ? "Assistant" : (workspaceId ? (await paseoWorkspaces()).find(w => w.id === workspaceId)?.name : null) || "The agent";
   // a-decision-asked-on-telegram-is-answered-there (docs/channels.md#decisions): a decision sent to Telegram with a
   // button per option; a press or a typed letter answers it as the card does. Built on the first decision sent, or at
   // start when decisions.json is there; until then nothing reads it.
@@ -2095,7 +2095,7 @@ export default function contribute(host: PluginServerContext) {
     },
   }));
   const questionsBefore = store.onChanged;
-  store.onChanged = async state => { await questionsBefore(state); if (decisionsMade) void decisionsMade.then(d => d.questionsChanged(state.workspaces)).catch(error => telegramLog(`telegram: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
+  store.onChanged = async state => { await questionsBefore(state); if (decisionsMade) void decisionsMade.then(d => d.questionsChanged(questionHolders(state))).catch(error => telegramLog(`telegram: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
   let relayKept: import("./server/relay-return").RelayReturn | null = null;
   let relayMade: Promise<import("./server/relay-return").RelayReturn> | null = null;
   relayChanged = async () => {
@@ -2263,7 +2263,7 @@ export default function contribute(host: PluginServerContext) {
   }));
   const slackQuestionsBefore = store.onChanged;
   // Only while the line is on: off, the settled decisions stay saved and are updated when it is on again.
-  store.onChanged = async state => { await slackQuestionsBefore(state); if (slackDecisionsMade && slackKept && !stopped) void gate("slack:run").then(on => on && slackDecisionsMade ? slackDecisionsMade.then(d => d.questionsChanged(state.workspaces)) : undefined).catch(error => telegramLog(`slack: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
+  store.onChanged = async state => { await slackQuestionsBefore(state); if (slackDecisionsMade && slackKept && !stopped) void gate("slack:run").then(on => on && slackDecisionsMade ? slackDecisionsMade.then(d => d.questionsChanged(questionHolders(state))) : undefined).catch(error => telegramLog(`slack: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
   // a-request-ends-where-it-started, for Slack: a question asked there gets its answer back in its thread.
   let slackRelayKept: import("./server/relay-return").RelayReturn<string> | null = null;
   let slackRelayMade: Promise<import("./server/relay-return").RelayReturn<string>> | null = null;
@@ -2744,7 +2744,7 @@ export default function contribute(host: PluginServerContext) {
     const role = await agentSettings.role("overseer");
     const configured = roleSummary(role, labelsFor(role, catalog));
     return { enabled: await overseerOn(), agentId: s.agentId, workspaceId: s.workspaceId, startedAt: s.startedAt, generation: s.generation, error: s.error,
-      model, restartWith: info.restart ? configured : null, configured };
+      model, restartWith: info.restart ? configured : null, configured, asks: assistantAsks(await store.snapshot(), Date.now()) };
   };
   handle(rpc.overseerStatusRpc, async () => { await requireReady(); return overseerStatus(); });
   handle(rpc.overseerStartRpc, async (_input, { paseo }) => { await requireReady(); seen(paseo); await overseer!.start(paseo as unknown as OverseerPaseo); return overseerStatus(); });
@@ -3760,8 +3760,38 @@ export default function contribute(host: PluginServerContext) {
     const row = await sourceSetup.invite({ hasData: snapshot.workspaces.some(w => !w.archived), anyOn: anySourceOn(file.sources.on), defaultsOn: sourceDirectory().host() !== "agent", setupOn });
     return row ? [row] : [];
   };
+  // one-row-for-old-tasks (shared/still-needed.ts): every quiet open task on this host in one row, built on each read
+  // from the tasks and Settings -> Agents -> Ask about tasks untouched for. Landed work closes itself's tasks are left
+  // to it while it writes (not its dry run).
+  const stillNeededSetting = async () => { try { const s = await questionSettings.read(); return stillNeededDays(stillNeededOf(s.status === "ready" ? (s.values as { still_needed_after?: unknown }).still_needed_after : undefined)); } catch { return stillNeededDays(stillNeededOf(undefined)); } };
+  // "Never" reads no task at all (stillNeededList): no row, and tasks are left alone as before the setting.
+  const stillNeededNow = async (now = Date.now()) => stillNeededList(await stillNeededSetting(), now, async () => {
+    const [snapshot, landed, landedOn] = await Promise.all([store.snapshot(), agentSettings.landedCloseSettings().catch(() => null), gate("landed-closes:close").catch(() => false)]);
+    return { workspaces: snapshot.workspaces, landedLive: !!landedOn && !!landed && !landed.dryRun };
+  });
+  const stillNeededRows = async () => { const now = Date.now(); const { days, tasks } = await stillNeededNow(now); const row = days === null ? null : stillNeededAlert(tasks, { days, now }); return row ? [row] : []; };
   // The invite goes last: a suggestion, after every row that needs the developer, and no count includes it (countedAlerts).
-  const homeAlerts = async () => [...agentApprovals.rows(), ...await alerts.homeRows(), ...await sourcesInvite().catch(() => [])];
+  const homeAlerts = async () => [...agentApprovals.rows(), ...await stillNeededRows().catch(() => []), ...await alerts.homeRows(), ...await sourcesInvite().catch(() => [])];
+  handle(rpc.stillNeededRpc, async () => { await requireReady(); return stillNeededNow(); });
+  // The row's Keep and Drop, and keep_or_drop_task: the only way a quiet task is dropped (tasks-are-never-dropped-silently).
+  handle(rpc.answerStillNeededRpc, async ({ workspaceId, obligationId, expectedRevision, answer, note }, context) => {
+    await requireReady();
+    const by = actorBy(actorOf(context));
+    const days = await stillNeededSetting();
+    let title = "";
+    const result = await store.mutate(state => {
+      const w = findWorkspace(state, workspaceId);
+      if (!w.enable_tracking || w.archived) throw new Error("Follow-up isn't following this workspace. Turn it back on in Follow-up settings, under Workspace exceptions.");
+      const task = answerStillNeeded(w, { obligationId, expectedRevision, answer, note, days, by });
+      title = task.title;
+      if (answer === "drop") syncTaskQuestions(w, Date.now());
+      changed(w); return w;
+    });
+    if (answer === "drop") void engine.nudge(result.id);
+    feeds.home();
+    const left = (await stillNeededNow()).tasks.length;
+    return { ok: true, answer, title, left, text: answer === "keep" ? (days === null ? `Kept “${title}”.` : `Kept “${title}”. It asks again after ${days} more quiet days.`) : `Dropped “${title}”. It's waived with your note in Activity.` };
+  });
   handle(rpc.approvalActRpc, async ({ id, decision }, context) => { await requireReady(); return agentApprovals.act(id, decision, actorOf(context)); });
   // Settings -> Display is host-scoped: read it here, write it through the host's settings RPC, as the screen does.
   const displayBridge = {
@@ -4323,8 +4353,11 @@ export default function contribute(host: PluginServerContext) {
     // Invariant 111: the main agent's ask from a workspace Follow-up read as archived reopens it when Paseo shows it
     // live; where Paseo still has it archived, the ask still reaches Needs you and the reply says so.
     const followed = !isRecovery(agent.labels) && await reopenForCaller(agent);
+    // The Assistant's asks are questions under its own key (invariant 1153): answered in its panel, its chat, its row and
+    // on Telegram or Slack, one record for all of them.
+    const assistant = isOverseerAgent(agent.labels) ? await store.ensureAssistant(agentId, () => assistantRecord(agentId, Date.now())) : null;
     const saved = await store.snapshot();
-    const tracked = saved.workspaces.find(w => w.id === agent.workspaceId && w.enable_tracking && !w.archived);
+    const tracked = assistant ?? saved.workspaces.find(w => w.id === agent.workspaceId && w.enable_tracking && !w.archived);
     const stillArchived = !followed && saved.workspaces.some(w => w.id === agent.workspaceId && w.enable_tracking && w.archived && w.mainAgentId === agentId);
     // F2: root agents only. Contributors and recovery sessions report to the main agent; subagents to their parent.
     if (isRecovery(agent.labels) || tracked && tracked.mainAgentId !== agentId) throw new Error("needs_you is for the workspace's main agent. Report to the main agent instead.");
@@ -4348,9 +4381,8 @@ export default function contribute(host: PluginServerContext) {
       const pictures = call.decisions?.length ? await askPictures(agentId, tracked.id, call.links, paseo) : null;
       pictureNotes = pictures?.notes ?? [];
       const asking = pictures ? { ...call, links: pictures.links } : call;
-      const linked = await store.mutate(state => {
-        const w = findWorkspace(state, tracked.id);
-        const result = needsYouQuestions(w, agentId, asking, mode, Date.now(), sameTurn ? previous : null, turn?.at ?? null);
+      const linked = await store.mutateWorkspace(tracked.id, w => {
+        const result = needsYouQuestions(w, agentId, asking, mode, Date.now(), sameTurn ? previous : null, turn?.at ?? null, { actionCard: !!assistant });
         if (result.createdIds.length) syncTaskQuestions(w, Date.now());
         if (result.questionIds.length || sameTurn) changed(w);
         return { ...result, ask: foldedAsk(call.ask, result.questionIds, w.questions), created: w.questions.filter(q => result.createdIds.includes(q.id)) };
@@ -4382,7 +4414,7 @@ export default function contribute(host: PluginServerContext) {
     await writeFileAtomic(needsYouPath(agentId), JSON.stringify(record));
     // The caller is running, so its Needs-you row is live: an archived (gone) row would hide the brief this turn makes.
     if (!restated && call.kind !== "done") { await inbox.reopen(agentId).catch(() => false); feeds.inbox(); }
-    const due = tracked ? await agentHooks.dueFor(tracked, agentId, Date.now(), listOf(tracked) === null) : undefined;
+    const due = tracked && !assistant ? await agentHooks.dueFor(tracked, agentId, Date.now(), listOf(tracked) === null) : undefined;
     return { ok: true as const, briefId: `brief:${turn?.turnId ?? record.at}`, ...(due ? { due } : {}),
       ...(restated ? { note: DISMISSED_ASK_NOTE }
         : stillArchived && call.kind !== "done" ? { note: ARCHIVED_NEEDS_YOU_NOTE }

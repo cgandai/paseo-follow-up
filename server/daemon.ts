@@ -32,7 +32,7 @@ import { publishedArtifacts } from "./spec";
 import type { Artifact } from "../shared/spec";
 import { extractHistory, inMainCooldown, type History, type DiscoveredWorkspace } from "./discovery";
 import type { PluginBeforeRequests } from "@getpaseo/plugin/server";
-import { isWorkspaceRoot, type WorkspaceAgent } from "./workspace-agent";
+import { workspaceRootOrigin, type WorkspaceAgent } from "./workspace-agent";
 import { SessionGuard } from "./session-guard";
 import { DeliveryDeferred, ConversationGone } from "./delivery";
 import { timelineRefs } from "../shared/linked-extract";
@@ -388,7 +388,7 @@ export async function gitProjectRepo(p: { kind: string; key: string; path?: stri
 }
 /** The agent whose session is opening, from the session_open request: Paseo doesn't list it until its first session is open. */
 export type OpeningAgent = { id: string; workspaceId: string; provider: string; cwd: string; title?: string | null; labels: Record<string, string> };
-const openingAgent = (a: OpeningAgent): Agent => ({ id: a.id, workspaceId: a.workspaceId, provider: a.provider, cwd: a.cwd, title: a.title ?? null, labels: a.labels, status: "initializing", activeTurn: null, archivedAt: null, lastUserMessageAt: null, pendingPermissions: [] } as unknown as Agent);
+const openingAgent = (a: OpeningAgent): Agent => ({ id: a.id, workspaceId: a.workspaceId, provider: a.provider, cwd: a.cwd, title: a.title ?? null, labels: a.labels, createdAt: new Date().toISOString(), status: "initializing", activeTurn: null, archivedAt: null, lastUserMessageAt: null, pendingPermissions: [] } as unknown as Agent);
 export class PaseoGateway implements Gateway {
   /** Outside runs (server/outside-runs/), set by the worker: another plugin's run per workspace, read on the tick. */
   outsideRuns: OutsideRuns | null = null;
@@ -420,8 +420,20 @@ export class PaseoGateway implements Gateway {
   linkRefs: ((batch: Map<string, LinkRef[]>) => void) | null = null;
   constructor(private connect: typeof withDaemon = sharedConnect, private guard = new SessionGuard(join(paseoHome, "plugin-data/session-guard")), private compacting = compactionPending, private histories = new HistoryCache(null), private now = Date.now, readonly directory = new DaemonDirectory(connect, now)) {}
   private dirty = new Set<string>();
-  /** Parent ids the directory doesn't list and Paseo didn't know either, until the directory next re-reads. */
-  private unknownParents = new Map<string, Agent | null>();
+  /** Parents the directory doesn't list, as Paseo answered (null: no such agent here; "failed": no answer), until the directory next re-reads. */
+  private unknownParents = new Map<string, Agent | null | "failed">();
+  /**
+   * An agent's parent for `workspaceRootOrigin`: the directory's row, else one fetch_agent (it never loads an agent)
+   * kept until the directory re-reads. Throws when Paseo didn't answer: that is not "no such agent here".
+   */
+  async parentAgent(id: string): Promise<WorkspaceAgent | null> {
+    const listed = this.directory.cached(id);
+    if (listed) return listed;
+    if (!this.unknownParents.has(id)) this.unknownParents.set(id, await this.connect(client => this.directory.live(client, id)).catch(() => "failed" as const));
+    const parent = this.unknownParents.get(id);
+    if (parent === "failed") throw new Error(`Paseo didn't answer for parent agent ${id}.`);
+    return parent ?? null;
+  }
   private unknownParentsFor: DirectoryRows | null = null;
   /** The Done label as last set per workspace, so an unchanged label isn't sent every tick. */
   private labels = new Map<string, boolean>();
@@ -465,11 +477,7 @@ export class PaseoGateway implements Gateway {
     const agents = opening && !rows.agents.some(({ agent }) => agent.id === opening.id) ? [...rows.agents, { agent: openingAgent(opening) }] : rows.agents;
     if (this.unknownParentsFor !== rows) { this.unknownParents.clear(); this.unknownParentsFor = rows; }
     const parents = new Map<string, WorkspaceAgent | null>(agents.map(({ agent }) => [agent.id, agent]));
-    const findParent = async (id: string) => {
-      if (parents.has(id)) return parents.get(id);
-      if (!this.unknownParents.has(id)) this.unknownParents.set(id, await this.connect(client => this.directory.live(client, id)).catch(() => null));
-      return this.unknownParents.get(id);
-    };
+    const findParent = async (id: string) => parents.get(id) ?? this.parentAgent(id);
     const discovered: DiscoveredWorkspace[] = [];
     const scans: { row: DiscoveredWorkspace; agent: Agent; repo: string | null; kept?: Read }[] = [];
     // a-workspace-needs-no-project: the workspace's own project id decides, never a row of the project list.
@@ -481,11 +489,19 @@ export class PaseoGateway implements Gateway {
       if (agents.some(({ agent }) => agent.workspaceId === workspace.id && isOverseerAgent(agent.labels))) continue;
       const candidates = agents.map(row => row.agent).filter(a => a.workspaceId === workspace.id && !a.archivedAt && !isRecovery(a.labels));
       const roots: Agent[] = [];
-      for (const agent of candidates) if (await isWorkspaceRoot(agent, findParent)) roots.push(agent);
+      const remote = new Set<string>();
+      for (const agent of candidates) {
+        let unread = false;
+        const origin = await workspaceRootOrigin(agent, id => findParent(id).catch(error => { unread = true; throw error; }));
+        // A failed parent lookup changes nothing: no new root, and a recorded main or contributor keeps its place.
+        const kept = unread && !!existing && (existing.mainAgentId === agent.id || !!existing.contributorAgentIds?.includes(agent.id));
+        if (origin || kept) roots.push(agent);
+        if (origin === "remote" || kept) remote.add(agent.id);
+      }
       const recorded = existing ? roots.find(a => a.id === existing.mainAgentId) : undefined;
       const handBack = existing ? handBackMainAgent(roots, existing) : undefined;
       // Rule 4: no automatic handover within 30 minutes of a change, unless the main is gone (hand-back is exempt).
-      const successor = handBack ?? (existing && recorded && inMainCooldown(existing, now) ? undefined : successorMainAgent(roots, existing?.mainAgentId, existing?.mainClosedSince, now));
+      const successor = handBack ?? (existing && recorded && inMainCooldown(existing, now) ? undefined : successorMainAgent(roots, existing?.mainAgentId, existing?.mainClosedSince, now, remote));
       const main = successor ?? chooseMainAgent(roots, existing?.mainAgentId);
       if (!main && !existing) continue;
       const owner = successor?.id ?? existing?.mainAgentId ?? main!.id;
@@ -904,14 +920,15 @@ export const MAIN_CLOSED_HANDOVER_MS = 30 * 60_000;
  * the workspace still has a live root agent: the live one takes over (the one Tom wrote to last, then the newest).
  * "closed" alone is not enough: a Claude session closes and reopens on its own (a plugin update reopens sessions, the
  * process restarts between turns), so a short close never hands the workspace away. A live recorded main is never
- * replaced. `closedSince` is when discovery first saw it closed (Workspace.mainClosedSince); unknown means just now.
+ * replaced, and an agent launched from another host (`remote`) takes over only from an archived or gone main, never from
+ * a closed one. `closedSince` is when discovery first saw it closed (Workspace.mainClosedSince); unknown means just now.
  */
-export function successorMainAgent(roots: Agent[], existingId: string | undefined, closedSince?: string, now = Date.now()): Agent | undefined {
+export function successorMainAgent(roots: Agent[], existingId: string | undefined, closedSince?: string, now = Date.now(), remote: ReadonlySet<string> = new Set()): Agent | undefined {
   if (!existingId) return undefined;
   const current = roots.find(a => a.id === existingId);
   if (current && current.status !== "closed") return undefined;
   if (current && (!closedSince || now - Date.parse(closedSince) < MAIN_CLOSED_HANDOVER_MS)) return undefined;
-  const live = roots.filter(a => a.id !== existingId && a.status !== "closed");
+  const live = roots.filter(a => a.id !== existingId && a.status !== "closed" && !(current && remote.has(a.id)));
   return live.sort((a, b) => (b.lastUserMessageAt ?? "").localeCompare(a.lastUserMessageAt ?? "") || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))[0];
 }
 

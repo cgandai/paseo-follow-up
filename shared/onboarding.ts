@@ -423,7 +423,8 @@ export function applyFollowChange<D extends { enable_follow_every: boolean; enab
   return { ...data, ...pick("enable_follow_every"), ...pick("enable_auto_sends_default"), ...pick("activeWindowDays"), ...pick("maxAutoSends"),
     workspaces: changes.size ? data.workspaces.map(w => {
       const c = changes.get(w.id); if (!c) return w;
-      return { ...w, ...c.enable_auto_sends !== undefined ? { enable_auto_sends: c.enable_auto_sends } : {},
+      // An explicit Auto-send ends the migration's parking on the server (set-follow-settings), so the copy drops it too.
+      return { ...w, ...c.enable_auto_sends !== undefined ? { enable_auto_sends: c.enable_auto_sends, parked: false } : {},
         ...c.follow === false ? { optedOut: true, enable_tracking: false } : c.follow === true ? { optedOut: false, enable_tracking: true } : {} };
     }) : data.workspaces };
 }

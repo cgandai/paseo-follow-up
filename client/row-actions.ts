@@ -6,7 +6,7 @@ import { ownerPaseoFor, useRoutedRpc as useRpc } from "./fleet";
 import { copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { controlRpc, sendRpc, setFollowSettingsRpc, workspaceAboutRpc } from "../shared/contracts";
-import { needsYou, workspaceSnoozed } from "../shared/attention";
+import { needKey, needsYou, workspaceSnoozed } from "../shared/attention";
 import { snoozeUntil, wakeLabel } from "../shared/inbox";
 import { rowMenu, type LaterChoice, type RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
@@ -16,6 +16,8 @@ import { openReportSheet } from "./report-issue";
 import { bindToast, pushToast, runAction } from "./toast-store";
 import { confirmRemoval, dropRemoval, hideNow, restoreNow } from "./pending-removals";
 import { ARCHIVED, cardRemoval, type ShownCard } from "../shared/optimistic-removals";
+import { patchNow } from "./pending-patches";
+import { FOLLOW, PASEO, factAgents } from "../shared/optimistic-patches";
 import type { HomeSources } from "./home-data";
 import { textNow, useText } from "./i18n";
 import { openNew } from "./new";
@@ -84,6 +86,9 @@ export function useRowMenu(host: RowMenuHost) {
       const w0 = (id: string) => id ? live.get(id) ?? null : null;
       const workspaceId = s.workspaceId ?? "";
       const arg = item.arg ?? "";
+      // a-click-draws-in-its-frame (invariant 1143): the workspace's own fields as the server will write them
+      // (controlWorkspace), drawn on the click; `settle` is what its copy shows once it has them.
+      const patch = (key: string, set: Record<string, unknown>, settle?: unknown, on?: string) => () => patchNow(workspaceId, key, set, settle, on);
       switch (item.action) {
         // Later and Sign off: the Undo bar already says it and offers Undo; no toast on top.
         case "later": return runAction({ label: textNow()("moves.later"), run: () => inbox.snooze([s.agentId!], snoozeUntil(arg as LaterChoice, new Date())), success: null }, `later:${s.key}`);
@@ -92,12 +97,13 @@ export function useRowMenu(host: RowMenuHost) {
         case "later_ws": {
           const prev = w0(workspaceId)?.snooze ?? null;
           const until = snoozeUntil(arg as LaterChoice, new Date());
-          return runAction({ label: textNow()("moves.later"), run: async () => {
+          const w = w0(workspaceId);
+          return runAction({ label: textNow()("moves.later"), optimistic: patch("snooze", { snooze: { until, at: new Date().toISOString(), keys: w ? needsYou(w).map(needKey) : [] } }, { snooze: { until } }), run: async () => {
             await control({ workspaceId, snooze: { until } }); after();
             inbox.noteLater(s.title, until, async () => { await control({ workspaceId, snooze: prev && Date.parse(prev.until) > Date.now() || prev?.until === "next-event" ? { until: prev.until } : null }); after(); }, s.key);
           }, success: null }, `later_ws:${workspaceId}`);
         }
-        case "bring_back_ws": return runAction({ label: tr("needsYou.rowActions.bringBackNow"), run: async () => { await control({ workspaceId, snooze: null }); after(); }, success: tr("needsYou.rowActions.backInNeedsYou") }, `bring_back_ws:${workspaceId}`);
+        case "bring_back_ws": return runAction({ label: tr("needsYou.rowActions.bringBackNow"), optimistic: patch("snooze", { snooze: null }), run: async () => { await control({ workspaceId, snooze: null }); after(); }, success: tr("needsYou.rowActions.backInNeedsYou") }, `bring_back_ws:${workspaceId}`);
         case "sign_off": return runAction({ label: textNow()("moves.signOff"), run: () => inbox.signOff([s.agentId!]), success: null }, `sign_off:${s.key}`);
         case "answer": return runAction({ label: tr("needsYou.rowActions.answer"), run: async () => openQuestion(s, arg), success: null });
         case "send_repairs": return runAction({ label: tr("needsYou.rowActions.sendRepairs"), run: async () => { const r = await send({ workspaceId, batchId: arg }); after(); return r; },
@@ -111,24 +117,26 @@ export function useRowMenu(host: RowMenuHost) {
         case "retry_batch": return runAction({ label: tr("needsYou.rowActions.retryMessage"), run: async () => { const w = await control({ workspaceId, retryBatchId: arg }); after(); return w; },
           // Ask to finish again sends the new Done check in the same click (controlAndSend).
           success: w => w.batches.find(b => b.id === arg)?.movedOn?.reason === "Asked again." ? textNow()("needsYou.rowActions.askedTheMainAgentToFinish") : textNow()("needsYou.rowActions.queuedToSendAgain") }, `retry:${workspaceId}`);
-        case "clear_hold": return runAction({ label: tr("needsYou.rowActions.resumeFollowUp"), run: async () => { await control({ workspaceId, clearHold: true }); after(); }, success: tr("needsYou.rowActions.followUpResumed") }, `hold:${workspaceId}`);
+        case "clear_hold": return runAction({ label: tr("needsYou.rowActions.resumeFollowUp"), optimistic: patch("hold", { hold: null, completion: null, declaration: null }, { hold: null }), run: async () => { await control({ workspaceId, clearHold: true }); after(); }, success: tr("needsYou.rowActions.followUpResumed") }, `hold:${workspaceId}`);
         case "open_chat": return runAction({ label: tr("needsYou.rowActions.open"), run: async () => openFull(s), success: null });
         case "settings": return runAction({ label: tr("needsYou.rowActions.followUpSettings"), run: async () => deps().host.openSettings?.(), success: null });
         case "ask_overseer": return runAction({ label: tr("needsYou.rowActions.askTheAssistant"), run: async () => prefillAsk?.(textNow()("needsYou.rowActions.about", { subject: s.title })), success: null });
         // Important (invariant 319): the row moves to the top of Needs you, after blocking asks, and wears the star.
-        case "important": return runAction({ label: tr("needsYou.rowActions.markImportant"), run: async () => { await control({ workspaceId, important: true }); after(); }, success: tr("needsYou.rowActions.isImportant", { title: s.title }), failure: tr("needsYou.rowActions.couldnTMarkImportant", { title: s.title }) }, `important:${workspaceId}`);
-        case "not_important": return runAction({ label: tr("needsYou.rowActions.notImportant"), run: async () => { await control({ workspaceId, important: false }); after(); }, success: tr("needsYou.rowActions.isNoLongerImportant", { title: s.title }), failure: tr("needsYou.rowActions.couldnTChange", { title: s.title }) }, `important:${workspaceId}`);
-        case "pin": return runAction({ label: tr("needsYou.rowActions.pinToTop"), run: async () => { await deps().setPinned!(workspaceId, true); }, success: tr("needsYou.rowActions.pinned", { title: s.title }), failure: tr("needsYou.rowActions.couldnTPin", { title: s.title }) }, `pin:${workspaceId}`);
+        case "important": return runAction({ label: tr("needsYou.rowActions.markImportant"), optimistic: patch("important", { important: { at: new Date().toISOString(), by: "developer" } }, { important: Boolean }), run: async () => { await control({ workspaceId, important: true }); after(); }, success: tr("needsYou.rowActions.isImportant", { title: s.title }), failure: tr("needsYou.rowActions.couldnTMarkImportant", { title: s.title }) }, `important:${workspaceId}`);
+        case "not_important": return runAction({ label: tr("needsYou.rowActions.notImportant"), optimistic: patch("important", { important: null }), run: async () => { await control({ workspaceId, important: false }); after(); }, success: tr("needsYou.rowActions.isNoLongerImportant", { title: s.title }), failure: tr("needsYou.rowActions.couldnTChange", { title: s.title }) }, `important:${workspaceId}`);
+        // Paseo's own row (client/home-data.ts): the row is in Pinned on the click.
+        case "pin": return runAction({ label: tr("needsYou.rowActions.pinToTop"), optimistic: patch("pin", { pinnedAt: new Date().toISOString() }, { pinnedAt: Boolean }, PASEO), run: async () => { await deps().setPinned!(workspaceId, true); }, success: tr("needsYou.rowActions.pinned", { title: s.title }), failure: tr("needsYou.rowActions.couldnTPin", { title: s.title }) }, `pin:${workspaceId}`);
         case "only": return runAction({ label: tr("needsYou.rowActions.showOnly"), run: async () => { deps().host.sources.extras.setView({ projects: [arg] }); }, success: null });
-        case "unpin": return runAction({ label: tr("needsYou.rowActions.unpin"), run: async () => { await deps().setPinned!(workspaceId, false); }, success: tr("needsYou.rowActions.unpinned", { title: s.title }), failure: tr("needsYou.rowActions.couldnTUnpin", { title: s.title }) }, `pin:${workspaceId}`);
+        case "unpin": return runAction({ label: tr("needsYou.rowActions.unpin"), optimistic: patch("pin", { pinnedAt: null }, undefined, PASEO), run: async () => { await deps().setPinned!(workspaceId, false); }, success: tr("needsYou.rowActions.unpinned", { title: s.title }), failure: tr("needsYou.rowActions.couldnTUnpin", { title: s.title }) }, `pin:${workspaceId}`);
         case "copy_name": return runAction({ label: tr("needsYou.rowActions.copyWorkspaceName"), run: () => copyText(arg), success: tr("needsYou.rowActions.workspaceNameCopied"), failure: tr("needsYou.rowActions.couldnTCopyHere") });
         case "copy_id": return runAction({ label: tr("needsYou.rowActions.copyWorkspaceID"), run: () => copyText(arg), success: tr("needsYou.rowActions.workspaceIDCopied"), failure: tr("needsYou.rowActions.couldnTCopyHere") });
         case "copy_branch": return runAction({ label: tr("needsYou.rowActions.copyBranch"), run: () => copyText(arg), success: tr("needsYou.rowActions.branchNameCopied"), failure: tr("needsYou.rowActions.couldnTCopyHere") });
         case "rewrite_summary": return runAction({ label: tr("needsYou.rowActions.rewriteSummary"), run: async () => cache.setQueryData(aboutKey(workspaceId), await about({ workspaceId, open: true, refresh: true })), success: tr("needsYou.rowActions.summaryRewritten") }, `about:${workspaceId}`);
         case "report": return runAction({ label: tr("needsYou.rowActions.reportAnIssue"), run: async () => openReportSheet({ kind: "bug", workspaceId, about: workspaceId, aboutTitle: s.title }), success: null });
         case "rename_ai": return runAction({ label: tr("needsYou.rowActions.renameTitleWithAI"), run: async () => openRename({ workspaceId, title: s.title }), success: null });
-        case "make_main": return runAction({ label: tr("needsYou.rowActions.makeMainAgent"), run: async () => { await control({ workspaceId, mainAgentId: arg }); after(); }, success: tr("needsYou.rowActions.isNowTheMainAgent", { detail: s.agent ?? textNow()("needsYou.rowActions.thatAgent") }) }, `main:${workspaceId}`);
-        case "stop_following": return runAction({ label: tr("needsYou.rowActions.stopFollowing"), run: async () => { await setFollow({ workspace: { workspaceId, follow: false } }); after(); }, success: tr("needsYou.rowActions.stoppedFollowing", { title: s.title }) }, `follow:${workspaceId}`);
+        case "make_main": return runAction({ label: tr("needsYou.rowActions.makeMainAgent"), optimistic: patch("main", { mainAgentId: arg }), run: async () => { await control({ workspaceId, mainAgentId: arg }); after(); }, success: tr("needsYou.rowActions.isNowTheMainAgent", { detail: s.agent ?? textNow()("needsYou.rowActions.thatAgent") }) }, `main:${workspaceId}`);
+        // The workspace's row leaves at once, and with it Follow-up's flags on its agents (invariant 1142).
+        case "stop_following": return runAction({ label: tr("needsYou.rowActions.stopFollowing"), optimistic: () => { const w = w0(workspaceId); return patchNow(workspaceId, FOLLOW, { enable_tracking: false }, undefined, "", w ? factAgents(w, live.all?.() ?? []) : []); }, run: async () => { await setFollow({ workspace: { workspaceId, follow: false } }); after(); }, success: tr("needsYou.rowActions.stoppedFollowing", { title: s.title }) }, `follow:${workspaceId}`);
         // Only from the confirm step's button (RowMenu's choose). Paseo's reply carries its reason when it refuses.
         // an-archive-hides-the-row-at-once (invariant 1139): the workspace leaves every list on the click, before Paseo's
         // request (Retry hides it again); a refusal or Paseo's Undo brings it back, and a success keeps it hidden until

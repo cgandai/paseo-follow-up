@@ -272,6 +272,15 @@ export const taskTriggerRpc = defineRpc({ name: "follow.set-task-trigger", input
 /** 985.5 (reopen-is-an-agent-tool): Reopen a done or waived task (back to waiting); an open task is left as it is. */
 export const reopenTaskRpc = defineRpc({ name: "follow.reopen-task", input: lazySchema(() => z.object({ workspaceId: idSchema, obligationId: idSchema })), output: workspaceSchema });
 export const waiveTaskRpc = defineRpc({ name: "follow.waive-task", input: lazySchema(() => z.object({ workspaceId: idSchema, obligationId: idSchema, expectedRevision: z.number().int().nonnegative(), reason: z.string().trim().min(1).max(500) })), output: workspaceSchema });
+/**
+ * one-row-for-old-tasks (shared/still-needed.ts): the quiet tasks the Still needed? row lists, with the setting's days,
+ * and the row's Keep or Drop on one task (Keep: quiet for another period; Drop: waived with the note). The same function
+ * Home's row and the agent's keep_or_drop_task call.
+ */
+export const stillNeededTaskSchema = lazySchema(() => z.object({ workspaceId: idSchema, workspaceTitle: z.string(), obligationId: idSchema, revision: z.number().int().nonnegative(), title: z.string(), status: z.string(), quietSince: z.string().nullable(), quietDays: z.number().int().nonnegative() }));
+export const stillNeededRpc = defineRpc({ name: "follow.still-needed", input: lazySchema(() => z.object({})), output: lazySchema(() => z.object({ days: z.number().int().positive().nullable(), tasks: z.array(stillNeededTaskSchema) })) });
+export const answerStillNeededRpc = defineRpc({ name: "follow.answer-still-needed", input: lazySchema(() => z.object({ workspaceId: idSchema, obligationId: idSchema, expectedRevision: z.number().int().nonnegative().optional(), answer: z.enum(["keep", "drop"]), note: z.string().trim().max(400).optional() })),
+  output: lazySchema(() => z.object({ ok: z.boolean(), answer: z.enum(["keep", "drop"]), title: z.string(), text: z.string(), left: z.number().int().nonnegative() })) });
 
 // Narrow integration: no inventory, messages, paths, or credentials cross this RPC.
 export const prOwnerRpc = defineRpc({ name: "follow.pr-owner", input: lazySchema(() => z.strictObject({ repo: repoSchema, number: z.number().int().positive() })), output: lazySchema(() => z.object({ owner: z.object({ workspaceId: idSchema, agentId: idSchema }).nullable() })) });
@@ -418,7 +427,9 @@ export const agentActRpc = defineRpc({ name: "follow.agent-act", input: lazySche
 // The Overseer (1.4.0-beta.0).
 export const overseerStatusSchema = lazySchema(() => z.object({ enabled: z.boolean(), agentId: z.string().nullable(), workspaceId: z.string().nullable(), startedAt: z.string().nullable(), generation: z.number().int(), error: z.string().nullable(),
   /** What it runs on ("Claude · Opus 5.5") and, when Settings -> Agents changed since, what a restart would use. */
-  model: z.string().nullable().default(null), restartWith: z.string().nullable().default(null), configured: z.string().nullable().default(null) }));
+  model: z.string().nullable().default(null), restartWith: z.string().nullable().default(null), configured: z.string().nullable().default(null),
+  /** Its open asks (invariant 1153): the questions its needs_you made, drawn first in its panel and answered there. */
+  asks: z.array(questionSchema).max(SCALE.perWorkspace).default([]) }));
 export const overseerStatusRpc = defineRpc({ name: "follow.overseer-status", input: lazySchema(() => z.object({})), output: overseerStatusSchema });
 export const overseerStartRpc = defineRpc({ name: "follow.overseer-start", input: lazySchema(() => z.object({})), output: overseerStatusSchema });
 export const overseerAskRpc = defineRpc({ name: "follow.overseer-ask", input: lazySchema(() => z.strictObject({ text: z.string().trim().min(1).max(2000), images: imageUploadsSchema.optional() })), output: overseerStatusSchema });

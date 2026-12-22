@@ -25,6 +25,7 @@
 //
 // Needs PLAYWRIGHT_CORE (a playwright-core directory) and CHROMIUM (a Chromium or headless-shell binary), and the
 // Paseo CLI 0.15 or later on PATH (some groups need 0.16 or 0.17; harness-slot selects the CLI).
+import { delayPrelude } from "./snappy/gh-delay.mjs";
 import { issueTriageReply } from "./issue-fixture.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
@@ -423,8 +424,9 @@ function prScalePulls() {
 function fakeGh(file) {
   return `#!/usr/bin/env node
 const d = JSON.parse(require("fs").readFileSync(${JSON.stringify(file)}, "utf8"));
-// <file>.delay (ms): every call waits that long first, as a slow GitHub does (the snappy scene's tick during a click).
-try { const ms = Number(require("fs").readFileSync(${JSON.stringify(file + ".delay")}, "utf8")); if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {}
+// <file>.delay (ms): every call waits that long first, as a slow GitHub does (the snappy scene's tick during a click),
+// marked in <file>.inside/ while it waits (scripts/snappy/gh-delay.mjs), so a step waits on that, never on a sleep.
+${delayPrelude(file)}
 // gh pr merge: succeed after a beat, so the merge-click shots can catch "Merging…", and leave the PR merged, as GitHub does.
 if (process.argv[2] === "pr" && process.argv[3] === "merge") setTimeout(() => {
   const n = Number(process.argv[4]);

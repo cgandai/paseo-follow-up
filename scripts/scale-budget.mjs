@@ -381,7 +381,30 @@ export function idleFloorMb(floors) {
  * A named budget for scale-check's --idle-rss-budget: `realistic` (test:scale) or a number of MB. Names keep the
  * derived values in this file, so package.json never carries a typed-in total.
  */
-export const IDLE_BUDGETS = { realistic: REALISTIC_IDLE_BUDGET_MB };
+/**
+ * live-scale-enforces-its-memory (invariant 1099, 2026-12-20, after 2.9.0 stable; Tom Q336: re-measure on today's code,
+ * "just have common sense"): test:scale:live's own memory budgets. Until now it judged idle against 240 and peak against
+ * 300, numbers from before the live-sized seed, report-only, so every main run printed "over" (idle ~268, peak ~355)
+ * and stayed green: the path users run had no memory gate at all.
+ * Derived from main's 74 finished scale-live runs, 2026-12-16 12:20 to 12-20 08:09 UTC (tests/fixtures/
+ * ci-live-readings.txt): uncapped (the users' path, CI_YOUNG_CAP_MB's note), one cold start each. Idle (every reading,
+ * in phase or not: live judges the window it reads): median 266, spread above it 6.0, highest 282. Peak: median 355.5,
+ * spread above it 9.2, highest 388 (one start's allocator luck: 5c2c2540 388, c020ef4c 386, the rest 339-369).
+ * The spread is the side the gate guards (upperSpreadMb, as REALISTIC_IDLE_BUDGET_MB), held so no reading of main's
+ * own fails its gate (gates-never-fail-their-own-readings), plus LIVE_FLAKE_MARGIN_MB over the highest: scale-live is
+ * required on every train PR, so a reading at main's own edge would stall the train (orchestrator, 12-20). Idle
+ * 266 + 2 x 10.5 = 287 (highest 282), peak 355.5 + 2 x 18.8 = 393.1 (highest 388).
+ * What one live run catches (the fixture shifted): idle +10 MB 3 %, +30 86 %, +50 every run; peak +40 66 %, +50 99 %. Uncapped, one run can't catch +10 MB on either leg: V8's young generation moves the reading as
+ * far (the 12-15 A/A probes: one commit 242-262). A +10 MB step is test:scale's: capped, judged on five starts, it
+ * runs on the same code in every PR's verify and fails a planted +10 MB (tests/scale-paired.test.ts), and main's
+ * scale-drift reads its level. The live gate is for what only the live-sized busy path grows, at the size it grew
+ * before: 2026-11-13, 315 -> 405 MB under agent turns while an idle check passed.
+ */
+export const LIVE_FLAKE_MARGIN_MB = 5;
+export const LIVE_IDLE_P50_MB = 266;
+export const LIVE_IDLE_UPPER_SD_MB = 10.5;
+export const LIVE_IDLE_BUDGET_MB = LIVE_IDLE_P50_MB + IDLE_SPREAD_SDS * LIVE_IDLE_UPPER_SD_MB;
+export const IDLE_BUDGETS = { realistic: REALISTIC_IDLE_BUDGET_MB, live: LIVE_IDLE_BUDGET_MB };
 export function idleBudgetMb(value) {
   if (value === undefined || value === null || value === "" || value === "0") return 0;
   if (Object.hasOwn(IDLE_BUDGETS, value)) return IDLE_BUDGETS[value];
@@ -940,7 +963,11 @@ export function cpuBudgetPct(value) {
   return n;
 }
 /** A named budget for scale-check's --rss-budget: `realistic` (test:scale) or a number of MB. */
-export const PEAK_BUDGETS = { realistic: REALISTIC_PEAK_BUDGET_MB };
+/** test:scale:live's peak budget (one uncapped cold start): see LIVE_IDLE_P50_MB's note. */
+export const LIVE_PEAK_P50_MB = 355.5;
+export const LIVE_PEAK_UPPER_SD_MB = 18.8;
+export const LIVE_PEAK_BUDGET_MB = Math.round((LIVE_PEAK_P50_MB + PEAK_SPREAD_SDS * LIVE_PEAK_UPPER_SD_MB) * 10) / 10;
+export const PEAK_BUDGETS = { realistic: REALISTIC_PEAK_BUDGET_MB, live: LIVE_PEAK_BUDGET_MB };
 export function peakBudgetMb(value) {
   if (value === undefined || value === null || value === "" || value === "0") return 0;
   if (Object.hasOwn(PEAK_BUDGETS, value)) return PEAK_BUDGETS[value];
@@ -961,7 +988,7 @@ export const BUSY_TURN_ITEMS = 30;
 export const BUSY_ITEM_BYTES = 8000;
 /**
  * How far the busy window's RSS may climb, last fifth's median over first fifth's. Not derived yet: test:scale:live
- * reports it (--budgets-report-only). Measured 2026-11-13 on the harness: beta.4 39, main 51, the memory fix 28–42 MB.
+ * reports it (--report-only-budgets busy). Measured 2026-11-13 on the harness: beta.4 39, main 51, the memory fix 28–42 MB.
  * The budget PR sets it to the final build's observed growth plus the run-to-run spread, named here.
  */
 export const BUSY_GROWTH_BUDGET_MB = 25;
@@ -1101,12 +1128,16 @@ export const settleBoundMs = ({ rounds = SEND_ROUNDS, readMs = ACK_READ_MS, sett
 /**
  * Where the send phase stands, from the polls so far (`atMs` since the worker loaded the seed, `open` conditions):
  * settled after QUIET_POLLS quiet polls in a row inside the bound; expired once a poll lands past the bound unsettled.
+ * `awaitOpen` (the-send-phase-ends-after-it-began): quiet counts only once a message was seen, for a seed that always
+ * sends. 2026-12-19: two workers held by a busy machine did nothing for 437 s; the phase "settled" at 60 s on nothing
+ * open, and the sends landed in the idle phase, read as 2.8 and 3 idle requests a minute against 0.9 in 24 other runs.
  */
-export function settleState(polls, boundMs) {
-  let quiet = 0;
+export function settleState(polls, boundMs, { awaitOpen = false } = {}) {
+  let quiet = 0; let begun = !awaitOpen;
   for (const p of polls) {
     if (p.atMs > boundMs) return { settled: false, expired: true };
-    quiet = p.open ? 0 : quiet + 1;
+    if (p.open) begun = true;
+    quiet = p.open || !begun ? 0 : quiet + 1;
     if (quiet >= QUIET_POLLS) return { settled: true, expired: false, atMs: p.atMs };
   }
   return { settled: false, expired: false };

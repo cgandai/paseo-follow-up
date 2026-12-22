@@ -407,7 +407,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   `needs-you-chips-read-before-you-pick`): one line under a Needs-you row answers its headline ask. A question's
   lettered options (the recommended one with a stronger disc and border and the card's thumb glyph, never coloured), then **Read**,
   which always ends the line; an action card's Done; Sign off on a finished, merged or closed row; Open #N on a review
-  row; Send on a send that waits on you (invariant 317), held 6 s with Undo like a pick. Read opens the question card itself (`QuestionBody`: the whole text, context, links, task line, every option with
+  row; Send on a send that waits on you (invariant 317), held 6 s with Undo like a pick. Read opens the question card itself (`QuestionBody`: the whole text, unless it only says its title again (invariant 1160), context, links, task line, every option with
   its consequence, Something else, Add note, Send), never a copy: on desktop Home in the row's peek (`PeekHost`, the same
   one an agent row's turn uses; a question row peeks its question after a 350 ms rest or on focus, and Read pins it), on
   a phone and in the sidebar view as a sheet. One peek at a time, Esc closes it and focus goes back to the row. The card
@@ -1109,6 +1109,20 @@ An agent that needs a secret the developer has (an API key, a token, a password,
   value goes into the same store and the card shows it hidden, with an eye and Copy ([cards.md](cards.md#a-secret)).
 - **Codex and Claude.** The action and the rows are the same for both; the hook is Claude Code's, so Codex agents
   rely on the rules and the path-only message.
+
+## Old tasks: still needed?
+
+Invariants `one-row-for-old-tasks` (1165) and `tasks-are-never-dropped-silently` (1165.2). Every follow-up task with no
+change for the setting's days (Settings → Agents → With your agents → Ask about tasks untouched for, 2 weeks by
+default; Never turns the row off, reads no task and leaves tasks alone) joins one Home-level row at the head of Needs you, with the approvals and other plugins' rows: "3 tasks:
+still needed?", a line saying how long and in how many workspaces, and **Review**. Review opens the list: each task's
+title, its workspace and "no change for 3 weeks", with **Keep** (it stays open and asks again after another period)
+and **Drop** (waived with a note, kept in Activity). An answered task leaves the list at once; the row goes with the
+last one. The row counts once in every Needs-you count however many tasks it holds, and it has no Remove: a task
+leaves it only by an answer or a change of its own. Each press goes to the host that owns the task's workspace. What
+counts as a change and which tasks are left out: [workspaces.md](workspaces.md#tasks-obligations). Agents read the same
+list with `still_needed` and answer with `keep_or_drop_task` (planned); the setting is `set_question_mode`
+`still_needed_after`.
 
 ## An agent's request to install or start code
 

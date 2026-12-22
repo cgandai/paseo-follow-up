@@ -2,7 +2,8 @@
    judges each check's newest run (invariant 497) by one rule, `checkVerdict` (`shared/latest-checks.ts`): the checks
    notice and `wait_for_checks` (`parsePr`), rows and chips, the Pull requests page's rows and facts, and GitLab's
    `checksOf`. CANCELLED or STALE (GitLab `canceled`) is never a failure. A cancel superseded by a newer run of that
-   check, and a cancelled check that isn't required, say nothing. A required check whose newest run was cancelled, with
+   check, and a cancelled check that isn't required, say nothing
+   (unless nothing runs and a required check never reported: the cancel is why, invariant 1170). A required check whose newest run was cancelled, with
    nothing newer (a `timeout-minutes` limit or a hand-cancel), is its own final state (`Snapshot.cancelledChecks`):
    neither failed nor awaited. Rows say "Check cancelled", the chip "⊘ 1", merge lists "Cancelled required checks",
    Rerun failed checks reruns it (`rerunTarget`, `rerunFailed`, the page's row when its workspace's read names it), and

@@ -1,5 +1,6 @@
 import { clipText } from "./clip-text";
 import { DEFAULT_SECRET_LIFETIME, SECRET_LIFETIMES } from "./secret-requests";
+import { DEFAULT_STILL_NEEDED, STILL_NEEDED_CHOICES } from "./still-needed-setting";
 import { agentActor, onBehalfLine } from "./actor";
 import { REF_SOURCE } from "./forge";
 // Questions agents ask the developer. The question modes, their rules and the
@@ -22,7 +23,9 @@ export const questionPreferences = defineSettings({
   version: 1,
   schema: lazySchema(() => z.object({ mode: z.enum(QUESTION_MODES).default(DEFAULT_QUESTION_MODE),
     /** How long a secret an agent asked for stays on disk (shared/secret-requests.ts); every one also goes with its workspace. */
-    secret_lifetime: z.enum(SECRET_LIFETIMES).default(DEFAULT_SECRET_LIFETIME) })),
+    secret_lifetime: z.enum(SECRET_LIFETIMES).default(DEFAULT_SECRET_LIFETIME),
+    /** one-row-for-old-tasks (shared/still-needed.ts): how long a task goes untouched before the Still needed? row asks about it. */
+    still_needed_after: z.enum(STILL_NEEDED_CHOICES).default(DEFAULT_STILL_NEEDED) })),
 });
 
 const HOLD = "Build no option before the answer, not even your recommendation. Keep working on everything the question doesn't affect. If nothing else is left, end your turn and say in chat which question you're waiting on.";
@@ -786,14 +789,28 @@ export function dropUnsentAnswers(w: { questions: Question[] }): string[] {
   return done;
 }
 
+/** Words as a reader compares them, before case: spacing and a closing mark don't count (one helper, invariant 1160). */
+export const normWords = (x: string): string => x.trim().replace(/[.!?\u2026:;,\s]+$/u, "").replace(/\s+/g, " ");
+/**
+ * Whether a question only says its title again (a short needs_you decision, whose title is its question), ignoring
+ * case too. Case is compared only when the rest already matches in length, so a status check that scans every question
+ * still lowercases each text at most once (a-check-costs-linear-in-its-workspace).
+ */
+export const repeatsTitle = (question: string, title: string): boolean => {
+  const q = normWords(question), t = normWords(title);
+  return !!q && q.length === t.length && (q === t || q.toLowerCase() === t.toLowerCase());
+};
+
 /**
  * A link the question's text already carries is not repeated under it, and the text shows that link's title instead
  * of the raw URL (`one-question-block`, invariant 206). 2026-12-02, the developer: "The artifact link is also in the
  * question and in the 'attachment'". A link written as Markdown keeps its own words; a bare URL with a labelled link
  * becomes `[label](url)`; links the text doesn't carry stay below it.
  */
-export function questionText<L extends { url?: string | null; label?: string | null }>(question: string, links: readonly L[]): { text: string; below: L[] } {
-  let text = question;
+export function questionText<L extends { url?: string | null; label?: string | null }>(question: string, links: readonly L[], repeats = false): { text: string; below: L[] } {
+  // a-question-never-repeats-its-title (invariant 1160): a question that only says its title again (`repeatsTitle`)
+  // has no body under the title that heads it.
+  let text = repeats ? "" : question;
   const below: L[] = [];
   for (const link of links) {
     const url = link.url?.trim();

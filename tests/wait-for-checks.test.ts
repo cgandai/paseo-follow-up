@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { rm, trackPersistence, tempDir } from "./support/store-temp-dir";
-import { WATCH_SETTLE_MS, coveredByRepair, parsePrRef, watchVerdict, type CheckWatch, type WatchedPr } from "../shared/check-watch";
+import { WATCH_CANCELLED_SETTLE_MS, WATCH_SETTLE_MS, coveredByRepair, parsePrRef, watchVerdict, type CheckWatch, type WatchedPr } from "../shared/check-watch";
 import { CheckWatches, checksItemId, type WatchAgent } from "../server/check-watches";
 import { hostWatches, waitForChecksAnswer } from "../server/wait-for-checks";
 import { RUNNING_POLL_MS, TICK_MS, dueForRead } from "../shared/poll";
@@ -43,7 +43,8 @@ test("all passed needs checks seen running on the head, or a quiet head", () => 
   assert.equal(watchVerdict(watch(), pr(), T0 + 20_000, T0 + 10_000).fire, null);
   assert.equal(watchVerdict(watch(), pr(), T0 + 20_000, T0 + 20_000 - WATCH_SETTLE_MS).fire?.kind, "passed");
   assert.equal(watchVerdict(watch(), pr(), T0 + 20_000, null).fire, null, "unknown quiet time: wait for a run or the next read");
-  assert.match(watchVerdict(watch(), pr({ checksPending: true }), T0 + 20_000, T0 - WATCH_SETTLE_MS).fire!.text, /required check hasn't reported/);
+  const missing = watchVerdict(watch(), pr({ checksPending: true, checksRunning: false }), T0 + 20_000, T0 - WATCH_CANCELLED_SETTLE_MS).fire;
+  assert.equal(missing?.kind, "unreported", "a required check that never reported is not a pass");
 });
 
 test("merged, closed, a conflict and the time limit end the watch; a required failure doesn't wait for the rest", () => {

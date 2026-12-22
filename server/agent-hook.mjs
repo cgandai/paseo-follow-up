@@ -171,7 +171,7 @@ export function workspaceInstructions({ contributor = false, workflow, native: i
 function nativeExtras(brief) {
   if (!native) return [];
   return [
-    brief?.enable_inbox && env("BRIEF") && !inPrompt.has("needsYou") ? needsYouInstruction : null,
+    brief?.enable_inbox && env("BRIEF") && env("OVERSEER") !== "1" && !inPrompt.has("needsYou") ? needsYouInstruction : null,
     env("ROOT") === "1" && !inPrompt.has("action") ? actionInstruction : null,
     env("OVERSEER") === "1" && !inPrompt.has("overseer") ? overseerInstruction : null,
   ].filter(Boolean).map(say);
@@ -309,7 +309,8 @@ async function main() {
   // The Overseer: a fresh digest at the start of every turn; no sidebar bookkeeping and no Stop-hook nudge.
   if (env("OVERSEER") === "1") {
     if (event.hook_event_name === "SessionStart") {
-      const extras = [...await nativeExtras(await json(join(directory, "brief.json")).catch(() => null)), ...await waitExtras()];
+      // Its own role text only (invariant 1153): no done-per-turn needs_you and no Wait, which it never uses.
+      const extras = await nativeExtras(await json(join(directory, "brief.json")).catch(() => null));
       if (extras.length) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: extras.join("\n\n") } }) + "\n");
       return;
     }

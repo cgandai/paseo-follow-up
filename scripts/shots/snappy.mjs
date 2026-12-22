@@ -2,6 +2,7 @@
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
 import { probe } from "../snappy/probe.mjs";
+import { restoreWorkspaces, snapshotWorkspaces } from "../snappy/keep.mjs";
 import { homeRow, openHomeRow, clickTop } from "../ui-home.mjs";
 
 let kit;
@@ -29,13 +30,25 @@ async function audit({ shoot, out, billing, call, home, seeded }) {
   let lat = 0;
   const step = async (surface, label, page, measure, act, opts) => {
     if (only && !only.test(`${surface}:${label}`)) return;
-    try { results.push({ lat, surface, ...(await measure(label, act, opts)) }); }
+    try {
+      const r = await measure(label, act, opts); results.push({ lat, surface, ...r });
+      if (r.doneError) console.log(`[snappy] FAIL ${surface}:${label}: its final state never showed: ${r.doneError}`);
+    }
     catch (e) { results.push({ lat, surface, label, error: e.message.split("\n")[0] }); console.log(`[snappy] FAIL ${surface}:${label}: ${e.message.split("\n")[0]}`); }
   };
   const save = () => fs.writeFile(join(out, "snappy.json"), JSON.stringify(results, null, 1));
   const scenes = (await import("../snappy/steps.mjs")).default;
-  for (lat of LATS) for (const s of scenes) {
-    if (only && !s.steps.some(x => only.test(`${s.surface}:${x[0]}`))) continue;
+  const wanted = scenes.filter(s => !only || s.steps.some(x => only.test(`${s.surface}:${x[0]}`)));
+  // What the surfaces' steps change, as seeded, before any pass; put back before every surface pass (scripts/snappy/keep.mjs).
+  const snapshot = await snapshotWorkspaces(call, seeded, wanted.flatMap(s => s.keep ?? []));
+  const measured = new Set();
+  for (lat of LATS) for (const s of wanted) {
+    if (s.once && measured.has(s.surface)) {
+      results.push({ lat, surface: s.surface, label: "(skipped)", error: `not measured again in one run: ${s.once}; run SNAPPY_LATENCY=${lat} alone` });
+      console.log(`[snappy] SKIP ${s.surface} at ${lat} ms: ${s.once}`); continue;
+    }
+    if (s.keep) { const put = await restoreWorkspaces(call, snapshot, s.keep); if (put.length) console.log(`[snappy] ${s.surface} at ${lat} ms: put back ${put.join(", ")}`); }
+    measured.add(s.surface);
     await shoot(`snappy-${s.surface}`, s.phone ? PHONE : DESKTOP, "dark", async page => {
       const measure = await probe(page);
       // First load of the surface, timed from navigation.
