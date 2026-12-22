@@ -112,6 +112,8 @@ export const briefSchema = lazySchema(() => z.object({
    */
   /** The answer's delivery while the message queue has it (shared/queue.ts deliveryOf); null once sent. */
   delivery: z.object({ state: z.enum(["queued", "sending", "retrying", "failed", "cancelled"]), error: z.string().nullable().default(null), nextAt: z.string().optional() }).nullable().optional(),
+  /** The card's items as this ask closed (shared/card-items.ts): its card stays while one is open, and none that came later joins it. */
+  beside: z.array(z.string()).optional(),
 }));
 export type Brief = z.infer<typeof briefSchema>;
 /**
@@ -404,6 +406,8 @@ export const RESOLVED = {
   factEnded: "No longer needed · the PR moved on",
   reviewersRequested: "Reviewers requested",
 } as const;
+/** Allowed or denied in Paseo's own prompt, which doesn't say which: never "the agent kept going". */
+const PERMISSION_ANSWERED = "Permission answered";
 const OWN_OUTCOMES: readonly string[] = Object.values(RESOLVED);
 
 /**
@@ -425,6 +429,7 @@ export const outcomeLabel = (outcome: string | null): string | null => outcome =
 
 export function collapsedLine(b: Pick<Brief, "state" | "source" | "outcome" | "ask">): string {
   if (b.state === "superseded" && b.outcome && OWN_OUTCOMES.includes(b.outcome)) return outcomeLabel(b.outcome)!;
+  if (b.outcome === PERMISSION_ANSWERED) return `${PERMISSION_ANSWERED} · ${pastAsk(b.ask).replace(/^Accept or deny: /, "")}`;
   if (b.state === "superseded") return b.source === "none" ? "No ask was stated · the agent kept going" : `Earlier ask, the agent kept going: ${pastAsk(b.ask)}`;
   return `${outcomeLabel(b.outcome)} · ${pastAsk(b.ask)}`;
 }
@@ -568,10 +573,10 @@ export function briefStep(prev: Brief | null, event: BriefEvent, now: string): {
       { const b = collapse(prev, "signed", event.dismissed ? "Dismissed" : "Read"); return { brief: b, appends: [b] }; }
     case "undo":
       if (prev?.state !== "signed") return keep;
-      { const b: Brief = { ...prev, state: "open", outcome: null, outcomeAt: null }; return { brief: b, appends: [b] }; }
+      { const { beside: _closed, ...open } = prev; const b: Brief = { ...open, state: "open", outcome: null, outcomeAt: null }; return { brief: b, appends: [b] }; }
     case "permission_resolved":
       if (prev?.state !== "open" || prev.source !== "permission") return keep;
-      { const b = collapse(prev, "superseded", "Permission answered"); return { brief: b, appends: [b] }; }
+      { const b = collapse(prev, "superseded", PERMISSION_ANSWERED); return { brief: b, appends: [b] }; }
     case "questions": {
       // briefQuestionsEvent leaves out ids the workspace never stored, so one stored answer or close is enough here.
       if (prev?.state !== "open" || !prev.questionIds.length || !prev.questionIds.some(id => id in event.answers)) return keep;

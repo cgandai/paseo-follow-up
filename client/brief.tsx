@@ -21,7 +21,7 @@ import { useRoutedRpc as useRpc } from "./fleet";
 import { deliveryStatus } from "../shared/queue";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { wholeBrief, decisionLine, BRIEF_KIND, briefCardAsk, BRIEF_VERSION, askedDecisions, stillAsked, cardPicks, decisionQuestion, notedCount, pickedCount, briefSchema, collapsedLine, outcomeLabel, extrasFit, hasOriginal, nothingNeededLine, quietDone, isTight, pastRows, pastTone, selectsFirst, sendBar, shownBrief, pastAsk, liveBrief, newAnswerId, answeredOutcome, type Brief, type BriefDecision, type BriefMove } from "../shared/brief";
-import { needsYou } from "../shared/attention";
+import { needsYou, ungroupedNeeds } from "../shared/attention";
 import { foldedAsk } from "../shared/needs-block";
 import { age, briefOutlived } from "../shared/inbox";
 import { noReviewReposVersion, onNoReviewRepos } from "../shared/pr-workflow";
@@ -38,7 +38,9 @@ import { CardLinkRow } from "./card-link";
 import { QuestionContextBlock } from "./question-context";
 import { CardAlert } from "./card-alert";
 import { QuestionBody } from "./questions";
-import { NeedsYouBlock } from "./needs-you";
+import { NeedsYouBlock, SettledLine } from "./needs-you";
+import { cardHolds, ownNeed } from "../shared/card-items";
+import { shortPrLinks } from "../shared/links";
 import { OTHER, OTHER_LABEL, OWN_ANSWER_HINT, briefAnswerStatus, isDoneOnly, isOpen, isOther, repeatsTitle, TASK_DONE, type Question } from "../shared/questions";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
 import { useAnswerRead, useDetailGate, useWorkspace } from "./workspace-data";
@@ -362,7 +364,7 @@ function Reveal({ label, openLabel, open, onPress, c, compact }: { label: string
  * A card that's no longer open keeps its question (1.4.0). Answered: the ask, each decision with what was picked, and
  * "Show full question" opens the original read-only. Superseded or signed off: the one muted line, plus "Show original".
  */
-function Past({ b, c, now, compact, height, pending = false, onResend, resending = false, questions = [], workspace }: { workspace?: ListWorkspace; b: Brief; c: Colors; now: number; compact: boolean; height: number; pending?: boolean; onResend?: () => void; resending?: boolean; questions?: readonly ListQuestion[] }) {
+function Past({ b, c, now, compact, height, bare = false, pending = false, onResend, resending = false, questions = [], workspace }: { workspace?: ListWorkspace; b: Brief; c: Colors; now: number; compact: boolean; height: number; /** A line of a card that is still open (client/needs-you.tsx SettledLine). */ bare?: boolean; pending?: boolean; onResend?: () => void; resending?: boolean; questions?: readonly ListQuestion[] }) {
   const tr = useText();
   const [expanded, setExpanded] = useState(false);
   const answered = b.state === "answered";
@@ -394,15 +396,21 @@ function Past({ b, c, now, compact, height, pending = false, onResend, resending
   const body = expanded && <View style={{ gap: 10, paddingTop: 4 }}>
     <BriefBody b={b} c={c} compact={compact} tight={false} embedded height={height} mode="readonly" picks={{}} onPick={() => undefined} busy={null} workspace={workspace} />
   </View>;
+  if (bare) return <SettledLine line={collapsedLine(b)} done={answered} icon={b.state === "signed" ? undefined : icon} color={b.state === "signed" ? undefined : color} right={right} theme={{ colors: c } as Theme} compact={compact} open={expanded}
+    end={hasOriginal(b) ? <Pressable {...hoverTitle(tr("home.past.showOriginal"))} accessibilityRole="button" aria-expanded={expanded} accessibilityLabel={tr("home.past.showOriginal")} onPress={() => setExpanded(v => !v)} hitSlop={compact ? 12 : 6}
+      style={({ focused }: { pressed: boolean; focused?: boolean }) => ({ ...ring(focused, c), padding: 2 })}><Icon name={expanded ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} /></Pressable> : null}>
+    {undelivered(23)}
+    {expanded && <View style={{ paddingLeft: 23 }}>{body}</View>}
+  </SettledLine>;
   if (!picked) return <View accessibilityLiveRegion="polite" accessibilityLabel={spoken} style={{ marginVertical: 10, gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: c.border }}>
     <View style={{ flexDirection: "row", gap: 10, alignItems: answered ? "flex-start" : "center", minHeight: 24 }}>
       <View style={{ paddingTop: answered ? 2 : 0 }}><Icon name={icon} size={15} color={color} /></View>
       {answered && b.outcome !== "Done"
         ? <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <RichText linkColor={c.foreground} numberOfLines={expanded ? undefined : 1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{ask}</RichText>
+            <RichText linkColor={c.foreground} numberOfLines={expanded ? undefined : 1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{shortPrLinks(ask)}</RichText>
             <Text style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{outcomeLabel(b.outcome)}</Text>
           </View>
-        : <Text numberOfLines={expanded ? undefined : 1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>{collapsedLine(b)}</Text>}
+        : <RichText linkColor={c.foreground} numberOfLines={expanded ? undefined : 1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>{shortPrLinks(collapsedLine(b))}</RichText>}
       <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{right}</Text>
     </View>
     {undelivered(25)}
@@ -414,7 +422,7 @@ function Past({ b, c, now, compact, height, pending = false, onResend, resending
   return <View accessibilityRole="summary" accessibilityLabel={spoken ?? tr("home.past.answered2", { ask: ask })} style={{ marginVertical: 10, gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: c.border }}>
     <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
       <View style={{ paddingTop: 2 }}><Icon name={icon} size={15} color={color} /></View>
-      <RichText style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{ask}</RichText>
+      <RichText style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{shortPrLinks(ask)}</RichText>
       <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 20, fontVariant: ["tabular-nums"] }}>{right}</Text>
     </View>
     {!expanded && <View style={{ gap: 6, paddingLeft: 23 }}>
@@ -437,7 +445,9 @@ function Past({ b, c, now, compact, height, pending = false, onResend, resending
  */
 /** `snoozed`: the row is in Later, so the card wears the row's muted tone and says "Later" instead of "Needs you". */
 /** `bare`: a section of the Needs you block (client/needs-you.tsx), whose frame says "Needs you": no border, margin or second label. */
-type BriefCardProps = PluginTimelineItemProps<Brief> & { deps: BriefDeps; embedded?: boolean; snoozed?: boolean; bare?: boolean; /** After its x is pressed (Catch up moves on). */ onDismissed?: () => void };
+type BriefCardProps = PluginTimelineItemProps<Brief> & { deps: BriefDeps; embedded?: boolean; snoozed?: boolean; bare?: boolean; /** After its x is pressed (Catch up moves on). */ onDismissed?: () => void;
+  /** The chat's card: whether the agent's own ask under a blocker (`also`) still stands; default while the row is open. */ alsoStands?: boolean;
+  /** The chat's card: this ask is being answered here (Done's Undo window, a send on its way), or no longer. */ onSettling?: (on: boolean) => void };
 /** A brief names its PRs ("#240 is merged"): each "#N" its workspace tracks opens that PR (a-row-that-names-a-pr-opens-it-in-one-click). */
 export function BriefCard(props: BriefCardProps) {
   const workspace = props.item.data.workspaceId ? props.deps.workspace(props.item.data.workspaceId) : undefined;
@@ -448,7 +458,7 @@ export function BriefCard(props: BriefCardProps) {
   // one-needs-you-item-per-ask: the agent's own ask under a blocker (a permission, a pause, a failed turn) is its own
   // card below the blocker's, never a paragraph inside it.
   return <LinkWorkspaceProvider workspaceId={props.item.data.workspaceId}><PrLinksProvider prs={prs}><BriefCardBody {...props} />
-    {!!also && props.item.data.state === "open" && <AgentAskCard ask={also.ask} context={also.context} theme={props.theme} compact={!!props.layout?.compact} bare={!!props.bare} />}
+    {!!also && (props.alsoStands ?? props.item.data.state === "open") && <AgentAskCard ask={also.ask} context={also.context} theme={props.theme} compact={!!props.layout?.compact} bare={!!props.bare} />}
   </PrLinksProvider></LinkWorkspaceProvider>;
 }
 
@@ -465,7 +475,7 @@ function AgentAskCard({ ask, context, theme, compact, bare }: { ask: string; con
   </View>;
 }
 
-function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, snoozed = false, bare = false, onDismissed }: BriefCardProps) {
+function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, snoozed = false, bare = false, onDismissed, onSettling }: BriefCardProps) {
   const tr = useText();
   const c = theme.colors; const row = useMemo(() => wholeBrief(item.data), [item.data]); const compact = layout.compact;
   // The row is a snapshot; the live brief decides (shownBrief). Only a row that still looks open asks, one query per
@@ -544,6 +554,8 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const [answeringFor, setAnsweringFor] = useState<Brief | null>(null);
   const answering = answeringFor?.id === row.id ? answeringFor : null;
   const setAnswering = setAnsweringFor;
+  const settling = !!marked || !!answering;
+  useEffect(() => { onSettling?.(settling); }, [settling]); // eslint-disable-line react-hooks/exhaustive-deps
   // A newer brief handed to this mounted card: its live check re-reads at once, rather than calling the newer brief
   // superseded until the next poll.
   const shownId = useRef(row.id);
@@ -608,10 +620,10 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
     <RichText linkColor={c.foreground} numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>{nothingNeededLine(b.ask)}</RichText>
     <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{age(b.at, now)}</Text>
   </View>;
-  if (shown.brief.state !== "open") return <Past b={shown.brief} c={c} now={now} compact={compact} height={height} onResend={b.answerId ? resend : undefined} resending={sending === "resend"} questions={workspace?.questions} workspace={workspace} />;
+  if (shown.brief.state !== "open") return <Past bare={bare} b={shown.brief} c={c} now={now} compact={compact} height={height} onResend={b.answerId ? resend : undefined} resending={sending === "resend"} questions={workspace?.questions} workspace={workspace} />;
   // Muted until the send lands: the server's answered brief then replaces this, green.
-  if (marked) return <Past b={{ ...b, state: "answered", outcome: DONE_OUTCOME, outcomeAt: marked }} pending={!sent} c={c} now={now} compact={compact} height={height} />;
-  if (answering) return <Past b={answering} c={c} now={now} compact={compact} height={height} questions={workspace?.questions} />;
+  if (marked) return <Past bare={bare} b={{ ...b, state: "answered", outcome: DONE_OUTCOME, outcomeAt: marked }} pending={!sent} c={c} now={now} compact={compact} height={height} />;
+  if (answering) return <Past bare={bare} b={answering} c={c} now={now} compact={compact} height={height} questions={workspace?.questions} />;
 
   const attention = c.statusWarning;
   const flaggedAct = b.flagged && ACTS.includes(b.kind);
@@ -844,24 +856,41 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
 
 // Persisted outcome marker; compared with server records independently of display language.
 const DONE_OUTCOME = "Done";
+const DISMISSED = "Dismissed";
 
 const BARE = { marginVertical: 0, borderWidth: 0, borderRadius: 0, backgroundColor: "transparent" } as const;
 const moveHints = (tr: Tr = english): Partial<Record<BriefMove["kind"], string>> => ({ done: tr("home.moveHints.tellsTheAgentYouDidThisUndoFor") });
 const MOVE_ICON: Record<BriefMove["kind"], string> = { merge: "GitMerge", open_pr: "ExternalLink", sign_off_next: "ArrowRight", retry: "RotateCcw", copy_error: "Copy", open_subagent: "SquareArrowOutUpRight", add_reviewers: "UserPlus", done: "Check" };
 
 /**
- * an-open-secret-shows-its-field-wherever-its-agent-asks: the agent's open ask in its chat is the panel's Needs you
- * block (NeedsYouBlock: the same asks, rows, fields and buttons), its card drawn bare inside, so the chat never draws a
- * narrower copy. A past card in the history keeps its own small card.
+ * an-open-secret-shows-its-field-wherever-its-agent-asks: the agent's ask in its chat is the panel's Needs you block
+ * (NeedsYouBlock: the same asks, rows, fields and buttons), its card drawn bare inside, so the chat never draws a
+ * narrower copy. a-card-stays-until-its-last-item-is-settled: the block stays while anything on the card is open, not
+ * only while the agent's own ask is, and each settled item is one line in its place. Only the agent's current ask draws
+ * it; a card in the history keeps its own small card.
  */
 function ChatAsk(props: BriefCardProps) {
-  const { item: { data: b }, agentId, deps, theme, layout } = props;
+  const { item: { data: row }, agentId, deps, theme, layout } = props;
   const readBrief = useRpc(inboxBriefRpc);
-  const live = useQuery({ queryKey: liveBriefKey(agentId), queryFn: () => readBrief({ agentId }), enabled: b.state === "open" && !!agentId, refetchInterval: LIVE_BRIEF_POLL_MS, staleTime: 5_000 });
-  const w = b.workspaceId ? deps.workspace(b.workspaceId) : undefined;
+  // An item settled on another surface redraws the card, as a question does (an-answered-question-leaves-the-card).
+  useSyncExternalStore(deps.live?.subscribe ?? noLive, deps.live?.version ?? noVersion, deps.live?.version ?? noVersion);
+  const [settling, setSettling] = useState(false);
+  const w = row.workspaceId ? deps.workspace(row.workspaceId) : undefined;
+  const now = Date.now();
+  const rowOpen = row.state === "open";
+  const dismissedAlso = !!row.also && row.outcome === DISMISSED;
+  // A closed card reads whether it is still the agent's current one only while something it held is open (no poll).
+  const stays = !rowOpen && !!w && (dismissedAlso || !!row.beside?.length && ungroupedNeeds(w, now).some(i => ownNeed(w, agentId)(i) && cardHolds(row.beside!, i.key)));
+  const live = useQuery({ queryKey: liveBriefKey(agentId), queryFn: () => readBrief({ agentId }), enabled: (rowOpen || stays) && !!agentId, refetchInterval: rowOpen ? LIVE_BRIEF_POLL_MS : false, staleTime: 5_000 });
+  const own = live.data?.brief?.id === row.id ? live.data.brief : null;
   // Only a real ask (briefAsks' rule, as the panel and Home): a done brief or "No ask stated" keeps its quiet card, never "Needs you · 1".
-  if (!w || b.state !== "open" || b.kind === "done" || b.source === "none" || liveBrief(live.data?.brief)?.id !== b.id) return <BriefCard {...props} />;
-  return <NeedsYouBlock workspace={w} theme={theme} compact={layout.compact} now={Date.now()} brief={b} briefCard={<BriefCard {...props} bare />} agentId={agentId}
+  if (!w || !own || (!rowOpen && !stays) || row.kind === "done" || row.source === "none" || (own.state === "open" && !liveBrief(own))) return <BriefCard {...props} />;
+  // The row is rewritten when its ask closes, which can land before the live read does: a closed row is closed.
+  const stored = rowOpen || own.state !== "open" ? own : row;
+  const b = shownBrief(stored, { brief: stored }, w.questions, w.settledQuestions ?? []).brief;
+  const card = { ...props, alsoStands: b.state === "open" || b.outcome === DISMISSED };
+  return <NeedsYouBlock workspace={w} theme={theme} compact={layout.compact} now={now} brief={b} briefCard={<BriefCard {...card} bare onSettling={setSettling} />} agentId={agentId}
+    card={{ brief: b, keys: stored.state === "open" ? null : stored.beside ?? [], settling, past: <BriefCard {...card} /> }}
     actions={{ openAgent: deps.openAgent }} style={{ marginHorizontal: 0, marginVertical: 10 }} />;
 }
 
