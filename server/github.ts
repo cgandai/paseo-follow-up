@@ -895,7 +895,7 @@ export class Github {
   private remember(key: string, value: Observation): void {
     // An older read landing late never becomes the last one, which later ticks repeat (merged-stays-merged).
     const had = this.last.get(key);
-    if (had?.snapshot && value.snapshot && !supersedes(value.snapshot, had.snapshot)) return;
+    if (had?.snapshot && value.snapshot && !supersedes(value.snapshot, had.snapshot, this.now())) return;
     const { observedAt: _, deployment: __, ...content } = value.snapshot ?? ({} as Partial<Snapshot>);
     const print = JSON.stringify([value.error, value.snapshot ? content : null]);
     // A first read is not a change: otherwise every PR stays hot for RECENT_CHANGE_MS after each worker start.

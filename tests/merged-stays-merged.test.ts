@@ -6,7 +6,7 @@ import { checkedApi } from "./support/checked-graphql";
 import "./support/render";
 import { BrowserBridge } from "../server/browser-bridge";
 import { recordSnapshot, supersedes } from "../server/deployment-anchor";
-import { GithubWriteError } from "../server/github";
+import { Github, GithubWriteError } from "../server/github";
 import { PrActions } from "../server/pr-actions";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { Store } from "../server/store";
@@ -29,13 +29,45 @@ const open = (patch: Partial<Snapshot> = {}) => snapshot({ prWorkflow: "github",
 test("merged-stays-merged: a read asked before the one on record, or one that says a merged PR is open, changes nothing", () => {
   const early = open({ observedAt: "2026-01-01T10:00:00.000Z" }), late = open({ observedAt: "2026-01-01T10:00:09.000Z", draft: true });
   const merged = open({ state: "MERGED", observedAt: "2026-01-01T10:00:05.000Z" });
-  assert.equal(supersedes(early, null), true);
-  assert.equal(supersedes(early, late), false, "older");
-  assert.equal(supersedes(late, early), true, "newer");
-  assert.equal(supersedes(late, merged), false, "merged is final, whenever it was read");
-  assert.equal(supersedes(merged, late), true, "a merge is true even from a slower read");
+  assert.equal(supersedes(early, null, NOW), true);
+  assert.equal(supersedes(early, late, NOW), false, "older");
+  assert.equal(supersedes(late, early, NOW), true, "newer");
+  assert.equal(supersedes(late, merged, NOW), false, "merged is final, whenever it was read");
+  assert.equal(supersedes(merged, late, NOW), true, "a merge is true even from a slower read");
   const p = pr({ snapshot: merged }); recordSnapshot(p, late, NOW);
   assert.equal(p.snapshot!.state, "MERGED");
+});
+
+const HOUR = 3_600_000, iso = (n: number) => new Date(n).toISOString();
+
+test("merged-stays-merged: after the clock steps back two hours every new read still lands, and merged stays merged", () => {
+  const p = pr({ snapshot: open({ head: "old", observedAt: iso(NOW + 2 * HOUR) }) });
+  for (let m = 1; m < 120; m += 7) {
+    const at = NOW + m * 60_000;
+    recordSnapshot(p, open({ head: `h${m}`, observedAt: iso(at) }), at);
+    assert.equal(p.snapshot!.head, `h${m}`);
+  }
+  const done = pr({ snapshot: open({ state: "MERGED", observedAt: iso(NOW + 2 * HOUR) }) });
+  recordSnapshot(done, open({ observedAt: iso(NOW) }), NOW); assert.equal(done.snapshot!.state, "MERGED");
+  recordSnapshot(done, open({ state: "MERGED", mergeCommit: "m1", observedAt: iso(NOW) }), NOW); assert.equal(done.snapshot!.mergeCommit, "m1");
+});
+
+test("merged-stays-merged: the read later ticks repeat follows the same rule under a clock that stepped back", () => {
+  const at = { now: NOW + 2 * HOUR };
+  const github = new Github(undefined, undefined, undefined, undefined, () => at.now) as unknown as { remember(key: string, o: { snapshot: Snapshot; error: null }): void; last: Map<string, { snapshot: Snapshot }> };
+  const read = (head: string, observed: number) => { github.remember("example/app#1", { snapshot: open({ head, observedAt: iso(observed) }), error: null }); return github.last.get("example/app#1")!.snapshot.head; };
+  assert.equal(read("a", at.now), "a"); assert.equal(read("late", at.now - 1000), "a", "an older read landing late");
+  at.now = NOW; assert.equal(read("b", at.now), "b");
+});
+
+test("merged-stays-merged: an older merged read never replaces a newer merged one, nor drops its deployment", () => {
+  const deployment = (state: "deployed" | "pending", at: number) => ({ state, environment: "production", commits: [], evidence: "serving", observedAt: iso(at) });
+  const merged = (state: "deployed" | "pending", at: number) => open({ state: "MERGED", mergeCommit: "m1", observedAt: iso(at), deployment: deployment(state, at) });
+  const p = pr({ snapshot: open({ observedAt: iso(NOW - 60_000) }) });
+  recordSnapshot(p, merged("deployed", NOW), NOW); const anchor = p.deploymentAnchor; assert.ok(anchor);
+  recordSnapshot(p, merged("pending", NOW - 30_000), NOW + 1000);
+  assert.equal(p.snapshot!.deployment!.state, "deployed"); assert.deepEqual(p.deploymentAnchor, anchor);
+  recordSnapshot(p, merged("pending", NOW + 2000), NOW + 2000); assert.equal(p.snapshot!.deployment!.state, "pending", "a newer read still says so");
 });
 
 async function shop(o: { refuseTop?: boolean } = {}) {
@@ -181,6 +213,25 @@ test("merged-stays-merged: approve, ready and the rest keep their outcome until 
   release(); f.gate.held = null; await f.inbox.read({ wait: true });
   assert.equal((await f.inbox.read()).outcomes[KEYS[1]!], undefined, "GitHub was asked again since");
   await f.inbox.close();
+});
+
+test("merged-stays-merged: a clock that steps back neither holds a merged row in place nor drops a done outcome early", async t => {
+  const dir = await tempDir(t, "merged-page-"); const f = page(dir);
+  await f.inbox.read({ wait: true });
+  await f.inbox.batch("merge", [KEYS[0]!]); assert.equal(stateOf(await f.inbox.read(), 5120), "OPEN", "in its place");
+  f.at.now -= 2 * HOUR;
+  assert.equal((await f.inbox.read()).outcomes[KEYS[0]!]?.state, "submitted", "no search was asked since the click");
+  const v = await f.inbox.read({ wait: true, fresh: true });
+  assert.equal(stateOf(v, 5120), "MERGED", "a search asked after the click landed"); assert.equal(v.outcomes[KEYS[0]!], undefined);
+  await f.inbox.close();
+  // The other way round: the list was read before the step, the click came after it.
+  const dir2 = await tempDir(t, "merged-page-"); const g = page(dir2, { act: async () => ({ state: "submitted", result: "" }) });
+  await g.inbox.read({ wait: true }); g.at.now -= 2 * HOUR;
+  let release!: () => void; g.gate.held = new Promise<void>(r => { release = r; });
+  const slow = g.inbox.read({ wait: true, fresh: true }); await until(() => g.seen.searches === 2, "the slow search to start");
+  await g.inbox.batch("draft", [KEYS[1]!]); g.at.now += 11 * 60_000;
+  assert.equal((await g.inbox.read()).outcomes[KEYS[1]!]?.state, "submitted", "nothing newer than the click was read yet");
+  release(); g.gate.held = null; await slow; await g.inbox.close();
 });
 
 test("merged-stays-merged: the page never draws an older reply over a newer one, and an unchanged poll redraws nothing", async t => {

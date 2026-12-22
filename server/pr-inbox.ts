@@ -282,8 +282,8 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
 
 type Cache = {
   prs: InboxPr[]; logins: string[]; gitlabLogins?: string[]; customKeys: Record<string, string[]>; customErrors?: Record<string, string>; at: number; error: string | null; waitUntil: number | null;
-  /** When the last whole search was asked (`at` is when it landed, a failed one's too): an outcome waits for a later one. */
-  asOf?: number;
+  /** Which search these rows came from, the last whole one (`PrInbox.asks`; this worker's own, never saved): an outcome waits for a later one. */
+  ask?: number;
   /** Read for review requests alone while the page is off: GitHub only, so the page reads again before it shows it. */
   partial?: boolean;
   /** A sections change gave the search something new to find: due on the next read, keeping its read time on screen. */
@@ -376,6 +376,15 @@ export class PrInbox {
   private searched: (string | null)[] = [];
   private persisting: Promise<void> | null = null;
   private outcomes = new Map<string, Outcome>();
+  /**
+   * Searches asked so far, and how many had been when each row's outcome was written. A count, never a time: a clock
+   * that steps back would hold an outcome, or drop it, for as long as it stepped (invariant 309).
+   */
+  private asks = 0;
+  private outcomeAsks = new Map<string, number>();
+  private setOutcome(key: string, o: Outcome) { this.outcomes.set(key, o); this.outcomeAsks.set(key, this.asks); }
+  /** Whether these rows come from a search asked after the row's outcome was written. */
+  private readSince(key: string, c: Cache | null): boolean { return c?.ask !== undefined && c.ask > (this.outcomeAsks.get(key) ?? 0); }
   /**
    * PRs this page knows merged, with when (invariant merged-stays-merged): merged is final, so whatever a search or the
    * saved copy says after, the row never offers Merge again. Fed by the page's own merges and every read.
@@ -470,7 +479,7 @@ export class PrInbox {
   }
   private async persist(c: Cache) {
     if (c.partial) return;
-    const { githubFailure: _f, partial: _p, ...rest } = c;
+    const { githubFailure: _f, partial: _p, ask: _a, ...rest } = c;
     this.savedStore ??= new WriteBehind<Saved>({ path: join(this.d.dir, SAVED_FILE), encode: v => JSON.stringify(v) });
     const sig = savedSig(this.searched, (await this.sections()).custom);
     // Every merge known by now is saved with it (merged-stays-merged): a restart opens on this copy.
@@ -550,7 +559,7 @@ export class PrInbox {
   private async searchNow(withGitlab: boolean): Promise<Cache> {
     const prev = this.cache;
     const marks = this.staleMarks;
-    const asOf = this.now(); const since = asOf - 24 * 3600_000;
+    const ask = ++this.asks; const since = this.now() - 24 * 3600_000;
     const hosts = withGitlab ? await this.gitlabHosts() : [];
     // GitLab first, host by host: a host that fails keeps the rows it had and says so (a failed read never blanks).
     const gitlab: InboxPr[] = []; const gitlabLogins: string[] = []; const gitlabErrors: string[] = [];
@@ -579,7 +588,7 @@ export class PrInbox {
     const prs = this.keepMerged(read);
     const logins = [...new Set([...github.logins, ...gitlabLogins])];
     this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, customErrors: github.customErrors ?? {}, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil,
-      ...(github.githubFailure !== undefined || waiting ? prev?.asOf !== undefined ? { asOf: prev.asOf } : {} : { asOf }),
+      ...(github.githubFailure !== undefined || waiting ? prev?.ask !== undefined ? { ask: prev.ask } : {} : { ask }),
       ...!withGitlab ? { partial: true } : {}, ...marks !== this.staleMarks ? { stale: true } : {}, ...github.githubFailure !== undefined ? { githubFailure: github.githubFailure } : {} };
     void this.prune(prs);
     this.persisting = this.persist(this.cache).catch(() => undefined);
@@ -738,7 +747,7 @@ export class PrInbox {
   /** Whether the row's own outcome still says it merged, over a list read before that click. */
   private mergedInPlace(p: InboxPr, c: Cache | null): boolean {
     const o = this.outcomes.get(prKeyOf(p.repo, p.number));
-    return o?.action === "merge" && o.state === "submitted" && !o.queued && !o.requested && !(c?.asOf !== undefined && c.asOf > o.at);
+    return o?.action === "merge" && o.state === "submitted" && !o.queued && !o.requested && !this.readSince(prKeyOf(p.repo, p.number), c);
   }
   /** The forge said these merged: every later search keeps it, and the saved copy says so now (a restart opens on it). */
   private noteMerged(keys: readonly string[]) {
@@ -844,7 +853,7 @@ export class PrInbox {
     // A queued batch's "running" stays until it settles, however long the queue (a-page-batch-replies-once-queued).
     // A done one also stays until a search asked after it lands: dropped over rows read before the click, the row would
     // offer again what was already done (merged-stays-merged).
-    for (const [k, o] of this.outcomes) if (o.state !== "running" && cacheAge(this.now(), o.at) > 10 * 60_000 && (o.state !== "submitted" || c?.asOf === undefined || c.asOf > o.at)) this.outcomes.delete(k);
+    for (const [k, o] of this.outcomes) if (o.state !== "running" && cacheAge(this.now(), o.at) > 10 * 60_000 && (o.state !== "submitted" || !c || this.readSince(k, c))) { this.outcomes.delete(k); this.outcomeAsks.delete(k); }
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
     // A merge the forge never confirmed is settled by the read: the PR merged means it went through, never "failed".
     // In the merge queue (invariant 829) settles it the same way: the merge is going ahead.
@@ -922,12 +931,12 @@ export class PrInbox {
     const batch = `b${++this.batchSeq}-${this.now()}`;
     for (const r of plan.runs) this.claims.set(r.key, batch);
     if (!o.ack) return { ...(await this.runBatch(action, plan, inbox, reviewers, batch)), batch, boot: this.boot };
-    for (const r of plan.runs) this.outcomes.set(r.key, { batch, action, state: "running", result: "", at: this.now() });
+    for (const r of plan.runs) this.setOutcome(r.key, { batch, action, state: "running", result: "", at: this.now() });
     // `onSettled`: the batch's own answers once its writes ran (an Assistant card's press is recorded with them).
     const run = this.batches.then(() => this.runBatch(action, plan, inbox, reviewers, batch)).then(r => { o.onSettled?.(r.results); }, (e: unknown) => {
       // A batch that throws as a whole: each PR still running says why, so no row spins for good.
       const why = e instanceof Error ? e.message : String(e);
-      for (const r of plan.runs) if (this.outcomes.get(r.key)?.batch === batch && this.outcomes.get(r.key)?.state === "running") this.outcomes.set(r.key, { batch, action, state: "failed", result: why, at: this.now() });
+      for (const r of plan.runs) if (this.outcomes.get(r.key)?.batch === batch && this.outcomes.get(r.key)?.state === "running") this.setOutcome(r.key, { batch, action, state: "failed", result: why, at: this.now() });
       o.onSettled?.(plan.runs.map(r => ({ key: r.key, state: "failed", result: why })));
     });
     this.batches = run;
@@ -943,7 +952,7 @@ export class PrInbox {
   readonly boot = randomUUID().slice(0, 8);
   /** The batch each PR's outcome belongs to: the latest that claimed it. An earlier batch never writes over a later one's. */
   private claims = new Map<string, string>();
-  private put(key: string, batch: string, o: Outcome) { if (this.claims.get(key) === batch) this.outcomes.set(key, o); }
+  private put(key: string, batch: string, o: Outcome) { if (this.claims.get(key) === batch) this.setOutcome(key, o); }
   private batchSeq = 0;
 
   private async runBatch(action: BatchKind, plan: BatchPlan, inbox: ReturnType<typeof buildInbox>, reviewers: string[] | undefined, batch: string): Promise<{ results: { key: string; state: string; result: string; reviewers?: string[] }[]; refused: BatchPlan["refused"] }> {
