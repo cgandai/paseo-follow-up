@@ -8,9 +8,11 @@ every `scale-probe.yml` and `scale-planted.yml` run ahead of it that has no leg 
 - A probe a newer one covers is dropped: same base, its head that newer probe's head or an earlier commit of it. The
   newer probe counts only while it may still decide (unfinished, or finished with success); the release's own counts.
 - Every other cancelled run still decides something (a probe of another base or off main, any planted run). Each
-  cancel prints its run and the exact `gh workflow run` that starts it again, so even a hard kill leaves the way back
-  in the log. In a `finally` (and on TERM or INT), each is started again behind the release's probe with the same
-  inputs and ref, printing the old and new run ids. A failed start of the release's own probe still starts them again;
+  cancel prints its run and the exact `gh workflow run` that starts it again before the cancel call ("cancelling",
+  then the outcome), so a kill at any point leaves the way back in the log. In a `finally`, each is started again
+  behind the release's probe with the same inputs and ref, printing the old and new run ids. A TERM or INT stops the
+  cancels (nothing more is cancelled once it came), waits for the cancel in flight, starts every cancelled run again
+  (sharing a re-queue already under way, never two at once) and only then exits. A failed start of the release's own probe still starts them again;
   a failed cancel leaves the run as it was.
 - All of this happens before the wait's clock starts. A wait under 5 min (`--wait-min 1`, the `SKIP_DRIFT_OK` call:
   the release goes ahead whatever the probe says) moves nobody's runs.
