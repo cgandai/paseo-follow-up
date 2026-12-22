@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { configuredAutoAccept, launchConfig, modeRank, safeMode, unpickedMode, withoutFacts, type HelperLaunch, type LaunchMode } from "../shared/launch-mode";
+import { configuredAutoAccept, defaultModeShown, launchConfig, modeRank, modeSavedOnPick, safeMode, unpickedMode, withoutFacts, type HelperLaunch, type LaunchMode } from "../shared/launch-mode";
 import { providerKinds, setProviderKinds, guardedProvider } from "../shared/provider-support";
 import { catalogFrom } from "../server/agent-settings";
 import { jobAgentRunner } from "../server/job-agent";
@@ -82,6 +82,33 @@ test("a mode reads by Paseo's tier first, then its words", () => {
 test("the catalog keeps what Paseo says of a mode", () => {
   const [p] = catalogFrom([{ provider: "omp", status: "ready", modes: [{ id: "full", permissionTier: "dangerous", isUnattended: true }, { id: "ask", colorTier: "safe" }], defaultModeId: "full" }]);
   assert.deepEqual(p!.modes, [{ id: "full", label: "full", tier: "dangerous", unattended: true }, { id: "ask", label: "ask", tier: "safe" }]);
+});
+
+test("Settings names and saves what a launch asks for on a custom provider, from the worker's catalog row alone", async () => {
+  // Claude Code's and Codex's own lists: ranked as an unknown provider's, each would name a mode no launch asks for.
+  const lists = {
+    claude: { defaultModeId: "default", modes: [{ id: "plan", label: "Plan Mode", permissionTier: "planning" }, { id: "default", label: "Always Ask", permissionTier: "safe" }, { id: "auto", label: "Auto mode", permissionTier: "moderate" }, { id: "bypassPermissions", label: "Bypass", permissionTier: "dangerous", isUnattended: true }] },
+    codex: { defaultModeId: "auto", modes: [{ id: "auto", label: "Default Permissions", permissionTier: "moderate" }, { id: "auto-review", label: "Auto-review", permissionTier: "moderate" }, { id: "full-access", label: "Full Access", permissionTier: "dangerous", isUnattended: true }] },
+    opencode: { defaultModeId: "plan", modes: [{ id: "build", label: "Build", permissionTier: "moderate" }, { id: "plan", label: "Plan", permissionTier: "planning" }] },
+    acp: { defaultModeId: null, modes: [{ id: "accept-edits", label: "Accept Edits" }, { id: "smart", label: "Smart" }] },
+  };
+  const config = { agents: { providers: Object.fromEntries(Object.keys(lists).map(base => [`acme-${base}`, { extends: base }])) } };
+  for (const [base, list] of Object.entries(lists)) for (const id of base === "acp" ? ["acme-acp"] : [base, `acme-${base}`]) {
+    const row = { ...catalogFrom([{ provider: id, status: "ready", ...list }])[0]!, base };
+    // The app never sets the provider kinds: only the row says what a custom provider is.
+    const shown = defaultModeShown(row), saved = modeSavedOnPick(row);
+    setProviderKinds(providerKinds(config));
+    let asked: string | undefined;
+    try { asked = launchConfig(id, null, row).modeId; } finally { setProviderKinds({}); }
+    assert.equal(shown, asked ?? list.defaultModeId, `${id}: the label is what the launch gets`);
+    assert.equal(shown, base === "acp" ? "smart" : list.defaultModeId, id);
+    assert.equal(saved, base === "claude" || base === "codex" ? list.defaultModeId : null, `${id}: saved on pick`);
+  }
+  assert.equal(modeSavedOnPick(undefined), null);
+  // The screens ask through these two, and never judge a provider by its id.
+  const screens = (await Promise.all(["client/agents.tsx", "client/job-rows.tsx"].map(f => readFile(f, "utf8")))).join("\n");
+  assert.match(screens, /defaultModeShown\(current\)/); assert.match(screens, /modeSavedOnPick\(p\)/);
+  assert.doesNotMatch(screens, /unpickedMode|picksOwnMode/);
 });
 
 test("a one-shot job asks for its mode, and that never makes its provider a guarded one", () => withKinds(async () => {

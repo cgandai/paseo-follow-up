@@ -30,7 +30,7 @@ export type LaunchConfig = { modeId?: string; providerOptions?: Record<string, u
 
 /** Each path chooses these providers' modes itself. */
 const OWN_RULES: readonly string[] = ["claude", "codex"];
-/** Claude Code or Codex, under any id: Settings saves its default mode by name when it is picked, as it always did. */
+/** Claude Code or Codex, under any id. Worker only: the app has a provider's kind from its catalog row (below). */
 export const picksOwnMode = (provider: string) => OWN_RULES.includes(baseProvider(provider));
 /** Providers with no `auto_accept` option: Paseo refuses a launch that names one there. */
 const NO_AUTO_ACCEPT: readonly string[] = [...OWN_RULES, "pi", "omp"];
@@ -82,13 +82,22 @@ export function safeMode(facts: Pick<LaunchFacts, "modes" | "defaultMode">, kind
 }
 
 /** The mode a launch asks for when the developer picked none; null leaves it to the path (Claude Code, Codex) or says there is none to ask for. */
-export function unpickedMode(provider: string, facts: Pick<LaunchFacts, "modes" | "defaultMode">, kind: LaunchKind = "work"): string | null {
-  const base = baseProvider(provider);
+export function unpickedMode(provider: string, facts: Pick<LaunchFacts, "modes" | "defaultMode">, kind: LaunchKind = "work", base = baseProvider(provider)): string | null {
   // OpenCode's modes are its agents (build, plan and the developer's own), not permissions: its own default stands,
   // and Auto Accept off is what keeps it asking.
   if (OWN_RULES.includes(base) || base === "opencode") return null;
   return safeMode(facts.modes?.length ? facts : { modes: KNOWN_MODES[base] ?? null }, kind);
 }
+
+/**
+ * What Settings says and saves, from the worker's catalog row. Only the worker reads Paseo's config, so a custom
+ * provider's kind comes with the row (`base`), never from its id: the app would take "acme-claude" for an unknown one.
+ */
+type CatalogRow = { id: string; base?: string; modes: readonly LaunchMode[]; defaultMode: string | null };
+/** The mode "Default (…)" names: the one a launch asks for when none is picked, else the provider's own default. */
+export const defaultModeShown = (row: CatalogRow): string | null => unpickedMode(row.id, row, "work", row.base ?? baseProvider(row.id)) ?? row.defaultMode;
+/** The mode saved by name when a provider is picked: Claude Code's and Codex's default, nobody else's. */
+export const modeSavedOnPick = (row: CatalogRow | undefined): string | null => row && OWN_RULES.includes(row.base ?? baseProvider(row.id)) ? row.defaultMode : null;
 
 const takesAutoAccept = (provider: string, configUnread = false) => {
   const base = baseProvider(provider);
