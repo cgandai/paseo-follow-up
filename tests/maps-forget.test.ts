@@ -58,6 +58,7 @@ const KNOWN: Record<string, string> = {
   "server/message-queue.ts sentAt": `${GAP}agents, one number each`,
   "server/pr-inbox.ts bodies": `${GAP}merge requests, each with its description`,
   "server/pr-inbox.ts claims": `${GAP}PRs acted on, one id each`,
+  "server/pr-inbox.ts merged": `${GAP}PRs known merged, one time each`,
   "server/pr-workflow.ts detected": `${FEW}one per repository`,
   "server/report-issue/redact.ts counts": `${FEW}one per kind of replacement`,
   "server/source-setup.ts used": `${FEW}one per sign-in link used`,

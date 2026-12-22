@@ -268,7 +268,8 @@ import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
 import { imageSupport, trustHarnessImageProviders } from "./server/image-support";
 import { TRIAGE_DEFAULTS, triageSettingsOf } from "./shared/issue-triage";
-import { findPr, forgeOf, gitlabParts, prOfUrl, repoOfKey, prKeyOf, refOf, samePrKey } from "./shared/forge";
+import { findPr, forgeOf, gitlabParts, mergedKey, prOfUrl, repoOfKey, prKeyOf, refOf, samePrKey } from "./shared/forge";
+import { ALREADY_MERGED, alreadyMergedText } from "./shared/merge-click";
 
 /** Agent calls that only the main agent makes: one of these from a successor means the handover is in use. */
 const MAIN_WORK = new Set(["follow.sync", "follow.register-pr", "follow.obligation", "follow.done", "follow.acknowledge", "follow.exclude-stack", "follow.ask-question", "follow.record-answer", "follow.withdraw-question", "follow.needs-you"]);
@@ -2531,6 +2532,8 @@ export default function contribute(host: PluginServerContext) {
     },
     // Add reviewers' third source (invariant 395): who Follow-up last asked per repository, from the state it holds.
     lastAsked: () => lastAsked(),
+    // Merged from the panel, Home, another workspace or GitHub itself: the page says so without a search of its own.
+    mergedAt: async () => new Map((await store.snapshot()).workspaces.flatMap(w => w.prs.flatMap(p => p.snapshot?.state === "MERGED" ? [[mergedKey(p.key), Date.parse(p.snapshot.mergedAt ?? "") || Date.parse(p.snapshot.observedAt) || Date.now()] as const] : []))),
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
     workspaceTitle: async id => (await store.snapshot()).workspaces.find(w => w.id === id)?.title ?? null,
     // The stack's name on the page (invariant 1003): only a name an agent registered, never discovery's branch default.
@@ -2577,7 +2580,10 @@ export default function contribute(host: PluginServerContext) {
     act: async (action, chain, heads, workspace, reviewers, base) => {
       const target = chain.at(-1)!;
       if (workspace && (action === "merge" || action === "auto_merge" || action === "auto_merge_off")) {
-        const plan = await actions.prepare(workspace, target.key, action === "merge" ? "merge" : action === "auto_merge" ? "enable_mwr" : "disable_mwr");
+        // Merged already is what Merge asked for (merged-stays-merged), so the row says Merged, never "failed" with a Retry.
+        const done = (e: unknown) => { if (action === "merge" && (e as Error)?.message === ALREADY_MERGED) return null; throw e; };
+        const plan = await actions.prepare(workspace, target.key, action === "merge" ? "merge" : action === "auto_merge" ? "enable_mwr" : "disable_mwr").catch(done);
+        if (!plan) return { state: "submitted" as const, result: alreadyMergedText(refOf(target.repo, target.number)), merge: "merged" as const, merged: [target.key] };
         const blocked = [...plan.blockers, ...plan.prs.flatMap(p => p.blockers.map(b => `${refOf(p.repo, p.number)}: ${b}`))];
         // Refused only because an earlier request is still unconfirmed: said as that (Check, never a blind Retry).
         if (blocked.length) return { state: plan.pending ? "uncertain" as const : "failed" as const, result: blocked[0]! };
