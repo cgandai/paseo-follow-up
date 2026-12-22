@@ -30,11 +30,26 @@ export const LOOKUP_MAX = 40;
  * A cached snapshot can still say "loaded" after the daemon unloaded an idle agent, so anything that would wake an
  * agent (a timeline or subagent read) re-checks that one agent first: see `live`.
  */
+/**
+ * The rows without helper agents (background, or a `<plugin>.helper` label: shared/helper-workspaces.ts), after `seen` heard
+ * every agent. Paseo's list already leaves background agents out; a helper-labelled one that isn't background leaves
+ * here, so no surface lists it (background-only-workspaces-never-list).
+ */
+function withoutHelpers<T extends { agents: { agent: Agent }[] }>(rows: T, seen: (agents: readonly Agent[]) => void): T {
+  seen(rows.agents.map(r => r.agent));
+  return rows.agents.some(r => isBackgroundAgent(r.agent)) ? { ...rows, agents: rows.agents.filter(r => !isBackgroundAgent(r.agent)) } : rows;
+}
+
 export class DaemonDirectory {
   /** Discovery metadata changed; passive consumers can retry work for agents now loaded. */
   onAgentsChanged: () => void = () => {};
   /** A full read of Paseo's workspace list landed (started at `startedAt`): what each workspace carries now. */
   onWorkspacesRead: (workspaces: readonly WorkspaceRow[], startedAt: number) => void = () => {};
+  /**
+   * Every agent a read saw, helpers included, before helpers leave the rows: the helper-workspace memo
+   * (server/helper-workspaces.ts, background-only-workspaces-never-list) learns each workspace's kind from it.
+   */
+  onAgentsSeen: (agents: readonly Agent[]) => void = () => {};
   private rows: (DirectoryRows & { at: number; agentsAt: number; projectsAt: number }) | null = null;
   /**
    * In-flight reads, joined by every concurrent caller (concurrent-readers-share-one-request): one request per list,
@@ -127,7 +142,7 @@ export class DaemonDirectory {
     this.loading = loading;
     this.dirty = false; this.projectsStale = false;
     try {
-      const fresh = await loading;
+      const fresh = withoutHelpers(await loading, this.onAgentsSeen);
       this.rememberArchived(this.rows?.agents); this.rememberArchived(fresh.agents);
       const at = this.now();
       this.rows = { ...fresh, at, agentsAt: at, projectsAt: at }; this.agentsTick = this.tick; this.notePending();
@@ -146,7 +161,7 @@ export class DaemonDirectory {
     this.loadingAgents = loading; return loading;
   }
   private async listAgents(): Promise<DirectoryRows> {
-    const agents = await this.connect(client => this.list("fetch_agents_request", cursor => client.fetchAgents({ page: { limit: 100, ...(cursor ? { cursor } : {}) } })));
+    const agents = withoutHelpers({ agents: await this.connect(client => this.list("fetch_agents_request", cursor => client.fetchAgents({ page: { limit: 100, ...(cursor ? { cursor } : {}) } }))) }, this.onAgentsSeen).agents;
     this.rememberArchived(this.rows?.agents); this.rememberArchived(agents);
     if (this.rows) { this.rows.agents = agents; this.rows.agentsAt = this.now(); this.agentsTick = this.tick; }
     this.onAgentsChanged();
@@ -235,8 +250,11 @@ export class DaemonDirectory {
   async live(client: Daemon, id: string): Promise<Agent | null> {
     this.count("fetch_agent_request");
     const agent = (await client.fetchAgent(id))?.agent ?? null;
-    if (agent?.archivedAt) this.remember(agent);
+    if (agent) this.onAgentsSeen([agent]);
+    // A helper is never remembered as an archived agent either: nothing names it (background-only-workspaces-never-list).
+    if (agent?.archivedAt && !isBackgroundAgent(agent)) this.remember(agent);
     // Paseo's own lists leave background agents out, so a row for one would only flicker until the next re-read.
+    // A helper-labelled agent leaves them too (isBackgroundAgent reads the label).
     if (agent && isBackgroundAgent(agent)) { if (this.rows) this.rows.agents = this.rows.agents.filter(row => row.agent.id !== id); return agent; }
     if (agent && this.rows) {
       const i = this.rows.agents.findIndex(row => row.agent.id === id);

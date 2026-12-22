@@ -2,6 +2,7 @@ import { isRecovery } from "../shared/legacy";
 import { randomUUID } from "node:crypto";
 import { rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isHelperAgent, type HelperAgentFacts } from "../shared/helper-workspaces";
 
 /**
  * Paseo 0.16 background agents (`background: true` at creation): helpers another plugin runs for itself, with no
@@ -9,8 +10,9 @@ import { join } from "node:path";
  * no needs_you or Stop-hook nudge, no inbox rows and no directory row. Paseo sends the flag only in the agent
  * snapshot (fetch_agent / agents.ref(id).refresh()), not in lifecycle events or session_open, so callers read it from
  * a snapshot they already have or from one refresh. On Paseo 0.15 the field is absent and nothing changes.
+ * An agent with a `<plugin>.helper` label (any value, shared/helper-workspaces.ts) counts too, background flag or not.
  */
-export const isBackgroundAgent = (agent: { background?: unknown } | null | undefined): boolean => agent?.background === true;
+export const isBackgroundAgent = (agent: HelperAgentFacts): boolean => isHelperAgent(agent);
 
 /**
  * Whether an agent is a background agent. Only "yes" is remembered (the flag is fixed when the agent is created):
@@ -20,7 +22,7 @@ export const isBackgroundAgent = (agent: { background?: unknown } | null | undef
 export class BackgroundAgents {
   private known = new Set<string>();
   constructor(private onFound: (agentId: string) => void | Promise<void> = () => {}, private limit = 2000) {}
-  async check(agentId: string, refresh: (id: string) => Promise<{ background?: unknown } | null | undefined>): Promise<boolean> {
+  async check(agentId: string, refresh: (id: string) => Promise<HelperAgentFacts>): Promise<boolean> {
     if (this.known.has(agentId)) return true;
     let snapshot;
     // Unknown is not background: a failed read keeps today's behaviour and is asked again next time.
