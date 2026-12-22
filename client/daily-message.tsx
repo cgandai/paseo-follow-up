@@ -136,7 +136,7 @@ function ActionRow({ theme, compact, a, first, navigation, onRow, evidence }: { 
   const buttons = a.workspace
     ? <Button theme={theme} compact={compact} kind="ghost" icon="SquareArrowOutUpRight" title={a.workspace.title} accessibilityLabel={tr("home.actionRow.open", { title: a.workspace.title })} onPress={() => onRow(a.workspace!.key)} />
     : dispatchOn ? <>
-        <Button theme={theme} compact={compact} kind="ghost" icon="Plus" title={tr("home.actionRow.openAWorkspace")} loading={busy} accessibilityLabel={tr("home.actionRow.openAWorkspaceFor", { title: a.title })} onPress={() => void start()} />
+        <Button theme={theme} compact={compact} kind="ghost" icon="Plus" title={tr("home.actionRow.openAWorkspace")} shortTitle={tr("home.actionRow.openShort")} loading={busy} accessibilityLabel={tr("home.actionRow.openAWorkspaceFor", { title: a.title })} onPress={() => void start()} />
         <IconButton theme={theme} compact={compact} icon="Ellipsis" label={tr("home.actionRow.moreWaysToStart", { title: a.title })} onPress={() => openNew({ source: a.source })} />
       </> : null;
   const quote = quoteSaysMore(a.title, a.quote) ? a.quote : null;
@@ -147,9 +147,11 @@ function ActionRow({ theme, compact, a, first, navigation, onRow, evidence }: { 
       <Text style={t.label}>{a.title}</Text>
       {/* The meta line and the buttons share a row; the buttons wrap under it when the words leave no room. */}
       {/* The button's own padding is pulled back, so wrapped under the line its icon starts where the words do. */}
+      {/* At most the column's width (a-split-pane-fits-its-column): in a narrow pane the kit Button gets less room and
+          draws a shorter whole form ("Open", then its icon) instead of pushing ⋯ past the pane. */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 + pad }}>
         <Text style={[t.meta, { flexShrink: 1 }]}>{a.who}</Text>
-        {buttons && <View style={{ flexDirection: "row", alignItems: "center", marginLeft: -pad }}>{buttons}</View>}
+        {buttons && <View style={{ flexDirection: "row", alignItems: "center", marginLeft: -pad, maxWidth: "100%", flexShrink: 1, minWidth: 0 }}>{buttons}</View>}
       </View>
       {!!quote && <Pressable accessibilityRole={a.url ? "link" : undefined} disabled={!a.url} onPress={() => a.url && openLinkQuietly(a.url)}
         style={{ borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.35), paddingLeft: 8, marginTop: 4 }}>

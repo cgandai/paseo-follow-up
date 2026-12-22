@@ -64,7 +64,7 @@ export function SourceStrip({ theme, compact, assistantOn, live, reads, selected
   const c = theme.colors; const t = text(c, compact); const tr = useText();
   const [width, setWidth] = useState(0);
   const label = stripLabel(assistantOn);
-  const fit = width ? stripFit({ names: live.map(l => l.face.name), width, compact, label: compact ? null : label }) : { names: !compact, shown: live.length };
+  const fit = width ? stripFit({ names: live.map(l => l.face.name), width, compact, label: compact ? null : label }) : { names: !compact, shown: live.length, label: !compact };
   const shown = live.slice(0, fit.shown);
   const more = live.length - shown.length;
   const line = liveLine(live.map(l => ({ name: l.face.name, state: l.state })));
@@ -76,7 +76,7 @@ export function SourceStrip({ theme, compact, assistantOn, live, reads, selected
   return <View style={{ gap: 6 }}>
     <View testID="follow-up-source-row" onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))}
       style={{ flexDirection: "row", alignItems: "center", flexWrap: "nowrap", gap: 6, overflow: "hidden", opacity: width ? 1 : 0 }}>
-      {!compact && <Text numberOfLines={1} style={[t.small, { fontWeight: "600", letterSpacing: 0.4, textTransform: "uppercase", marginRight: 2, flexShrink: 0 }]}>{label}</Text>}
+      {fit.label && <Text numberOfLines={1} style={[t.small, { fontWeight: "600", letterSpacing: 0.4, textTransform: "uppercase", marginRight: 2, flexShrink: 0 }]}>{label}</Text>}
       {shown.map(l => <SourceChip key={l.id} theme={theme} compact={compact} named={fit.names} live={l} selected={selected === l.id}
         inBrief={!reads || reads.some(r => r.id === l.id && r.state !== "skipped")} onPress={() => onSelect(selected === l.id ? null : l.id)} />)}
       {/* The rest are in Settings → Sources, which lists every source; the row itself never wraps. */}
@@ -89,7 +89,7 @@ export function SourceStrip({ theme, compact, assistantOn, live, reads, selected
         <Icon name="Plus" size={compact ? 14 : 12} color={c.foregroundMuted} />{fit.names && <Text style={t.small}>Connect</Text>}
       </Pressable>}
     </View>
-    <Text numberOfLines={1} style={[t.small, { color: lineColor }]}>{compact ? `${label} · ${line.text}` : line.text}</Text>
+    <Text numberOfLines={1} style={[t.small, { color: lineColor }]}>{fit.label ? line.text : `${label} · ${line.text}`}</Text>
     {open && <SourceDetail theme={theme} compact={compact} live={open} read={read} timeZone={timeZone} onClose={() => onSelect(null)} onFix={onFix ? () => onFix(open.id) : undefined} onSettings={onSettings} />}
   </View>;
 }

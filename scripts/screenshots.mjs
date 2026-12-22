@@ -7961,6 +7961,23 @@ async function paneWidthShots({ shoot, page: { check, visible }, out }) {
         if (!skip && edge > limit + bleed + 1) bad.push({ col: name, text: (el.getAttribute("aria-label") || el.innerText || `${el.tagName} in ${el.closest("[aria-label]")?.getAttribute("aria-label") ?? "?"}`).replace(/\s+/g, " ").slice(0, 50), by: Math.round(edge - limit) });
       }
     });
+    // A control cut by the row that clips it (overflow hidden, not a scroller) reads as half a button: the check above
+    // leaves a clipped child to its ancestor, so 2026-12-22's source row at 860 hid "+5" half under its edge.
+    cols.forEach((col, i) => {
+      const name = i === cols.length - 1 ? "pane" : "list";
+      for (const el of col.querySelectorAll('[role="button"], button, a[href]')) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height || el.closest('[aria-hidden="true"]')) continue;
+        for (let a = el.parentElement; a && a !== col.parentElement; a = a.parentElement) {
+          const cs = getComputedStyle(a);
+          if (cs.position === "absolute" || cs.position === "fixed" || /auto|scroll/.test(cs.overflowX)) break;
+          if (cs.overflowX === "visible") continue;
+          const ar = a.getBoundingClientRect();
+          if (r.right > ar.right + 1 && r.left < ar.right) bad.push({ col: name, text: `clipped: ${(el.getAttribute("aria-label") || el.innerText || el.tagName).replace(/\s+/g, " ").slice(0, 40)}`, by: Math.round(r.right - ar.right) });
+          break;
+        }
+      }
+    });
     // The outermost offenders only: a child repeats its parent's text and overflow.
     const out = bad.filter((b, i) => !bad.slice(0, i).some(o => o.col === b.col && o.text.includes(b.text) && o.by >= b.by));
     // a-button-never-cuts-a-word: a kit button's drawn label (not its off-screen forms) and a whole-or-none caption

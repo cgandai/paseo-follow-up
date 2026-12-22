@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildDailyMessage, type MessageInput } from "../shared/daily-message";
 import { briefSources, GITHUB_SOURCE, PASEO_SOURCE, type BriefSource, type Upstream } from "../shared/brief-sources";
-import { briefReads, connectInFooter, liveLine, liveState, sourceFace, stripFit, stripLabel } from "../shared/source-display";
+import { briefReads, connectInFooter, liveLine, liveState, sourceFace, STRIP, stripFit, stripLabel } from "../shared/source-display";
 import { parseSlackSearch } from "../server/ranker";
 import type { SinceLine } from "../shared/brief-since";
 import type { NobodyNeed } from "../shared/nobody";
@@ -119,15 +119,27 @@ test("a chat search result's permalink becomes the ask's link, and leaves its te
 
 test("the header row stays on one line: names while they fit, logos only when they don't, then a count", () => {
   const names = ["Linear", "Slack", "Google Calendar", "GitHub", "Notion", "acme-notes"];
-  assert.deepEqual(stripFit({ names, width: 1400, compact: false, label: "The Assistant reads" }), { names: true, shown: 6 });
-  assert.deepEqual(stripFit({ names, width: 560, compact: false, label: "The Assistant reads" }), { names: false, shown: 6 });
+  assert.deepEqual(stripFit({ names, width: 1400, compact: false, label: "The Assistant reads" }), { names: true, shown: 6, label: true });
+  assert.deepEqual(stripFit({ names, width: 560, compact: false, label: "The Assistant reads" }), { names: false, shown: 6, label: true });
   // Phones: the label moves to the status line, so the row is marks only and six fit.
-  assert.deepEqual(stripFit({ names, width: 358, compact: true, label: null }), { names: false, shown: 6 });
+  assert.deepEqual(stripFit({ names, width: 358, compact: true, label: null }), { names: false, shown: 6, label: false });
   const ten = stripFit({ names: [...names, "a", "b", "c", "d"], width: 358, compact: true, label: null });
   assert.ok(ten.shown >= 5 && ten.shown < 10, `phone shows ${ten.shown} of 10`);
   // Every width keeps at least one chip and the count.
-  assert.deepEqual(stripFit({ names, width: 120, compact: true, label: "Sources" }), { names: false, shown: 1 });
-  assert.deepEqual(stripFit({ names: [], width: 400, compact: false, label: "Sources" }), { names: true, shown: 0 });
+  assert.deepEqual(stripFit({ names, width: 120, compact: true, label: "Sources" }), { names: false, shown: 1, label: false });
+  assert.deepEqual(stripFit({ names: [], width: 400, compact: false, label: "Sources" }), { names: true, shown: 0, label: true });
+});
+
+// 2026-12-22 (pane-width at 860): Home's pane gives the row ~200 px; beside "The Assistant reads" one mark, its "+5"
+// and Connect didn't fit, so the row (overflow hidden) clipped "+5" in half and hid Connect. The label gives way first.
+test("a desktop row too narrow for its label and one mark moves the label to the status line", () => {
+  const names = ["Linear", "Slack", "Google Calendar", "GitHub", "Notion", "acme-notes"];
+  const fit = stripFit({ names, width: 199, compact: false, label: "The Assistant reads" });
+  assert.equal(fit.label, false, "the label leaves the row");
+  const { mark, gap, more } = STRIP.desktop;
+  const drawn = fit.shown * (mark + gap) + (fit.shown < names.length ? more + gap : 0) + mark;
+  assert.ok(fit.shown >= 1 && drawn <= 199, `${fit.shown} marks, the count and Connect draw ${drawn} px of 199`);
+  assert.equal(stripFit({ names, width: 470, compact: false, label: "The Assistant reads" }).label, true, "a wider pane keeps it");
 });
 
 test("the label says the Assistant only while it is on", () => {

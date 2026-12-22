@@ -1,0 +1,1 @@
+- In a narrow Home pane, the Assistant's action items and its sources row now fit: Open a workspace shortens to Open, and the sources label moves under the row instead of cutting a chip in half.

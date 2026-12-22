@@ -140,22 +140,27 @@ export const connectInFooter = (o: { rowShown: boolean; connected: number }) => 
  * The header row stays on one line (Q277 = A): every chip with its name while they all fit, else marks only, else as
  * many marks as fit and a "+N" chip. Widths are the chips' drawn sizes (client/source-strip.tsx) with a text estimate,
  * so a name that would push the row onto a second line turns the whole row to marks. Phones pass `label: null`: the
- * label moves to the status line, and the row is marks only.
+ * label moves to the status line, and the row is marks only; a desktop row too narrow for the label and one mark does
+ * the same (`label: false`).
  */
 export const STRIP = {
   desktop: { char: 6.8, labelChar: 7.4, named: 39, mark: 28, connect: 84, more: 34, gap: 6 },
   compact: { char: 7.2, labelChar: 7.8, named: 46, mark: 40, connect: 96, more: 40, gap: 6 },
 } as const;
-export function stripFit(o: { names: readonly string[]; width: number; compact: boolean; label: string | null }): { names: boolean; shown: number } {
+export function stripFit(o: { names: readonly string[]; width: number; compact: boolean; label: string | null }): { names: boolean; shown: number; label: boolean } {
   const m = o.compact ? STRIP.compact : STRIP.desktop;
   const n = o.names.length;
-  const room = o.width - (o.label ? o.label.length * m.labelChar + 8 + m.gap : 0);
-  const named = o.names.reduce((s, x) => s + m.named + x.length * m.char + m.gap, 0) + m.connect;
-  if (!o.compact && named <= room) return { names: true, shown: n };
-  if (!n) return { names: !o.compact, shown: 0 };
   // Marks only: Connect is its + alone, a mark wide.
   const marks = (k: number) => k * (m.mark + m.gap) + m.mark + (k < n ? m.gap + m.more : 0);
+  // The label gives way first (a-split-pane-fits-its-column): when one mark, the count and Connect don't fit beside it
+  // (Home's pane at the side panel's 860, ~200 px), it moves to the status line as on phones, so no chip is clipped.
+  const besideLabel = o.width - (o.label ? o.label.length * m.labelChar + 8 + m.gap : 0);
+  const label = !!o.label && marks(Math.min(1, n)) <= besideLabel;
+  const room = label ? besideLabel : o.width;
+  const named = o.names.reduce((s, x) => s + m.named + x.length * m.char + m.gap, 0) + m.connect;
+  if (!o.compact && named <= room) return { names: true, shown: n, label };
+  if (!n) return { names: !o.compact, shown: 0, label };
   let shown = n;
   while (shown > 1 && marks(shown) > room) shown--;
-  return { names: false, shown };
+  return { names: false, shown, label };
 }
