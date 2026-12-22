@@ -1125,7 +1125,8 @@ export class PrInbox {
     // A check finishing moves neither the head nor the PR's update time, so a read holding a running check is kept only
     // for the page's cadence (OPEN_MS); a settled one is kept until the head or update time moves (invariant 376).
     const fresh = kept && cacheAge(this.now(), kept.at) < OPEN_MS;
-    const settled = kept && !kept.value.checks.some(c => c.state === "running");
+    // The row's count too: a check running past the page has no name in the pane's list (invariant 1215).
+    const settled = kept && !kept.value.checks.some(c => c.state === "running") && !kept.value.pr?.checks.running;
     // The caller's head wins (invariant 377): the workspace can see a push the list hasn't read yet.
     // Invariant 443: GitHub's signature on a private image lasts 300 s, so a read holding one is kept only SIGNED_FRESH_MS.
     const signedFresh = !kept || cacheAge(this.now(), kept.at) < SIGNED_FRESH_MS || !Object.values(kept.value.images).some(signedImage);
