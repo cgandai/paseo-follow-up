@@ -245,8 +245,10 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
   holds the send for the toast's Undo window, since a sent message can't be taken back. With no ToastHost mounted it
   sends at once. Only Action briefs take it; reviews, decisions and failed turns are refused.
   A brief that folded into a task's action card (`isDoneOnly`) answers that card instead: Done sends the card's A
-  through `follow.answer-question` (with the note, when one is open), the brief settles when the card does, and no
-  `Done: <ask>` goes out beside it. Such a card draws no option rows: Done, Add note and Reply instead (one-ask-one-item).
+  through `follow.answer-question` (Done alone, never with words or images), the brief settles when the card does, and no
+  `Done: <ask>` goes out beside it. Such a card draws no option rows: Done and one Reply, for anything more
+  than "done". While that Reply (or a card's own) is open, Done is off the card, since it would settle the card without
+  the words on screen; Cancel beside Send closes the Reply and brings Done back (one-ask-one-item, a-quiet-link-opens-its-field).
   During the window the composer pill reads Done and its Undo cancels the same toast (`client/done-windows.ts`, one
   window per agent); Ctrl+Z (Cmd+Z on a Mac) presses the showing toast's Undo, never inside a text field.
 - **`needs_you`** (`follow.needs-you`) is the agent's end-of-turn statement.
@@ -329,7 +331,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   the question's id, or with id `"card"` for a card without stored questions (`Inbox.recordReply`). Nothing else settles
   a card: a chat message, even a bare option letter, leaves it open (`briefStep` `message`). Every card that asks
   something and has no stored question behind it shows a quiet Reply beside its main button on every surface; a card
-  about a question answers it with Something else (an action card's Reply instead), so the card and the question never
+  about a question answers it with Something else (an action card's Reply), so the card and the question never
   disagree, and a Reply sent to such a card is refused with that way. A developer message on a failed or paused
   turn's card retires it as any new turn does; Retry has its own event. When the developer writes in chat while a card
   asks, the turn's start names the open ask ("Q7 on your card is still open. If the developer's message answers it,

@@ -776,7 +776,7 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   `settleTaskAsks` (`syncTaskQuestions`) through `Store.normalize` on each workspace a commit changed and on each
   workspace at load, so a task an older version stored without a card, one in a dormant workspace (no tick observes
   it), or one changed by Refine tasks, a trigger edit or a restored stack has its Done or question card at once, with
-  Done, options and Add note on every surface and `answer_question` for agents. The card is asked at the task's
+  Done and Reply, or its options, on every surface and `answer_question` for agents. The card is asked at the task's
   `blockedAt` (when it blocked with its current ask), so a late card keeps the ask's age; tasks saved before that field
   get the time the card is made. Needs you has no other row for a task's
   ask: the bare "decision" item (Answer in chat only) is gone. 2.7.0-beta.4, the developer: "why is this a thing? no
