@@ -91,7 +91,7 @@ export class PrActions {
       const at = new Date(this.now()).toISOString();
       for (const id of ids) {
         const w = findWorkspace(s, id);
-        for (const p of w.prs) if (has(p)) p.snapshot = { ...p.snapshot!, state: "MERGED", mergedAt: p.snapshot!.mergedAt ?? at };
+        for (const p of w.prs) if (has(p)) p.snapshot = { ...p.snapshot!, state: "MERGED", mergedAt: p.snapshot!.mergedAt ?? at, closedAt: null }; // closedAt null: not read yet (mergeUnread)
         w.updatedAt = at;
         // Tasks and Needs you agree too: a queued repair for a PR that just merged goes now, not on the nudged tick.
         if (w.enable_tracking && !w.archived) this.settleTasks(w);

@@ -15,7 +15,7 @@ import type { Pr, Snapshot } from "../shared/model";
 import { olderView, outcomeWord, type PrInboxView } from "../shared/pr-inbox";
 import { doneWords } from "../shared/pr-undo";
 import { pr, snapshot, workspace } from "./fixtures";
-import { NOW } from "./support/inbox-pr";
+import { NOW, pr as inboxPr } from "./support/inbox-pr";
 import { until } from "./support/until";
 
 const { newestPrs } = await import("../client/prs-entry");
@@ -171,7 +171,8 @@ test("merged-stays-merged: a search asked before the merge lands after it, and l
   assert.ok(merged(now), "at once"); assert.equal(stateOf(now, 5120), "OPEN", "in its place");
   assert.equal(stateOf(f.inbox.last()!, 5120), "MERGED", "what the worker's other readers get");
   release(); f.gate.held = null; await slow;
-  assert.ok(merged(await f.inbox.read()), "after the older search");
+  assert.ok(merged(await f.inbox.read()), "after the older search"); assert.equal(stateOf(await f.inbox.read(), 5120), "OPEN", "still in its place");
+  assert.equal(stateOf(f.inbox.last()!, 5120), "MERGED");
   // Past the outcome's ten minutes, with GitHub's search still behind.
   f.at.now += 11 * 60_000;
   const v = await f.inbox.read({ wait: true });
@@ -232,6 +233,70 @@ test("merged-stays-merged: a clock that steps back neither holds a merged row in
   await g.inbox.batch("draft", [KEYS[1]!]); g.at.now += 11 * 60_000;
   assert.equal((await g.inbox.read()).outcomes[KEYS[1]!]?.state, "submitted", "nothing newer than the click was read yet");
   release(); g.gate.held = null; await slow; await g.inbox.close();
+});
+
+test("merged-stays-merged: a search asked before the click that already found the PR merged keeps the row's place too", async t => {
+  const dir = await tempDir(t, "merged-page-"); const gate: { held: Promise<void> | null } = { held: null }; let searches = 0, found = false;
+  const f = page(dir, { api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => { searches++; if (gate.held) await gate.held; const a = answer(); if (found) Object.assign(a.data.open.nodes[0]!, { state: "MERGED", mergedAt: iso(NOW) }); return a; } }) });
+  await f.inbox.read({ wait: true });
+  let release!: () => void; gate.held = new Promise<void>(r => { release = r; });
+  const slow = f.inbox.read({ wait: true, fresh: true }); await until(() => searches === 2, "the slow search to start");
+  await f.inbox.batch("merge", [KEYS[0]!]); found = true; release(); gate.held = null; await slow;
+  assert.equal(stateOf(await f.inbox.read(), 5120), "OPEN", "in its place");
+  assert.equal(stateOf(await f.inbox.read({ wait: true, fresh: true }), 5120), "MERGED", "a search asked after the click");
+  await f.inbox.close();
+});
+
+test("merged-stays-merged: a row a read kept from the last one isn't read since the click: its outcome stays until its own read lands", async t => {
+  const dir = await tempDir(t, "merged-page-"); let broken = false;
+  const nodes = [5120, 5121].map(n => ({ ...node(n), id: `PR_${n}` }));
+  const api = checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async (_a: string | null, _q: string, v: Record<string, unknown>) => {
+    if (!Array.isArray(v.ids)) return { data: { ...answer().data, open: { nodes: nodes.map(n => ({ id: n.id })) } } };
+    if (broken) throw new Error("a chunk failed");
+    return { data: { nodes: nodes.filter(n => (v.ids as string[]).includes(n.id)) } };
+  } }, { ownNodes: true });
+  const f = page(dir, { api, act: async () => ({ state: "submitted", result: "" }) });
+  const first = await f.inbox.read({ wait: true }); assert.equal(first.prs.length, 2);
+  await f.inbox.batch("draft", [KEYS[1]!]);
+  broken = true; f.at.now += 11 * 60_000;
+  const kept = await f.inbox.read({ wait: true, fresh: true });
+  assert.match(kept.error ?? "", /from the last read/); assert.equal(kept.outcomes[KEYS[1]!]?.state, "submitted", "the search answered, the PR's own read didn't");
+  assert.equal((await f.inbox.read({ wait: true, fresh: true })).outcomes[KEYS[1]!]?.state, "submitted", "kept twice");
+  broken = false;
+  assert.equal((await f.inbox.read({ wait: true, fresh: true })).outcomes[KEYS[1]!], undefined, "read since");
+  await f.inbox.close();
+});
+
+test("merged-stays-merged: a GitLab host that failed keeps its rows' outcomes, while GitHub's rows were read", async t => {
+  const dir = await tempDir(t, "merged-page-"); let down = false; const mr = { ...inboxPr({ number: 7 }), repo: "gitlab.com/example/app" };
+  const gitlab = { hosts: async () => ["gitlab.com"], list: async () => { if (down) throw new Error("down"); return { prs: [mr], login: "kai-dev", bodies: {} }; } };
+  const f = page(dir, { gitlab: gitlab as never, act: async () => ({ state: "submitted", result: "" }) });
+  const labKey = "gitlab.com/example/app#7";
+  assert.equal((await f.inbox.read({ wait: true })).prs.length, 3);
+  const inner = f.inbox as unknown as { setOutcome(k: string, o: object): void };
+  for (const k of [labKey, KEYS[1]!]) inner.setOutcome(k, { batch: "b", action: "draft", state: "submitted", result: "", at: f.at.now });
+  down = true; f.at.now += 11 * 60_000;
+  assert.deepEqual(Object.keys((await f.inbox.read({ wait: true, fresh: true })).outcomes), [labKey]);
+  await f.inbox.close();
+});
+
+test("merged-stays-merged: a workspace's merge stays on the page after that workspace stops tracking the PR", async t => {
+  const dir = await tempDir(t, "merged-page-"); const known = new Map([[KEYS[0]!, NOW]]);
+  const f = page(dir, { mergedAt: async () => known });
+  assert.equal(stateOf(await f.inbox.read({ wait: true }), 5120), "MERGED");
+  known.clear();
+  assert.equal(stateOf(await f.inbox.read(), 5120), "MERGED"); assert.equal(stateOf(await f.inbox.read({ wait: true, fresh: true }), 5120), "MERGED");
+  await f.inbox.close();
+});
+
+test("merged-stays-merged: a merge the pane read found is saved: a restart opens on it merged", async t => {
+  const dir = await tempDir(t, "merged-page-"); const f = page(dir);
+  await f.inbox.read({ wait: true });
+  Object.assign(f.inbox, { detailNow: async (key: string) => ({ key, state: "MERGED" }) });
+  await f.inbox.detail(KEYS[0]!); await f.inbox.close();
+  const again = page(dir);
+  assert.equal(stateOf(await again.inbox.read(), 5120), "MERGED"); assert.equal(again.seen.searches, 0);
+  await again.inbox.close();
 });
 
 test("merged-stays-merged: the page never draws an older reply over a newer one, and an unchanged poll redraws nothing", async t => {

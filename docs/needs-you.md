@@ -775,7 +775,7 @@ answers, on every surface and at phone width.
   only its own fields, so the call's `links` go onto each question it makes (`questionLinksOf` in
   `server/questions.ts`): a url or path as it is, the first tracked PR as the question's own PR, any other PR as its
   page's link. A decision restated as an open question adds the links that question lacks.
-- **Nothing is dropped without the agent knowing.** url or path links beside `questions` alone are refused with the
+- **Nothing is dropped without the agent knowing.** url or path links beside `questions` alone (card links too) are refused with the
   fix (`QUESTIONS_LINKS_ERROR`: put them on the question with `ask_question` and `supersedes`); a call the server folds
   into cards it found itself says its links aren't shown (`FOLDED_LINKS_NOTE`).
 - **A picture shows as a picture.** A path link (from `ask_question` or `needs_you`) to an image inside the asking
@@ -783,7 +783,35 @@ answers, on every surface and at phone width.
   `pic-<hash of the path>`), and the question links that card. A card that is one picture draws the picture at the
   column's width, at most 240 px tall (`isPictureCard`, `pictureBox` in `shared/card-view.ts`; `CardLinkRow`), above
   its title row; a tap opens it. A picture outside the workspace stays a path and the tool's reply says why.
+- **An open question keeps its picture.** The same path linked again replaces the picture's card, unless an open
+  question shows an older picture there: then the new one gets a card of its own.
 - Guarded by `tests/ask-links-reach-the-card.test.ts`.
+
+## An ask carries what it points at
+
+`an-ask-carries-what-it-points-at` (invariant 1205): the developer answers in Needs you, on a phone or in Telegram, without the agent's
+chat. So an ask whose words point outside it ("the card above", "do these renders look right?", "text in chat", "the
+message I wrote") and that links nothing is refused, with the way out in the same reply.
+
+- **Where.** Every way in: `ask_question` and `needs_you` decisions (`askQuestion`), a blocked task's `ask`
+  (`updateObligation`, only a new ask an agent writes), and a `needs_you` ask that makes no question (the handler).
+  All use `linksFor` in `shared/points-at.ts`, before anything is recorded.
+- **The reply** names the words, the exact `links` for the asker's newest card, every card shown now, and what to do
+  with a long text (show_card, then link it), a file or a page.
+- **`links: []`** says the words mean something else, and the same call goes through. One extra call at most.
+- **No refusal at all** when the words name a shown card by its title or id (it is linked for the agent), or when the
+  question replaces one that linked something (the links carry over), or when a `needs_you` folds into an open question
+  or a task's card, which carries its own (`needsYouLinks`).
+- **`card` links work everywhere**: `needs_you` takes them for every kind (an Action's or Review's card draws the same
+  row a question's does), and `update_obligation` takes `links` for the ask, which its card shows and keeps in step.
+  The Assistant can't link its own cards: they live in its chat only.
+- **The card stays while it's asked about.** `show_card remove: true` and an agent's `card_action remove` are refused
+  while an open question or the main agent's open ask links the card, a `needs_you` of the turn still running included
+  (one rule for both, `cardHeld`). The developer can remove any card.
+- **Telegram** sends a linked card's pictures; a card without pictures is named ("In Paseo: ..."). **Slack** sends no
+  pictures, so there every linked card is named.
+- **False alarms.** Some words count only where the workspace shows a card ("on this card"). The rule runs over every
+  ask in our tests and scenes (`tests/ask-carries-what-it-points-at.test.ts`), which prints its hit rate.
 
 ## One Needs you block per surface
 
@@ -1118,11 +1146,18 @@ default; Never turns the row off, reads no task and leaves tasks alone) joins on
 still needed?", a line saying how long and in how many workspaces, and **Review**. Review opens the list: each task's
 title, its workspace and "no change for 3 weeks", with **Keep** (it stays open and asks again after another period)
 and **Drop** (waived with a note, kept in Activity). An answered task leaves the list at once; the row goes with the
-last one. The row counts once in every Needs-you count however many tasks it holds, and it has no Remove: a task
-leaves it only by an answer or a change of its own. Each press goes to the host that owns the task's workspace. What
-counts as a change and which tasks are left out: [workspaces.md](workspaces.md#tasks-obligations). Agents read the same
+last one. The row counts once in every Needs-you count however many tasks it holds. A task leaves it only by an answer
+or a change of its own.
+
+The row's **x** hides the row, never a task (invariant `the-still-needed-row-can-be-hidden`, 1165.3). It opens a line
+under the row with two choices: **Hide for 2 weeks**, and **Don't ask again**, which is the setting's Never. Either takes the row away
+on the click, with Undo in the toast. The tasks stay open in their workspaces, and tasks that go quiet meanwhile don't
+bring the row back early. While it is hidden, Settings → Agents says until when, with Show now; picking a period there
+shows it again too.
+
+Each Keep or Drop goes to the host that owns the task's workspace. What counts as a change and which tasks are left out: [workspaces.md](workspaces.md#tasks-obligations). Agents read the same
 list with `still_needed` and answer with `keep_or_drop_task` (planned); the setting is `set_question_mode`
-`still_needed_after`.
+`still_needed_after`, and hiding is its `still_needed_hide` (`2w`, or `show` to bring the row back).
 
 ## An agent's request to install or start code
 
