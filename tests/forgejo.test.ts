@@ -187,7 +187,7 @@ test("GitHub off speaks only for a workspace with a PR on GitHub: all-Forgejo ha
 });
 
 test("a-map-by-id-forgets-what-is-gone: a PR no longer tracked leaves the Forgejo reader, a tracked one isn't read again", async t => {
-  const store = new Store(await tempDir(t, "forgejo-forgets-"));
+  const store = testStore(Store, await tempDir(t, "forgejo-forgets-"));
   const { call, inputs } = fakePlugin(() => ({ status: "ok", value: pull({ state: "merged", mergedAt: "2026-01-01T09:00:00Z" }) }));
   const github = new Github(undefined, undefined, undefined, notOnGithub().api, () => clock);
   const reader = new Forgejo(async () => true, call, () => clock);
