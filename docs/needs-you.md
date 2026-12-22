@@ -817,7 +817,7 @@ message I wrote") and that links nothing is refused, with the way out in the sam
 
 ### An ask shows the links Follow-up has
 
-`an-ask-shows-its-links` (invariant __N__): a PR or an issue an ask names is a link when Follow-up already holds which one
+`an-ask-shows-its-links` (invariant 1218): a PR or an issue an ask names is a link when Follow-up already holds which one
 it is, whatever the agent linked. No GitHub read is made for it.
 
 - **What a name can be** (`refsNamed`, `shared/change-refs.ts`): "#83", "acme-sandbox #83", "acme/acme-sandbox#83". A
