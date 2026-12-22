@@ -16,7 +16,7 @@ import { isAgentNote } from "../shared/message-sender";
 type Cursor = { epoch: string; seq: number };
 type Entry = { item: unknown; seqStart: number; turnId?: string; timestamp?: string };
 /** A message that joined a turn already running, with when it arrived (null: Paseo gave no time). */
-export type JoinedMessage = { item: unknown; at: number | null };
+export type JoinedMessage = { item: unknown; at: number | null; /** The turn's own prompt, read after its start. */ started?: boolean };
 export type TimelineRead = { entries: Entry[]; complete: boolean; end: Cursor | null; incremental: boolean };
 
 /** Backward page size when there's no cursor: a page at a time back to the item that started the turn. */
@@ -62,7 +62,7 @@ const fromTurnStart = (entries: Entry[]): Entry[] => {
   return entries.slice(Math.max(i, entries.length - TURN_READ_CAP));
 };
 
-type AgentState = { end: Cursor | null; prompt: Entry[]; seen: number; joined: JoinedMessage[]; chain: Promise<unknown> };
+type AgentState = { end: Cursor | null; prompt: Entry[]; /** The turn start's read ran before Paseo had added the prompt: the next message read is it. */ late: boolean; seen: number; joined: JoinedMessage[]; chain: Promise<unknown> };
 type Kept = { from: Cursor; end: Cursor; entries: Entry[]; at: number; turnId: string | null };
 
 export class TurnTimeline {
@@ -81,6 +81,7 @@ export class TurnTimeline {
       const read = await this.next(client, id, state);
       state.prompt = fromTurnStart(mergeReads(state.prompt, read));
       this.noteJoined(state, read, cursor, state.prompt[0]);
+      state.late = !read.some(e => startsTurn(e.item));
       return state.prompt.map(e => e.item);
     });
   }
@@ -124,7 +125,9 @@ export class TurnTimeline {
     if (!sameRun) state.seen = -1;
     for (const e of read) {
       if (!startsTurn(e.item) || e.seqStart <= state.seen) continue;
-      if (sameRun && e.seqStart !== started?.seqStart) state.joined.push({ item: e.item, at: e.timestamp ? Date.parse(e.timestamp) || null : null });
+      if (!sameRun || e.seqStart === started?.seqStart) continue;
+      state.joined.push({ item: e.item, at: e.timestamp ? Date.parse(e.timestamp) || null : null, ...(state.late ? { started: true } : {}) });
+      state.late = false;
     }
     for (const e of read) if (e.seqStart > state.seen) state.seen = e.seqStart;
     if (state.joined.length > JOINED_MAX) state.joined.splice(0, state.joined.length - JOINED_MAX);
@@ -149,7 +152,7 @@ export class TurnTimeline {
   }
 
   private serial<T>(id: string, work: (state: AgentState) => Promise<T>): Promise<T> {
-    const state = this.agents.get(id) ?? { end: null, prompt: [], seen: -1, joined: [], chain: Promise.resolve() };
+    const state = this.agents.get(id) ?? { end: null, prompt: [], late: false, seen: -1, joined: [], chain: Promise.resolve() };
     this.agents.set(id, state);
     const run = state.chain.then(() => work(state), () => work(state));
     state.chain = run.catch(() => undefined);

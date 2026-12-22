@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { testStore, tempDir } from "./support/store-temp-dir";
 import { LOAD, handoffsWaiting, loadCounts, loadPhrase, loadSource } from "../shared/coordination";
@@ -81,7 +81,8 @@ test("the-main-agents-load-is-counted: the inbox counts each root turn start by 
   assert.equal(loadPhrase(quiet.counts("a1"), 3), null, "below the threshold: nothing");
 });
 
-test("the-main-agents-load-is-counted: reports that join a running turn count, each once, with no extra read", async t => {
+/** An inbox over a scripted Paseo timeline, with its load counter. */
+async function timelineInbox(t: TestContext) {
   const dir = await tempDir(t, "coordination-joined-");
   let now = T0, requests = 0;
   const epoch = "e1", items: { item: unknown; seqStart: number; turnId: string; timestamp: string }[] = [];
@@ -105,15 +106,21 @@ test("the-main-agents-load-is-counted: reports that join a running turn count, e
   await inbox.store.mutate(s => { s.importedAt = new Date(T0).toISOString(); s.primedAt = new Date(T0).toISOString(); });
   const note = (n: number) => ({ type: "tool_call", name: "agent_message", callId: `paseo-agent-message:m${n}`, agentMessage: { event: "message", sender: { id: "helper", title: "Docs coordinator" }, text: `Guide ${n} is ready.` }, status: "completed" });
   const root = { id: "a1", workspaceId: "w1" };
+  return { inbox, load, add, note, root, requests: () => requests, at: (ms: number) => { now = ms; } };
+}
+
+test("the-main-agents-load-is-counted: reports that join a running turn count, each once, with no extra read", async t => {
+  const { inbox, load, add, note, root, requests, at } = await timelineInbox(t);
+  let now = T0; const tick = (ms: number) => { now = ms; at(ms); };
   // Turn 1: the developer's. Turn 2: one report starts it and five more join while it works, with hook feedback nobody sent.
   add("t1", { type: "user_message", text: "Please write the guides." }); await inbox.turnStarted(root, "t1");
   add("t1", { type: "assistant_message", text: "On it." }); await inbox.turnEnded(root, { kind: "completed" }, "t1");
-  now = T0 + 10 * MIN; add("t2", note(0)); await inbox.turnStarted(root, "t2");
-  for (let n = 1; n <= 5; n++) { now += MIN; add("t2", { type: "tool_call", name: "shell", callId: `c${n}` }); add("t2", note(n)); }
+  tick(T0 + 10 * MIN); add("t2", note(0)); await inbox.turnStarted(root, "t2");
+  for (let n = 1; n <= 5; n++) { tick(now + MIN); add("t2", { type: "tool_call", name: "shell", callId: `c${n}` }); add("t2", note(n)); }
   add("t2", { type: "user_message", text: '<hook_prompt hook_run_id="stop:1">Before you stop, call sync_workspace.</hook_prompt>' });
   add("t2", { type: "assistant_message", text: "Done." });
-  now = T0 + 20 * MIN; const before = requests; await inbox.turnEnded(root, { kind: "completed" }, "t2");
-  assert.equal(requests - before, 1, "the turn end's own read, nothing more");
+  tick(T0 + 20 * MIN); const before = requests(); await inbox.turnEnded(root, { kind: "completed" }, "t2");
+  assert.equal(requests() - before, 1, "the turn end's own read, nothing more");
   assert.deepEqual(load.counts("a1"), { developer: 1, agents: 6, followUp: 0, other: 0, total: 7 });
   assert.deepEqual(load.times("a1")!.agents, [10, 11, 12, 13, 14, 15].map(m => T0 + m * MIN), "each at the time it arrived");
   // A stopped turn reads nothing at its end: what joined it is counted by the next turn's start. Two reports that start
@@ -124,6 +131,26 @@ test("the-main-agents-load-is-counted: reports that join a running turn count, e
   // An old message read late never counts in this hour, and a late one lands in order.
   load.record("a1", "agent", now - 61 * MIN); load.record("a1", "agent", T0 + 5 * MIN);
   assert.equal(load.times("a1")!.agents.length, 11); assert.equal(load.times("a1")!.agents[0], T0 + 5 * MIN);
+});
+
+test("the-main-agents-load-is-counted: a prompt Paseo adds only after the turn start was read counts once, as its sender", async t => {
+  const { inbox, load, add, note, root, at } = await timelineInbox(t);
+  add("t1", { type: "user_message", text: "Please write the guides." }); await inbox.turnStarted(root, "t1");
+  add("t1", { type: "assistant_message", text: "On it." }); await inbox.turnEnded(root, { kind: "completed" }, "t1");
+  // The report is in the timeline only after the start was read; a second one joins the turn.
+  at(T0 + 10 * MIN); await inbox.turnStarted(root, "t2"); add("t2", note(0));
+  at(T0 + 12 * MIN); add("t2", note(1)); add("t2", { type: "assistant_message", text: "Done." });
+  await inbox.turnEnded(root, { kind: "completed" }, "t2");
+  assert.deepEqual(load.counts("a1"), { developer: 1, agents: 2, followUp: 0, other: 0, total: 3 });
+  assert.deepEqual(load.times("a1")!.agents, [T0 + 10 * MIN, T0 + 12 * MIN], "the start keeps its time");
+  // Stopped before its end is read: the next turn's start reads both prompts, and corrects the stopped turn's.
+  at(T0 + 15 * MIN); await inbox.turnStarted(root, "t3"); add("t3", note(2)); await inbox.turnEnded(root, { kind: "canceled", reason: "user" }, "t3");
+  at(T0 + 16 * MIN); add("t4", { type: "user_message", text: "And the index?" }); await inbox.turnStarted(root, "t4");
+  assert.deepEqual(load.counts("a1"), { developer: 2, agents: 3, followUp: 0, other: 0, total: 5 });
+  // A turn whose prompt never shows up stays one of "other", and the next turn's report isn't taken for it.
+  await inbox.turnEnded(root, { kind: "completed" }, "t4"); at(T0 + 20 * MIN); await inbox.turnStarted(root, "t5"); await inbox.turnEnded(root, { kind: "completed" }, "t5");
+  at(T0 + 21 * MIN); add("t6", note(3)); await inbox.turnStarted(root, "t6"); await inbox.turnEnded(root, { kind: "completed" }, "t6");
+  assert.deepEqual(load.counts("a1"), { developer: 2, agents: 4, followUp: 0, other: 1, total: 7 });
 });
 
 test("the-main-agents-load-is-counted: the threshold is agents.json data, set through set_agent_setting", () => {

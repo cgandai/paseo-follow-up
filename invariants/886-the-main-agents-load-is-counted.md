@@ -9,4 +9,5 @@
    the hour passes; a turn time ahead of the reader's clock (a device behind the host's) counts as now. 2026-12-15, the developer on the coordination design: the main agent's load was invisible; step 3b
    of docs/coordination.md. 2026-12-22: only turn starts were counted, and a busy main agent gets most reports inside a
    running turn, so the line stayed silent at 12 reports in 20 minutes; a joined message counts at its turn's end, under
-   the time it arrived. Guarded by `tests/coordination-load.test.ts`.
+   the time it arrived. A turn's prompt that Paseo adds only after
+   the start was read corrects that start's count and never adds one. Guarded by `tests/coordination-load.test.ts`.
