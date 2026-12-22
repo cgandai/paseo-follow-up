@@ -10,7 +10,7 @@ import { testQueryClient } from "./support/query-client";
 import { briefSchema, type Brief } from "../shared/brief";
 import type { Workspace } from "../shared/model";
 import type { Question } from "../shared/questions";
-import { workspace } from "./fixtures";
+import { pr, snapshot, workspace } from "./fixtures";
 import { act, colors, create, createElement } from "./support/render";
 import { until } from "./support/until";
 import { testStore, rm, fileTempDir } from "./support/store-temp-dir";
@@ -208,16 +208,49 @@ test("a closed card never opens again for an item that arrived later, nor once t
   } finally { await older.done(); }
 });
 
-test("a row that ends by itself leaves a line on this page; one replaced by a newer of its kind leaves none", async () => {
+/** A PR on the card, ready to merge until `patch` says otherwise. */
+const onCard = (patch: object = {}) => ws({ alerts: [A], prs: [pr({ snapshot: snapshot({ reviewDecision: "APPROVED", graphiteMergeStatus: "READY_TO_MERGE", mergeStateStatus: "CLEAN", mergeable: true, observedAt: new Date().toISOString(), ...patch } as never) })] });
+
+test("a merged PR's row leaves its Done line in place", async () => {
+  const c = await chat({ live: brief(), w: onCard() });
+  try {
+    await c.ready(() => c.count() === 3 && c.has("Merge #1"), "the PR's row");
+    await c.settle({ w: onCard({ state: "MERGED" }) });
+    await c.ready(() => c.count() === 2 && c.has("Done · "), "its line");
+    assert.ok(!c.has("Merge #1"), c.text());
+    c.order(ASK, DISK, "Done · ", " is approved");
+  } finally { await c.done(); }
+});
+
+test("a row that leaves without proof it is done leaves no line, never a false Done", async () => {
+  const ways: [string, Workspace][] = [
+    ["a new commit, its checks running", onCard({ head: "second", checksPending: true })],
+    ["a red check", onCard({ head: "second", failedChecks: [{ name: "unit", url: "" }] })],
+    ["a conflict", onCard({ head: "second", conflict: true })],
+    ["changes requested", onCard({ reviewDecision: "CHANGES_REQUESTED" })],
+    ["closed without a merge", onCard({ state: "CLOSED" })],
+    ["no longer tracked", ws({ alerts: [A] })],
+  ];
+  for (const [how, w] of ways) {
+    const c = await chat({ live: brief(), w: onCard() });
+    try {
+      await c.ready(() => c.count() === 3 && c.has("Merge #1"), how);
+      await c.settle({ w });
+      await c.ready(() => c.count() === 2 && !c.has("Merge #1"), how);
+      assert.ok(!c.has("Done") && !c.has("is approved"), `${how}:\n${c.text()}`);
+      c.order(ASK, DISK);
+    } finally { await c.done(); }
+  }
+  // An alert its source took back, and one replaced by a newer: neither says it was done.
   const c = await chat({ live: brief(), w: ws({ alerts: [A, B] }) });
   try {
     await c.ready(() => c.count() === 3, "three items");
     await c.settle({ w: ws({ alerts: [B] }) });
     await c.ready(() => c.count() === 2, "two left");
-    c.order(ASK, `Done · ${DISK}`, CERT);
+    assert.ok(!c.has("Done") && !c.has(DISK), c.text());
     await c.settle({ w: ws({ alerts: [alert("b2", "The staging certificate expired")] }) });
     await c.ready(() => c.has("The staging certificate expired"), "its replacement");
-    assert.ok(!c.has(`Done · ${CERT}`), "a replaced row isn't done");
+    assert.ok(!c.has("Done") && !c.has(CERT), c.text());
   } finally { await c.done(); }
 });
 
@@ -290,5 +323,11 @@ test("a card that settles before the server's copy says so keeps every item, and
   assert.equal(shortPrLinks("See https://github.com/example/app/pull/12, then [the plan](https://github.com/example/app/pull/13)."),
     "See [#12](https://github.com/example/app/pull/12), then [the plan](https://github.com/example/app/pull/13).");
   assert.equal(shortPrLinks("https://gitlab.com/example/app/-/merge_requests/7"), "[!7](https://gitlab.com/example/app/-/merge_requests/7)");
+  const url = (n: number) => `https://github.com/example/app/pull/${n}`;
+  assert.equal(shortPrLinks(`[${url(12)}](${url(12)})`), `[#12](${url(12)})`, "a link whose words are its own address");
+  assert.equal(shortPrLinks(`${url(12)},${url(13)}`), `[#12](${url(12)}),[#13](${url(13)})`, "two with only a comma between");
+  assert.equal(shortPrLinks(`(${url(12)}) and [${url(13)}]`), `([#12](${url(12)})) and [[#13](${url(13)})]`, "in brackets");
+  for (const kept of [`[see ${url(12)}](${url(12)})`, `[${url(12)} the plan](${url(12)})`]) assert.equal(shortPrLinks(kept), kept, "words of its own stay");
+  assert.equal(shortPrLinks(`${url(12)}/files?w=1#diff-1.`), `[#12](${url(12)}/files?w=1#diff-1).`);
   assert.equal(shortPrLinks("https://example.com/docs"), "https://example.com/docs");
 });

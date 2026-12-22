@@ -12,6 +12,7 @@ import { answeredOutcome, type Brief, type BriefDecision } from "./brief";
 import type { ListWorkspace as Workspace } from "./list";
 import { groupNeeds, memberItems } from "./needs-group";
 import { isDoneOnly } from "./questions";
+import { prState } from "./finished";
 import { keepInPlace } from "./keep-in-place";
 
 /** What a card's items are read against. `keys` null: its brief is open, so it holds every item, those settled since `at` as lines. */
@@ -48,15 +49,16 @@ const dismissedAt = (w: Workspace, card: CardScope) => new Map((w.dismissed ?? [
 
 /**
  * The card's rows one by one, in Needs you's order: the `open` ones and the settled ones, each where it stood. A row that
- * ends by itself (a merged PR, a written secret) has no record to read back, so it stays from what this page drew last
- * (`prev`). One replaced by a newer of its kind (a send with one more task) doesn't.
+ * ends without a dismissal is settled only when the workspace proves it: a Merge whose PR is merged, which stays from
+ * what this page drew last (`prev`). Any other way out (a new commit, a red check, a closed PR, an alert its source took
+ * back, a secret's row, whose outcome the workspace doesn't carry) proves nothing, so the row leaves without a line.
  */
 export function cardRows(prev: readonly NeedItem[], w: Workspace, card: CardScope, open: readonly NeedItem[], own: (i: NeedItem) => boolean, now: number): NeedItem[] {
   const all = allNeeds(w, now), at = dismissedAt(w, card);
   const has = (list: readonly NeedItem[], key: string) => list.some(i => i.key === key);
   const next = all.filter(i => i.kind !== "question" && (has(open, i.key) || at.has(i.key) && own(i)));
-  const fresh = next.filter(i => !has(prev, i.key));
-  return keepInPlace(prev, next, i => i.key, key => has(open, key) || !has(all, key) && !fresh.some(i => i.kind === prev.find(p => p.key === key)!.kind));
+  const merged = (key: string) => w.prs.some(p => `merge:${p.key}` === key && prState(p) === "MERGED");
+  return keepInPlace(prev, next, i => i.key, key => has(open, key) || merged(key));
 }
 
 /** The lines of a card's settled rows, alike ones as one (alike-asks-are-one-row), by the row each stands for. */

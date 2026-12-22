@@ -62,5 +62,11 @@ export function linkify(input: string, prs?: ReadonlyMap<number, NumberedPr>): T
 /** Whether the text has anything to link, so a surface can skip the extra elements when it doesn't. */
 export const hasLinks = (text: string | null | undefined, prs?: ReadonlyMap<number, NumberedPr>) => !!text && linkify(text, prs).some(r => r.url);
 
-/** A pasted PR URL as its short link, "#123" ("!123" on GitLab), in the Markdown RichText draws. Links with words of their own stay. */
-export const shortPrLinks = (text: string) => text.replace(/(?<!\]\()https?:\/\/[^\s<>"'`]*[\w/]/gi, url => { const p = prOfUrl(url); return p ? `[${refOf(p.repo, p.number)}](${url})` : url; });
+/**
+ * A pasted PR URL as its short link, "#123" ("!123" on GitLab), in the Markdown RichText draws. A link that is already
+ * Markdown keeps its words and address; only words that are themselves the PR's URL become its short name.
+ */
+export const shortPrLinks = (text: string) => text.replace(/\[([^\][]*)\](\([^\s()]*\))|https?:\/\/[^\s<>"'`[\](),]*[\w/]/gi, (all: string, words?: string, to?: string) => {
+  const p = /\s/.test(words ?? "") ? null : prOfUrl(words ?? all);
+  return p ? `[${refOf(p.repo, p.number)}]${to ?? `(${all})`}` : all;
+});
