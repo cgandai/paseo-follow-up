@@ -589,6 +589,7 @@ export class PaseoGateway implements Gateway {
     }
     const known = new Set(agents.map(a => a.agent.id));
     for (const id of this.histories.keys()) if (!known.has(id)) this.histories.delete(id);
+    this.turnTimeline?.forget(known);
     await this.histories.save();
     return discovered;
   }
@@ -618,7 +619,7 @@ export class PaseoGateway implements Gateway {
   /** Settings -> Agents -> Wait for background jobs (index.server.ts sets it). Unset or unreadable: on (Unknown is not off). */
   waitForJobs?: () => Promise<boolean>;
   private async waitsForJobs(): Promise<boolean> { try { return (await this.waitForJobs?.()) ?? true; } catch { return true; } }
-  /** Settings → Agents → What moves a task (index.server.ts sets it). Unset or unreadable: on (Unknown is not off). */
+  /** Settings -> Agents -> What moves a task (index.server.ts sets it). Unset or unreadable: on (Unknown is not off). */
   taskMovers?: () => Promise<boolean>;
   private async taskMoversOn(): Promise<boolean> { try { return (await this.taskMovers?.()) ?? true; } catch { return true; } }
   /** Parked work names its wake (shared/parked.ts; index.server.ts sets it). Unset or unreadable: on (Unknown is not off). */

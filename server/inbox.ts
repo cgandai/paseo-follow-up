@@ -293,6 +293,8 @@ export type BriefHost = {
   workspaceId?(agentId: string): Promise<string | null>;
   /** Which of these stored questions are settled, and how (invariant 300): a pick on one is refused. */
   settledQuestions?(workspaceId: string, ids: string[]): Promise<ReadonlyMap<string, "answered" | "removed" | "closed">>;
+  /** The items on this brief's card right now (shared/card-items.ts cardItemKeys), as it closes. Sync: read inside the inbox's write. */
+  beside?(agentId: string, brief: Brief): string[];
   /** A brief collapsed; its decisions stored as questions may need settling. */
   settled?(agentId: string, brief: Brief): Promise<void>;
   /**
@@ -449,6 +451,12 @@ export class Inbox {
       const reasons = e.needs.reasons.filter(r => r.reason !== "finished");
       e.needs = reasons.length ? { reasons, since: reasons.map(r => r.at).sort()[0]! } : null;
       if (!e.needs) e.snooze = null;
+    }
+    // a-card-stays-until-its-last-item-is-settled: an ask that closes keeps the keys of what its card held. A newer brief's
+    // card takes over the old one's items, so a replaced brief records none.
+    if (e.brief?.state === "open" && result.brief && result.brief.state !== "open" && result.brief.id === e.brief.id && result.brief.workspaceId) {
+      const beside = this.o.briefs.beside?.(agentId, result.brief) ?? [];
+      if (beside.length) { const kept = { ...result.brief, beside }; result.appends = result.appends.map(b => b.id === kept.id ? kept : b); result.brief = kept; }
     }
     e.brief = result.brief;
     for (const b of result.appends) appends.push({ agentId, brief: b });
@@ -1267,7 +1275,8 @@ export class Inbox {
       for (const agentId of due) {
         const b = s.entries[agentId]?.brief;
         if (!b || b.state === "open") continue;
-        const reopened: Brief = { ...b, state: "open", outcome: null, outcomeAt: null };
+        const { beside: _closed, ...was } = b;
+        const reopened: Brief = { ...was, state: "open", outcome: null, outcomeAt: null };
         s.entries[agentId]!.brief = reopened; appends.push({ agentId, brief: reopened });
       }
     });
