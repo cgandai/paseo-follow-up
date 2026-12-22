@@ -158,3 +158,36 @@ test("the status line says what isn't live, once per source", () => {
   assert.deepEqual(liveLine([{ name: "Linear", state: "ok" }, { name: "Slack", state: "failed" }, { name: "Google Calendar", state: "sign-in" }]), { tone: "danger", text: "Slack isn't answering · Google Calendar needs a sign-in" });
   assert.deepEqual(liveLine([]), { tone: "muted", text: "Nothing connected" });
 });
+
+// 2026-12-22 (#1183's review): at 860 the line read "The Assistant reads · GitHub needs …", the label pushing out the
+// one part to act on. The label goes on the line only when the whole line fits; the status is never cut.
+test("the status line puts its label in front only when the whole line fits; the status is never cut", async () => {
+  const { statusWithLabel } = await import("../shared/source-display");
+  assert.equal(statusWithLabel(null, 240), false, "unmeasured: the status alone");
+  assert.equal(statusWithLabel(300, undefined), false);
+  assert.equal(statusWithLabel(300, 240), true, "room for the whole line: the label too");
+  assert.equal(statusWithLabel(200, 240), false, "no room: the label gives way, not the status");
+  const { createElement } = await import("react");
+  const { act, create, theme } = await import("./support/render");
+  const { SourceStrip } = await import("../client/source-strip");
+  const row = (id: string, label: string, state: string) => ({ id, face: { name: label, brand: null, icon: "MessageSquare" }, state,
+    row: { id, kind: "recipe", recipe: "chat", label, server: id.slice(4), via: "mcpproxy", adds: "Asks", cost: null, on: true, canToggle: true, health: "ok", detail: null, command: null, readAt: null, readTools: 1 } }) as never;
+  for (const compact of [false, true]) {
+    let r: ReturnType<typeof create> | undefined;
+    await act(async () => { r = create(createElement(SourceStrip, { theme, compact, assistantOn: true, live: [row("mcp:acme-gh", "GitHub", "sign-in")], reads: null, selected: null, onSelect: () => {}, onConnect: () => {}, timeZone: "UTC" } as never)); });
+    const layout = (id: string, width: number) => act(async () => { r!.root.findAll(n => n.props.testID === id && typeof n.props.onLayout === "function")[0]?.props.onLayout({ nativeEvent: { layout: { width, height: 16 } } }); });
+    // A narrow desktop row moves its label to the line; a phone's label is always on the line.
+    if (!compact) await layout("follow-up-source-row", 199);
+    const status = () => r!.root.findAll(n => n.props.testID === "follow-up-source-status" && typeof n.type !== "string")[0];
+    const measure = r!.root.findAll(n => n.props.testID === "follow-up-source-status-measure" && typeof n.type !== "string")[0];
+    assert.ok(measure, `${compact ? "phone" : "desktop"}: the whole line is measured off screen`);
+    const wholeText = measure.findAll(n => typeof n.props.onLayout === "function" && n.props.children === "The Assistant reads · GitHub needs a sign-in")[0];
+    assert.ok(wholeText, "the measured form is the label and the status");
+    await act(async () => { wholeText.props.onLayout({ nativeEvent: { layout: { width: 250, height: 16 } } }); });
+    await layout("follow-up-source-status-line", 199);
+    assert.equal(status().props.children, "GitHub needs a sign-in", `${compact ? "phone" : "desktop"}: a line too narrow keeps the status whole`);
+    assert.equal(status().props.numberOfLines, undefined, "it wraps rather than cuts");
+    await layout("follow-up-source-status-line", 320);
+    assert.equal(status().props.children, "The Assistant reads · GitHub needs a sign-in", `${compact ? "phone" : "desktop"}: room for both draws both`);
+  }
+});

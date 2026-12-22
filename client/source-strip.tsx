@@ -10,7 +10,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { briefSourcesRpc } from "../shared/contracts";
 import { PASEO_SOURCE, type BriefSource, type SourcesView } from "../shared/brief-sources";
-import { agoWords, liveLine, liveState, readState, sourceFace, sourceTip, stripFit, stripLabel, type BriefRead, type Evidence, type SourceFace, type SourceState } from "../shared/source-display";
+import { agoWords, liveLine, liveState, readState, sourceFace, sourceTip, statusWithLabel, stripFit, stripLabel, type BriefRead, type Evidence, type SourceFace, type SourceState } from "../shared/source-display";
 import type { LayoutChangeEvent } from "react-native";
 import { BRAND_ICONS } from "./brand-icons";
 import { Button, text, type Theme } from "./kit";
@@ -63,6 +63,8 @@ export function SourceStrip({ theme, compact, assistantOn, live, reads, selected
 }) {
   const c = theme.colors; const t = text(c, compact); const tr = useText();
   const [width, setWidth] = useState(0);
+  const [lineRoom, setLineRoom] = useState<number | null>(null);
+  const [whole, setWhole] = useState<number | undefined>(undefined);
   const label = stripLabel(assistantOn);
   const fit = width ? stripFit({ names: live.map(l => l.face.name), width, compact, label: compact ? null : label }) : { names: !compact, shown: live.length, label: !compact };
   const shown = live.slice(0, fit.shown);
@@ -72,9 +74,10 @@ export function SourceStrip({ theme, compact, assistantOn, live, reads, selected
   const open = selected ? live.find(l => l.id === selected) ?? null : null;
   const read = selected ? reads?.find(r => r.id === selected) ?? null : null;
   const size = compact ? 40 : 26;
+  const withLabel = `${label} · ${line.text}`;
   const moreLabel = `${more} more: ${live.slice(shown.length).map(l => l.face.name).join(", ")}. Open Sources settings`;
   return <View style={{ gap: 6 }}>
-    <View testID="follow-up-source-row" onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))}
+    <View testID="follow-up-source-row" accessibilityRole="toolbar" accessibilityLabel={label} onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))}
       style={{ flexDirection: "row", alignItems: "center", flexWrap: "nowrap", gap: 6, overflow: "hidden", opacity: width ? 1 : 0 }}>
       {fit.label && <Text numberOfLines={1} style={[t.small, { fontWeight: "600", letterSpacing: 0.4, textTransform: "uppercase", marginRight: 2, flexShrink: 0 }]}>{label}</Text>}
       {shown.map(l => <SourceChip key={l.id} theme={theme} compact={compact} named={fit.names} live={l} selected={selected === l.id}
@@ -89,7 +92,16 @@ export function SourceStrip({ theme, compact, assistantOn, live, reads, selected
         <Icon name="Plus" size={compact ? 14 : 12} color={c.foregroundMuted} />{fit.names && <Text style={t.small}>Connect</Text>}
       </Pressable>}
     </View>
-    <Text numberOfLines={1} style={[t.small, { color: lineColor }]}>{fit.label ? line.text : `${label} · ${line.text}`}</Text>
+    {/* The status wins (Home's pane at 860, the narrowest phone): the label goes on its line only when the whole line
+        fits; otherwise the status alone, wrapping rather than cut. Never numberOfLines: a cut warning hides the act. */}
+    <View testID="follow-up-source-status-line" onLayout={(e: LayoutChangeEvent) => setLineRoom(Math.floor(e.nativeEvent.layout.width))}>
+      {!fit.label && <View testID="follow-up-source-status-measure" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, overflow: "hidden", opacity: 0 }}>
+        <View style={{ position: "absolute", left: 0, top: 0, width: 100000, alignItems: "flex-start" }}>
+          <Text onLayout={(e: LayoutChangeEvent) => { const w = Math.ceil(e.nativeEvent.layout.width) + 1; setWhole(prev => prev === w ? prev : w); }} style={[t.small, { flexShrink: 0 }]}>{withLabel}</Text>
+        </View>
+      </View>}
+      <Text testID="follow-up-source-status" style={[t.small, { color: lineColor }]}>{!fit.label && statusWithLabel(lineRoom, whole) ? withLabel : line.text}</Text>
+    </View>
     {open && <SourceDetail theme={theme} compact={compact} live={open} read={read} timeZone={timeZone} onClose={() => onSelect(null)} onFix={onFix ? () => onFix(open.id) : undefined} onSettings={onSettings} />}
   </View>;
 }

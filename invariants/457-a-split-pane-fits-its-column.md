@@ -16,7 +16,10 @@
    (their wrapper kept its words' width, so the kit Button never got less room; it now passes the column's width on
    and has a short form, Open), and the sources row clipped its "+5" chip under its edge; the scene missed that,
    because a clipped child is left to its ancestor. A control cut by a row that clips it (not a scroller) now fails
-   the scene too, and the row's label gives way first (`stripFit`'s `label`, moving to the status line as on phones).
+   the scene too, and the row's label gives way first (`stripFit`'s `label`, moving to the status line as on phones). The status line
+   under the row is never cut (#1183's review): the label goes in front of it only when the whole line fits
+   (`statusWithLabel`, measured off screen); otherwise the status shows alone and wraps, and the label stays the row's
+   accessible name. The scene renders the longest status (every source down) at 320, 390 and 860.
    **A button never cuts a word** (`a-button-never-cuts-a-word`): fitting must not read as half-words. A kit `Button`
    lays its forms out off screen and draws the largest whole one that fits the room its slot gets (`buttonFit`): its
    label with its key hint, its label, its `shortTitle` ("Catch up · 2"), then its icon alone, its name kept as its

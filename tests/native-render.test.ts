@@ -406,7 +406,11 @@ test("the brief's sources and evidence render under the phone's rules: the heade
     const out = await render(createElement(SourceStrip, { theme, compact: true, assistantOn, live, reads, selected, onSelect: () => {}, onConnect: () => {}, onFix: () => {}, onSettings: () => {}, timeZone: "UTC" }));
     assert.equal(out.error, null, `the header row crashed on a phone: ${(out.error as Error)?.message}`);
     const texts = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
-    assert.ok(texts.some(x => x.startsWith(assistantOn ? "The Assistant reads · " : "Sources · ")), "phones carry the label on the status line");
+    // The status wins (2026-12-22): unmeasured, the line is the status alone and whole; the label is the row's name.
+    const status = out.r!.root.findAll(n => n.props.testID === "follow-up-source-status" && typeof n.type !== "string")[0];
+    assert.equal(status?.props.children, "Chat isn't answering · Calendar needs a sign-in", "the status, whole, with no label in front until it fits");
+    assert.equal(status?.props.numberOfLines, undefined, "never cut to one line");
+    assert.ok(out.r!.root.findAll(n => n.props.testID === "follow-up-source-row" && n.props.accessibilityLabel === (assistantOn ? "The Assistant reads" : "Sources")).length > 0, "the label stays the row's accessible name");
     assert.equal(out.r!.root.findAll(n => n.props.testID === "follow-up-source-detail" && typeof n.type === "string").length, selected ? 1 : 0);
   }
   const from = await render(createElement(BuiltFrom, { theme, compact: true, reads, onSelect: () => {} }));

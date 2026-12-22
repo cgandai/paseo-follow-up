@@ -143,6 +143,15 @@ export const connectInFooter = (o: { rowShown: boolean; connected: number }) => 
  * label moves to the status line, and the row is marks only; a desktop row too narrow for the label and one mark does
  * the same (`label: false`).
  */
+/**
+ * The status line under the row says what to act on ("GitHub needs a sign-in"); the label in front of it gives way
+ * first. Pure: whether "label · text" goes on the line, from that line's width measured off screen and the room the
+ * line got. Unmeasured (the first frame, or a platform that can't measure) draws the status alone, which never cuts it;
+ * the label stays the row's accessible name either way.
+ */
+export const statusWithLabel = (room: number | null, whole: number | undefined): boolean =>
+  room !== null && whole !== undefined && whole <= room + 0.5;
+
 export const STRIP = {
   desktop: { char: 6.8, labelChar: 7.4, named: 39, mark: 28, connect: 84, more: 34, gap: 6 },
   compact: { char: 7.2, labelChar: 7.8, named: 46, mark: 40, connect: 96, more: 40, gap: 6 },
