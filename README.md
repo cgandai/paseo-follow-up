@@ -150,7 +150,7 @@ secrets through the Assistant, never typed into a chat.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-dark.png">
-  <img alt="Home with the Assistant selected: asked what's blocked on review, it names the two workspaces waiting and why" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-light.png">
+  <img alt="The Assistant's chat beside Today: it says what happened since yesterday, and asks whether to release billing today or tomorrow, with two options to pick from" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-light.png">
 </picture>
 
 ### Agents show their work, and you can ask them

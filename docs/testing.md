@@ -453,7 +453,7 @@ PLAYWRIGHT_CORE=<playwright-core dir> CHROMIUM=<chromium binary> ~/paseo-harness
 - **README images and plugin media.** `npm run shots:readme` (`scripts/readme-shots.sh`) re-renders every README image,
   the plugin page's `media` slides and the [guide](guide.md)'s phone and sidebar shots, into `docs/screenshots/`:
   `home` and `phone` on Paseo 0.15, `sidebar` on the pinned newest Paseo CLI (`HARNESS_PASEO=newest`: agent-pins.json's `newestPaseo`), then the
-  `frames` set on the same CLI. `frames` shoots 1600×900 light/dark pairs of the real app in context
+  `frames` and `assistant-frame` sets on the same CLI. `assistant-frame` shoots the Assistant's chat beside Today. `frames` shoots 1600×900 light/dark pairs of the real app in context
   (`follow-up-frame-<name>-{light,dark}.png`, the README's `<picture>` pairs), Catch up on a phone
   (`follow-up-catch-up-phone-{light,dark}.png`), and `slide-*` crops of one element each at 8×. The cover source captures Home through
   the Sending and Working groups. `scripts/cover.mjs` then composes the 16:10 slides (1920×1200 at 2×,
