@@ -15,6 +15,13 @@ export function supersedes(next: Snapshot, had: Snapshot | null | undefined, now
   return before > now || !(asked < before);
 }
 
+/**
+ * A merge Follow-up recorded itself (`PrActions.markMerged`) and no read has confirmed: `closedAt` is null, which a read
+ * of a merged PR never leaves (it says when, or nothing). It shows as merged, but isn't final: the next read brings
+ * its merge commit, which the deploy check and after-deploy tasks wait for (`merged-stays-merged`).
+ */
+export const mergeUnread = (s: Snapshot | null | undefined): boolean => s?.state === "MERGED" && s.closedAt === null;
+
 /** The one way a read's status is written to a workspace's PR. */
 export function recordSnapshot(pr: Pr, snapshot: Snapshot, now: number): void {
   if (!supersedes(snapshot, pr.snapshot, now)) return;

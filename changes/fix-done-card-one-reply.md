@@ -1,0 +1,1 @@
+- A card you answer with Done now shows Done and one Reply. Its Add note link did nothing when pressed, so it's gone; Reply opens a field for anything more than "done".

@@ -1,0 +1,1 @@
+- An agent can no longer ask you about something you can't see, like "the card above" or "the text in chat". What it's about is linked right on the item in Needs you.

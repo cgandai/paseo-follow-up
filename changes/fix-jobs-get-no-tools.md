@@ -1,0 +1,1 @@
+- AI jobs on Codex now run with none of its tools, web search included. If your Codex version can't turn them all off, the job stops and tells you to update Codex.
