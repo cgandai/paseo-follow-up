@@ -4,6 +4,7 @@
 //
 // the-panel-says-each-thing-once: What's moving never lists a Needs-you row (Needs you is the list beside it, and the
 // message's Catch up covers it), nor a workspace Your main tasks or an action item already names.
+import { FINISHED_WORD } from "./finish";
 import type { HomeModel, Workstream } from "./home";
 import type { ActionItem, MainTask } from "./daily-message";
 
@@ -58,7 +59,7 @@ export function whatsMoving(input: { model: HomeModel; tasks: readonly MainTask[
     .sort((a, b) => Date.parse(b.at!) - Date.parse(a.at!))
     .filter(s => { if (taken.has(wsOf(s))) return false; taken.add(wsOf(s)); return true; })
     .slice(0, FINISHED_MAX)
-    .map(s => ({ key: s.key, title: s.title, line: `Finished ${clock(s.at!, input.timeZone)}${s.line && s.line !== "Done" ? ` · ${s.line.replace(/^Done · /, "")}` : ""}`, icon: "CircleCheck", tone: "success" as const }));
+    .map(s => ({ key: s.key, title: s.title, line: `${FINISHED_WORD} ${clock(s.at!, input.timeZone)}${s.doneNote ? ` · ${s.doneNote}` : ""}`, icon: "CircleCheck", tone: "success" as const }));
   return { running, finished, more };
 }
 
