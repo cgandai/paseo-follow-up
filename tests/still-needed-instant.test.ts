@@ -34,6 +34,18 @@ for (const [label, answer] of [["Keep", "keep"], ["Drop", "drop"]] as const) {
   });
 }
 
+test("one answer at a time per task: Keep from an old Retry never runs beside a Drop that is out", async () => {
+  let reply!: (v: unknown) => void;
+  rpc.reply = () => new Promise(res => { reply = res; }); rpcCalls.length = 0;
+  const r = await row(["a", "b"]);
+  const keep = button(r, "Keep", 0).props.onPress, drop = button(r, "Drop", 0).props.onPress;
+  await act(async () => { drop(); keep(); });
+  assert.deepEqual(rpcCalls.map(c => c.input.answer), ["drop"]);
+  await act(async () => { reply({ ok: true, answer: "drop", title: "Task a", text: "Done", left: 1 }); });
+  assert.deepEqual(shown(r), ["Task b"]);
+  await act(async () => { r.unmount(); });
+});
+
 test("a refused answer puts the task back, the last one too", async () => {
   let refuse!: (e: Error) => void;
   rpc.reply = () => new Promise((_, rej) => { refuse = rej; });
