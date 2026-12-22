@@ -322,7 +322,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   points at), "Replaced by a newer card" or "No longer needed · the agent moved on". A resolved card drops a status
   prefix the agent wrote into its ask (`pastAsk`: "Still open: Q35, …"). A card shows a stored question's live, full text; `decisionOf` never
   cuts it.
-- **A card stays until its last item is settled** (invariant 1224, `a-card-stays-until-its-last-item-is-settled`,
+- **A card stays until its last item is settled** (invariant 1227, `a-card-stays-until-its-last-item-is-settled`,
   `shared/card-items.ts`). A chat's card is the agent's ask with every other open item of its workspace
   (`NeedsYouBlock`, `ChatAsk` in `client/brief.tsx`). Each settled item becomes one short line where it stood (`SettledLine`:
   "Removed · …", "Done · …", "You picked B · …"), leaves the header's count, and comes back there on Undo; the rest stay

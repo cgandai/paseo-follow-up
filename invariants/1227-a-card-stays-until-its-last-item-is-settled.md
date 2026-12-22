@@ -1,4 +1,4 @@
-1224. **A card stays until its last item is settled** (`a-card-stays-until-its-last-item-is-settled`). A chat's Needs you
+1227. **A card stays until its last item is settled** (`a-card-stays-until-its-last-item-is-settled`). A chat's Needs you
    card holds the agent's ask and every item beside it. However one is settled (dismissed, answered, Done, allowed or
    denied, on this page, Home, the phone, Telegram or by an agent), in any order, it becomes one short line where it
    stood and leaves the header's count; every item still open stays whole and can be answered there, and an Undo brings
