@@ -35,11 +35,11 @@ import { searchRows } from "./shared/search";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
 import { displayPreferences, followUpRowMigration, rankerEnabled, trustBypassEnabled } from "./shared/display";
-import { DEFAULT_QUESTION_MODE, QUESTION_DEDUPE_MIGRATION, anyAnsweredInChat, dropUnsentAnswers, collapseDuplicateQuestions, questionPreferences, type Question, type QuestionMode } from "./shared/questions";
+import { DEFAULT_QUESTION_MODE, QUESTION_DEDUPE_MIGRATION, anyAnsweredInChat, dropUnsentAnswers, collapseDuplicateQuestions, questionPreferences, isOpen as questionOpen, type Question, type QuestionMode } from "./shared/questions";
 import { askQuestion, coverNote, needsYouQuestions, recordAnswer, settleTaskAsks, syncTaskQuestions, turnQuestionsRecord, withdrawQuestion } from "./server/questions";
 import { dismissItem, dismissedNeeds, undoDismissItem } from "./server/dismiss";
 import { developerSetSpec } from "./server/spec";
-import { Cards, CardsStore } from "./server/cards";
+import { Cards, CardsStore, cardMedia } from "./server/cards";
 import { ASSISTANT_CARDS, assistantBlockRefusal, cardContents, cardSummary, freshness, type AgentNow } from "./shared/cards";
 import type { PluginServerContext, PluginHandlerContext, PluginHookContext, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import type { PluginRpcContract, PluginSubscriptionContract } from "@getpaseo/plugin";
@@ -129,6 +129,7 @@ import { openFlags, sessionToolsPath, sessionToolsRecord, sweepSessionFiles } fr
 import { restartNoticeFor, sessionToolsFor, type SessionToolsRecord } from "./shared/turn-checks.mjs";
 import { compact, teach } from "./server/mcp.mjs";
 import { listsTasks } from "./shared/task-dup";
+import { linksFor, pointsRefusal } from "./shared/points-at";
 import { Wait, waitStatus, type WaitPaseoConfig } from "./server/wait";
 import { removeGlobalRegistrations } from "./server/mcp-registrations";
 import { TrustBypass } from "./server/trust-bypass";
@@ -1671,6 +1672,11 @@ export default function contribute(host: PluginServerContext) {
     const parkedNote = await gate("parked-wakes:note");
     // A named worker must be an agent Paseo knows (directory metadata; nothing is loaded).
     if (!link && workingAgentId && workingAgentId !== agentId && !(gateway.directory.cached(workingAgentId) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === workingAgentId)?.agent)) throw new Error("workingAgentId isn't an agent Paseo knows. Pass the id of the agent doing the task, or leave it out to record yourself.");
+    // an-ask-carries-what-it-points-at: a task's ask carries links as a question does, a linked picture as a picture card.
+    const canShow = await cardsOn();
+    if (!link) await requireCards(workspaceId, input.links);
+    const pictures = link ? null : await askPictures(agentId, workspaceId, input.links, paseo);
+    if (pictures) input = { ...input, links: pictures.links };
     const result = await store.mutate(state => {
       const w = link ? taskWorkspace(state, agentId, link) : agentWorkspace(state, agentId, "write", workspaceId);
       const asked = link ? linkedUpdate({ ...input, workingAgentId }, w.obligations.find(o => o.id === link.taskId)!, id => { try { return resolveTask(w, id).id === link.taskId; } catch { return false; } }, link.via) : { ...input, workingAgentId };
@@ -1681,8 +1687,8 @@ export default function contribute(host: PluginServerContext) {
       const before = tips ? lanesOf(w) : null;
       // One ask, one task (every-developer-turn-has-a-disposition): a second developer turn on a task says so.
       const asks: { secondAsk?: string } = {};
-      try { obligation = updateObligation(w, { ...asked, caller: agentId }, asks); }
-      catch (error) { throw listsTasks(error) ? error : new Error(teach("update_obligation", (error as Error).message)); }
+      try { obligation = updateObligation(w, { ...asked, caller: agentId, canShow }, asks); }
+      catch (error) { throw listsTasks(error) || pointsRefusal(error) ? error : new Error(teach("update_obligation", (error as Error).message)); }
       if (link) auditTask(obligation, { agentId, via: link.via, at: new Date().toISOString() });
       syncTaskQuestions(w, Date.now());
       // one-decision-one-card: say so when the blocked task is already asked (or answered) as a question.
@@ -1692,33 +1698,42 @@ export default function contribute(host: PluginServerContext) {
       const after = before ? lanesOf(w) : null;
       const band = before && after ? bandNote(before.lanes.length, after.lanes.length) : null;
       const hot = before && after ? hotNote(before.hot, after.hot, !!band) : null;
-      const note = [coverNote(w, obligation.id), ...agentText.fieldNotes(input), asks.secondAsk ? agentText.secondAskLine(asks.secondAsk) : null, parkedNote && obligation.status === "waiting" && !namedWake(obligation, w, Date.now(), { recheck: false }) ? agentText.NOTHING_NAMED_NOTE : null, band, hot ? agentText.hotFileLine(hot.path, hotWhere(hot)) : null].filter(Boolean).join(" ");
+      const note = [coverNote(w, obligation.id), ...(pictures?.notes ?? []), ...agentText.fieldNotes(input), asks.secondAsk ? agentText.secondAskLine(asks.secondAsk) : null, parkedNote && obligation.status === "waiting" && !namedWake(obligation, w, Date.now(), { recheck: false }) ? agentText.NOTHING_NAMED_NOTE : null, band, hot ? agentText.hotFileLine(hot.path, hotWhere(hot)) : null].filter(Boolean).join(" ");
       changed(w); return { ...w, updatedObligationId: obligation.id, ...(note ? { note } : {}) };
     });
     void engine.nudge(result.id); return result;
   });
+  /** Agent cards are on (Display enable_cards): off, no agent is told to show one. */
+  const cardsOn = async () => (await inboxSettings()).enable_cards;
+  /** A link to a card must name one this workspace shows (show it first). */
+  const requireCards = async (workspaceId: string, links: readonly { card?: string }[] | undefined) => {
+    if (!links?.some(l => l.card)) return;
+    const shown = new Set((await cards.list(workspaceId)).cards.map(c => c.id));
+    for (const l of links) if (l.card && !shown.has(l.card)) throw new Error(`No card ${l.card} in this workspace. Show it with show_card first, then link it: links:[{card:"${l.card}"}].`);
+  };
   /** The ask's links with each linked picture shown as a card (server/ask-pictures.ts); null when none is a path. */
   const askPictures = async <L extends AskLink>(agentId: string, workspaceId: string, links: readonly L[] | undefined, paseo: PaseoApi) => {
     if (!links?.some(l => l.path)) return null;
     const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
     if (!agent?.cwd) return null;
-    const out = await picturesAsCards(links, { cards, workspaceId, author: { agentId, title: agent.title ?? null, root: agent.cwd } });
+    const asked = new Set((await store.snapshot()).workspaces.find(w => w.id === workspaceId)?.questions.filter(questionOpen).flatMap(q => (q.links ?? []).flatMap(l => l.card ? [l.card] : [])) ?? []);
+    const saved = (await cards.list(workspaceId)).cards;
+    const held = (id: string) => asked.has(id) ? cardMedia(saved.find(c => c.id === id) ?? { blocks: [] })[0]?.hash ?? null : null;
+    const out = await picturesAsCards(links, { cards, workspaceId, author: { agentId, title: agent.title ?? null, root: agent.cwd }, held });
     if (out.shown) { await stampCards(workspaceId); feeds.workspaces(); }
     return out;
   };
   handle(rpc.askQuestionRpc, async ({ agentId, ...input }, { paseo }) => {
     await requireReady();
     const workspaceId = await callerWorkspaceId(agentId, paseo);
-    const mode = await questionMode();
-    // A link to a card must name one this workspace shows (show it first).
-    const shown = new Set((await cards.list(workspaceId)).cards.map(c => c.id));
-    for (const l of input.links ?? []) if (l.card && !shown.has(l.card)) throw new Error(`No card ${l.card} in this workspace. Show it with show_card first, then link it: links:[{card:"${l.card}"}].`);
+    const mode = await questionMode(); const canShow = await cardsOn();
+    await requireCards(workspaceId, input.links);
     // ask-links-reach-the-card: a picture linked by path shows as a picture on the question's card.
     const pictures = await askPictures(agentId, workspaceId, input.links, paseo);
     const asked = await store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId);
       const { supersedes, ...ask } = { ...input, ...(pictures ? { links: pictures.links } : {}) };
-      const { question, instruction, outcome, of } = askQuestion(w, agentId, ask, mode, Date.now(), { via: "ask", ...(supersedes ? { supersedes } : {}) });
+      const { question, instruction, outcome, of } = askQuestion(w, agentId, ask, mode, Date.now(), { via: "ask", canShow, ...(supersedes ? { supersedes } : {}) });
       // A card a blocked task made for this decision closes now (one-decision-one-card), not on the next tick.
       if (outcome !== "duplicate") { syncTaskQuestions(w, Date.now()); changed(w); }
       return { workspaceId: w.id, question, mode, instruction: [instruction, ...(pictures?.notes ?? [])].join(" "), outcome, of };
@@ -1769,7 +1784,13 @@ export default function contribute(host: PluginServerContext) {
     const w = agentWorkspace(await store.snapshot(), agentId, "write", workspaceId, "pr");
     const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
     if (!agent?.cwd) throw new Error("show_card: can't find your workspace's folder.");
+    // an-ask-carries-what-it-points-at: a card an open question links stays while the question does.
+    const asking = w.questions.filter(q => questionOpen(q) && q.links?.some(l => l.card === input.id)).map(q => q.id);
+    const brief = input.remove && w.mainAgentId ? await inbox.brief(w.mainAgentId) : null;
+    if (brief?.state === "open" && brief.links.some(l => l.card === input.id)) throw new Error(`Your open ask in Needs you ("${brief.ask}") links this card, so it stays until the developer is done with it.`);
+    if (input.remove && asking.length) throw new Error(`${asking.join(", ")} still ask${asking.length === 1 ? "s" : ""} the developer about this card. Withdraw ${asking.length === 1 ? "it" : "them"} first (withdraw_question), or leave the card until it's answered.`);
     const out = await cards.show(w.id, { agentId, title: agent.title ?? null, root: agent.cwd }, input);
+    if (out.shown && asking.length) out.notes.push(`${asking.join(", ")} link${asking.length === 1 ? "s" : ""} this card, so the developer now sees this version with it.`);
     // A read-back (the id alone) or a no-op remove writes nothing, so nothing moves.
     if (out.shown || out.removed) { await stampCards(w.id); feeds.workspaces(); }
     return { workspaceId: w.id, ...out };
@@ -1800,10 +1821,13 @@ export default function contribute(host: PluginServerContext) {
   handle(rpc.cardMediaRpc, async ({ workspaceId, hash }) => { await requireReady(); return cards.media(findWorkspace(await store.snapshot(), workspaceId).id, hash); });
   // The eye and Copy of a given secret (invariant 1020): the value read now for this one client, never kept or logged.
   handle(rpc.secretRevealRpc, async ({ workspaceId, card, block }) => { await requireReady(); return cards.revealSecret(findWorkspace(await store.snapshot(), workspaceId).id, card, block); });
-  handle(rpc.cardActRpc, async ({ workspaceId, id, action }) => {
+  handle(rpc.cardActRpc, async ({ workspaceId, id, action }, context) => {
     await requireReady();
     const w = findWorkspace(await store.snapshot(), workspaceId);
     let result: { ok: boolean; message: string };
+    // The developer may remove any card; an agent never takes one from under an open question (an-ask-carries-what-it-points-at).
+    const asking = action === "remove" && actorOf(context).kind === "agent" ? w.questions.find(q => questionOpen(q) && q.links?.some(l => l.card === id)) : null;
+    if (asking) throw new Error(`${asking.id} still asks the developer about this card, so it stays until that is answered, withdrawn or dismissed.`);
     if (action === "remove") { const ok = await cards.remove(w.id, id); result = { ok, message: ok ? "Removed." : "That card is already gone." }; }
     else if (action === "undo") result = await cards.undo(w.id, id);
     else { const ok = await cards.keep(w.id, id, action === "keep"); result = { ok, message: ok ? (action === "keep" ? "Kept." : "No longer kept.") : "That card is gone." }; }
@@ -2095,6 +2119,8 @@ export default function contribute(host: PluginServerContext) {
     // Exactly as the card's send: the developer's answer, through the message queue to the agent that asked.
     answer: async (workspaceId, questionId, choice, words) => { await engine.answer(workspaceId, questionId, choice, words, "send", DEVELOPER); },
     name: workspaceName,
+    // an-ask-carries-what-it-points-at: a linked card without pictures can't go along, so the message names it.
+    cards: async (workspaceId, q) => (await cards.list(workspaceId)).cards.filter(c => q.links?.some(l => l.card === c.id) && !cardMedia(c).some(m => !m.mime.startsWith("video/"))).map(c => c.title),
     // Invariant 1077: the pictures on the cards the question points at (in its workspace), one album at most.
     pictures: async (workspaceId, q) => {
       const ids = (q.links ?? []).flatMap(l => l.card ? [l.card] : []);
@@ -4393,14 +4419,24 @@ export default function contribute(host: PluginServerContext) {
     const sameTurn = !!previous && (turn?.turnId ? previous.turnId === turn.turnId : !!turn && previous.at >= turn.at);
     let questionIds: string[] = []; let createdIds: string[] = []; let dismissed: string[] = []; let folded = false; let foldedLinks = false;
     let pictureNotes: string[] = [];
+    // an-ask-carries-what-it-points-at: a card link names a shown card (the Assistant's live in its chat only), and an ask
+    // that makes no question of its own is held to the rule here (a decision's is, in askQuestion).
+    if (assistant && call.links?.some(l => l.card)) throw new Error("Your cards live in your chat, so an ask can't link one. Write what it shows into the ask, or link a page: links:[{label, url}].");
+    const canShow = await cardsOn();
+    if (tracked) await requireCards(tracked.id, call.links);
+    else if (call.links?.some(l => l.card)) throw new Error("A card link needs a workspace Follow-up tracks. Link a file or a page instead: links:[{label, path}] or [{label, url}].");
+    if (call.kind !== "done" && !call.questions?.length && !(tracked && call.decisions?.length)) {
+      const links = linksFor({ question: call.ask, background: call.context, options: call.decisions?.flatMap(d => [{ label: d.question }, ...(d.options ?? [])]) }, call.links, { cards: assistant ? [] : tracked?.shownCards ?? [], agentId, canShow: canShow && !!tracked && !assistant });
+      if (!call.links && links.length) call = { ...call, links: links.map(l => ({ label: tracked?.shownCards?.find(c => c.id === l.card)?.title ?? "Card", ...l })) };
+    }
     if (tracked) {
       const mode = await questionMode();
       // ask-links-reach-the-card: the questions this call makes carry its links, a linked picture as a picture card.
-      const pictures = call.decisions?.length ? await askPictures(agentId, tracked.id, call.links, paseo) : null;
+      const pictures = call.decisions?.length || assistant ? await askPictures(agentId, tracked.id, call.links, paseo) : null;
       pictureNotes = pictures?.notes ?? [];
       const asking = pictures ? { ...call, links: pictures.links } : call;
       const linked = await store.mutateWorkspace(tracked.id, w => {
-        const result = needsYouQuestions(w, agentId, asking, mode, Date.now(), sameTurn ? previous : null, turn?.at ?? null, { actionCard: !!assistant });
+        const result = needsYouQuestions(w, agentId, asking, mode, Date.now(), sameTurn ? previous : null, turn?.at ?? null, { actionCard: !!assistant, canShow });
         if (result.createdIds.length) syncTaskQuestions(w, Date.now());
         if (result.questionIds.length || sameTurn) changed(w);
         return { ...result, ask: foldedAsk(call.ask, result.questionIds, w.questions), created: w.questions.filter(q => result.createdIds.includes(q.id)) };
@@ -4420,7 +4456,7 @@ export default function contribute(host: PluginServerContext) {
       // went onto the question it made; one folded into cards the server found (a pointer, a task card) is said back.
       if (questionIds.length && call.context) { if (!createdIds.length) folded = true; delete call.context; }
       // ask-links-reach-the-card: links went onto the questions the call made; folded into cards found here, they're said back.
-      if (questionIds.length && !createdIds.length && !(input.decisions ?? []).length && call.links?.some(l => l.url || l.path)) foldedLinks = true;
+      if (questionIds.length && !createdIds.length && !(input.decisions ?? []).length && call.links?.some(l => l.url || l.path || l.card)) foldedLinks = true;
     } else if (call.questions?.length) throw new Error(stillArchived ? "questions point at a tracked workspace's open questions, and Paseo has this workspace archived. Leave questions out and state the ask in ask and decisions; ask the developer to unarchive the workspace." : "questions point at a tracked workspace's open questions, and this workspace isn't tracked.");
     // dismissing-anything-in-needs-you-sends-the-agent-nothing: an ask the developer dismissed, stated again with nothing
     // new to decide, isn't flagged again: the turn ends quiet, and the call says why.

@@ -104,3 +104,35 @@ test("a picture card linked from a question draws at the column's width, on a ph
   const ctx = readFileSync(new URL("../client/question-context.tsx", import.meta.url), "utf8");
   assert.match(ctx, /<CardLinkRow [^>]*dense=\{dense\}/);
 });
+
+test("an open question keeps its picture: a new picture at the same path gets a card of its own", async t => {
+  const { writeFile } = await import("node:fs/promises");
+  const { createHash } = await import("node:crypto");
+  const { join } = await import("node:path");
+  const { picturesAsCards, pictureCardId } = await import("../server/ask-pictures");
+  const root = await tempDir(t, "ask-pictures-");
+  const png = (n: number) => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, n]);
+  const cards = { show: async () => ({}) as never };
+  const at = (held: string | null) => ({ cards, workspaceId: "ws-1", author: { agentId: MAIN, title: null, root }, held: () => held });
+  await writeFile(join(root, "options.png"), png(2));
+  const first = createHash("sha256").update(png(1)).digest("hex"), now = createHash("sha256").update(png(2)).digest("hex");
+  const id = async (held: string | null) => ((await picturesAsCards([{ path: "options.png" }], at(held))).links[0] as { card?: string }).card;
+  assert.equal(await id(null), pictureCardId("options.png"), "no open question shows it: replaced in place");
+  assert.equal(await id(now), pictureCardId("options.png"), "the same picture again: the same card");
+  assert.notEqual(await id(first), pictureCardId("options.png"));
+});
+
+test("an agent can't take a card from under an open question (show_card remove, card_action)", () => {
+  const src = readFileSync(new URL("../index.server.ts", import.meta.url), "utf8");
+  assert.match(src, /if \(input\.remove && asking\.length\) throw/);
+  assert.match(src, /action === "remove" && actorOf\(context\)\.kind === "agent" \? w\.questions\.find\(q => questionOpen\(q\)/);
+});
+
+test("Telegram and Slack name a linked card they can't send", async () => {
+  const { botText } = await import("../server/telegram-text");
+  const { slackText } = await import("../server/slack-text");
+  const q = { title: "Which plan?", question: "Which plan?", options: [], cards: ["Plans, side by side"] };
+  assert.match(botText.decision("acme", q), /In Paseo: <b>Plans, side by side<\/b>/);
+  assert.match(slackText.decision("acme", q), /In Paseo: \*Plans, side by side\*/);
+  assert.doesNotMatch(botText.decision("acme", { ...q, cards: [] }), /In Paseo/);
+});
