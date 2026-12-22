@@ -19,7 +19,7 @@ import { BrowserBridge } from "./browser-bridge";
 import { allAssigned, alreadyAsked, askedFor, noteAsked, noReviewers, reviewerLabel, sameLogin, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
 import { chooseMethod, GithubWriteError, ReviewRequestError } from "./github";
 import { errorText, plainError } from "../shared/errors";
-import { forgeOf, repoOfKey, refOf, samePrKey, sameRepo } from "../shared/forge";
+import { forgeOf, prRef, repoOfKey, refOf, samePrKey, sameRepo } from "../shared/forge";
 import { cacheAge } from "../shared/cache-age";
 import { RERUN_HOLD_MS, rerunBlock, rerunResultText, type RerunSubject } from "../shared/rerun-checks";
 
@@ -83,15 +83,21 @@ export class PrActions {
    * the one clicked in. 2026-12-22: a PR tracked by two workspaces merged from one, and the other's Merge stayed.
    */
   private async markMerged(keys: readonly string[], also?: (s: State) => void): Promise<void> {
-    const has = (p: Pr) => p.snapshot?.state === "OPEN" && keys.some(k => samePrKey(k, p.key));
-    const ids = keys.length ? (await this.store.snapshot()).workspaces.filter(w => w.prs.some(has)).map(w => w.id) : [];
+    // A PR another workspace registered and hasn't read yet counts too: its first read may already be on its way, saying open.
+    const has = (p: Pr) => (!p.snapshot || p.snapshot.state === "OPEN") && keys.some(k => samePrKey(k, p.key));
+    const known = keys.length ? (await this.store.snapshot()).workspaces : [];
+    const ids = known.filter(w => w.prs.some(has)).map(w => w.id);
+    const readOf = (key: string) => known.flatMap(w => w.prs).find(p => p.snapshot && samePrKey(p.key, key))?.snapshot;
     if (!ids.length && !also) return;
     await this.store.mutate(s => {
       also?.(s);
       const at = new Date(this.now()).toISOString();
       for (const id of ids) {
         const w = findWorkspace(s, id);
-        for (const p of w.prs) if (has(p)) p.snapshot = { ...p.snapshot!, state: "MERGED", mergedAt: p.snapshot!.mergedAt ?? at, closedAt: null }; // closedAt null: not read yet (mergeUnread)
+        for (const p of w.prs) if (has(p)) {
+          const read = p.snapshot ?? readOf(p.key);
+          if (read) p.snapshot = { ...read, state: "MERGED", mergedAt: read.mergedAt ?? at, closedAt: null }; // closedAt null: not read yet (mergeUnread)
+        }
         w.updatedAt = at;
         // Tasks and Needs you agree too: a queued repair for a PR that just merged goes now, not on the nudged tick.
         if (w.enable_tracking && !w.archived) this.settleTasks(w);
@@ -449,12 +455,20 @@ export class PrActions {
     this.plans.delete(planId);
     const { plan } = saved;
     const w = await this.fresh(plan.workspaceId);
+    // Merged since the check, from anywhere: what Merge asked for, never "the stack changed" (merged-stays-merged).
+    const landed = async () => {
+      await this.markMerged([plan.target]);
+      return { state: "submitted" as const, result: alreadyMergedText(prRef(plan.target)), merge: "merged" as const, merged: [plan.target] };
+    };
+    if (plan.kind === "merge" && w.prs.find(p => p.key === plan.target)?.snapshot?.state === "MERGED") return landed();
     const full = downstack(w.prs, plan.target);
     if (stackIdentity(w.prs, plan.target) !== saved.identity) throw new Error("PR revisions or stack membership changed. Review a fresh confirmation.");
     const prs = scope === "target" ? full.slice(-1) : full;
     if (plan.kind === "merge") {
       if (scope === "target" && full.length > 1) throw new Error("This PR still depends on downstack PRs. Merge the listed stack together or cancel.");
-      const updated = await this.prepare(plan.workspaceId, plan.target, plan.kind); this.plans.delete(updated.id);
+      const updated = await this.prepare(plan.workspaceId, plan.target, plan.kind).catch((e: unknown) => { if ((e as Error)?.message === ALREADY_MERGED) return null; throw e; });
+      if (!updated) return landed();
+      this.plans.delete(updated.id);
       if (updated.blockers.length || updated.prs.some(p => p.blockers.length)) throw new Error(readinessChanged(plan, updated));
       if (stackIdentity(findWorkspace(await this.store.snapshot(), plan.workspaceId).prs, plan.target) !== saved.identity) throw new Error("The stack changed during readiness verification.");
     } else {

@@ -98,7 +98,7 @@ export async function mergeClick(io: {
   if (blockers.length) return { state: "blocked", blockers };
   const reply = await io.confirm({ planId: plan.id, scope: plan.prs.length > 1 ? "downstack" : "target" });
   // A submit that doesn't say it merged is only a request: never "Merged" without the server saying so.
-  return reply.state === "submitted" ? { state: "submitted", result: reply.result, stage: reply.merge ?? "requested" } : { state: reply.state, result: reply.result };
+  return reply.state === "submitted" ? { state: "submitted", result: reply.result, stage: reply.merge ?? "requested", ...(reply.result === alreadyMergedText(prRef(prKey)) ? { already: true as const } : {}) } : { state: reply.state, result: reply.result };
 }
 
 /**

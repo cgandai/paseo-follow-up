@@ -589,7 +589,7 @@ export class PrInbox {
     for (const p of gitlab) await this.owner(p);
     const held = github.githubFailure !== undefined || !!waiting;
     for (const p of github.prs) if (held || github.reused?.has(prKeyOf(p.repo, p.number))) reuse(p);
-    const asked = { ...(held ? prev?.ask !== undefined ? { ask: prev.ask } : {} : { ask }), ...(reused.size ? { reused } : {}) };
+    const asked = { ask, ...(reused.size ? { reused } : {}) };
     // A merge that landed while this search ran is newer than what it found. A row merged from the page after this
     // search was asked keeps its place, so it is kept as it was before the merge (`view` and `mergedInPlace`).
     this.learnMerged(read);
@@ -728,6 +728,7 @@ export class PrInbox {
     if (changed) this.seenStore?.set({ ...seen });
   }
   private async view(c: Cache | null): Promise<PrInboxView> {
+    const started = ++this.replies;
     // The page's own PRs with people on them go into the worker's record too, so Home names who the page names.
     if (c) mergeAsked(ownAsked(c.prs, c.logins));
     const v = this.viewSync(c, await this.seen(), await this.sections());
@@ -740,8 +741,10 @@ export class PrInbox {
     const prs = known.map((p, i) => p !== rows[i] && this.mergedInPlace(p, c) ? rows[i]! : p);
     // Settled again on the resolved rows: an override's label (a Graphite queue named "ship-it") is known only now.
     this.settleOutcomes(prs);
-    // Nothing waits past here: the outcomes and the reply's place in the order are one moment's.
-    return { ...v, prs, outcomes: Object.fromEntries(this.outcomes), turn: { [this.boot]: ++this.replies }, ...whom, ...Object.keys(reviews).length ? { reviews } : {} };
+    // Nothing waits past here: the outcomes and the reply's place in the order are one moment's. Except when a newer
+    // search landed meanwhile: this reply keeps the place it started at, so one built on that search is never dropped for it.
+    const turn = c && this.cache?.ask !== c.ask ? started : ++this.replies;
+    return { ...v, prs, outcomes: Object.fromEntries(this.outcomes), turn: { [this.boot]: turn }, ...whom, ...Object.keys(reviews).length ? { reviews } : {} };
   }
   private learnMerged(prs: readonly InboxPr[]) { for (const p of prs) if (p.state === "MERGED") this.merged.set(mergedKey(prKeyOf(p.repo, p.number)), p.mergedAt ?? this.now()); }
   private keepMerged(prs: InboxPr[], also?: ReadonlyMap<string, number>): InboxPr[] {
@@ -1087,8 +1090,13 @@ export class PrInbox {
   /** The pane's read with a merge it was too early for (merged-stays-merged). */
   private async mergedDetail(d: PrDetail): Promise<PrDetail> {
     if (d.state === "MERGED") { this.noteMerged([[d.key, d.pr?.mergedAt]]); return d; }
-    const known = this.merged.has(mergedKey(d.key)) || (await this.d.mergedAt?.().catch(() => undefined))?.has(mergedKey(d.key));
-    return known ? { ...d, ...(d.state ? { state: "MERGED" as const } : {}), ...(d.pr ? { pr: (await this.knownMerged([d.pr]))[0]! } : {}) } : d;
+    const key = mergedKey(d.key);
+    if (!this.merged.has(key)) {
+      const at = (await this.d.mergedAt?.().catch(() => undefined))?.get(key);
+      if (at === undefined) return d;
+      this.noteMerged([[key, at]]);
+    }
+    return { ...d, ...(d.state ? { state: "MERGED" as const } : {}), ...(d.pr ? { pr: this.keepMerged([d.pr])[0]! } : {}) };
   }
   /** Detail reads in flight, by PR key (`detail` joins them). */
   private readonly detailReads = new Map<string, Promise<PrDetail>>();
