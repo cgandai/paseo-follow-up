@@ -11,7 +11,7 @@ import { cacheAge } from "../shared/cache-age";
 import { isGithubOff } from "../shared/github-setup";
 import { MAX_IMAGE_BYTES } from "../shared/images";
 import { GITHUB_IMAGE_HOSTS, PrImages, SIGNED_FRESH_MS, SIGNED_HOSTS, fetchPublicImage, imageDataUrl, pairImages } from "./pr-images";
-import { changeNoun, forgeOf, gitlabUpload, gitlabUploadOfUrl, isGithubRepo, NOT_ARCHIVED, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
+import { mergedKey, samePrKey, changeNoun, forgeOf, gitlabUpload, gitlabUploadOfUrl, isGithubRepo, NOT_ARCHIVED, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
 import type { Pr } from "../shared/model";
 import { checkSections, filtersChanged } from "../shared/pr-sections";
 import {
@@ -285,6 +285,8 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
 
 type Cache = {
   prs: InboxPr[]; logins: string[]; gitlabLogins?: string[]; customKeys: Record<string, string[]>; customErrors?: Record<string, string>; at: number; error: string | null; waitUntil: number | null;
+  /** Which search these rows came from, the last whole one (`PrInbox.asks`; this worker's own, never saved): an outcome waits for a later one. */
+  ask?: number;
   /** Read for review requests alone while the page is off: GitHub only, so the page reads again before it shows it. */
   partial?: boolean;
   /** A sections change gave the search something new to find: due on the next read, keeping its read time on screen. */
@@ -310,7 +312,9 @@ export type PrInboxDeps = {
   /** The feature's switch: off reads nothing (invariant 242, 328). */
   on: () => boolean | Promise<boolean>;
   /** Runs one action on a chain (base first): the workspace's own path for a tracked PR, else PrActions.inboxAct. */
-  act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null, reviewers?: string[], base?: string) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[]; merge?: string; from?: string }>;
+  act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null, reviewers?: string[], base?: string) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[]; merge?: string; /** Every PR the forge said merged, on a run that failed partway too. */ merged?: string[]; from?: string }>;
+  /** When each PR a tracked workspace knows merged did (invariant merged-stays-merged): merged from the panel, Home or the forge's own page. */
+  mergedAt?: () => Promise<ReadonlyMap<string, number>>;
   fetchImage?: typeof fetch;
   /**
    * Send fix (invariant 397): how many of a tracked PR's workspace's queued repairs are about it (`repairOf`,
@@ -375,6 +379,22 @@ export class PrInbox {
   private searched: (string | null)[] = [];
   private persisting: Promise<void> | null = null;
   private outcomes = new Map<string, Outcome>();
+  /**
+   * Searches asked so far, and how many had been when each row's outcome was written. A count, never a time: a clock
+   * that steps back would hold an outcome, or drop it, for as long as it stepped (invariant 309).
+   */
+  private asks = 0;
+  private outcomeAsks = new Map<string, number>();
+  private setOutcome(key: string, o: Outcome) { this.outcomes.set(key, o); this.outcomeAsks.set(key, this.asks); }
+  /** Whether these rows come from a search asked after the row's outcome was written. */
+  private readSince(key: string, c: Cache | null): boolean { return c?.ask !== undefined && c.ask > (this.outcomeAsks.get(key) ?? 0); }
+  /**
+   * PRs this page knows merged, with when (invariant merged-stays-merged): merged is final, so whatever a search or the
+   * saved copy says after, the row never offers Merge again. Fed by the page's own merges and every read.
+   */
+  private merged = new Map<string, number>();
+  /** Each reply's place in this boot's order: the page never draws an older reply over a newer one (olderView). */
+  private replies = 0;
   /**
    * The page's own writes, per row and slot (invariant 372): a batch's plan reads them for WRITE_KEEP_MS, since GitHub's
    * search lags a write by seconds and a row still read as before would refuse its Undo. The rows themselves stay as
@@ -454,6 +474,7 @@ export class PrInbox {
       if (early === false || this.cache) return;
       const restored: Cache = { ...c, stale: c.stale || undefined };
       this.cache = restored;
+      this.learnMerged(restored.prs);
       const replies = Object.entries(saved.replies);
       for (const [k, r] of replies) if (!this.lastReplies.has(k)) this.lastReplies.set(k, r as Node);
       if (early === null) void check.then(ok => { if (ok || this.cache !== restored) return; this.cache = null; for (const [k, r] of replies) if (this.lastReplies.get(k) === r) this.lastReplies.delete(k); }, () => undefined);
@@ -461,9 +482,11 @@ export class PrInbox {
   }
   private async persist(c: Cache) {
     if (c.partial) return;
-    const { githubFailure: _f, partial: _p, ...rest } = c;
+    const { githubFailure: _f, partial: _p, ask: _a, ...rest } = c;
     this.savedStore ??= new WriteBehind<Saved>({ path: join(this.d.dir, SAVED_FILE), encode: v => JSON.stringify(v) });
-    this.savedStore.set({ v: 1, sig: savedSig(this.searched, (await this.sections()).custom), cache: rest as Record<string, unknown>, replies: Object.fromEntries(this.lastReplies) });
+    const sig = savedSig(this.searched, (await this.sections()).custom);
+    // Every merge known by now is saved with it (merged-stays-merged): a restart opens on this copy.
+    this.savedStore.set({ v: 1, sig, cache: { ...rest, prs: this.keepMerged(rest.prs) } as Record<string, unknown>, replies: Object.fromEntries(this.lastReplies) });
   }
   /**
    * The worker's warm read (invariant 398): with the feature on, every BADGE_MS whether or not the page was opened, so
@@ -516,10 +539,10 @@ export class PrInbox {
     const got = c && !o.fresh && !c.githubFailure && cacheAge(this.now(), c.at) < BADGE_MS ? c : await this.search({ gitlab: on });
     if (got.githubFailure) throw got.githubFailure;
     // The page's own rule (invariant 399): an approved PR, a draft, one reviewed since its push isn't asking.
-    return got.prs.filter(p => isGithubRepo(p.repo) && needsYourReview(p, got.logins));
+    return (await this.knownMerged(got.prs)).filter(p => isGithubRepo(p.repo) && needsYourReview(p, got.logins));
   }
   /** The last read, without reading (the ranker and the Overseer). */
-  last(): PrInboxView | null { return this.cache ? this.viewSync(this.cache, {}, EMPTY_SECTIONS) : null; }
+  last(): PrInboxView | null { return this.cache ? this.viewSync({ ...this.cache, prs: this.keepMerged(this.cache.prs) }, {}, EMPTY_SECTIONS) : null; }
 
   /** `gitlab: false` (review requests with the page off) reads GitHub alone and marks the copy partial. */
   private search(o: { gitlab?: boolean } = {}): Promise<Cache> {
@@ -539,7 +562,7 @@ export class PrInbox {
   private async searchNow(withGitlab: boolean): Promise<Cache> {
     const prev = this.cache;
     const marks = this.staleMarks;
-    const since = this.now() - 24 * 3600_000;
+    const ask = ++this.asks; const since = this.now() - 24 * 3600_000;
     const hosts = withGitlab ? await this.gitlabHosts() : [];
     // GitLab first, host by host: a host that fails keeps the rows it had and says so (a failed read never blanks).
     const gitlab: InboxPr[] = []; const gitlabLogins: string[] = []; const gitlabErrors: string[] = [];
@@ -561,10 +584,14 @@ export class PrInbox {
       // GitHub's reserve: its rows stay as they were until the reset; GitLab still reads.
       : waiting ? { prs: prev.prs.filter(p => isGithubRepo(p.repo)), logins: prev.logins.filter(l => !gh.has(l)), customKeys: prev.customKeys, customErrors: prev.customErrors ?? {}, error: prev.error, waitUntil: prev.waitUntil, githubFailure: prev.githubFailure }
       : await this.githubSearch(prev, since);
-    const prs = this.withReviewed([...github.prs, ...gitlab], [...github.logins, ...gitlabLogins]);
+    const read = this.withReviewed([...github.prs, ...gitlab], [...github.logins, ...gitlabLogins]);
     for (const p of gitlab) await this.owner(p);
+    // A merge that landed while this search ran is newer than what it found.
+    this.learnMerged(read);
+    const prs = this.keepMerged(read);
     const logins = [...new Set([...github.logins, ...gitlabLogins])];
     this.cache = { prs, logins, gitlabLogins: [...new Set(gitlabLogins)], customKeys: github.customKeys, customErrors: github.customErrors ?? {}, at: this.now(), error: github.error ?? gitlabErrors[0] ?? null, waitUntil: github.waitUntil,
+      ...(github.githubFailure !== undefined || waiting ? prev?.ask !== undefined ? { ask: prev.ask } : {} : { ask }),
       ...!withGitlab ? { partial: true } : {}, ...marks !== this.staleMarks ? { stale: true } : {}, ...github.githubFailure !== undefined ? { githubFailure: github.githubFailure } : {} };
     void this.prune(prs);
     this.persisting = this.persist(this.cache).catch(() => undefined);
@@ -697,16 +724,46 @@ export class PrInbox {
     if (c) mergeAsked(ownAsked(c.prs, c.logins));
     const v = this.viewSync(c, await this.seen(), await this.sections());
     const reviews = await this.reviewCounts();
-    const prs = await this.withQueues(await this.withRepairs(v.prs));
+    const rows = await this.withQueues(await this.withRepairs(v.prs));
+    const whom = await this.whom();
+    const known = await this.knownMerged(rows);
+    // A row merged from this page stays where it was clicked, reading "Merged" (its outcome), until a search asked after
+    // the click lands: moved to its new section at once, the rows under it would jump up as the developer looks.
+    const prs = known.map((p, i) => p !== rows[i] && this.mergedInPlace(p, c) ? rows[i]! : p);
     // Settled again on the resolved rows: an override's label (a Graphite queue named "ship-it") is known only now.
     this.settleOutcomes(prs);
-    return { ...v, prs, outcomes: Object.fromEntries(this.outcomes), ...await this.whom(), ...Object.keys(reviews).length ? { reviews } : {} };
+    // Nothing waits past here: the outcomes and the reply's place in the order are one moment's.
+    return { ...v, prs, outcomes: Object.fromEntries(this.outcomes), turn: { [this.boot]: ++this.replies }, ...whom, ...Object.keys(reviews).length ? { reviews } : {} };
+  }
+  private learnMerged(prs: readonly InboxPr[]) { for (const p of prs) if (p.state === "MERGED") this.merged.set(mergedKey(prKeyOf(p.repo, p.number)), p.mergedAt ?? this.now()); }
+  private keepMerged(prs: InboxPr[], also?: ReadonlyMap<string, number>): InboxPr[] {
+    if (!this.merged.size && !also?.size) return prs;
+    return prs.map(p => {
+      const key = mergedKey(prKeyOf(p.repo, p.number)); const at = this.merged.get(key) ?? also?.get(key);
+      return at === undefined || p.state === "MERGED" ? p : { ...p, state: "MERGED" as const, mergedAt: at, autoMerge: false };
+    });
+  }
+  /** The rows with every merge known now: the page's own, and those a tracked workspace recorded. */
+  private async knownMerged(prs: InboxPr[]): Promise<InboxPr[]> {
+    return this.keepMerged(prs, await this.d.mergedAt?.().catch(() => undefined));
+  }
+  /** Whether the row's own outcome still says it merged, over a list read before that click. */
+  private mergedInPlace(p: InboxPr, c: Cache | null): boolean {
+    const o = this.outcomes.get(prKeyOf(p.repo, p.number));
+    return o?.action === "merge" && o.state === "submitted" && !o.queued && !o.requested && !this.readSince(prKeyOf(p.repo, p.number), c);
+  }
+  /** The forge said these merged: every later search keeps it, and the saved copy says so now (a restart opens on it). */
+  private noteMerged(keys: readonly string[]) {
+    if (!keys.length) return;
+    for (const k of keys) if (!this.merged.has(mergedKey(k))) this.merged.set(mergedKey(k), this.now());
+    if (!this.cache) return;
+    this.persisting = this.persist(this.cache).catch(() => undefined);
   }
   private async reviewCounts(): Promise<Record<string, number>> {
     if (!this.d.reviews) return {};
     const counts: Record<string, number> = await this.d.reviews.counts().catch(() => ({}));
     // A review of a PR the list read merged has nothing left to go to.
-    const merged = (this.cache?.prs ?? []).filter(p => p.state !== "OPEN").map(p => prKeyOf(p.repo, p.number)).filter(k => counts[k]);
+    const merged = this.keepMerged(this.cache?.prs ?? []).filter(p => p.state !== "OPEN").map(p => prKeyOf(p.repo, p.number)).filter(k => counts[k]);
     if (merged.length) { await this.d.reviews.prune(merged).catch(() => undefined); for (const k of merged) delete counts[k]; }
     return counts;
   }
@@ -797,7 +854,9 @@ export class PrInbox {
   }
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     // A queued batch's "running" stays until it settles, however long the queue (a-page-batch-replies-once-queued).
-    for (const [k, o] of this.outcomes) if (o.state !== "running" && cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
+    // A done one also stays until a search asked after it lands: dropped over rows read before the click, the row would
+    // offer again what was already done (merged-stays-merged).
+    for (const [k, o] of this.outcomes) if (o.state !== "running" && cacheAge(this.now(), o.at) > 10 * 60_000 && (o.state !== "submitted" || !c || this.readSince(k, c))) { this.outcomes.delete(k); this.outcomeAsks.delete(k); }
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
     // A merge the forge never confirmed is settled by the read: the PR merged means it went through, never "failed".
     // In the merge queue (invariant 829) settles it the same way: the merge is going ahead.
@@ -875,12 +934,12 @@ export class PrInbox {
     const batch = `b${++this.batchSeq}-${this.now()}`;
     for (const r of plan.runs) this.claims.set(r.key, batch);
     if (!o.ack) return { ...(await this.runBatch(action, plan, inbox, reviewers, batch)), batch, boot: this.boot };
-    for (const r of plan.runs) this.outcomes.set(r.key, { batch, action, state: "running", result: "", at: this.now() });
+    for (const r of plan.runs) this.setOutcome(r.key, { batch, action, state: "running", result: "", at: this.now() });
     // `onSettled`: the batch's own answers once its writes ran (an Assistant card's press is recorded with them).
     const run = this.batches.then(() => this.runBatch(action, plan, inbox, reviewers, batch)).then(r => { o.onSettled?.(r.results); }, (e: unknown) => {
       // A batch that throws as a whole: each PR still running says why, so no row spins for good.
       const why = e instanceof Error ? e.message : String(e);
-      for (const r of plan.runs) if (this.outcomes.get(r.key)?.batch === batch && this.outcomes.get(r.key)?.state === "running") this.outcomes.set(r.key, { batch, action, state: "failed", result: why, at: this.now() });
+      for (const r of plan.runs) if (this.outcomes.get(r.key)?.batch === batch && this.outcomes.get(r.key)?.state === "running") this.setOutcome(r.key, { batch, action, state: "failed", result: why, at: this.now() });
       o.onSettled?.(plan.runs.map(r => ({ key: r.key, state: "failed", result: why })));
     });
     this.batches = run;
@@ -896,7 +955,7 @@ export class PrInbox {
   readonly boot = randomUUID().slice(0, 8);
   /** The batch each PR's outcome belongs to: the latest that claimed it. An earlier batch never writes over a later one's. */
   private claims = new Map<string, string>();
-  private put(key: string, batch: string, o: Outcome) { if (this.claims.get(key) === batch) this.outcomes.set(key, o); }
+  private put(key: string, batch: string, o: Outcome) { if (this.claims.get(key) === batch) this.setOutcome(key, o); }
   private batchSeq = 0;
 
   private async runBatch(action: BatchKind, plan: BatchPlan, inbox: ReturnType<typeof buildInbox>, reviewers: string[] | undefined, batch: string): Promise<{ results: { key: string; state: string; result: string; reviewers?: string[] }[]; refused: BatchPlan["refused"] }> {
@@ -954,7 +1013,7 @@ export class PrInbox {
       const picked = logins?.length ? [logins] as const : [] as const;
       // Retarget's Undo goes back to the branch this worker's own Retarget moved it off; without that record, nothing to undo.
       const back = action === "unretarget" ? (() => { const w = this.writes.get(`${run.key}|base`); return w?.action === "retarget" ? w.from : undefined; })() : undefined;
-      const out: { state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[]; merge?: string; from?: string } = action === "unretarget" && !back
+      const out: { state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[]; merge?: string; merged?: string[]; from?: string } = action === "unretarget" && !back
         ? { state: "failed", result: "Nothing to undo: Follow-up has no Retarget of this PR from the last few minutes." }
         : await (back ? this.d.act(action, prs, heads, workspace, undefined, back) : this.d.act(action, prs, heads, workspace, ...picked)).catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
       // Who was asked: what the write says it asked, else the pick (remove_reviewers takes back exactly its list).
@@ -964,8 +1023,17 @@ export class PrInbox {
         this.asked[repoKey(parsePrKey(run.key)?.repo ?? "")] = record;
         mergeAsked({ [repoKey(parsePrKey(run.key)?.repo ?? "")]: record });
       }
+      this.noteMerged(out.merged ?? []);
       for (const r of chain) {
-        this.put(r.key, batch, { batch, action, state: out.state, result: out.result, at: this.now(), ...(out.state === "submitted" && out.merge === "queued" ? { queued: true } : {}), ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });
+        // A stack that stopped partway: the PRs that merged say so, and only the rest failed.
+        const landed = out.state !== "submitted" && !!out.merged?.some(k => samePrKey(k, r.key));
+        if (landed) {
+          const result = `Merged ${refOf(parsePrKey(r.key)?.repo ?? "", parsePrKey(r.key)?.number ?? 0)}.`;
+          this.put(r.key, batch, { batch, action, state: "submitted", result, at: this.now() });
+          results.push({ key: r.key, state: "submitted", result });
+          continue;
+        }
+        this.put(r.key, batch, { batch, action, state: out.state, result: out.result, at: this.now(), ...(out.state === "submitted" && out.merge === "queued" ? { queued: true } : {}), ...(out.state === "submitted" && out.merge === "requested" ? { requested: true } : {}), ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });
         results.push({ key: r.key, state: out.state, result: out.result, ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });
         const slot = writeSlot(action);
         if (slot && out.state === "submitted") this.writes.set(`${r.key}|${slot}`, { key: r.key, action, reviewers: who, at: this.now(), ...(out.from ? { from: out.from } : {}) });
@@ -1001,9 +1069,15 @@ export class PrInbox {
       const d = await joined.catch(() => null);
       if (d && (!o.head || this.details.get(key)?.head === o.head)) return d;
     }
-    const read = this.detailNow(key, o);
+    const read = this.detailNow(key, o).then(d => this.mergedDetail(d));
     this.detailReads.set(key, read);
     try { return await read; } finally { if (this.detailReads.get(key) === read) this.detailReads.delete(key); }
+  }
+  /** The pane's read with a merge it was too early for (merged-stays-merged). */
+  private async mergedDetail(d: PrDetail): Promise<PrDetail> {
+    if (d.state === "MERGED") { this.merged.set(mergedKey(d.key), d.pr?.mergedAt ?? this.merged.get(mergedKey(d.key)) ?? this.now()); return d; }
+    const known = this.merged.has(mergedKey(d.key)) || (await this.d.mergedAt?.().catch(() => undefined))?.has(mergedKey(d.key));
+    return known ? { ...d, ...(d.state ? { state: "MERGED" as const } : {}), ...(d.pr ? { pr: (await this.knownMerged([d.pr]))[0]! } : {}) } : d;
   }
   /** Detail reads in flight, by PR key (`detail` joins them). */
   private readonly detailReads = new Map<string, Promise<PrDetail>>();

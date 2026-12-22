@@ -167,11 +167,14 @@ export const prInboxViewSchema = lazySchema(() => z.object({
   /** Outcomes of actions run from the page in the last 10 minutes, by PR key. */
   outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number(),
     /** The page's batch this outcome belongs to (a-page-batch-replies-once-queued), and whom an add asked. */
-    batch: z.string().optional(), reviewers: z.array(z.string()).optional(), queued: z.boolean().optional() })),
+    batch: z.string().optional(), reviewers: z.array(z.string()).optional(), queued: z.boolean().optional(),
+    /** A merge Graphite took but hasn't made yet: said as "Merge requested", never "Merged". */ requested: z.boolean().optional() })),
   /** A search is running: the page reads again shortly instead of waiting for it (the reply never waits on GitHub). */
   reading: z.boolean().optional(),
   /** The worker's boot (PrInbox.boot): a page batch queued under another boot settles as unconfirmed (invariant 871). */
   boot: z.string().optional(),
+  /** The reply's place in each worker's order, by boot: a page never draws an older reply over a newer (`olderView`). */
+  turn: z.record(z.string(), z.number()).optional(),
   /**
    * Whether this host has somewhere the page lists from (GitHub signed in; LISTED_FORGES). False: the page isn't
    * offered (no sidebar row, no CmdK item) and its route draws a plain empty state. Absent reads as listable (invariant 7).
@@ -290,7 +293,7 @@ export type ThreadPlan = z.infer<typeof threadPlanSchema>;
 
 /** What an action on a row is doing or did (drawn on the row; rows keep their place: keepInPlace). */
 /** `unconfirmed`: a failed phase whose write may have gone through (the forge never answered): no Retry, a Check instead. */
-export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string; unconfirmed?: boolean; queued?: boolean;
+export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string; unconfirmed?: boolean; queued?: boolean; requested?: boolean;
   /** Pressed on the kept list (client/prs.tsx): it waits for the server's read, and nothing was sent yet. */ held?: boolean };
 
 /** The row's and the pane's button once review comments are written (invariant 385): "Submit review · 2". */
@@ -856,12 +859,20 @@ const DONE: Record<Action, { text: string; tone: Tone }> = {
   remove_reviewers: { text: "Review request taken back", tone: "muted" }, unretarget: { text: "Base restored", tone: "muted" },
   unapprove: { text: "Approval taken back", tone: "muted" },
 };
+/**
+ * Whether a read is older than what the page already holds (invariant `merged-stays-merged`): the same worker answered
+ * it before. A slow reply landing after a click's would put the row back as it was and offer the action again.
+ */
+export function olderView(next: Pick<PrInboxView, "turn">, had: Pick<PrInboxView, "turn"> | undefined): boolean {
+  return Object.entries(next.turn ?? {}).some(([boot, n]) => n < (had?.turn?.[boot] ?? 0));
+}
 /** The row's word while an action runs or after it ran: it replaces the section's word in place. */
 export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: boolean } {
   if (o.phase === "running") return { text: o.held ? english("prs.steady.heldWord") : RUNNING[o.action], tone: "muted", running: true };
   if (o.phase === "failed") return { text: o.reason ?? "Failed", tone: "danger", running: false };
   // A merge that went into the repository's merge queue says so, never "Merged" (invariant 829).
   if (o.action === "merge" && o.queued) return { text: "Added to merge queue", tone: "muted", running: false };
+  if (o.action === "merge" && o.requested) return { text: "Merge requested", tone: "muted", running: false };
   return { ...DONE[o.action], running: false };
 }
 /** What the row's own action is called on its button (the section's primary words). */
