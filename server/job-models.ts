@@ -5,6 +5,7 @@ import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { codexRequest } from "./codex-hooks";
 import { nodeRuntime } from "./job-guard";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * Any model Settings offers can run a job (an-offered-model-can-run-a-job, docs/ai-roles.md#ai-jobs). A job's CLI runs
@@ -171,7 +172,7 @@ export async function piPlan(o: PiCall & { signal: AbortSignal; now?: number }):
   const now = o.now ?? Date.now();
   const key = piKey(o);
   const kept = needs.get(key);
-  if (kept && now - kept.at >= 0 && now - kept.at < PI_NEEDS_MS) return kept.plan;
+  if (kept && cacheAge(now, kept.at) < PI_NEEDS_MS) return kept.plan;
   const lists = async (...args: string[]) => piListed(await ask(o.command, [...o.prefix, "--list-models", ...args], o.env, o.signal)).has(o.model);
   let plan: PiPlan = { extension: null };
   if (!await lists("--no-extensions") && await lists()) {
