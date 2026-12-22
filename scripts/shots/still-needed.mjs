@@ -24,6 +24,7 @@ const SN_STATES = [
 export default {
   names: ["still-needed", "still-needed-hide"],
   review: true,
+  paseo: 16,
   states: () => SN_STATES,
   init: k => { kit = k; },
   run: ({ shoot, call, seeded }) => stillNeededShots({ shoot, call, seeded }),

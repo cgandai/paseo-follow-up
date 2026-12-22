@@ -1,8 +1,9 @@
 // the-still-needed-row-can-be-hidden (invariant 1165.3): the row's x hides it for two weeks or for good, never a task.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, create, createElement, theme, type Rendered } from "./support/render";
+import { testQueryClient } from "./support/query-client";
 import { clock, workspace } from "./fixtures";
 import { DEFAULT_STILL_NEEDED, hideStillNeeded, stillNeededRow, stillNeededValues } from "../shared/still-needed";
 import { questionPreferences } from "../shared/questions";
@@ -58,7 +59,7 @@ const HIDE = "Hide: 2 tasks: still needed?";
 async function page(t: { after(f: () => unknown): void }, o: { compact?: boolean; stacked?: boolean } = {}) {
   dropRemoval(ALERTS, ID); rpcCalls.length = 0;
   let r!: Rendered; let read = 0;
-  await act(async () => { r = create(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(AlertRows, { theme, compact: !!o.compact, stacked: o.stacked ?? !!o.compact, alerts: [alert], onDismissed: () => { read++; } }), createElement(ToastHost, { theme }))); });
+  await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(AlertRows, { theme, compact: !!o.compact, stacked: o.stacked ?? !!o.compact, alerts: [alert], onDismissed: () => { read++; } }), createElement(ToastHost, { theme }))); });
   t.after(() => act(async () => { r.unmount(); dropRemoval(ALERTS, ID); }));
   return { r, reads: () => read };
 }

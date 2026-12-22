@@ -65,6 +65,7 @@ function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const c = theme.colors;
   const settings = useSettings(questionPreferences);
   const hiddenUntil = settings.status === "ready" ? stillNeededValues(settings.values, Date.now()).still_needed_hidden_until : null;
+  const date = hiddenUntil && new Date(hiddenUntil).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const toast = useToast();
   const info = tr("settings.questions.agentsAskDecisionsTheyCanTMake");
   return <SettingsSection title={tr("settings.questions.withYourAgents")} info={tr("settings.questions.whatFollowUpTellsYourAgentsOr", { info: info })}>
@@ -87,7 +88,7 @@ function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
         options={STILL_NEEDED_CHOICES.map(value => ({ value, label: tr(STILL_NEEDED_KEYS[value]) }))}
         onValueChange={still_needed_after => { void settings.save({ ...settings.values, still_needed_after, still_needed_hidden_until: null }, settings.revision).then(saved => { if (saved) toast.show(still_needed_after === "never" ? tr("settings.questions.stillNeededOff") : tr("settings.questions.stillNeededSaved", { after: tr(STILL_NEEDED_KEYS[still_needed_after]) }), { variant: "success" }); }, () => undefined); }} />
       {/* Hidden from the row's own x (the-still-needed-row-can-be-hidden): until when, and the way back. */}
-      {hiddenUntil && <SettingsAction label={tr("settings.questions.stillNeededHidden", { date: new Date(hiddenUntil).toLocaleDateString("en-US", { month: "short", day: "numeric" }) })} actionLabel={tr("settings.questions.stillNeededShow")} disabled={settings.saving}
+      {date && <SettingsAction label={tr("settings.questions.stillNeededHidden", { date })} actionLabel={tr("settings.questions.stillNeededShow")} disabled={settings.saving}
         onPress={() => void settings.save({ ...settings.values, still_needed_hidden_until: null }, settings.revision).then(saved => { if (saved) toast.show(tr("settings.questions.stillNeededShown"), { variant: "success" }); }, () => undefined)} />}
     </SettingsCard>}
     {settings.status === "ready" && settings.saveError && <Text accessibilityRole="alert" style={{ color: c.statusDanger }}>{settings.saveError}</Text>}
