@@ -157,16 +157,30 @@ export async function offeredWith(cli: Cli, args: CodexArgs, plan: CodexPlan): P
 }
 class UncheckedError extends Error {}
 
-async function checkedPlan(cli: Cli, version: string, model: string, args: CodexArgs): Promise<CodexPlan> {
-  const [features, live] = await Promise.all([run(cli, ["features", "list"]), run(cli, ["debug", "models"])]);
-  if (features.code !== 0) throw notChecked(version, features.stderr);
-  let catalog = plainCatalog(live.stdout, model);
-  if (!catalog) {
-    const bundled = await run(cli, ["debug", "models", "--bundled"]);
-    catalog = plainCatalog(bundled.stdout, model);
+/**
+ * The features and the model catalog of the installed Codex. `codex features list` and `codex debug models` load the
+ * developer's config.toml, which a job ignores (`--ignore-user-config`): a config Codex can't load must not stop jobs
+ * that would run fine. So the features, the same with any config, are asked in an empty Codex folder, and so is the
+ * catalog Codex ships with, when the developer's own folder (the newest catalog) gives none.
+ */
+async function codexKnows(cli: Cli, version: string, model: string): Promise<{ features: Ran; catalog: string }> {
+  const empty = await mkdtemp(join(tmpdir(), "follow-up-job-check-"));
+  try {
+    const env = { ...cli.env, CODEX_HOME: empty };
+    const [features, live] = await Promise.all([run(cli, ["features", "list"], { env }), run(cli, ["debug", "models"])]);
+    if (features.code !== 0) throw notChecked(version, features.stderr);
+    const own = plainCatalog(live.stdout, model);
+    if (own) return { features, catalog: own };
+    const bundled = await run(cli, ["debug", "models", "--bundled"], { env });
+    const catalog = plainCatalog(bundled.stdout, model);
     // Without the catalog a model keeps its own tools, which would read as an answer about this Codex.
     if (!catalog) throw notChecked(version, bundled.stderr);
-  }
+    return { features, catalog };
+  } finally { await rm(empty, { recursive: true, force: true }).catch(() => undefined); }
+}
+
+async function checkedPlan(cli: Cli, version: string, model: string, args: CodexArgs): Promise<CodexPlan> {
+  const { features, catalog } = await codexKnows(cli, version, model);
   const listed = listedFeatures(features.stdout);
   const off = TOOL_FEATURES.filter(name => listed.has(name)).flatMap(name => ["--disable", name]);
   let settings: string[] = [...TOOL_SETTINGS];

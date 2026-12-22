@@ -20,6 +20,8 @@ const s = JSON.parse(fs.readFileSync(path.join(__dirname, "stub.json"), "utf8"))
 const log = row => fs.appendFileSync(path.join(__dirname, "log"), JSON.stringify(row) + "\\n");
 const held = () => new Promise(ok => { if (!s.hold) return ok(); const w = fs.watch(__dirname, look); function look() { if (fs.existsSync(path.join(__dirname, "go"))) { w.close(); ok(); } } look(); });
 if (s.crash && a.join(" ").startsWith(s.crash)) { console.error("Resource temporarily unavailable"); process.exit(1); }
+const config = path.join(process.env.CODEX_HOME ?? "/nowhere", "config.toml");
+if ((a[0] === "features" || a[0] === "debug") && fs.existsSync(config)) { console.error("Error: " + fs.readFileSync(config, "utf8")); process.exit(1); }
 if (a[0] === "--version") console.log("codex-cli " + (s.version ?? "0.500.0"));
 else if (a[0] === "features") console.log((s.features ?? ["shell_tool", "goals"]).map(f => f + "   stable   true").join("\\n"));
 else if (a[0] === "debug") console.log(JSON.stringify({ models: [{ slug: "example-large", tool_mode: "code", apply_patch_tool_type: "freeform" }, { slug: "example-small" }] }));
@@ -42,7 +44,7 @@ async function codex(t: TestContext, stub: Stub = {}) {
   const runner = codexRunner(command, [], { CODEX_HOME: dir });
   const jobs = new AiJobs({ runner });
   const log = async () => (await readFile(join(dir, "log"), "utf8").catch(() => "")).split("\n").filter(Boolean).map(line => JSON.parse(line) as { args: string[]; stdin: string; chatgpt: boolean; check: boolean });
-  return { set, log, runner, go: () => writeFile(join(dir, "go"), ""), run: () => jobs.run({ name: "t", provider: "codex", model: "example-large", outside: true, prompt: "SOMEONE ELSE'S WORDS", schema: z.object({ ok: z.boolean() }) }) };
+  return { dir, set, log, runner, go: () => writeFile(join(dir, "go"), ""), run: () => jobs.run({ name: "t", provider: "codex", model: "example-large", outside: true, prompt: "SOMEONE ELSE'S WORDS", schema: z.object({ ok: z.boolean() }) }) };
 }
 
 test("a Codex job runs with its tools off, once both logins were seen to offer none, and the checks never carry its text", async t => {
@@ -89,6 +91,15 @@ for (const [name, stub] of [
   assert.ok((await c.log()).every(row => row.check), "the job itself never started");
   await c.set({});
   assert.equal((await c.run()).ok, true, "a slow moment never holds the next job");
+});
+
+for (const config of ['invalid type: integer, expected a string in `approval_policy`', "Model provider `missing` not found"]) test(`a config.toml Codex can't load never stops a job, which ignores it: ${config}`, async t => {
+  // As the real Codex does: `features list` and `debug models` load the config, `exec --ignore-user-config` doesn't.
+  const c = await codex(t);
+  await writeFile(join(c.dir, "config.toml"), config);
+  const r = await c.run();
+  assert.equal(r.ok, true, r.ok ? "" : r.error);
+  assert.ok((await c.log()).every(row => row.args.includes("goals") && row.args.some(a => a.startsWith("model_catalog_json="))), "its tools are still off");
 });
 
 test("a Codex that refuses the settings themselves is an answer: update Codex", async t => {

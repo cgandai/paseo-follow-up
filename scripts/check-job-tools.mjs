@@ -24,7 +24,7 @@ const REAL = ["claude", "codex"];
 const root = await mkdtemp(join(tmpdir(), "follow-job-tools-"));
 // Nothing of the caller's reaches a CLI: no login, no agent session, no `npm run` setting (it would point the install
 // below at the checkout). The jobs' own runners take the process's environment, so it is replaced for this process.
-applyEnv(harnessEnv(root, { real: REAL, strip: Object.keys(process.env).filter(key => /^(npm_|OPENAI_|ANTHROPIC_|CLAUDE_|OPENCODE)/.test(key)) }));
+applyEnv(harnessEnv(root, { real: REAL, strip: Object.keys(process.env).filter(key => /^(npm_|OPENAI_|ANTHROPIC_|CLAUDE_|OPENCODE)/.test(key) && !/^CLAUDE_(SECURESTORAGE_)?CONFIG_DIR$/.test(key)) }));
 const signal = new AbortController().signal;
 const newest = process.argv.includes("--newest");
 const offers = new Map(); // the first path segment (one per run) -> the tools each model request offered
@@ -85,6 +85,12 @@ async function codex(command) {
   const open = await offeredWith(cli, args(names[0]), { catalog: null, flags: () => [] });
   const queue = [...names];
   await Promise.all(Array.from({ length: 4 }, async () => { for (let m = queue.shift(); m !== undefined; m = queue.shift()) await codexPlan(cli, { model: m, thinking: null }, args(m)).then(() => jobs.push([m || "default", []]), error => { fails.push(`Codex (${m || "default"}): ${error.message}`); }); }));
+  // A config.toml Codex can't load stops `codex features list` and `codex debug models`, never a job, which ignores it.
+  for (const [i, config] of ['model_provider = "missing"', "approval_policy = 7"].entries()) {
+    const home = await folder(`codex-config-${i}`);
+    await writeFile(join(home, "config.toml"), config);
+    await codexPlan({ ...cli, env: { ...cli.env, CODEX_HOME: home } }, { model: names[0], thinking: null }, args(names[0])).catch(error => { fails.push(`Codex with ${config}: ${error.message}`); });
+  }
   judge(`Codex ${await version(command)}`, jobs, open);
 }
 
