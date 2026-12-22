@@ -48,8 +48,12 @@ const repo = process.env.GITHUB_REPOSITORY || JSON.parse(await gh("repo", "view"
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** The run's title (run-name in the workflow): how a probe for one (base, head) is found again. */
-const titleOf = (base, head) => `scale probe ${base} vs ${head}`;
-const headOf = run => /^scale probe (\S+) vs (\S+)$/.exec(run.display_title ?? "")?.slice(1) ?? [null, null];
+const titleOf = (base, head, by = null) => `scale probe ${base} vs ${head}${by ? ` [${by}]` : ""}`;
+const TITLE = /^scale probe (\S+) vs (\S+)(?: \[(\w+)\])?$/;
+const headOf = run => TITLE.exec(run.display_title ?? "")?.slice(1, 3) ?? [null, null];
+/** Who started a probe: "ensure" (main's push), "release", or null (by hand, or a run from before the tag existed). */
+const byOf = run => TITLE.exec(run.display_title ?? "")?.[3] ?? null;
+const AUTOMATIC = ["ensure", "release"];
 /** The drift alert: one open issue with this label, updated in place (drift-is-judged-by-its-probe). */
 const ALERT_LABEL = "scale-drift";
 
@@ -122,15 +126,17 @@ async function findRun(base, head) {
   return null;
 }
 /**
- * One probe per pair, whoever started it: main's push (--ensure) and a release (--release-check) can each dispatch one
- * for the same head seconds apart, before either shows in the list, and neither can tell which new run is its own. So
- * after a dispatch both keep the oldest live run of the pair and cancel every other one dispatched since `before`
- * whose legs haven't started; both sides end on the same run.
+ * One probe per pair between the automatic paths: main's push (--ensure) and a release (--release-check) can each
+ * dispatch one for the same head seconds apart, before either shows in the list, and neither can tell which new run is
+ * its own. Their runs carry who started them in the title (`[ensure]`, `[release]`, the workflow's `by` input). After a
+ * dispatch both keep the oldest live automatic run of the pair and cancel the other automatic ones dispatched since
+ * `before` whose legs haven't started, so both end on one run. A run started by hand (no tag) is never cancelled and
+ * never kept over: someone asked for it on purpose (a second probe of a pair for more pairs is a manual --start).
  */
 async function keepOldest(base, head, before) {
   const runs = (await api(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`)).workflow_runs ?? [];
   const live = [];
-  for (const r of runs) if (mayDecide(r) && await samePair(r, base, head)) live.push(r);
+  for (const r of runs) if (AUTOMATIC.includes(byOf(r)) && mayDecide(r) && await samePair(r, base, head)) live.push(r);
   live.sort((x, y) => x.id - y.id);
   const [keep, ...rest] = live;
   for (const run of rest.filter(r => r.id > before)) {
@@ -154,14 +160,20 @@ async function ensureRunFor(base, head) {
   return null;
 }
 
-async function start(base, head) {
-  // Runs listed before the dispatch were already there: one dispatched since is ours or a racing twin (keepOldest).
+/** Dispatch a probe. `by`: "ensure" or "release" (deduplicated against the other, keepOldest), or null by hand (always a new run). */
+async function start(base, head, by = null) {
+  // Runs listed before the dispatch were already there: one dispatched since is ours or a racing twin.
   const before = Math.max(0, ...((await api(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`)).workflow_runs ?? []).map(r => r.id));
-  await gh("workflow", "run", WORKFLOW, "--repo", repo, "--ref", "main", "-f", `base=${base}`, "-f", `head=${head}`);
+  await gh("workflow", "run", WORKFLOW, "--repo", repo, "--ref", "main", "-f", `base=${base}`, "-f", `head=${head}`, ...(by ? ["-f", `by=${by}`] : []));
   // workflow_dispatch returns no run id: find it by its title.
   for (let i = 0; i < 10; i++) {
     const runs = (await api(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`)).workflow_runs ?? [];
-    if (runs.some(r => r.id > before && mayDecide(r) && headOf(r)[0])) { const kept = await keepOldest(base, head, before); if (kept) return kept; }
+    if (by) { if (runs.some(r => r.id > before && byOf(r) === by)) { const kept = await keepOldest(base, head, before); if (kept) return kept; } }
+    else {
+      let mine = null;
+      for (const r of runs) if (r.id > before && !byOf(r) && await samePair(r, base, head)) mine = r; // newest first: the oldest new one
+      if (mine) return mine;
+    }
     await sleep(Math.min(POLL_MS, 6_000));
   }
   return null;
@@ -183,8 +195,8 @@ const SLOT_WORKFLOWS = [WORKFLOW, "scale-planted.yml"];
 const unfinished = run => run.status !== "completed";
 /** The run's workflow file and its inputs, read back from its title (run-name): null when the title isn't one of ours. */
 function inputsOf(run) {
-  const probe = /^scale probe (\S+) vs (\S+)$/.exec(run.display_title ?? "");
-  if (probe) return { workflow: WORKFLOW, fields: { base: probe[1], head: probe[2] } };
+  const probe = TITLE.exec(run.display_title ?? "");
+  if (probe) return { workflow: WORKFLOW, fields: { base: probe[1], head: probe[2], ...(probe[3] ? { by: probe[3] } : {}) } };
   const planted = /^scale planted (\S+)$/.exec(run.display_title ?? "");
   if (planted) return { workflow: "scale-planted.yml", fields: { sha: planted[1] } };
   return null;
@@ -305,7 +317,7 @@ if (has("start")) {
       const waiting = WAIT_MIN >= GO_FIRST_MIN_WAIT && (!run || (run.status !== "completed" && !(await legsAllStarted(run))));
       try {
         if (waiting) await goFirst({ ...(run ?? {}), base: SCALE_PROBE_BASE, head });
-        if (!run) { run = await start(SCALE_PROBE_BASE, head); if (run) console.log(`started the probe ${run.html_url}; waiting up to ${WAIT_MIN} min`); }
+        if (!run) { run = await start(SCALE_PROBE_BASE, head, "release"); if (run) console.log(`started the probe ${run.html_url}; waiting up to ${WAIT_MIN} min`); }
       } finally {
         // Whatever happened above (a cancel half-way, a failed start), every cancelled run that still decides something starts again.
         await requeue();
@@ -331,7 +343,7 @@ if (has("start")) {
     if (!head) throw new Error("--ensure needs --head <sha>");
     run = await probeFor(head);
     if (run) console.log(`reusing the probe ${run.html_url} (${run.display_title})`);
-    else run = await start(SCALE_PROBE_BASE, head);
+    else run = await start(SCALE_PROBE_BASE, head, "ensure");
     if (!run) why = "its run never showed after starting it";
   } catch (e) { why = [String(e?.message ?? e).split("\n")[0], String(e?.stderr ?? "").trim().split("\n")[0]].filter(Boolean).join(": "); }
   if (run) console.log(`::warning title=scale-drift suspect::main's test:scale level moved past the drift limit. Suspect until the same-runner paired probe decides (scale-drift-judge.yml judges it when it finishes): probe ${run.html_url}`);

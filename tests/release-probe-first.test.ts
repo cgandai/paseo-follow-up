@@ -62,7 +62,7 @@ const view = r => ({ id: r.id, status: r.status, conclusion: r.conclusion ?? nul
 const sha = ref => S.refs[ref] ?? (/^[0-9a-f]{40}$/.test(ref) ? ref : null);
 if (a[0] === "workflow" && a[1] === "run") {
   const wf = a[2]; const f = {}; for (let i = 0; i < a.length; i++) if (a[i] === "-f") { const [k, v] = a[i + 1].split("="); f[k] = v; }
-  const ref = a[a.indexOf("--ref") + 1]; const title = wf === "scale-probe.yml" ? "scale probe " + f.base + " vs " + f.head : "scale planted " + f.sha;
+  const ref = a[a.indexOf("--ref") + 1]; const title = wf === "scale-probe.yml" ? "scale probe " + f.base + " vs " + f.head + (f.by ? " [" + f.by + "]" : "") : "scale planted " + f.sha;
   const mine = wf === "scale-probe.yml" && f.head === S.head && f.base === S.base;
   if (mine && S.o.releaseDispatchFails) { process.stderr.write("HTTP 500: dispatch failed"); process.exit(1); }
   let id = Math.max(...S.runs.map(r => r.id), 0) + 1;
@@ -110,7 +110,7 @@ else { process.stderr.write("fake gh: unexpected " + a.join(" ")); process.exit(
   const cancelled = async () => (await written()).filter(l => l.startsWith("cancel ")).map(l => Number(l.split(" ")[1])).sort((x, y) => x - y);
   return { run, written, dispatched, cancelled };
 }
-const OURS = `scale probe ${BASE} vs ${HEAD} --ref main`;
+const OURS = `scale probe ${BASE} vs ${HEAD} [release] --ref main`;
 
 test("a-release-probe-goes-first: unstarted runs ahead are cancelled; covered ones dropped, the rest started again behind it", async () => {
   const g = await slotsGh([
@@ -215,7 +215,7 @@ test("one probe per head: a release reuses main's push probe in every state, and
 
 test("one probe per head: main's push dispatched it but it isn't listed yet, either way round", async () => {
   // The release sees main's scale-drift-probe job still going and waits for its run to show instead of dispatching.
-  const early = await slotsGh([probe(70, BASE, HEAD, DONE, { hiddenFor: 3 })], { ensureCheck: { status: "in_progress" } });
+  const early = await slotsGh([probe(70, BASE, HEAD, DONE, { hiddenFor: 3, title: `scale probe ${BASE} vs ${HEAD} [ensure]` })], { ensureCheck: { status: "in_progress" } });
   let r = early.run();
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /reusing the probe .*runs\/70/);
@@ -226,18 +226,34 @@ test("one probe per head: main's push dispatched it but it isn't listed yet, eit
   assert.deepEqual(await stale.dispatched(), [OURS]);
 
   // Both dispatched at once: the release's run is the newer one, cancels itself and reads the push's.
-  const race = await slotsGh([], { raceRun: { title: `scale probe ${BASE} vs ${HEAD}` }, dispatchedRuns: "running" });
+  const race = await slotsGh([], { raceRun: { title: `scale probe ${BASE} vs ${HEAD} [ensure]` }, dispatchedRuns: "running" });
   r = race.run();
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /another probe of this head started first: using .*runs\/1, cancelled .*runs\/2/);
   assert.deepEqual(await race.cancelled(), [2]);
 
   // The other way: --ensure starts after the release's run was dispatched but before it was listed, and gives way.
-  const ensure = await slotsGh([], { raceRun: { title: `scale probe ${BASE} vs ${HEAD}`, status: "queued", conclusion: null, legs: QUEUED }, dispatchedRuns: "running" });
+  const ensure = await slotsGh([], { raceRun: { title: `scale probe ${BASE} vs ${HEAD} [release]`, status: "queued", conclusion: null, legs: QUEUED }, dispatchedRuns: "running" });
   r = ensure.run("--ensure", "--head", HEAD);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /another probe of this head started first: using .*runs\/1, cancelled .*runs\/2/);
   assert.deepEqual(await ensure.cancelled(), [2]);
+
+  // A probe of the same head someone started by hand (no tag) at the same moment: neither is cancelled, two run.
+  const manual = await slotsGh([], { raceRun: { title: `scale probe ${BASE} vs ${HEAD}`, status: "queued", conclusion: null, legs: QUEUED }, dispatchedRuns: "running" });
+  r = manual.run("--release-check", "--wait-min", "5");
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.deepEqual(await manual.cancelled(), [], "a run that can't be told apart is never cancelled");
+  assert.match(r.stdout, /started the probe .*runs\/2/, "the release reads its own");
+});
+
+test("one probe per head: --start by hand always runs a new probe, never deduplicated", async () => {
+  const g = await slotsGh([probe(80, BASE, HEAD, DONE), probe(81, BASE, HEAD, DONE, { title: `scale probe ${BASE} vs ${HEAD} [ensure]` })], { dispatchedRuns: "running" });
+  const r = g.run("--start", "--head", HEAD);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(await g.dispatched(), [`scale probe ${BASE} vs ${HEAD} --ref main`], "no by: an untagged run");
+  assert.deepEqual(await g.cancelled(), [], "a finished run of the pair never cancels a probe asked for by hand");
+  assert.match(r.stdout, /started https:\/\/github\.com\/acme\/app\/actions\/runs\/82 /);
 });
 
 test("a-release-probe-goes-first: nothing in the probe workflows may cancel runs", async () => {

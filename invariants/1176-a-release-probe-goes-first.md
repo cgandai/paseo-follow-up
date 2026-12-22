@@ -19,8 +19,11 @@ One head has one probe, whoever started it. A release reuses the probe main's pu
 queued (then it goes first), partly running, or finished with a verdict, matching its title by commit (a short sha, a
 full sha, or a tag that resolves to one). A cancelled or failed probe (any conclusion but success) is never reused, so
 a new one starts. When main's scale-drift-probe job for the head is still going or just finished, the release waits
-for its run to show before dispatching. When both dispatch at once anyway, each keeps the oldest live run for the head
-and cancels the other if no leg started, so both read one run. On a timeout the release exits 3 naming the probe and
+for its run to show before dispatching. The automatic paths tag their runs with who started them (the workflow's `by`
+input, `[ensure]` or `[release]` in the title). When both dispatch at once anyway, each keeps the oldest live
+automatic run for the head and cancels the other automatic one if no leg started, so both read one run. A probe
+started by hand (`--start`, no tag) is always a new run: it is never cancelled by this, and never cancels another; a
+run that can't be told apart is left, and two run. On a timeout the release exits 3 naming the probe and
 "rerun the release when it's done"; a rerun reads its verdict without cancelling anything.
 
 Nothing else changes: the probe slots stay two (invariant 963, ten jobs at most), and no probe workflow gets
@@ -32,4 +35,5 @@ beta shipped on `SKIP_DRIFT_OK`. The orchestrator: "A release's probe goes first
 
 Guarded by `tests/release-probe-first.test.ts` (what is cancelled, dropped or started again and in what order; a
 failed start; only a successful finished probe covers; a failed cancel; the short wait; reuse in every state and the
-dispatch race both ways) and `tests/scale-drift-window.test.ts`.
+dispatch race both ways; a hand-started twin is left; `--start` always runs a new probe) and
+`tests/scale-drift-window.test.ts`.
