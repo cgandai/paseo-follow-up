@@ -1,0 +1,194 @@
+// Invariant merged-stays-merged: once Follow-up knows a PR merged, no older read shows it open again, on any surface.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { testStore, rm, fileTempDir, tempDir, trackPersistence } from "./support/store-temp-dir";
+import { checkedApi } from "./support/checked-graphql";
+import "./support/render";
+import { BrowserBridge } from "../server/browser-bridge";
+import { recordSnapshot, supersedes } from "../server/deployment-anchor";
+import { GithubWriteError } from "../server/github";
+import { PrActions } from "../server/pr-actions";
+import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
+import { Store } from "../server/store";
+import { ALREADY_MERGED, mergeClick, mergeWords, type MergeScope } from "../shared/merge-click";
+import type { Pr, Snapshot } from "../shared/model";
+import { olderView, outcomeWord, type PrInboxView } from "../shared/pr-inbox";
+import { doneWords } from "../shared/pr-undo";
+import { pr, snapshot, workspace } from "./fixtures";
+import { NOW } from "./support/inbox-pr";
+import { until } from "./support/until";
+
+const { newestPrs } = await import("../client/prs-entry");
+const { keptPrsView } = await import("../client/prs-kept");
+
+const repoMerge = { methods: ["squash" as const], preferred: "squash" as const, autoMerge: true, mergeQueue: false };
+const open = (patch: Partial<Snapshot> = {}) => snapshot({ prWorkflow: "github", mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", repoMerge, ...patch });
+
+// ── The store: every workspace that tracks the PR ────────────────────────────
+
+test("merged-stays-merged: a read asked before the one on record, or one that says a merged PR is open, changes nothing", () => {
+  const early = open({ observedAt: "2026-01-01T10:00:00.000Z" }), late = open({ observedAt: "2026-01-01T10:00:09.000Z", draft: true });
+  const merged = open({ state: "MERGED", observedAt: "2026-01-01T10:00:05.000Z" });
+  assert.equal(supersedes(early, null), true);
+  assert.equal(supersedes(early, late), false, "older");
+  assert.equal(supersedes(late, early), true, "newer");
+  assert.equal(supersedes(late, merged), false, "merged is final, whenever it was read");
+  assert.equal(supersedes(merged, late), true, "a merge is true even from a slower read");
+  const p = pr({ snapshot: merged }); recordSnapshot(p, late, NOW);
+  assert.equal(p.snapshot!.state, "MERGED");
+});
+
+async function shop(o: { refuseTop?: boolean } = {}) {
+  const root = fileTempDir("follow-merged-"); const store = testStore(Store, root);
+  const bottom = pr({ snapshot: open({ headBranch: "feat-a", head: "a1" }) });
+  const top = pr({ key: "example/app#2", number: 2, parent: bottom.key, snapshot: open({ headBranch: "feat-b", base: "feat-a", head: "b1" }) });
+  // The same PRs, tracked by a second workspace, its repository written in another case.
+  const twin = { ...structuredClone(bottom), key: "Example/App#1", repo: "Example/App" };
+  await store.mutate(s => { s.workspaces.push(workspace({ prs: [bottom, top] }), workspace({ id: "other", prs: [twin] })); });
+  let served: Pr[] = [bottom, top];
+  const actions = new PrActions(store, {
+    observe: async () => new Map(served.map(p => [p.key, { snapshot: p.snapshot, error: p.error }])),
+    merge: async (p: Pick<Pr, "number">) => { if (p.number === 2 && o.refuseTop) throw new GithubWriteError("GitHub refused it: a check is required", false); },
+    autoMerge: async () => undefined, retarget: async () => undefined,
+  } as never, { invalidate() {}, merge: async () => undefined } as never, new BrowserBridge());
+  actions.settle = async () => undefined; actions.savedMethod = () => "squash";
+  const states = async () => (await store.snapshot()).workspaces.map(w => w.prs.map(p => p.snapshot!.state));
+  return { store, actions, bottom, top, states, serve: (prs: Pr[]) => { served = prs; }, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
+}
+
+test("merged-stays-merged: a merge from one workspace shows in every workspace that tracks the PR", async () => {
+  const f = await shop(); try {
+    const plan = await f.actions.prepare("workspace", f.bottom.key, "merge");
+    assert.equal((await f.actions.confirm(plan.id, "target")).state, "submitted");
+    assert.deepEqual(await f.states(), [["MERGED", "OPEN"], ["MERGED"]]);
+  } finally { await f.close(); }
+});
+
+test("merged-stays-merged: a stack that stopped partway marks the PR that did merge", async () => {
+  const f = await shop({ refuseTop: true }); try {
+    const plan = await f.actions.prepare("workspace", f.top.key, "merge");
+    const reply = await f.actions.confirm(plan.id, "downstack");
+    assert.equal(reply.state, "failed");
+    assert.deepEqual(reply.merged, [f.bottom.key]);
+    assert.deepEqual(await f.states(), [["MERGED", "OPEN"], ["MERGED"]]);
+  } finally { await f.close(); }
+});
+
+test("merged-stays-merged: a lagging read during the next click never reopens the merged PR", async () => {
+  const f = await shop(); try {
+    const plan = await f.actions.prepare("workspace", f.bottom.key, "merge");
+    await f.actions.confirm(plan.id, "target");
+    // GitHub's read still says open; a second click finds it merged, not mergeable again.
+    await assert.rejects(f.actions.prepare("workspace", f.bottom.key, "merge"), { message: ALREADY_MERGED });
+    assert.deepEqual(await f.states(), [["MERGED", "OPEN"], ["MERGED"]]);
+  } finally { await f.close(); }
+});
+
+test("merged-stays-merged: Merge from the page on a PR that already merged is done, not failed, and every workspace learns it", async () => {
+  const f = await shop(); try {
+    f.serve([{ ...f.bottom, snapshot: { ...f.bottom.snapshot!, state: "MERGED", head: "a2" } }]);
+    const out = await f.actions.inboxAct("merge", [f.bottom], { [f.bottom.key]: "a1" });
+    assert.equal(out.state, "submitted"); assert.equal(out.merge, "merged"); assert.match(out.result, /already merged/);
+    assert.deepEqual(await f.states(), [["MERGED", "OPEN"], ["MERGED"]]);
+  } finally { await f.close(); }
+});
+
+test("merged-stays-merged: the Merge button says an already merged PR merged", async () => {
+  const scope = { prs: [{ key: "example/app#1", number: 1, head: "a1" }], queue: false, label: "Merge #1", a11y: "Merge #1", detail: null } satisfies MergeScope;
+  const out = await mergeClick({ prepare: async () => { throw new Error(ALREADY_MERGED); }, confirm: async () => { throw new Error("never"); } } as never, "example/app#1", scope);
+  assert.equal(out.state, "submitted");
+  const words = mergeWords(scope, out);
+  assert.equal(words.button, "Merged"); assert.match(words.toast!.text, /#1 was already merged\./); assert.equal(words.toast!.variant, "success");
+});
+
+// ── The Pull requests page: searches, the saved copy, the replies ────────────
+
+const KEYS = ["example/app#5120", "example/app#5121"];
+const node = (n: number) => ({
+  number: n, title: `Cache the price list ${n}`, url: `https://github.com/example/app/pull/${n}`, state: "OPEN", isDraft: false,
+  updatedAt: "2026-03-10T09:00:00Z", additions: 8, deletions: 1, changedFiles: 2, baseRefName: "main", headRefName: `feat/cache-${n}`, headRefOid: `def${n}`,
+  author: { login: "kai-dev", name: "Kai Doe" }, repository: { nameWithOwner: "example/app", viewerPermission: "WRITE" },
+  reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", isInMergeQueue: false, autoMergeRequest: null,
+  commits: { nodes: [] }, reviewRequests: { nodes: [] }, latestReviews: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] }, labels: { nodes: [] },
+});
+/** GitHub's search never catches up: it says both PRs are open, always. */
+const answer = () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 1, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [5120, 5121].map(node) }, merged: { nodes: [] }, requested: { nodes: [] } } });
+function page(dir: string, patch: Partial<PrInboxDeps> = {}) {
+  const at = { now: NOW }; const gate: { held: Promise<void> | null } = { held: null }; const seen = { searches: 0 };
+  const inbox = trackPersistence(dir, new PrInbox({
+    dir, now: () => at.now, on: () => true, workspaceOf: async () => null,
+    repoApi: checkedApi({ graphql: async () => { throw new Error("no GitHub read expected"); } }),
+    api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => { seen.searches++; const a = answer(); if (gate.held) await gate.held; return a; } }),
+    act: async (_a, chain) => ({ state: "submitted", result: "Merged #5120.", merge: "merged", merged: chain.map(p => p.key) }),
+    ...patch,
+  }));
+  return { inbox, at, gate, seen };
+}
+const stateOf = (v: PrInboxView, n: number) => v.prs.find(p => p.number === n)?.state;
+
+test("merged-stays-merged: a search asked before the merge lands after it, and later ones lag: the row stays merged, after a restart too", async t => {
+  const dir = await tempDir(t, "merged-page-"); const f = page(dir);
+  await f.inbox.read({ wait: true });
+  let release!: () => void; f.gate.held = new Promise<void>(r => { release = r; });
+  const slow = f.inbox.read({ wait: true, fresh: true });
+  await until(() => f.seen.searches === 2, "the slow search to start");
+  await f.inbox.batch("merge", [KEYS[0]!]);
+  assert.equal(stateOf(await f.inbox.read(), 5120), "MERGED", "at once");
+  release(); f.gate.held = null; await slow;
+  assert.equal(stateOf(await f.inbox.read(), 5120), "MERGED", "after the older search");
+  // Past the outcome's ten minutes, with GitHub's search still behind.
+  f.at.now += 11 * 60_000;
+  const v = await f.inbox.read({ wait: true });
+  assert.equal(stateOf(v, 5120), "MERGED"); assert.equal(stateOf(v, 5121), "OPEN");
+  await f.inbox.close();
+  const again = page(dir, { api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => { throw new Error("offline"); } }) });
+  again.at.now = f.at.now;
+  assert.equal(stateOf(await again.inbox.read({ wait: true }), 5120), "MERGED", "the saved copy");
+  await again.inbox.close();
+});
+
+test("merged-stays-merged: a merge made from the workspace shows on the page without a search", async t => {
+  const dir = await tempDir(t, "merged-page-"); const known = new Map<string, number>();
+  const f = page(dir, { mergedAt: async () => known });
+  assert.equal(stateOf(await f.inbox.read({ wait: true }), 5120), "OPEN");
+  known.set(KEYS[0]!, NOW);
+  assert.equal(stateOf(await f.inbox.read(), 5120), "MERGED"); assert.equal(f.seen.searches, 1);
+  await f.inbox.close();
+});
+
+test("merged-stays-merged: approve, ready and the rest keep their outcome until a search asked after them landed", async t => {
+  const dir = await tempDir(t, "merged-page-");
+  const f = page(dir, { act: async () => ({ state: "submitted", result: "" }) });
+  await f.inbox.read({ wait: true });
+  f.at.now += 1000;
+  const done = await f.inbox.batch("draft", [KEYS[1]!]); assert.deepEqual([done.results.map(r => r.state), done.refused], [["submitted"], []]);
+  let release!: () => void; f.gate.held = new Promise<void>(r => { release = r; });
+  f.at.now += 11 * 60_000;
+  assert.equal((await f.inbox.read()).outcomes[KEYS[1]!]?.state, "submitted", "nothing newer than the click was read yet");
+  release(); f.gate.held = null; await f.inbox.read({ wait: true });
+  assert.equal((await f.inbox.read()).outcomes[KEYS[1]!], undefined, "GitHub was asked again since");
+  await f.inbox.close();
+});
+
+test("merged-stays-merged: the page never draws an older reply over a newer one, and an unchanged poll redraws nothing", async t => {
+  const dir = await tempDir(t, "merged-page-"); const f = page(dir);
+  const before = structuredClone(await f.inbox.read({ wait: true }));
+  await f.inbox.batch("merge", [KEYS[0]!]);
+  const after = structuredClone(await f.inbox.read());
+  assert.equal(olderView(before, after), true); assert.equal(olderView(after, before), false);
+  assert.equal(newestPrs(after, before), after, "a late reply is dropped");
+  const poll = structuredClone(await f.inbox.read());
+  assert.equal(newestPrs(after, poll), after, "same object for the same list");
+  const edit = { ...after, outcomes: {} };
+  assert.deepEqual((newestPrs(after, edit) as PrInboxView).outcomes, {}, "the page's own edit still applies");
+  assert.equal(olderView({ turn: { reborn: 1 } }, after), false, "a new worker starts its own order");
+  assert.equal(keptPrsView(after).turn, undefined);
+  await f.inbox.close();
+});
+
+test("merged-stays-merged: the click's result is said in the server's words", () => {
+  const at = (key: string, state: "submitted" | "failed", result: string) => ({ key, state, result });
+  assert.equal(doneWords([at(KEYS[0]!, "submitted", "Merged #5120 and #5121."), at(KEYS[1]!, "submitted", "Merged #5120 and #5121.")]), "Merged #5120 and #5121.");
+  assert.equal(doneWords([at(KEYS[0]!, "failed", "GitHub refused it")]), null);
+  assert.equal(outcomeWord({ action: "merge", phase: "done", requested: true }).text, "Merge requested");
+});

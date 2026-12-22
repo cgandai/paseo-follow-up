@@ -21,6 +21,7 @@ import { RERUN_CONCLUSIONS } from "../shared/rerun-checks";
 import { queueEventsOf, requeue, resolveQueue, type MergeQueueSetting } from "../shared/merge-queue";
 import type { Gitlab } from "./gitlab";
 import { MERGED_BASE_FIELDS, mergedBase } from "../shared/pr-actions";
+import { supersedes } from "./deployment-anchor";
 const exec = promisify(execFile);
 type Node = Record<string, any>;
 export type Observation = { snapshot: Snapshot | null; error: string | null };
@@ -892,6 +893,9 @@ export class Github {
   }
   /** Keeps each PR's last observation for backoff, and when its content last changed (observedAt aside). */
   private remember(key: string, value: Observation): void {
+    // An older read landing late never becomes the last one, which later ticks repeat (merged-stays-merged).
+    const had = this.last.get(key);
+    if (had?.snapshot && value.snapshot && !supersedes(value.snapshot, had.snapshot)) return;
     const { observedAt: _, deployment: __, ...content } = value.snapshot ?? ({} as Partial<Snapshot>);
     const print = JSON.stringify([value.error, value.snapshot ? content : null]);
     // A first read is not a change: otherwise every PR stays hot for RECENT_CHANGE_MS after each worker start.

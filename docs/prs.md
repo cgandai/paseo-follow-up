@@ -474,6 +474,12 @@ the cold start's spawns and compares).
   the client, the merge's fresh read reaches every live store before the toast (`readWorkspace`, `acceptWorkspace`,
   `client/live-copies.ts`), so Home and the pill drop the row with the panel; a store keeps the newer copy by updatedAt
   (`a-merge-outcome-reads-the-same-everywhere`, `tests/pr-workflow.test.ts`).
+- **Merged stays merged** (`merged-stays-merged`, `tests/merged-stays-merged.test.ts`). Every read of a PR's status goes
+  through `recordSnapshot` (`server/deployment-anchor.ts`): a read asked before the one on record, or one that says a
+  merged PR is open, changes nothing (`supersedes`). A merge marks its PRs in every workspace that tracks them
+  (`PrActions.markMerged`), the ones a stack merged before it stopped too. The Pull requests page keeps every merge it
+  knows (`PrInbox.merged`) over a lagging search and in its saved copy, and takes a tracked workspace's merges without a
+  search (`mergedAt`). Merge on a PR that already merged says "#12 was already merged.", never a failure.
 - **Agents** use `merge`, `enable_merge_when_ready` and `disable_merge_when_ready`, which plan and then confirm.
 - **Interrupted sends.** A reload mid-send marks the action `uncertain`.
 - **An earlier action still unconfirmed** is re-checked against a fresh read before a new plan (`prepare`): one the
@@ -689,7 +695,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   Replies and reads carry the worker's `boot`; a queued batch read under another boot (restart, kill, a write held past
   the stop) settles its unanswered PRs as uncertain (`RESTARTED_BEFORE_ANSWER`), which the page keeps on the row as
   unconfirmed; a same-boot read without the batch waits (`QUEUED_KEEP_MS`); an earlier batch never overwrites a later
-  batch's outcome on the same PR (`PrInbox.claims`). An
+  batch's outcome on the same PR (`PrInbox.claims`). A done outcome stays on its row until a search asked after it landed
+  (`merged-stays-merged`), and each reply carries its place in the worker's order (`turn`), so a slow read never draws
+  over a newer one (`newestPrs`, `client/prs-entry.tsx`). Merge has no Undo, so its toast says what happened. An
   agent's `pr_batch` passes no `ack` and still waits for the answers. 2026-12-15: under load, Add reviewers to
   all 8 at ~3.5 s per PR ran past the plugin RPC timeout, and every row read "Not requested: Plugin RPC timed out" while
   the worker asked them all.

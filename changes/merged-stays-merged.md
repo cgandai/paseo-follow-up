@@ -1,0 +1,2 @@
+- After you merge a PR, its Merge button no longer comes back while GitHub catches up, on any screen or in another workspace.
+- Merge on the Pull requests page now says what happened, and a PR that was already merged reads as merged, not failed.
