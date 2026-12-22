@@ -37,7 +37,7 @@ export const briefDecisionSchema = lazySchema(() => z.object({
   words: z.string().nullable().default(null),
 }));
 export const briefFactSchema = lazySchema(() => z.object({ icon: z.string(), label: z.string(), tone: z.enum(["ok", "warn", "bad", "muted"]).default("muted") }));
-export const briefLinkSchema = lazySchema(() => z.object({ label: z.string(), url: z.string().nullable().default(null), path: z.string().nullable().default(null), pr: z.string().nullable().default(null) }));
+export const briefLinkSchema = lazySchema(() => z.object({ label: z.string(), url: z.string().nullable().default(null), path: z.string().nullable().default(null), pr: z.string().nullable().default(null), /** A shown card (show_card), drawn as its row. */ card: z.string().optional() }));
 export const MOVES = ["merge", "open_pr", "sign_off_next", "retry", "copy_error", "open_subagent", "add_reviewers", "done"] as const;
 export const briefMoveSchema = lazySchema(() => z.object({ kind: z.enum(MOVES), label: z.string(), prKey: z.string().nullable().default(null), url: z.string().nullable().default(null), agentId: z.string().nullable().default(null) }));
 
@@ -140,7 +140,7 @@ export type NeedsYouCall = {
   /** Open questions (Q18) this ask is about, instead of restating them as decisions. */
   questions?: string[];
   context?: string;
-  links?: { label: string; url?: string; path?: string; pr?: string }[];
+  links?: { label: string; url?: string; path?: string; pr?: string; card?: string }[];
   /** kind action only: the one line the developer runs (shared/terminal-command.ts). */
   command?: string;
 };
@@ -199,7 +199,7 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
   }
   if (questions.length && input.context?.trim()) throw new Error(QUESTIONS_CONTEXT_ERROR);
   // ask-links-reach-the-card: with only questions, a url or path link would be on no card.
-  if (questions.length && !(input.decisions ?? []).length && (input.links ?? []).some(l => l.url || l.path)) throw new Error(QUESTIONS_LINKS_ERROR);
+  if (questions.length && !(input.decisions ?? []).length && (input.links ?? []).some(l => l.url || l.path || l.card)) throw new Error(QUESTIONS_LINKS_ERROR);
   // ask-to-run-shows-the-command: one line, refused otherwise; an older ```sh block in context still becomes one.
   if (input.command !== undefined && input.kind !== "action") throw new Error("command is only for kind \"action\": a command the developer runs.");
   let command = input.command !== undefined ? checkedCommand(input.command) : undefined;
@@ -210,12 +210,12 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
   if (links.length > 4) throw new Error("Give at most 4 links.");
   const checked = links.map((l, i) => {
     if (!l.label?.trim()) throw new Error(`links[${i}].label is required.`);
-    const given = [l.url, l.path, l.pr].filter(v => v !== undefined).length;
-    if (given !== 1) throw new Error(`links[${i}] needs exactly one of url, path or pr.`);
+    const given = [l.url, l.path, l.pr, l.card].filter(v => v !== undefined).length;
+    if (given !== 1) throw new Error(`links[${i}] needs exactly one of url, path, pr or card.`);
     if (l.url !== undefined && !/^https?:\/\//i.test(l.url)) throw new Error(`links[${i}].url must be an http(s) link.`);
     return l.pr !== undefined ? { ...l, pr: resolvePr(l.pr) } : l;
   });
-  return { ask, kind: input.kind, ...(decisions.length ? { decisions } : {}), ...(questions.length ? { questions: [...new Set(questions)] } : {}), ...(context?.trim() ? { context: context.trim() } : {}), ...(checked.length ? { links: checked } : {}), ...(command ? { command } : {}) };
+  return { ask, kind: input.kind, ...(decisions.length ? { decisions } : {}), ...(questions.length ? { questions: [...new Set(questions)] } : {}), ...(context?.trim() ? { context: context.trim() } : {}), ...(input.links ? { links: checked } : {}), ...(command ? { command } : {}) };
 }
 
 // ---------- sources and precedence (section 5) ----------
@@ -256,7 +256,7 @@ function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "dec
   return {
     kind: call.kind, ask: line(call.ask), context: call.context ?? null, command: call.kind === "action" ? call.command ?? null : null,
     decisions: (call.decisions ?? []).map((d, i) => ({ id: `D${i + 1}`, question: d.question, options: (d.options ?? []).map((o, j) => ({ letter: letter(j), label: o.label, consequence: o.consequence ?? null })), recommend: d.recommend !== undefined && d.options?.length ? letter(d.recommend) : null, chosen: null, words: null })),
-    links: (call.links ?? []).map(l => ({ label: l.label, url: l.url ?? null, path: l.path ?? null, pr: l.pr ?? null })),
+    links: (call.links ?? []).map(l => ({ label: l.label, url: l.url ?? null, path: l.path ?? null, pr: l.pr ?? null, ...(l.card ? { card: l.card } : {}) })),
   };
 }
 

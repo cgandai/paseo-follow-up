@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { z } from "zod";
+import { codexPlan, UnguardedError } from "./codex-tools";
 import { guardFor, refusedCalls, type ToolGrant } from "./job-guard";
 import { guardedProvider } from "../shared/agent-settings";
 import { GUARDED_PHRASE, baseProvider, providerKind } from "../shared/provider-support";
@@ -146,7 +147,7 @@ export class AiJobs {
       if (!parsed.success) return done({ ok: false, reason: "invalid-shape", error: `The reply didn't match: ${parsed.error.issues.slice(0, 2).map(i => `${i.path.join(".") || "reply"} ${i.message}`).join("; ")}`.slice(0, 300), costUsd: out.costUsd, durationMs }, out);
       return done({ ok: true, value: parsed.data, costUsd: out.costUsd, durationMs }, out);
     } catch (error) {
-      return done({ ok: false, reason: controller.signal.aborted && this.stopped ? "stopped" : "failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300), costUsd: out?.costUsd ?? null, durationMs: now() - started }, out);
+      return done({ ok: false, reason: controller.signal.aborted && this.stopped ? "stopped" : error instanceof UnguardedError ? "unguarded" : "failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300), costUsd: out?.costUsd ?? null, durationMs: now() - started }, out);
     } finally {
       if (timer) clearTimeout(timer);
       this.controllers.delete(controller);
@@ -227,14 +228,14 @@ export function claudeArgs(input: Pick<RunInput, "model" | "system"> & { thinkin
 }
 
 /**
- * `codex exec` with what can be turned off turned off: no saved session, no user config or rules, no shell tool,
- * a read-only sandbox in an empty temp directory, JSON events on stdout. Codex has no system-prompt flag, so the
- * system text leads the prompt on stdin.
+ * `codex exec` with no saved session, no user config or rules, a read-only sandbox in an empty temp directory and JSON
+ * events on stdout. `extra` is what turns this Codex's tools off, checked on its own request (codex-tools.ts). Codex
+ * has no system-prompt flag, so the system text leads the prompt on stdin.
  */
-export function codexArgs(input: Pick<RunInput, "model"> & { thinking?: string | null; cwd: string }): string[] {
+export function codexArgs(input: Pick<RunInput, "model"> & { thinking?: string | null; cwd: string }, extra: string[] = []): string[] {
   return ["exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only", "-C", input.cwd,
     ...(input.model ? ["-m", input.model] : []), ...(input.thinking ? ["-c", `model_reasoning_effort=${input.thinking}`] : []),
-    "--disable", "shell_tool", "--json", "--color", "never", "-"];
+    "--disable", "shell_tool", ...extra, "--json", "--color", "never", "-"];
 }
 export const codexPrompt = (input: Pick<RunInput, "system" | "prompt">) => `${input.system}\n\n${input.prompt}`;
 
@@ -309,12 +310,20 @@ export function claudeRunner(command = "claude", args: (input: RunInput) => stri
   return input => { const guard = guardFor(grant); return spawnJob(command, [...args(input), ...guard.args], input.prompt, parseClaudeEnvelope, input, childEnv({ ...env, ...guard.env })); };
 }
 
-/** Spawns `codex exec` the same way, from an empty private temp directory that is removed afterwards. */
+/**
+ * Spawns `codex exec` the same way, from an empty private temp directory that is removed afterwards, once this Codex
+ * was seen to offer the job no tools (codex-tools.ts); it never starts otherwise.
+ */
 export function codexRunner(command = "codex", prefix: string[] = [], env: Record<string, string> = {}): Runner {
   return async input => {
-    const cwd = await mkdtemp(join(tmpdir(), "follow-up-job-"));
-    try { return await spawnJob(command, [...prefix, ...codexArgs({ ...input, cwd })], codexPrompt(input), parseCodexEvents, input, childEnv(env, {})); }
-    finally { await rm(cwd, { recursive: true, force: true }).catch(() => undefined); }
+    const childEnvironment = childEnv(env, {});
+    const plan = await codexPlan({ command, prefix, env: childEnvironment, signal: input.signal }, input, (cwd, extra) => codexArgs({ ...input, cwd }, extra));
+    const dir = await mkdtemp(join(tmpdir(), "follow-up-job-"));
+    try {
+      const catalog = join(dir, "models.json");
+      if (plan.catalog) await writeFile(catalog, plan.catalog, { mode: 0o600 });
+      return await spawnJob(command, [...prefix, ...codexArgs({ ...input, cwd: dir }, plan.flags(catalog))], codexPrompt(input), parseCodexEvents, input, childEnvironment);
+    } finally { await rm(dir, { recursive: true, force: true }).catch(() => undefined); }
   };
 }
 
