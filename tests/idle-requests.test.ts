@@ -122,6 +122,15 @@ test("idle-daemon-reads-are-shared: a pass confirms its loaded agents with one a
     assert.deepEqual(few.pass, { confirms: loaded.length, agentPages: 0, fullReads: 0 }, "the list costs as much or more: asked one by one");
   }
 });
+test("idle-daemon-reads-are-shared: the agent list's cost counts the helper agents Paseo lists and the directory leaves out", async () => {
+  const d = fakeDaemon(); let now = clock;
+  d.agents.forEach((row, i) => { if (i >= 2) row.agent.labels = { "synthetic.helper": "true" }; });
+  const { directory } = idleWorker(d.connect, () => now);
+  const rows = await directory.read(); now += TICK_MS; directory.tickStarted();
+  assert.equal(rows.agents.length, 2); assert.equal(directory.agentPages(), 3);
+  await confirmTogether(["a0", "a1"], { directory, hasTranscript: async () => false });
+  assert.equal(d.requests["fetch_agents_request"], 3, "two agents to ask about cost less than three pages");
+});
 test("idle-daemon-reads-are-shared: the agent list a pass takes is never the full read a dirty mark owes", async () => {
   // Dirty, and the rows are over a minute old: read({ fresh: "agents" }) would re-read everything here.
   const r = await summariesPass(failing(100), "claude", { before: (_, directory) => directory.markDirty() });

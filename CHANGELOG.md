@@ -149,7 +149,7 @@ The Assistant asks you in one place and gives big jobs their own workspace, fini
 - The Follow-up page downloads about 12 KB less, so it opens a little faster.
 - Follow-up starts with less memory: its worker cleans up once after loading, so its start-up peak is about 60 MB lower.
 - Follow-up keeps about 1 MB less in memory when you have many workspaces.
-- Summaries use the agent list Follow-up already has instead of asking Paseo for it again.
+- Summaries reuse the agent list Follow-up already has where possible, instead of asking Paseo for it each time.
 
 ### Phone
 
