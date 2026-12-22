@@ -33,7 +33,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # pr-runs-take-the-least-busy-slot: picks this run's PR runner slot (scripts/pr-slot.mjs): the one
+  # pr-runs-take-the-least-busy-slot (invariant 1185): picks this run's PR runner slot (scripts/pr-slot.mjs): the one
   # with the fewest running and queued slot jobs of ci.yml and scale-live.yml, ties to the run number's digit. Seconds
   # long, in the shared short slot, so picks run one at a time, and each ends only once its `slot <x>` step shows in the
   # API, so the next pick counts it. It never fails the run: a read it can't make, or this job failing, timing out or
