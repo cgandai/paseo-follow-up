@@ -7858,7 +7858,7 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
   // A row on the full-width page (`view=overseer`, the day's card) shows its row (invariant 387,
   // a-panel-row-tap-shows-its-row): a desktop click on a main task opens Home with that workspace in the detail pane.
   // 2026-12-10, live QA of 2.8.0-beta.0: the click only set a selection the page never draws, so nothing happened.
-  if (paneWidth) return paneWidthShots({ shoot, page: { check, visible, full }, out: paneWidth.out });
+  if (paneWidth) return paneWidthShots({ shoot, call, home, page: { check, visible, full }, out: paneWidth.out });
   const auditRow = page => visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: /Audit log export/ }));
   await shoot("overseer-panel-row-before-light", DESKTOP, "light", async page => { await fromCard(page); await check(page, "row-before"); await auditRow(page).hover(); await page.waitForTimeout(400); });
   await shoot("overseer-panel-row-opens-light", DESKTOP, "light", async page => {
@@ -7924,7 +7924,7 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
  * Overseer's header and Open full, its buttons, a selected workspace's detail) may reach past the pane's right edge, at
  * 860 and 1440, light and dark, with nothing selected and with a workspace selected. Writes pane-width.json.
  */
-async function paneWidthShots({ shoot, page: { check, visible }, out }) {
+async function paneWidthShots({ shoot, call, home, page: { check, visible }, out }) {
   const ROW_BLEED = 8;
   const report = [];
   const sizes = [["860", { width: 860, height: 1000 }], ["1440", DESKTOP]];
@@ -7959,6 +7959,23 @@ async function paneWidthShots({ shoot, page: { check, visible }, out }) {
         }
         if (getComputedStyle(el).overflowX !== "visible") edge = Math.min(edge, r.right);
         if (!skip && edge > limit + bleed + 1) bad.push({ col: name, text: (el.getAttribute("aria-label") || el.innerText || `${el.tagName} in ${el.closest("[aria-label]")?.getAttribute("aria-label") ?? "?"}`).replace(/\s+/g, " ").slice(0, 50), by: Math.round(edge - limit) });
+      }
+    });
+    // A control cut by the row that clips it (overflow hidden, not a scroller) reads as half a button: the check above
+    // leaves a clipped child to its ancestor, so 2026-12-22's source row at 860 hid "+5" half under its edge.
+    cols.forEach((col, i) => {
+      const name = i === cols.length - 1 ? "pane" : "list";
+      for (const el of col.querySelectorAll('[role="button"], button, a[href]')) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height || el.closest('[aria-hidden="true"]')) continue;
+        for (let a = el.parentElement; a && a !== col.parentElement; a = a.parentElement) {
+          const cs = getComputedStyle(a);
+          if (cs.position === "absolute" || cs.position === "fixed" || /auto|scroll/.test(cs.overflowX)) break;
+          if (cs.overflowX === "visible") continue;
+          const ar = a.getBoundingClientRect();
+          if (r.right > ar.right + 1 && r.left < ar.right) bad.push({ col: name, text: `clipped: ${(el.getAttribute("aria-label") || el.innerText || el.tagName).replace(/\s+/g, " ").slice(0, 40)}`, by: Math.round(r.right - ar.right) });
+          break;
+        }
       }
     });
     // The outermost offenders only: a child repeats its parent's text and overflow.
@@ -8013,6 +8030,33 @@ async function paneWidthShots({ shoot, page: { check, visible }, out }) {
       const o = await overflow(page);
       report.push({ shot: `${what}-${size}-${theme}`, ...o });
       log(`pane-width ${what} ${size} ${theme}: list ${o.list}px, pane ${o.pane}px, ${o.bad.length ? o.bad.map(b => `${b.col}: ${b.text} +${b.by}`).join(" · ") : "fits"}`);
+    });
+  }
+  // The sources status line is never cut (2026-12-22, #1183's review: "The Assistant reads · GitHub needs …"): the
+  // longest status the fake sources can give (every server down, GitHub signed out) on the narrowest phone, a phone
+  // and the side panel's 860. The status shows whole (it may wrap); the label goes in front only when all of it fits.
+  const DOWN = { connected: false, health: { level: "unhealthy", summary: "connection refused", action: null } };
+  await fs.writeFile(join(home, "sources-fixture.json"), JSON.stringify({ upstreams: Object.fromEntries(["issues", "team-chat", "calendar", "warehouse", "notes"].map(n => [n, DOWN])) }));
+  await call("follow.brief-sources", { check: true });
+  for (const [size, vp] of [["320", { width: 320, height: 640 }], ["390", PHONE], ["860", { width: 860, height: 1000 }]]) for (const theme of ["light", "dark"]) {
+    await shoot(`pane-width-status-long-${size}-${theme}`, vp, theme, async page => {
+      await openHome(page); await page.setViewportSize(vp);
+      if (vp.width < 768) await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
+      const status = visible(page.getByTestId("follow-up-source-status"));
+      await status.waitFor({ timeout: 60_000 });
+      await page.waitForFunction(() => /isn't answering/.test([...document.querySelectorAll('[data-testid="follow-up-source-status"]')].find(e => e.offsetParent)?.textContent ?? ""), null, { timeout: 60_000 });
+      await page.waitForTimeout(800); await page.mouse.move(1, 1);
+      const s = await status.evaluate(el => {
+        const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
+        const box = el.parentElement.getBoundingClientRect();
+        return { text: el.textContent, cut: cs.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1 || /…$/.test(el.textContent) || el.scrollHeight > el.clientHeight + 1, past: Math.round(r.right - box.right), lines: Math.round(r.height / parseFloat(cs.lineHeight || "16")) };
+      });
+      const found = [];
+      if (s.cut) found.push(`the status is cut: ${s.text}`);
+      if (s.past > 1) found.push(`the status runs ${s.past} px past its line`);
+      if (!/GitHub needs a sign-in/.test(s.text)) found.push(`GitHub's sign-in isn't on the line: ${s.text}`);
+      report.push({ shot: `status-long-${size}-${theme}`, list: null, pane: null, bad: found.map(text => ({ col: "status", text, by: 0 })), status: s });
+      log(`pane-width status-long ${size} ${theme}: ${s.lines} line(s), ${found.length ? found.join(" · ") : "whole"}: ${s.text}`);
     });
   }
   await fs.writeFile(join(out, "pane-width.json"), JSON.stringify(report, null, 2));
