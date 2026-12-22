@@ -1,0 +1,1 @@
+- A source whose tools need an ID from another of its tools, as Jira's do, can now be turned on: Follow-up looks the ID up. When it can't, the source's row says what is missing.
