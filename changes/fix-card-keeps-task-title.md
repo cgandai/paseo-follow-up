@@ -1,0 +1,1 @@
+- When an agent renames a task that waits on you, its card in Needs you takes the new title, and an ask you already answered isn't asked again.
