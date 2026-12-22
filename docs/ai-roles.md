@@ -207,6 +207,9 @@ it answers itself, bigger work goes to a new workspace.
   carries a request id and how to answer, and the answer goes back to where the developer asked
   ([channels.md](channels.md#answers-come-back)). `agent_digest` lists the workspace's open tasks, so status
   questions are answered without asking the agent.
+- **Who counts as the Assistant** (invariant 1246, `server/assistant-caller.ts`): the agent it runs as now, never one that
+  only carries its label. `needs_you`, `show_card` and `request_secrets` use its own record, since its workspace is
+  never tracked ([secrets](needs-you.md#secret-requests)).
 - **Its asks are questions** (invariant 1153): a `needs_you` decision or action is a question on its own record,
   answered from its panel, its chat, its row, Telegram or Slack ([assistant-cards.md](assistant-cards.md#its-asks-in-one-place-invariant-1153)).
   It has no `wait_for_checks`, `make_main_agent` or Wait; those are for workspace agents.

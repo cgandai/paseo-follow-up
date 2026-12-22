@@ -52,7 +52,7 @@ import { buildHome, followUpLog, lastWorkdayEnd, raisedLeads, type Workstream } 
 import { arrangeHome, needsNow, parseHomeView } from "./shared/home-arrange";
 import { filterOf } from "./shared/filters";
 import { workspaceNow } from "./shared/now";
-import { needsYou } from "./shared/attention";
+import { assistantAlerts, needsYou } from "./shared/attention";
 import type { SortMode } from "./shared/sort";
 import type { ZodType, output as zOutput } from "zod";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -72,7 +72,7 @@ import { githubSetup } from "./server/github-setup";
 import { GithubOffError, githubOffText } from "./shared/github-setup";
 import { browserRepositories, browserWorkspaces, prClaims, prOwner } from "./server/pr-owner";
 import { bundleCounts, exportBundle, importLinks, importWorkspace, markMoved, parseBundle } from "./shared/workspace-transfer";
-import { ASSISTANT_KEY, assistantAsks, assistantRecord, holderOf, questionHolders, type State, type Workspace } from "./shared/model";
+import { ASSISTANT_KEY, assistantAsks, holderOf, questionHolders, type State, type Workspace } from "./shared/model";
 import { bandNote, hotNote, hotWhere, lanesOf } from "./shared/coordination";
 import { createdItems } from "./server/created-items";
 import { missingPrError, registerPr } from "./server/register-pr";
@@ -183,7 +183,9 @@ import { isLoaded, activeWindowMs, DEFAULT_ACTIVE_WINDOW_DAYS, markInUse, ownTur
 import { DEFAULT_MAX_AUTO_SENDS } from "./shared/send-decision";
 import { ACTIVE_SCOPE_MIGRATION, PRUNE_MIGRATION, turnAutoSendOn, autoSendsByDefault, FOLLOW_EVERY_MIGRATION, followsByDefault, followsEvery, migrateFollowEvery, optedOut } from "./shared/settings";
 import { Overseer, OVERSEER_TOOLS, type OverseerPaseo, type OverseerTool, providerModel } from "./server/overseer";
-import { OVERSEER_LABEL, isOverseerAgent } from "./shared/overseer";
+import { OVERSEER_LABEL } from "./shared/overseer";
+import { assistantCaller, assistantHolder } from "./server/assistant-caller";
+import { mayAct } from "./server/may-act";
 import { withDaemon } from "./server/daemon";
 import { AgentCommands, CommandsStore } from "./server/agent-commands";
 import { RenameService, RenameStore, renameDaemon } from "./server/rename";
@@ -809,10 +811,13 @@ export default function contribute(host: PluginServerContext) {
     lifetime: async () => { try { const s = await questionSettings.read(); return secretLifetimeOf(s.status === "ready" ? (s.values as { secret_lifetime?: unknown }).secret_lifetime : undefined); } catch { return secretLifetimeOf(undefined); } },
     written: () => void secretGuard.sync().catch(() => undefined),
   });
+  /** The Assistant that runs now, by its own record (never by label: an earlier one keeps its label). */
+  const currentAssistant = async (): Promise<string | null> => overseer ? (await overseer.state()).agentId : null;
   const secretRequests = new SecretRequests({
     directory, store: secretStore, guard: secretGuard,
     lifetime: async () => { try { const s = await questionSettings.read(); return secretLifetimeOf(s.status === "ready" ? (s.values as { secret_lifetime?: unknown }).secret_lifetime : undefined); } catch { return secretLifetimeOf(undefined); } },
     tell: (agentId, text) => enqueueMessage(agentId, text, randomUUID()),
+    assistant: currentAssistant,
     changed: () => void publishSecretRows(),
     host: () => fleet.record()?.hosts.find(h => h.id === fleet.record()?.here)?.label ?? hostname(),
   });
@@ -825,8 +830,8 @@ export default function contribute(host: PluginServerContext) {
   // Housekeeping (every 10 minutes, and when a workspace is archived): requests of archived workspaces close and their
   // files go, expired files go, the rows are sent again well inside their lifetime and the guard's lease is renewed.
   const tidySecrets = async (archived?: string) => {
-    const { workspaces } = await store.snapshot();
-    const live = new Set(workspaces.filter(w => !w.archived && w.id !== archived).map(w => w.id));
+    // The Assistant's record too: it is beside the list, so its requests would close as if its workspace were gone.
+    const live = new Set(questionHolders(await store.snapshot()).filter(w => !w.archived && w.id !== archived).map(w => w.id));
     await secretRequests.sweep(id => live.has(id)).catch(error => console.warn(`[follow-up] secrets sweep: ${error instanceof Error ? error.message : error}`));
     await publishSecretRows();
   };
@@ -1779,14 +1784,14 @@ export default function contribute(host: PluginServerContext) {
     await requireReady();
     // The Assistant's cards live in its chat only (docs/assistant-cards.md, Q2=A): kept under one reserved key for
     // read-back and the cap, never in a workspace view; blocks that read files are refused (its folder is home).
-    if (overseer && (await overseer.state().catch(() => null))?.agentId === agentId) {
+    const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
+    if (agent && await assistantCaller(agent, currentAssistant)) {
       const refused = assistantBlockRefusal(input);
       if (refused) throw new Error(refused);
       return { workspaceId: null, ...await cards.show(ASSISTANT_CARDS, { agentId, title: "Assistant", root: directory }, input) };
     }
     const workspaceId = await callerWorkspaceId(agentId, paseo);
     const w = agentWorkspace(await store.snapshot(), agentId, "write", workspaceId, "pr");
-    const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
     if (!agent?.cwd) throw new Error("show_card: can't find your workspace's folder.");
     // an-ask-carries-what-it-points-at: a card an open question links stays while the question does.
     const asking = w.questions.filter(q => questionOpen(q) && q.links?.some(l => l.card === input.id)).map(q => q.id);
@@ -2791,7 +2796,7 @@ export default function contribute(host: PluginServerContext) {
     const role = await agentSettings.role("overseer");
     const configured = roleSummary(role, labelsFor(role, catalog));
     return { enabled: await overseerOn(), agentId: s.agentId, workspaceId: s.workspaceId, startedAt: s.startedAt, generation: s.generation, error: s.error,
-      model, restartWith: info.restart ? configured : null, configured, asks: assistantAsks(await store.snapshot(), Date.now()) };
+      model, restartWith: info.restart ? configured : null, configured, ...await store.snapshot().then(s => ({ asks: assistantAsks(s, Date.now()), alerts: assistantAlerts(s, Date.now()) })) };
   };
   handle(rpc.overseerStatusRpc, async () => { await requireReady(); return overseerStatus(); });
   handle(rpc.overseerStartRpc, async (_input, { paseo }) => { await requireReady(); seen(paseo); await overseer!.start(paseo as unknown as OverseerPaseo); return overseerStatus(); });
@@ -3995,7 +4000,8 @@ export default function contribute(host: PluginServerContext) {
     await requireReady();
     const agent = (await api?.agents.ref(agentId).refresh().catch(() => null))?.agent;
     if (!agent?.workspaceId) throw new Error(`Cannot locate the caller's workspace: expected agent in a recorded workspace, received agent ${agentId}.`);
-    const w = agentWorkspace(await store.snapshot(), agentId, "read", agent.workspaceId, "pr");
+    // The Assistant's own workspace is never tracked: its secrets go on its record, like its other asks.
+    const w = await assistantHolder(agent, currentAssistant, store) ?? agentWorkspace(await store.snapshot(), agentId, "read", agent.workspaceId, "pr");
     const asker = { workspaceId: w.id, agentId, askedBy: w.mainAgentId === agentId ? "main" as const : "contributor" as const, agentTitle: agent.title?.trim() || null };
     return { workspaceId: w.id, ...await secretRequests.ask(asker, input as { why: string; secrets: { name: string; kind?: "text" | "pem" | "json"; label?: string }[] }) };
   };
@@ -4244,13 +4250,9 @@ export default function contribute(host: PluginServerContext) {
     await requireReady(); seen(paseo);
     if (!(AGENT_TOOLS as readonly string[]).includes(tool)) throw new Error(`Unknown Follow-up tool ${tool}.`);
     if (!/^[\w-]+$/.test(agentId)) throw new Error("Unsupported agent identity.");
-    // Root agents only, the same rule as needs_you: never recovery, contributors or subagents.
     const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
     if (!agent?.workspaceId || agent.archivedAt) throw new Error("Cannot locate the caller's workspace.");
-    if (isRecovery(agent.labels)) throw new Error("Recovery sessions can't act for the developer. Acknowledge your batch instead.");
-    // Contributors (the workspace's other root agents) get one tool: make_main_agent, with its claim rules.
-    if (tool !== "make_main_agent" && (await store.snapshot()).workspaces.some(w => w.enable_tracking && !w.archived && w.contributorAgentIds?.includes(agentId))) throw new Error("Contributor sessions can't act for the developer. Report to the main agent.");
-    if (!await isWorkspaceRoot(agent, async id => (await paseo.agents.ref(id).refresh())?.agent)) throw new Error("Follow-up's action tools are for root agents. Ask your parent agent.");
+    await mayAct(tool, agent, await store.snapshot(), async id => (await paseo.agents.ref(id).refresh())?.agent);
     const result = await agentActions.run(agentId, tool as AgentTool, args);
     void engine.nudge(agent.workspaceId);
     return result;
@@ -4410,7 +4412,7 @@ export default function contribute(host: PluginServerContext) {
     const followed = !isRecovery(agent.labels) && await reopenForCaller(agent);
     // The Assistant's asks are questions under its own key (invariant 1153): answered in its panel, its chat, its row and
     // on Telegram or Slack, one record for all of them.
-    const assistant = isOverseerAgent(agent.labels) ? await store.ensureAssistant(agentId, () => assistantRecord(agentId, Date.now())) : null;
+    const assistant = await assistantHolder(agent, currentAssistant, store);
     const saved = await store.snapshot();
     const tracked = assistant ?? saved.workspaces.find(w => w.id === agent.workspaceId && w.enable_tracking && !w.archived);
     const stillArchived = !followed && saved.workspaces.some(w => w.id === agent.workspaceId && w.enable_tracking && w.archived && w.mainAgentId === agentId);

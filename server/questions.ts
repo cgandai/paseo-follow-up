@@ -1,5 +1,5 @@
 import { finishedTask } from "../shared/finished";
-import { foldedAsk } from "../shared/needs-block";
+import { asksOpenSecret, foldedAsk } from "../shared/needs-block";
 import { askedPointLine, taskCardLine } from "../shared/agent-text.mjs";
 import type { NeedsYouRecord } from "../shared/brief";
 import { prKeyUrl } from "../shared/forge";
@@ -440,7 +440,8 @@ export function needsYouQuestions(w: Workspace, agentId: string, call: { kind?: 
   }
   // Invariant 1153: the Assistant has no tasks, so its action ask is a Done card of its own (the card a blocked task's
   // action gets), answerable on every surface like its decisions.
-  if (opts.actionCard && call.kind === "action" && call.ask?.trim() && !questionIds.length) {
+  // An ask that names a secret it has open is that secret's row (invariant 1136), never a Done card beside the field.
+  if (opts.actionCard && call.kind === "action" && call.ask?.trim() && !questionIds.length && !asksOpenSecret(w, agentId, call.ask, now)) {
     const ask = call.ask.replace(/\s+/g, " ").trim();
     const question = call.context?.trim() || ask;
     const title = questionTitle(clipText(ask, QUESTION_ASK_TITLE_MAX));
