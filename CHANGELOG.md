@@ -28,7 +28,7 @@ The Assistant asks you in one place and gives big jobs their own workspace, fini
 - Every other idle workspace says in one line what keeps it, like an open PR or 3 changed files.
 - Tasks nobody touched for two weeks ask once, in one "still needed?" row: Keep or Drop each, or hide the row for 2 weeks or for good. Nothing is dropped without your answer.
 
-![Home's Ready to archive list with three finished workspaces and one confirm that says what archiving them does](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/398b15a47e4c140fa74e6a5acb463ff77e38397c/docs/screenshots/follow-up-notes-2100-archive.png#900x563)
+![Home's Ready to archive list with three finished workspaces and one confirm that says what archiving them does](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/46dd37963ead0350830bafc60edb775015220c65/docs/screenshots/follow-up-notes-2100-archive.png#900x563)
 
 ### Pull requests
 
