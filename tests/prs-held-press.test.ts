@@ -9,7 +9,7 @@ import { LAST_KNOWN_PREFIX } from "../shared/last-known";
 import { buildInbox, offerOf, outcomeWord, type InboxPr, type PrInboxView } from "../shared/pr-inbox";
 import { NOW, pr } from "./support/inbox-pr";
 
-const { KEY, baseView, keptRecord, labelled, pageText, rpcCalls, slowPage, withReviewers, withStorage } = await import("./support/slow-prs-page");
+const { KEY, baseView, keptRecord, labelled, node, pageText, rpcCalls, slowPage, withReviewers, withStorage } = await import("./support/slow-prs-page");
 
 const { errorToasts } = await import("./support/native/plugin-ui.mjs" as string) as { errorToasts: string[] };
 
@@ -22,10 +22,10 @@ const press = async (r: Rendered, label: string) => { const [b] = labelled(r, la
 const spins = (r: Rendered, label: string) => labelled(r, label).some(n => n.props.accessibilityState?.busy);
 
 /** The page on its kept list, its read out. `fresh` is what the read then answers. */
-async function keptPage(t: T, fresh: (base: PrInboxView) => PrInboxView | Error, o: { merge?: boolean; phone?: boolean } = {}) {
+async function keptPage(t: T, fresh: (base: PrInboxView) => PrInboxView | Error, o: { merge?: boolean; phone?: boolean; numbers?: number[] } = {}) {
   await withReviewers(t);
   const store = withStorage(t);
-  const base = o.merge ? ready(await baseView(t)) : await baseView(t);
+  const base = o.merge ? ready(await baseView(t)) : await baseView(t, o.numbers?.map(node));
   store.setItem(LAST_KNOWN_PREFIX + "prs", keptRecord({ ...base, at: Date.now() - 60_000 }));
   const answer = fresh({ ...base, at: Date.now() });
   const page = await slowPage(t, answer, o.phone ? { compact: true, params: { item: KEY } } : {});
@@ -39,7 +39,7 @@ for (const phone of [false, true]) test(`a press on the kept list shows as pendi
   // Twice in one frame: the second press comes before the button is drawn as pending.
   await act(async () => { add!.props.onPress(); add!.props.onPress(); });
   assert.deepEqual(batches(), [], "nothing is sent from the kept list");
-  if (!phone) assert.match(pageText(r), /Updating first…/, "the row's word says what it waits for");
+  assert.match(pageText(r), /Updating first…/, "the row's word, or the page's status line, says what it waits for");
   assert.ok(spins(r, "Add reviewers"), "the pressed button spins");
   await land();
   assert.deepEqual(batches(), [["add_reviewers", [KEY]]], "sent once");
@@ -57,8 +57,19 @@ for (const [name, change] of CHANGES) test(`a held Merge does nothing and says s
   await press(r, "Merge");
   await land();
   assert.deepEqual(batches(), [], "not merged");
-  assert.match(pageText(r), /#7312 changed while the list updated\. Nothing was done there/);
+  assert.match(pageText(r), /#7312 changed while the list was updating, so nothing was done\. Check it and click again\./);
   assert.doesNotMatch(pageText(r), /Updating first|Merging…/, "no longer pending");
+});
+
+for (const [moved, says] of [
+  [[7401], /1 PR changed while the list was updating and was skipped: #7401\. Check it and click again\./],
+  [[7401, 7403], /2 PRs changed while the list was updating and were skipped: #7401, #7403\. Check them and click again\./],
+] as const) test(`a held batch runs on the PRs that are unchanged and names the ${moved.length} it skipped`, async t => {
+  const { r, land } = await keptPage(t, v => ({ ...v, prs: v.prs.map(p => (moved as readonly number[]).includes(p.number) ? { ...p, headSha: "c0ffee1" } : p) }), { numbers: [7401, 7402, 7403] });
+  await press(r, "Add reviewers to all 3");
+  await land();
+  assert.deepEqual(batches().map(([a, keys]) => [a, [...keys].sort()]), [["add_reviewers", [7401, 7402, 7403].filter(n => !(moved as readonly number[]).includes(n)).map(n => `example/app#${n}`)]]);
+  assert.match(pageText(r), says);
 });
 
 test("a held Merge runs when its PR is unchanged, whatever else the read brought", async t => {

@@ -1026,7 +1026,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   copy holds what the rows and header draw, never the actions' state (outcomes, the worker's boot) or a past error or
   limit line, so the header says only how old it is ("Updated 5m ago"). With several hosts it is kept under this
   copy's own host with the hosts it merged, and drawn only for the same set. It never acts (invariant 489): a
-  press on it is held, its button spinning and its row reading "Updating first…", and runs once when the server's read
+  press on it is held, its button spinning and its row (or its page's status line) reading "Updating first…", and runs once when the server's read
   replaces the copy, only if each PR is as it was pressed: the same head and base, still offering that action, a merge
   with the same PRs under it (`offerOf`). One that changed is left alone and named in the list's own slot; when the
   read fails, or the page is left first, nothing is done and a toast says so. A second, different action on a PR whose

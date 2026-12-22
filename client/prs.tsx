@@ -381,7 +381,11 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
       changed.push(...h.keys.filter(k => !same.includes(k)));
       if (same.length) act(h.action, same, h.reviewers);
     }
-    if (changed.length) setHint({ text: tr("prs.steady.heldChanged", { prs: changed.map(prRef).join(", ") }) });
+    if (changed.length) {
+      const prs = changed.map(prRef).join(", "); const { noun } = inbox;
+      setHint({ text: drop.length === 1 ? tr("prs.steady.heldChanged", { pr: prs })
+        : changed.length === 1 ? tr("prs.steady.heldSkippedOne", { noun: noun.short, prs }) : tr("prs.steady.heldSkipped", { count: changed.length, noun: noun.shorts, prs }) });
+    }
     if (heldOps.length) editSections(...heldOps);
   }, [kept, v, query.error]);
   const savePref = (id: string, patch: SectionPref) => editSections({ op: "pref", id, patch });
@@ -1584,6 +1588,8 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
   const buttons = paneButtons(ctx, row);
   const now = ctx.outcomes[row.key];
   const busy = now?.phase === "running";
+  // A press held on the kept list says so where the status is; it sent nothing yet.
+  const line = now?.held ? outcomeWord(now) : state;
   const spins = (b: PaneButton) => busy && b.action === now.action;
   // Open workspace when a tracked workspace owns the PR, else Send to an agent: Dispatch's form with the PR and the
   // page's words, which starts nothing until the developer picks an action there (invariant 371).
@@ -1595,8 +1601,8 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
   const rerun = p.checks.state === "failed" || p.checks.cancelledNames?.length ? <PaneRerun theme={theme} compact={dock || compact} row={row} outcome={ctx.outcomes[row.key]} act={(a, keys) => ctx.act(a, keys)} /> : null;
   const stateWord = <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: toneInk(c, state.tone) }} />
-      <Text style={{ color: toneInk(c, state.tone), fontSize: compact ? 13 : 12, fontWeight: "600" }}>{state.text}</Text>
+      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: toneInk(c, line.tone) }} />
+      <Text style={{ color: toneInk(c, line.tone), fontSize: compact ? 13 : 12, fontWeight: "600" }}>{line.text}</Text>
     </View>
     {rerun}
   </View>;
