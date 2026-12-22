@@ -1,1 +1,0 @@
-- The main agent hears tasks nothing moves in one list, at most hourly and each once; tasks still being worked on stay quiet. Off: Settings → Agents → One list of tasks nothing moves.

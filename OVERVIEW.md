@@ -7,10 +7,10 @@ Follow-up is organised around your attention instead. The work comes to you, in 
 
 ## What it does
 
-- **Every workspace in one place.** All your workspaces, across every project and every Paseo host, on one screen,
-  each with its state, a summary, and the issues, threads and docs it's about.
+- **Every workspace in one place.** Every project and every Paseo host on one screen, each workspace with its state, a
+  summary, and the issues, threads and docs it's about. Finished ones leave the list, ready to archive together.
 - **One inbox of what needs you, ranked by AI.** Questions, failed checks, reviews and merges from every workspace in
-  one list. Agents ask for decisions as cards with lettered options and a recommendation, answered in seconds from the row. Your other Paseo plugins can put what they need from you there too.
+  one list. Agents ask for decisions as cards with lettered options and a recommendation, answered in seconds from the row. Your other Paseo plugins can ask there too.
 - **Automatic follow-ups, through merge, deploy and after.** Failed checks, conflicts and review comments go back to
   the agent that made the PR. After the merge, its tasks come due when the PR deploys or on a set day.
 - **Every pull request you're on,** GitHub and GitLab, on one page sorted by what each needs from you. Approve, merge

@@ -1,1 +1,0 @@
-- Tasks nobody touched for two weeks ask you once, in one "Still needed?" row in Needs you. Keep or Drop each; none is dropped without your answer. Change when it asks, or turn it off with Never, in Settings → Agents.

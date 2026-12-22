@@ -1,1 +1,0 @@
-- Settings → Agents → Slack: turn the Slack line on, copy the app manifest, connect through the Assistant (the tokens go in as secrets, never typed into Settings), set the one member it answers, and copy the link that opens the DM.

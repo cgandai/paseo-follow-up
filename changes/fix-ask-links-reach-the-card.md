@@ -1,1 +1,0 @@
-- A picture or link an agent attaches to a decision now shows on its card, on your phone too, instead of only the options.

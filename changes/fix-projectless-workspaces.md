@@ -1,1 +1,0 @@
-- Workspaces without a project are now followed like any other: agents can enroll and register PRs in them, and lists show them under No project.
