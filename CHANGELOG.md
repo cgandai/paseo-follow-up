@@ -4,14 +4,14 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 ## 2.10.1 (2026-12-23)
 
-We fixed the things people hit in 2.10.0, mostly in pull requests, Needs you and AI jobs.
+We fixed the things people hit in 2.10.0, mostly in pull requests, Needs you and AI jobs, plus many smaller things.
 
 - A workspace shows its open PRs first, with merged and closed ones behind a toggle. After you merge a PR, its Merge button no longer comes back.
 - Tasks that wait for a deploy now go after you merge from Follow-up. Older ones that were stuck may start right after this update.
 - Dismissing one item on a Needs you card in a chat keeps the others. A card you answer with Done has one Reply; its Add note link did nothing, so it's gone.
 - Summaries, AI priority and sources now run on models from Pi extensions and your own endpoints. When a source's tools need an ID from another of its tools, Follow-up looks it up, or says what's missing.
 - Helper agents on providers other than Claude Code and Codex now start in a mode that asks for permission, where the provider has one, unless you chose full permissions. They wait until you answer.
-- AI jobs on Codex now run without any tools, web search included. If your Codex can't turn them all off, the job stops and asks you to update it. Plus many smaller fixes.
+- AI jobs on Codex now run without any tools, web search included. If your Codex can't turn them all off, the job stops and asks you to update it.
 
 <details><summary>All 26 changes since 2.10.0</summary>
 
