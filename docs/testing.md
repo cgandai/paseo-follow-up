@@ -473,8 +473,14 @@ PLAYWRIGHT_CORE=<playwright-core dir> CHROMIUM=<chromium binary> ~/paseo-harness
   first change in the page's text or aria state, and to the step's final state (`scripts/snappy/probe.mjs`). Each pass
   delays every WebSocket frame by `SNAPPY_LATENCY` ms each way (default `0,150`: local, and a remote client over the
   relay at about 300 ms round trip). `SNAPPY_ONLY=<regex>` runs some steps. It writes `snappy.json` to `--out`. The
-  `tick` steps click while a tick reads a slow GitHub (`gh-fixture.json.delay`: every fake `gh` call waits that many ms).
-  A review tool for now; the 2026-12-21 audit's numbers came from it.
+  `tick` steps click while a tick reads a slow GitHub (`gh-fixture.json.delay`: every fake `gh` call waits that many ms,
+  marked in `gh-fixture.json.inside/` while it waits, `scripts/snappy/gh-delay.mjs`), and wait for a call to enter that
+  delay before the click and for the tick to leave it, never a fixed sleep. A surface whose steps change the server
+  lists the workspaces they change in `keep`, put back before every surface pass (`scripts/snappy/keep.mjs`: followed,
+  title, Auto-send, Important), or says in `once` why it can't be (the Pull requests page: the worker keeps an Auto-merge outcome
+  10 minutes), and is then measured in the first pass only. A final state that never shows is a FAIL with `doneError`
+  on its result, never a quiet `done: null`. Each of these scripts has its types beside it (`scripts/snappy/probe.d.mts`,
+  `keep.d.mts`, `gh-delay.d.mts`, `steps.d.mts`) for `tests/snappy-audit-tools.test.ts`. A review tool for now; the 2026-12-21 audit's numbers came from it.
 - **Compression.** Both scripts source `scripts/shots-optimiser.sh`: with no `pngquant` or `oxipng` on PATH and uv's
   `uvx` available, a shim runs PyPI's `pngquant-cli`, so shots are taken at 2× and compressed.
 - **Demo video v2.** A take recorded and edited from one shot list, in Remotion (`video/`, its own package: never in

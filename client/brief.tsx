@@ -36,7 +36,7 @@ import { QuestionContextBlock } from "./question-context";
 import { CardAlert } from "./card-alert";
 import { QuestionBody } from "./questions";
 import { NeedsYouBlock } from "./needs-you";
-import { OTHER, OTHER_LABEL, OWN_ANSWER_HINT, briefAnswerStatus, isDoneOnly, isOpen, isOther, TASK_DONE, type Question } from "../shared/questions";
+import { OTHER, OTHER_LABEL, OWN_ANSWER_HINT, briefAnswerStatus, isDoneOnly, isOpen, isOther, repeatsTitle, TASK_DONE, type Question } from "../shared/questions";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
 import { useAnswerRead, useDetailGate, useWorkspace } from "./workspace-data";
 import { SubmitScope, focusRing, submitHint, text, useNow } from "./kit";
@@ -788,7 +788,8 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
 
       {/* one-question-block (invariant 206): a card about one open question draws the question block itself, the same
           component as the workspace view's Needs you, so the two look and behave the same and share one draft. */}
-      {asked ? <QuestionBody key={`carried-${carried}`} workspace={workspace!} question={asked} theme={theme} compact={compact} inline dismissAt="host" openAgent={deps.openAgent} />
+      {/* The header is the brief's ask, not the question's title: the body drops the question only when the header says it (invariant 1160). */}
+      {asked ? <QuestionBody key={`carried-${carried}`} workspace={workspace!} question={asked} theme={theme} compact={compact} inline dismissAt="host" openAgent={deps.openAgent} titled={repeatsTitle(askText, asked.title)} />
         : <BriefBody b={open} c={c} compact={compact} tight={tight} embedded={embedded} height={height} mode={multi ? "select" : "send"} picks={picks}
         onPick={(decisionId, letter) => { if (!busy) pick(decisionId, letter); }} busy={busy} onSend={sendOne}
         words={words} onWords={(decisionId, t) => setCardDraft(decisionId, { words: t })} onSendOther={sendOther}

@@ -44,7 +44,7 @@ export async function probe(page) {
   await page.evaluate(src).catch(() => {});
   /**
    * Runs `act` (which must perform one user input), then waits until `done(page)` resolves (the final state) or `cap` ms,
-   * then 1.5 s of quiet. Returns { first, done, settled, rpcs } in ms from the input.
+   * then 1.5 s of quiet. Returns { first, done, settled, rpcs } in ms from the input, and `doneError` when `done` threw.
    */
   return async function measure(label, act, { done = null, cap = 15000 } = {}) {
     await page.evaluate(src).catch(() => {});
@@ -53,8 +53,10 @@ export async function probe(page) {
     const extra = await act();
     if (typeof extra === "string") label = `${label} [${extra}]`;
     const actEnd = t();
-    let doneAt = null;
-    if (done) { try { await done(page, cap); doneAt = t(); } catch { doneAt = null; } }
+    // `done` null: the step names no final state. A final state that never shows is an error the result carries
+    // (doneError), never a quiet null that reads as "no check".
+    let doneAt = null; let doneError = null;
+    if (done) { try { await done(page, cap); doneAt = t(); } catch (e) { doneError = String(e?.message ?? e).split("\n")[0] || "failed without a message"; } }
     // Quiet: no signature change for 1.5 s (or cap).
     for (let quiet = 0, n = 0; quiet < 1500 && n < 60; n++) { const before = events.length; await page.waitForTimeout(250); quiet = events.length === before ? quiet + 250 : 0; }
     // The last input the act made (a menu opened, then its item pressed): time from the press that did the thing.
@@ -62,7 +64,7 @@ export async function probe(page) {
     const changes = events.filter(e => e.kind === "change" && e.at >= input);
     const ms = v => v === null || v === undefined ? null : Math.round(v - input);
     const list = [...rpcs.values()].filter(r => r.sent >= input - 5).map(r => ({ name: r.name, sentAt: ms(r.sent), rtt: r.got ? Math.round(r.got - r.sent) : null }));
-    const res = { label, first: ms(changes[0]?.at), firstText: changes[0]?.detail ?? null, done: ms(doneAt), settled: ms(changes.at(-1)?.at), changes: changes.length, rpcs: list };
+    const res = { label, first: ms(changes[0]?.at), firstText: changes[0]?.detail ?? null, done: ms(doneAt), ...(doneError ? { doneError } : {}), settled: ms(changes.at(-1)?.at), changes: changes.length, rpcs: list };
     console.log(`[snappy] ${JSON.stringify(res)}`);
     return res;
   };

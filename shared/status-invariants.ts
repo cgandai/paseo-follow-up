@@ -55,11 +55,12 @@ import { taskSchedule } from "./task-trigger";
 import { taskDue } from "./task-due";
 import { taskViewRows } from "./task-view";
 import { askRefusal } from "./reopen";
+import { PASEO, settledPatches, withPendingPatches } from "./optimistic-patches";
 import { ARCHIVED, ISSUES, archivingIds, cardRemoval, withPendingIssues, withPendingRemovals, withoutArchiving } from "./optimistic-removals";
 import { cardReplyKey, decisionDraftKey, draftsToDrop, emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
-import { questionText } from "./questions";
+import { questionText, repeatsTitle } from "./questions";
 import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout, questionColumns, MEASURE_PX, PANE_PX, WIDE_MIN, WIDE_READERS } from "./question-layout";
 import { refOf, prRef, refsIn } from "./forge";
 import { lazySchema } from "./lazy-schema";
@@ -343,6 +344,23 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "a-question-never-repeats-its-title",
+    why: "2026-12-21 (invariant 1160): a short needs_you decision's title is its question, so every card drew the same words twice, the title and then the body. The body leaves out a question that only says its title again; a question with more to say keeps every word.",
+    check(w) {
+      for (const q of w.questions) {
+        // The expectation is its own rule, not repeatsTitle: the same words up to spacing, a closing mark and case,
+        // compared with Intl's case-blind collation (no toLowerCase, so the check stays linear).
+        const bare = (x: string) => x.trim().replace(/[.!?\u2026:;,\s]+$/u, "").replace(/\s+/g, " ");
+        const said = bare(q.question);
+        const expected = !!said && said.localeCompare(bare(q.title), "en", { sensitivity: "accent" }) === 0;
+        const body = questionText(q.question, q.links ?? [], repeatsTitle(q.question, q.title)).text;
+        if (expected && body) return `${q.id}: its body repeats its title`;
+        if (!expected && !body.trim() && said) return `${q.id}: its body lost words its title doesn't say`;
+      }
+      return null;
+    },
+  },
+  {
     id: "one-question-block",
     why: "2026-12-02, the developer: \"The artifact link is also in the question and in the 'attachment'\". The question block shows a link its text names by the link's title and never again below it; every other link stays below, none is lost.",
     check(w) {
@@ -415,6 +433,23 @@ export const INVARIANTS: Invariant[] = [
       if (decisionDraftKey(w.id, d) === decisionDraftKey(w.id, { ...d, options: [...d.options].reverse().map((o, i) => ({ ...o, letter: d.options[i].letter })) })) return "a kept pick could change meaning when the options are reordered";
       if (cardReplyKey(w.id, { kind: "review", ask: w.title, questionIds: [] }) !== cardReplyKey(w.id, { kind: "review", ask: w.title, questionIds: [] })) return "the same ask re-sent gets another Reply key";
       if (draftsToDrop({ state: "superseded", questionIds: [], decisions: [d] }, () => true).decisions.length) return "a superseded brief drops a brief-only decision's draft";
+      return null;
+    },
+  },
+  {
+    id: "a-click-draws-in-its-frame",
+    why: "2026-12-21, the click-timing audit (task ead72c6f): Mark important took ~805 ms at a 300 ms round trip, the Auto-send switch ~895 ms, and Stop following left the row for seconds; each waited for the RPC and the feed push. A workspace patch in flight (client/pending-patches.ts) draws over the server's copy (withPendingPatches): exactly its fields change, nothing when none applies, never Paseo's row's patch on Follow-up's record; it settles only once confirmed and the server's copy shows it.",
+    check(w, now) {
+      if (withPendingPatches(w, {}) !== w) return "an empty overlay must keep the workspace object";
+      const set = { important: { at: new Date(now).toISOString(), by: "developer" }, enable_auto_sends: !w.enable_auto_sends };
+      const pending = { [`${w.id}/move`]: { at: now, set } };
+      const out = withPendingPatches(w, pending);
+      if (!out.important || out.enable_auto_sends === w.enable_auto_sends) return "a patch in flight isn't drawn";
+      if (out.id !== w.id || out.prs !== w.prs || out.questions !== w.questions) return "a patch changed fields it doesn't name";
+      if (withPendingPatches(out, pending) !== out) return "a copy that shows the patch must be kept";
+      if (withPendingPatches(w, { [`${PASEO}${w.id}/pin`]: { at: now, set: { pinnedAt: "x" } } }) !== w) return "Paseo's row's patch touched Follow-up's record";
+      if (settledPatches(out, pending).length) return "an unconfirmed patch settled";
+      if (settledPatches(out, { [`${w.id}/move`]: { at: now, set, confirmed: true } }).length !== 1) return "a confirmed patch the copy shows didn't settle";
       return null;
     },
   },

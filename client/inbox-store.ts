@@ -5,6 +5,8 @@ import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import { NO_SUBAGENTS, withoutWithdrawnAsks, type InboxRow } from "../shared/inbox";
 import type { Question } from "../shared/questions";
 import { withSettledBrief } from "../shared/optimistic-answers";
+import { endedFactAgents, heldFollows, settledFollows, withoutEndedFacts } from "../shared/optimistic-patches";
+import { pendingPatches, settlePatches, subscribePendingPatches } from "./pending-patches";
 import { onNoReviewRepos, setHandedBackPrs } from "../shared/pr-workflow";
 import { subscribeDisplay } from "./display-store";
 import { onVisible, whileVisible } from "./visibility";
@@ -75,14 +77,21 @@ export function createInboxStore(client: PluginClientContext) {
       cameBack = [...cameBack, ...result.results.filter(r => r.cameBack).map(r => r.agentId)];
     } catch (error) { pending = [...queued, ...pending]; throw error; }
   };
+  /** Stop followings in flight whose agents this inbox has had a row of. */
+  let held: ReadonlySet<string> = new Set();
   const apply = (next: List) => {
       // Nothing changed since the answer this store holds: keep it, and only re-render if we were offline.
       if (next.unchanged && data) { if (offlineSince !== null || failures) { offlineSince = null; failures = 0; emit(); } return; }
+      // Remembered before the rows change: only an inbox that had a Stop following's agents settles it (another host's never had them).
+      const patches = pendingPatches();
+      held = new Set([...held, ...heldFollows(patches, [...data?.rows ?? [], ...next.rows])].filter(k => k in patches));
       data = next; heard = true; offlineSince = null; failures = 0; shown = null;
       // The worker's copy has moved on from a brief answered here (answered, or a newer one): nothing left to hold.
       if (answering.size) answering = new Map([...answering].filter(([id, at]) => next.rows.some(r => r.agentId === id && r.brief?.state === "open" && r.brief.at === at)));
       if (restoring.size) restoring = new Map([...restoring].filter(([id, h]) => next.rows.some(r => r.agentId === id && r.signedOffAt === h.signedOffAt)));
       setHandedBackPrs(next.handedBack ?? []);
+      // A Stop following settles once the worker's rows no longer carry Follow-up's flags on its agents.
+      settlePatches(settledFollows(patches, next.rows, held));
       // Rows signed off while offline stay hidden until the replay lands.
       emit();
   };
@@ -112,13 +121,17 @@ export function createInboxStore(client: PluginClientContext) {
   const offVisible = onVisible(refresh);
   // A repository flipping to No review (or back, on Undo) withdraws its add-reviewers asks on every surface at once.
   const offNoReview = onNoReviewRepos(() => { shown = null; emit(); });
+  // a-click-draws-in-its-frame (invariant 1143): a Stop following in flight withdraws Follow-up's flags on its agents
+  // at once, as the worker's next pass will (invariant 1142, client/pending-patches.ts).
+  const offPatches = subscribePendingPatches(() => { shown = null; emit(); });
   if (!feed) void poll();
 
   /**
    * The rows every surface draws: the daemon's, minus add-reviewers asks for PRs the agent merges itself
    * (shared/inbox.ts withoutWithdrawnAsks). Cached per answer and per review-mode change, so selectors stay stable.
    */
-  const view = () => shown ??= { rows: (data?.rows ?? []).map(r => restoredHere(answeredHere(settled(withoutWithdrawnAsks(r))))), overseer: data?.overseer ? withoutWithdrawnAsks(data.overseer) : null };
+  const ended = (r: InboxRow) => withoutEndedFacts([r], endedFactAgents(pendingPatches()))[0]!;
+  const view = () => shown ??= { rows: (data?.rows ?? []).map(r => ended(restoredHere(answeredHere(settled(withoutWithdrawnAsks(r)))))), overseer: data?.overseer ? withoutWithdrawnAsks(data.overseer) : null };
   /** answering-is-optimistic: a row whose questions the developer answered reads as the server will make it (settleWith). */
   let workspaceOf: ((id: string) => { questions: readonly Pick<Question, "id" | "answer" | "closed">[] } | undefined) | null = null;
   const settled = (r: InboxRow): InboxRow => workspaceOf && r.workspaceId ? withSettledBrief(r, workspaceOf(r.workspaceId)) : r;
@@ -190,7 +203,7 @@ export function createInboxStore(client: PluginClientContext) {
     clearRecent() { recent = null; emit(); },
     refresh,
     nudge,
-    stop() { stopped = true; offKeep(); recalled.cancel(); feed?.stop(); offVisible(); offNoReview(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); unsubscribe(); },
+    stop() { stopped = true; offKeep(); recalled.cancel(); feed?.stop(); offVisible(); offNoReview(); offPatches(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); unsubscribe(); },
 
     /**
      * Dismiss an agent's ask (dismissing-anything-in-needs-you-sends-the-agent-nothing): it leaves Needs you at once and
