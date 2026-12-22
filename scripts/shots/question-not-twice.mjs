@@ -1,7 +1,7 @@
 // --only question-not-twice (invariant 1160, a-question-never-repeats-its-title): an agent ends its turn with a
 // needs_you decision whose question is short, so the question is also its title. Before the fix the card drew the
 // question twice (the title, then the same words as its body); after it, the title then the context. Home's detail
-// pane at 1440, light. Then a brief whose title and lone question differ only by case and the closing mark, open and
+// pane at 1440, light. Then a brief pointing at a question whose title is its question without the closing mark, open and
 // answered in the chat (`decisionLine`, shared/brief.ts); `--question-not-twice-before` names those shots
 // `before-*`, run from a checkout without the fix. Writes question-not-twice.json (the box from the title to the context). All data fictional.
 import * as fs from "node:fs/promises";
@@ -16,7 +16,7 @@ const ASK = "Ship the retry change today or wait for Monday?";
 const CONTEXT = "The retry change is green and reviewed. Today puts it out before the weekend with two people on call; Monday gives the full team.";
 
 const CARD = { key: "question-not-twice-card", title: "Export limits", minute: 203, prompt: "ACME-431: raise the export limit." };
-const CARD_ASK = "Raise the export limit now or after the audit";
+const CARD_TITLE = "Raise the export limit now or after the audit";
 const CARD_QUESTION = "Raise the export limit now or after the audit?";
 
 export default {
@@ -27,7 +27,8 @@ export default {
     rpc("follow.needs-you", { kind: "decision", ask: ASK, context: CONTEXT,
       decisions: [{ question: ASK, options: [{ label: "Ship today, behind the flag", consequence: "Out today with retries off" }, { label: "Wait for Monday", consequence: "Nothing goes out until Monday" }], recommend: 0 }] })] },
   { ...CARD, steps: [rpc("follow.enroll", { goal: "ACME-431 Export limit" }), msg("The new limit is ready. One decision waits on you."),
-    rpc("follow.needs-you", { kind: "decision", ask: CARD_ASK, decisions: [{ question: CARD_QUESTION, options: [{ label: "Raise it now" }, { label: "After the audit" }], recommend: 0 }] })] }],
+    rpc("follow.ask-question", { title: CARD_TITLE, question: CARD_QUESTION, options: [{ letter: "A", label: "Raise it now" }, { letter: "B", label: "After the audit" }], recommend: "A" }),
+    rpc("follow.needs-you", { kind: "decision", ask: "Pick when the export limit goes up", questions: ["Q1"] })] }],
   run: async ctx => { await shots(ctx); await card(ctx); },
 };
 
@@ -40,7 +41,7 @@ async function card({ shoot, seeded, call }) {
   const visible = l => l.filter({ visible: true }).first();
   await shoot(name("card-open-light"), SIZE, "light", async page => {
     await openChat(page, CARD.title, CARD.prompt);
-    await visible(page.locator('[aria-label^="Needs you: Raise the export"]')).waitFor({ timeout: 60_000 });
+    await visible(page.getByText("After the audit", { exact: true })).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(1500);
   }, { noWide: true });
   const past = async page => {
@@ -50,6 +51,8 @@ async function card({ shoot, seeded, call }) {
     }
     await openChat(page, CARD.title, CARD.prompt);
     await visible(page.getByText("Show full question")).waitFor({ timeout: 60_000 });
+    // Delivered, so the before and after shots show the same state.
+    await visible(page.getByText(/^Answered /)).waitFor({ timeout: 60_000 }).catch(() => kit.log("question-not-twice: the answer still reads as sending"));
     await page.waitForTimeout(1500);
   };
   await shoot(name("card-answered-light"), SIZE, "light", past, { noWide: true });

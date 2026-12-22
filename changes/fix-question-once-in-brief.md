@@ -1,1 +1,1 @@
-- A Needs-you card with one question no longer shows it a second time under the title when only capitals or the closing mark differ, both while it's open and after you answer.
+- An answered card with one question no longer shows it again under the title when an agent gave it a title that says the same in other capitals or without the question mark.
