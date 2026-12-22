@@ -13,6 +13,7 @@ import { resolveTask } from "../shared/task-dup";
 import { clipText } from "../shared/clip-text";
 import { linksFor, pointsAtLinks, pointsOutside } from "../shared/points-at";
 import { askLinksFor, type AskLink } from "../shared/ask-links";
+import { changeOfUrl, refsNamed } from "../shared/change-refs";
 import { reopenForQuestion } from "./obligations";
 import { deferralUntil } from "../shared/question-later";
 import { DISMISS_REASON, OTHER, QUESTION_ASK_TITLE_MAX, QUESTION_TITLE_MAX, questionTitle, TASK_DONE, currentQuestion, findTaskCover, pointedQuestions, taskCardsFor, turnQuestions, taskNeed, OTHER_LABEL, QUESTION_MODE_RULES, choiceError, findDismissedMatch, findOpenMatch, isDismissed, isOpen, isOther, nextQuestionId, validChoice, type Question, type QuestionMode } from "../shared/questions";
@@ -99,8 +100,13 @@ export function askQuestion(w: Workspace, agentId: string, input: AskInput, mode
   // an-ask-carries-what-it-points-at: words that point at something outside the question need it linked. Read before
   // anything is recorded, so a refused ask leaves the workspace (and the question it would replace) as it was.
   const words = [input.title, input.question, input.background, input.big, ...options.flatMap(o => [o.label, o.consequence])];
-  const found = askLinksFor(w, { words, task: taskId ? w.obligations.find(o => o.id === taskId) : null, given: input.links ?? replace?.links, allPages: pointsAtLinks(pointsOutside(input)) });
-  const links = [...linksFor(input, input.links, { cards: w.shownCards ?? [], agentId, kept: replace?.links, canShow: opts.canShow, found }), ...found.links].slice(0, 10);
+  const toLinks = pointsAtLinks(pointsOutside(input));
+  const find = (given: readonly AskLink[] | undefined) => askLinksFor(w, { words, task: taskId ? w.obligations.find(o => o.id === taskId) : null, given, allPages: toLinks });
+  // What the replaced question linked and these words name or point at comes along; the rest of it was about the old words.
+  const was = input.links ? [] : (replace?.links ?? []).filter(l => { const c = changeOfUrl(l.url); return toLinks ? !!l.url : !!c && refsNamed(words.filter(Boolean).join("\n"), [c]).some(r => r.found); });
+  const said = linksFor(input, input.links, { cards: w.shownCards ?? [], agentId, kept: replace?.links, canShow: opts.canShow, found: find(input.links ?? was) });
+  const own = [...said, ...was.filter(l => !said.some(x => "url" in x && x.url === l.url))];
+  const links = [...own, ...find(own).links].slice(0, 10);
   const question: Question = {
     id: nextQuestionId(w.questions), title: questionTitle(input.title), question: input.question.trim(), options, recommend,
     big: input.big?.trim() || null, background: input.background?.trim() || null, links,

@@ -59,12 +59,29 @@ test("the same ask with no link anywhere is refused, and the reply says what to 
 
 test("\"below\" that names a thing counts; \"below\" that compares or places doesn't", () => {
   const POINTS = ["Approve all three (links below)", "Approve the PRs linked below", "Merge the PRs I listed below.", "Paste this below", "Merge the issues below?", "Approve the PRs above, then tell me", "Send Dana the reply (text below)",
-    "Run the command (see below)", "Sign the form described below, then tell me", "Fill it in. (below)", "Get Dana to approve them, links are below."];
+    "Run the command (see below)", "Sign the form described below, then tell me", "Fill it in. (below)", "Merge both PRs linked below today?", "Send Dana the links below with a short note", "Get Dana to approve them, links are below."];
   const FAIR = ["Should we alert when latency is below 50 ms?", "The budget is below the limit. Raise it?", "Should the links below the fold load late?", "Keep errors below 1%?", "Should issues below 50 points be hidden?",
     "Did the total fall below zero?", "Should the banner sit below the header?", "Is anything below average dropped?", "Should the page show links below?", "Drop numbers below ten?", "Paste this below:\nnpm run menu", "Paste this below: npm run menu"];
   assert.deepEqual(POINTS.filter(q => !pointsOutside({ question: q })), [], "missed");
   assert.deepEqual(FAIR.filter(q => pointsOutside({ question: q }, true)).map(q => `${q} -> ${pointsOutside({ question: q }, true)}`), [], "false alarms");
   assert.equal(pointsOutside({ question: ASK }, false, true), null);
+});
+
+test("a question that replaces one keeps the links its words still name or point at", () => {
+  for (const [first, second, kept] of [["Merge the two PRs linked below?", "Merge both PRs linked below today?", 2], ["Merge acme-sandbox #83?", "Merge acme-sandbox #83 today?", 1], ["Merge acme-sandbox #83?", "Drop the banner?", 0]] as const) {
+    const w = workspace({ prs: [] });
+    const links = URLS.slice(0, Math.max(1, kept)).map(u => ({ url: u }));
+    const old = askQuestion(w, MAIN, { title: "Merge?", question: first, links }, "work-around", clock);
+    const id = (old as { id?: string }).id ?? w.questions[0]!.id;
+    askQuestion(w, MAIN, { title: "Merge today?", question: second }, "work-around", clock, { supersedes: id });
+    assert.deepEqual(w.questions.at(-1)!.links.map(l => l.url), URLS.slice(0, kept), second);
+  }
+  // Found, not given: the new question finds it again.
+  const w = workspace({ prs: [] });
+  updateObligation(w, { title: "Other reviews", status: "waiting", evidence: URLS[0], caller: MAIN });
+  askQuestion(w, MAIN, { title: "Merge?", question: "Merge acme-sandbox #83?" }, "work-around", clock);
+  askQuestion(w, MAIN, { title: "Merge today?", question: "Merge acme-sandbox #83 today?" }, "work-around", clock, { supersedes: w.questions[0]!.id });
+  assert.deepEqual(w.questions.map(q => q.links.map(l => l.url)), [[URLS[0]], [URLS[0]]]);
 });
 
 test("a number two repositories share is no link; its links stand under it with their repository's name", () => {

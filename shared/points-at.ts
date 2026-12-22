@@ -19,7 +19,7 @@ const SENT = `(?:${WRITTEN}|repl(?:y|ies)|e-?mails?|posts?|comments?|answers?)`;
 /** "Should the bot post the summary in chat?": a question about what the product shows, before the thing it shows. */
 const NOT_PRODUCT = "(?<!\\b(?:should|could|would|can|do|does|must|shall)\\b[^.?!\\n]*\\b(?:show|post|put|display|print|keep|hide|render|write)s?\\s+(?:[\\w'’-]+\\s+){0,3})";
 const SOON = "(?:\\s+[\\w'’-]+){0,2}?\\s+";
-const END = "(?=\\s*(?:$|[.,;:?!)\\]\"”\\n]|(?:is|are|and|or|but|to|as|look|looks|show|shows|work|works|before|then|if)\\b))";
+const END = "(?=\\s*(?:$|[.,;:?!)\\]\"”\\n]|(?:is|are|and|or|but|to|as|look|looks|show|shows|work|works|before|then|if|today|tonight|tomorrow|now|please|first|by|for|with)\\b))";
 const I_MADE = "(?:that\\s+)?(?:I|we)(?:['’]ve|\\s+have)?\\s+(?:just\\s+)?(?:showed|shown|sent|made|posted|shared|wrote|written|drafted|drew|put|pasted|attached|listed)\\b";
 
 const re = (s: string, flags = "i") => new RegExp(s, flags);
