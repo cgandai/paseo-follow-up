@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * A Codex job is offered no tools (a-codex-job-is-offered-no-tools), and that is read from Codex's own request, never
@@ -211,7 +212,7 @@ export async function codexPlan(cli: Cli, input: { model: string; thinking: stri
   const version = /\d+\.\d+\.\d+\S*/.exec(said.stdout)?.[0];
   if (!version) throw new CheckFailedError("(unknown version)", said.stderr);
   const key = JSON.stringify([cli.command, cli.prefix, version, input.model, input.thinking, cli.env.CODEX_HOME ?? cli.env.HOME ?? null]);
-  for (const [k, c] of checks) if (c.done && now() - c.at >= CHECK_TTL_MS) checks.delete(k);
+  for (const [k, c] of checks) if (c.done && cacheAge(now(), c.at) >= CHECK_TTL_MS) checks.delete(k);
   let check = checks.get(key);
   if (!check) {
     const stop = new AbortController();
