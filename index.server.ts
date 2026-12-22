@@ -499,6 +499,8 @@ export default function contribute(host: PluginServerContext) {
   const checkWatches = new CheckWatches(directory, {
     snapshot: () => store.snapshot(),
     quietSince: key => github.quietSince(key),
+    unreadSince: key => github.unreadSince(key),
+    readAt: key => github.askedAt(key),
     agent: async id => {
       const a = gateway.directory.cached(id) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === id)?.agent;
       return a ? { status: a.status, archived: !!a.archivedAt, workspaceId: a.workspaceId ?? null } : null;
@@ -515,6 +517,7 @@ export default function contribute(host: PluginServerContext) {
       return a ? { status: a.status, archived: !!a.archivedAt, workspaceId: a.workspaceId ?? null, parentAgentId: a.parentAgentId ?? a.labels?.["paseo.parent-agent-id"] ?? null } : null;
     },
     toOwner: () => gate("parked-wakes:owner"),
+    running: () => ({ startedAt, held: governor.heldSpans() }),
   });
   // The job register (Follow-up activity) times each pass of the scheduled tasks; the engine calls it after every tick.
   engine.scheduledTasks = { evaluate: ids => jobRuns().track("scheduled-tasks", () => scheduledTasks.evaluate(ids), () => Date.now() + TICK_MS) };
@@ -1525,9 +1528,9 @@ export default function contribute(host: PluginServerContext) {
     return { ...activityPage(w, { tab, query, offset, limit }), error: null };
   });
   /**
-   * workspace_status `load` (coordination section 3): the main agent's turns started in the last hour by source, and the
+   * workspace_status `load` (coordination section 3): the main agent's messages in the last hour by source, and the
    * hand-offs waiting. Facts, so Coordination tips off keeps them. `lastHour` is null while the Needs-you inbox is off:
-   * the turns are counted where it classifies them, and unknown is not none.
+   * the messages are counted where it classifies them, and unknown is not none.
    */
   const mainLoad = async (w: Workspace) => ({
     lastHour: (await inboxSettings().catch(() => null))?.enable_inbox ? turnLoad.counts(w.mainAgentId) : null,
@@ -1584,7 +1587,7 @@ export default function contribute(host: PluginServerContext) {
     });
     await agentHooks.confirm(w.id, agentId, summary);
     const due = await agentHooks.dueFor(w, agentId, Date.now(), listOf(w) === null);
-    // The load advice (coordination section 3): the main agent's agent-started turns this hour at or above the
+    // The load advice (coordination section 3): the main agent's messages from agents this hour at or above the
     // threshold, at most once an hour, and only while Coordination tips is on (the counts stay in workspace_status).
     const load = w.mainAgentId === agentId ? turnLoad.counts(agentId) : null;
     const advice = load && load.agents >= await agentSettings.agentMessagesPerHour() && await gate("coordination:load") && turnLoad.advise(agentId) ? loadLine(load.agents, load.total) : null;
@@ -4673,6 +4676,8 @@ export default function contribute(host: PluginServerContext) {
     server.on("agent.permission_requested", async (event, { paseo }) => { trustApi = paseo; await trust.handle(event.agent, event.request as never).catch(() => undefined); }),
     // A switch turned back on from anywhere (Settings, set_display, another device): Dispatch's queued starts go on.
     displaySettings.subscribe(() => { void writeBriefState().catch(() => undefined); void dispatcher.retryDue().catch(() => undefined); feeds.home(); settingsTouched(); }),
+    // Likewise the questions document: Settings, set_question_mode and the Still needed? row's x change what Home shows.
+    questionSettings.subscribe(() => { feeds.home(); settingsTouched(); }),
     // The shared directory learns from events instead of polling Paseo (see DaemonDirectory). Registered first so the
     // handlers below read the patched rows.
     server.on("agent.turn_started", async event => gateway.directory.turnStarted(event.agent, event.turnId)),

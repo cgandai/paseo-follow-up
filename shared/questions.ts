@@ -581,10 +581,10 @@ export function findTaskCover<Q extends Coverable>(o: { id: string; title: strin
 // from the same agent, and no brief pointed at them; 4 of those cards were made in the brief's own turn.
 
 /** The one option of an action-shaped task card: the developer did it. Something else stays for "I can't" and more. */
-export const TASK_DONE = { letter: "A", label: "Done", consequence: "Tells the agent it's done. Add a note if there's more to say." } as const;
+export const TASK_DONE = { letter: "A", label: "Done", consequence: "Tells the agent it's done." } as const;
 /**
  * one-done-button: a card whose one answer is Done (a blocked task's action, need=action) is answered by one Done
- * button on every surface, never an option to pick and then Send. Add note and Reply instead stay quiet beside it.
+ * button on every surface, never an option to pick and then Send. Reply stays quiet beside it, for anything more.
  */
 export const isDoneOnly = (q: { options: readonly { letter?: string; label?: string }[]; need?: string | null }): boolean =>
   q.need === "action" && q.options.length === 1 && q.options[0].letter === TASK_DONE.letter && q.options[0].label === TASK_DONE.label;

@@ -253,10 +253,14 @@ export function syncTaskQuestions(w: Workspace, now: number): boolean {
     // request: the card is reworded in place (same id, same age), never closed and asked again as a second card. Keyed
     // by the task alone; words never decide it. An answered card stays as it is: a new ask after it is a new step.
     if (open && !cover && ask && open.question !== ask) {
-      open.question = ask; open.taskRevision = o.revision; open.title = questionTitle(clipText(o.title, QUESTION_TITLE_MAX));
+      open.question = ask; open.taskRevision = o.revision;
       if (need === "action") { open.options = [{ ...TASK_DONE }]; open.need = need; } else { open.options = []; delete open.need; }
       changed = true;
     }
+    // a-task-s-card-keeps-its-title: the task renamed alone reaches its open card too (same id, same age).
+    // Its revision too: a card left on an older one was asked again the moment it was answered.
+    const title = questionTitle(clipText(o.title, QUESTION_TITLE_MAX));
+    if (open && !cover && open.question === ask && (open.title !== title || open.taskRevision !== o.revision)) { open.title = title; open.taskRevision = o.revision; changed = true; }
     // A card that asks the same thing in the wrong shape is reshaped in place (it keeps its id), never closed and made
     // again: a card from before 2.4 that framed an action as "write the decision" gets its Done.
     if (open && !cover && open.question === ask && (open.need ?? "decision") !== need) {
