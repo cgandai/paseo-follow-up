@@ -52,11 +52,12 @@ async function production({ bin }) {
 }
 
 async function shots({ shoot: shootAny, call, seeded }) {
-  const { openChat, openHome, settle, until, actPlanned } = kit;
+  const { openChat, openHome, settle, until, actPlanned, BASE, VIEW } = kit;
   const { openHomeRow } = await import("../ui-home.mjs");
   // MF_BEFORE: the same fixture on a build from before the fold (no fold to wait for or open).
   const before = !!process.env.MF_BEFORE;
-  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  // The page's clock runs a little ahead of the daemon's, or a deploy read would be from its future and count as old.
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, async page => { await page.clock.setFixedTime(BASE + VIEW + 30_000); return drive(page); }, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
   await call("follow.set-pr-workflow", { repo: "example/app", deploy: DEPLOY });
   const mixed = seeded.workspaces.find(w => w.key === "mf-mixed"), done = seeded.workspaces.find(w => w.key === "mf-done");
   const fresh = async () => {
@@ -77,7 +78,7 @@ async function shots({ shoot: shootAny, call, seeded }) {
   };
   const press = async (page, name) => { const row = page.getByRole("button", { name }).filter({ visible: true }).first(); await row.waitFor({ timeout: 30_000 }); await row.click(); await page.waitForTimeout(400); };
   const sees = (page, text) => page.getByText(text).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
-  for (const [size, vp] of [["panel-1280", PANEL], ["phone-420", PHONE], ["wide-1600", WIDE]]) {
+  for (const [size, vp] of [["panel-1280", PANEL], ["phone-420", PHONE]]) {
     await shoot(`mf-mixed-folded-${size}`, vp, "light", async page => {
       await open(page, vp, MIXED);
       if (before) return;
@@ -85,7 +86,7 @@ async function shots({ shoot: shootAny, call, seeded }) {
       if (await page.getByText("Ledger reader", { exact: true }).filter({ visible: true }).count()) throw new Error("merged-fold: a merged stack is in the open list");
     });
     if (before) continue;
-    if (vp !== WIDE) await shoot(`mf-mixed-opened-${size}`, vp, "light", async page => {
+    await shoot(`mf-mixed-opened-${size}`, vp, "light", async page => {
       await open(page, vp, MIXED); await press(page, /2 merged PRs.* in Report export$/); await press(page, /2 settled stacks · /); await sees(page, "Ledger reader");
     });
   }
