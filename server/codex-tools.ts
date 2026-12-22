@@ -15,12 +15,29 @@ import { join } from "node:path";
  * 2. runs that exact command against a model server of our own on 127.0.0.1, with a fixed prompt and invented logins,
  *    and reads which tools the request offers;
  * 3. refuses the job (`UnguardedError`) when any is left, or when it couldn't read a request.
- * The job's own text is in none of it, no model is called, and the answer is kept for CHECK_TTL_MS per Codex version,
- * model and effort.
+ * The job's own text is in none of it, and no model is called. An answer (these tools, or none) is kept for CHECK_TTL_MS
+ * per Codex version, model and effort. A check that failed is no answer: it refuses that job only, and the next job
+ * checks again (`CheckFailedError`).
  */
 
 /** A job that can't be guaranteed to have no tools; AiJobs reports it with the reason `unguarded`. */
 export class UnguardedError extends Error {}
+/** The check itself failed (a slow machine, a crash), so nothing is known about this Codex: never kept. */
+export class CheckFailedError extends UnguardedError {
+  constructor(version: string, output = "") {
+    const said = lastWords(output);
+    super(`Follow-up couldn't check which tools Codex ${version} gives a job, so this job didn't run${said ? ` (${said})` : ""}. The next job checks again.`);
+  }
+}
+/** Codex refused the command or a setting itself: the same Codex will again, so that is an answer. */
+const REFUSED = /unexpected argument|unrecognized subcommand|unknown feature|unknown configuration field|invalid value/i;
+function lastWords(output: string): string {
+  const lines = output.trim().split("\n");
+  return (lines.find(line => /^error:/i.test(line)) ?? lines.at(-1) ?? "").slice(0, 100);
+}
+function notChecked(version: string, output: string): UnguardedError {
+  return REFUSED.test(output) ? new UnguardedError(`Codex ${version} can't run a job without tools (${lastWords(output)}), so it didn't run. Update Codex, or pick another provider in Settings → Agents.`) : new CheckFailedError(version, output);
+}
 
 /** Codex features that give a model a tool, or a way to load one. Only the ones the installed Codex lists are passed. */
 export const TOOL_FEATURES = ["shell_tool", "unified_exec", "code_mode", "code_mode_host", "view_image", "image_generation", "multi_agent", "multi_agent_v2",
@@ -142,13 +159,20 @@ class UncheckedError extends Error {}
 
 async function checkedPlan(cli: Cli, version: string, model: string, args: CodexArgs): Promise<CodexPlan> {
   const [features, live] = await Promise.all([run(cli, ["features", "list"]), run(cli, ["debug", "models"])]);
-  const catalog = plainCatalog(live.stdout, model) ?? plainCatalog((await run(cli, ["debug", "models", "--bundled"])).stdout, model);
+  if (features.code !== 0) throw notChecked(version, features.stderr);
+  let catalog = plainCatalog(live.stdout, model);
+  if (!catalog) {
+    const bundled = await run(cli, ["debug", "models", "--bundled"]);
+    catalog = plainCatalog(bundled.stdout, model);
+    // Without the catalog a model keeps its own tools, which would read as an answer about this Codex.
+    if (!catalog) throw notChecked(version, bundled.stderr);
+  }
   const listed = listedFeatures(features.stdout);
   const off = TOOL_FEATURES.filter(name => listed.has(name)).flatMap(name => ["--disable", name]);
   let settings: string[] = [...TOOL_SETTINGS];
   for (;;) {
     const kept = settings;
-    const plan: CodexPlan = { catalog, flags: path => [...off, ...kept.flatMap(s => ["-c", s]), ...(catalog ? ["-c", `model_catalog_json=${JSON.stringify(path)}`] : [])] };
+    const plan: CodexPlan = { catalog, flags: path => [...off, ...kept.flatMap(s => ["-c", s]), "-c", `model_catalog_json=${JSON.stringify(path)}`] };
     let offered: string[];
     try { offered = await offeredWith(cli, args, plan); }
     catch (error) {
@@ -157,9 +181,7 @@ async function checkedPlan(cli: Cli, version: string, model: string, args: Codex
       const unknown = /unknown configuration field `([\w.]+)`/.exec(error.message)?.[1];
       settings = kept.filter(s => s.split("=")[0] !== unknown);
       if (settings.length < kept.length) continue;
-      const lines = error.message.trim().split("\n");
-      const said = (lines.find(line => /^error:/i.test(line)) ?? lines.at(-1))?.slice(0, 120);
-      throw new UnguardedError(`Follow-up couldn't check which tools Codex ${version} gives a job, so it didn't run${said ? ` (${said})` : ""}. Update Codex, or pick another provider in Settings → Agents.`);
+      throw notChecked(version, error.message);
     }
     if (!offered.length) return plan;
     const names = offered.map(name => name.replace(/[^\w.-]/g, "").slice(0, 40)).slice(0, 4).join(", ");
@@ -167,17 +189,38 @@ async function checkedPlan(cli: Cli, version: string, model: string, args: Codex
   }
 }
 
-const plans = new Map<string, { at: number; answer: Promise<CodexPlan> }>();
+type Check = { at: number; answer: Promise<CodexPlan>; done: boolean; waiting: number; stop: AbortController };
+const checks = new Map<string, Check>();
 /** The checked plan for one Codex job; throws `UnguardedError` when a job there would be offered a tool. */
 export async function codexPlan(cli: Cli, input: { model: string; thinking: string | null }, args: CodexArgs, now = Date.now): Promise<CodexPlan> {
-  const version = /\d+\.\d+\.\d+\S*/.exec((await run(cli, ["--version"])).stdout)?.[0] ?? "(unknown version)";
+  const said = await run(cli, ["--version"]);
+  const version = /\d+\.\d+\.\d+\S*/.exec(said.stdout)?.[0];
+  if (!version) throw new CheckFailedError("(unknown version)", said.stderr);
   const key = JSON.stringify([cli.command, cli.prefix, version, input.model, input.thinking, cli.env.CODEX_HOME ?? cli.env.HOME ?? null]);
-  for (const [k, plan] of plans) if (now() - plan.at >= CHECK_TTL_MS) plans.delete(k);
-  const known = plans.get(key);
-  if (known) return known.answer;
-  const answer = checkedPlan(cli, version, input.model, args);
-  plans.set(key, { at: now(), answer });
-  // A refusal is an answer and is kept; a check that stopped or broke is not.
-  answer.catch(error => { if (!(error instanceof UnguardedError) && plans.get(key)?.answer === answer) plans.delete(key); });
-  return answer;
+  for (const [k, c] of checks) if (c.done && now() - c.at >= CHECK_TTL_MS) checks.delete(k);
+  let check = checks.get(key);
+  if (!check) {
+    const stop = new AbortController();
+    const made: Check = check = { at: now(), done: false, waiting: 0, stop, answer: checkedPlan({ ...cli, signal: stop.signal }, version, input.model, args) };
+    checks.set(key, made);
+    made.answer.then(() => { made.done = true; }, error => {
+      made.done = true;
+      if ((!(error instanceof UnguardedError) || error instanceof CheckFailedError) && checks.get(key) === made) checks.delete(key);
+    });
+  }
+  return waitFor(check, cli.signal, () => { if (checks.get(key) === check) checks.delete(key); });
+}
+
+/** A job's wait on a check other jobs may share: a job that stops leaves alone, and the check stops with its last job. */
+function waitFor(check: Check, signal: AbortSignal, forget: () => void): Promise<CodexPlan> {
+  check.waiting++;
+  return new Promise<CodexPlan>((resolve, reject) => {
+    const leave = () => {
+      if (check.waiting === 1 && !check.done) { forget(); check.stop.abort(); }
+      reject(new Error("Stopped."));
+    };
+    if (signal.aborted) return leave();
+    signal.addEventListener("abort", leave, { once: true });
+    check.answer.then(resolve, reject).finally(() => signal.removeEventListener("abort", leave));
+  }).finally(() => { check.waiting--; });
 }

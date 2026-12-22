@@ -6,17 +6,20 @@ import { z } from "zod";
 import { AiJobs, codexRunner } from "../server/ai-jobs";
 import { listedFeatures, offeredTools, plainCatalog } from "../server/codex-tools";
 import { tempDir } from "./support/store-temp-dir";
+import { until } from "./support/until";
 
 /**
  * a-codex-job-is-offered-no-tools: a stand-in Codex that sends a real HTTP request to the provider it is given, offering
  * `web_search` until the settings turn it off, and whatever else a case adds. The real CLIs are checked by
  * scripts/check-job-tools.mjs (test:install).
  */
-type Stub = { version?: string; features?: string[]; tools?: unknown[]; input?: unknown[]; chatgptTools?: unknown[]; unknownSetting?: string; silent?: boolean; garbage?: boolean };
+type Stub = { version?: string; features?: string[]; tools?: unknown[]; input?: unknown[]; chatgptTools?: unknown[]; unknownSetting?: string; silent?: boolean; garbage?: boolean; crash?: string; hold?: boolean };
 const STUB = `#!${process.execPath}
 const fs = require("node:fs"), path = require("node:path");
 const s = JSON.parse(fs.readFileSync(path.join(__dirname, "stub.json"), "utf8")), a = process.argv.slice(2);
 const log = row => fs.appendFileSync(path.join(__dirname, "log"), JSON.stringify(row) + "\\n");
+const held = () => new Promise(ok => { if (!s.hold) return ok(); const w = fs.watch(__dirname, look); function look() { if (fs.existsSync(path.join(__dirname, "go"))) { w.close(); ok(); } } look(); });
+if (s.crash && a.join(" ").startsWith(s.crash)) { console.error("Resource temporarily unavailable"); process.exit(1); }
 if (a[0] === "--version") console.log("codex-cli " + (s.version ?? "0.500.0"));
 else if (a[0] === "features") console.log((s.features ?? ["shell_tool", "goals"]).map(f => f + "   stable   true").join("\\n"));
 else if (a[0] === "debug") console.log(JSON.stringify({ models: [{ slug: "example-large", tool_mode: "code", apply_patch_tool_type: "freeform" }, { slug: "example-small" }] }));
@@ -25,6 +28,7 @@ else (async () => {
   const chatgpt = fs.existsSync(path.join(process.env.CODEX_HOME ?? "/nowhere", "auth.json"));
   const base = /base_url="?(http:[^",}]+\\/v1)/.exec(all)?.[1];
   log({ args: a, stdin, chatgpt, check: !!base });
+  if (base) await held();
   if (s.unknownSetting && all.includes(s.unknownSetting + "=")) { console.error("Error: unknown configuration field \`" + s.unknownSetting + "\` for -c/--config."); process.exit(1); }
   if (base && !s.silent) await fetch(base + "/responses", { method: "POST", body: s.garbage ? "{" : JSON.stringify({ model: "m", input: s.input ?? [], tools: [...(all.includes('web_search="disabled"') ? [] : [{ type: "web_search" }]), ...(s.tools ?? []), ...(chatgpt ? s.chatgptTools ?? [] : [])] }) }).then(r => r.text());
   console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: '{"ok":true}' } }));
@@ -35,9 +39,10 @@ async function codex(t: TestContext, stub: Stub = {}) {
   await writeFile(command, STUB, { mode: 0o755 });
   const set = (next: Stub) => writeFile(join(dir, "stub.json"), JSON.stringify(next));
   await set(stub);
-  const jobs = new AiJobs({ runner: codexRunner(command, [], { CODEX_HOME: dir }) });
+  const runner = codexRunner(command, [], { CODEX_HOME: dir });
+  const jobs = new AiJobs({ runner });
   const log = async () => (await readFile(join(dir, "log"), "utf8").catch(() => "")).split("\n").filter(Boolean).map(line => JSON.parse(line) as { args: string[]; stdin: string; chatgpt: boolean; check: boolean });
-  return { set, log, run: () => jobs.run({ name: "t", provider: "codex", model: "example-large", outside: true, prompt: "SOMEONE ELSE'S WORDS", schema: z.object({ ok: z.boolean() }) }) };
+  return { set, log, runner, go: () => writeFile(join(dir, "go"), ""), run: () => jobs.run({ name: "t", provider: "codex", model: "example-large", outside: true, prompt: "SOMEONE ELSE'S WORDS", schema: z.object({ ok: z.boolean() }) }) };
 }
 
 test("a Codex job runs with its tools off, once both logins were seen to offer none, and the checks never carry its text", async t => {
@@ -60,14 +65,51 @@ for (const [name, stub, says] of [
   ["a tool a new version adds", { tools: [{ type: "function", name: "new_tool" }] }, /Codex 0\.500\.0 still gives a job tools \(new_tool\)/],
   ["a tool sent inside the input", { input: [{ type: "additional_tools", tools: [{ type: "namespace", name: "functions", tools: [{ type: "custom", name: "exec" }] }] }] }, /\(exec\)/],
   ["a tool only a ChatGPT login gets", { chatgptTools: [{ type: "image_gen" }] }, /\(image_gen\)/],
-  ["a request it can't read", { garbage: true }, /couldn't check which tools/],
-  ["no request at all", { silent: true }, /couldn't check which tools/],
   ["a setting Codex dropped while it still offers the tool", { unknownSetting: "web_search" }, /\(web_search\)/],
 ] as [string, Stub, RegExp][]) test(`a Codex job is refused before it starts: ${name}`, async t => {
   const c = await codex(t, stub);
   const r = await c.run();
   assert.ok(!r.ok); assert.equal(r.reason, "unguarded"); assert.match(r.error, says); assert.match(r.error, /Settings → Agents\.$/);
+  const before = (await c.log()).length;
+  assert.ok(!(await c.run()).ok); assert.equal((await c.log()).length, before, "an answer is kept: nothing is checked again");
   assert.ok((await c.log()).every(row => row.check && !row.stdin.includes("SOMEONE")), "the job itself never started");
+});
+
+for (const [name, stub] of [
+  ["a request it can't read", { garbage: true }],
+  ["no request at all", { silent: true }],
+  ["the feature list fails once", { crash: "features list" }],
+  ["the model catalog fails once", { crash: "debug models" }],
+  ["the job command crashes once", { crash: "exec" }],
+] as [string, Stub][]) test(`a check that failed refuses only that job, and the next one checks again: ${name}`, async t => {
+  const c = await codex(t, stub);
+  const r = await c.run();
+  assert.ok(!r.ok); assert.equal(r.reason, "unguarded");
+  assert.match(r.error, /couldn't check which tools Codex 0\.500\.0 gives a job, so this job didn't run.*\. The next job checks again\.$/); assert.doesNotMatch(r.error, /Update Codex/);
+  assert.ok((await c.log()).every(row => row.check), "the job itself never started");
+  await c.set({});
+  assert.equal((await c.run()).ok, true, "a slow moment never holds the next job");
+});
+
+test("a Codex that refuses the settings themselves is an answer: update Codex", async t => {
+  const r = await (await codex(t, { unknownSetting: "model_catalog_json" })).run();
+  assert.ok(!r.ok); assert.equal(r.reason, "unguarded"); assert.match(r.error, /can't run a job without tools .*Update Codex/);
+});
+
+test("a job that stops leaves a shared check running for the job still waiting on it; the last one stops it", async t => {
+  const c = await codex(t, { hold: true });
+  const job = () => { const stop = new AbortController(); return { stop, done: c.runner({ prompt: "p", system: "s", provider: "codex", model: "example-large", thinking: null, timeoutMs: 60_000, signal: stop.signal }).then(r => r.text, (e: Error) => e.message) }; };
+  const alone = job();
+  await until(async () => (await c.log()).length === 2);
+  alone.stop.abort();
+  assert.equal(await alone.done, "Stopped.");
+  const first = job(), second = job();
+  await until(async () => (await c.log()).filter(r => r.check).length === 4);
+  first.stop.abort();
+  assert.equal(await first.done, "Stopped.");
+  await c.go();
+  assert.equal(await second.done, '{"ok":true}');
+  assert.equal((await c.log()).filter(r => r.check).length, 4, "the stopped job's own check is gone; one more served both");
 });
 
 test("a setting this Codex no longer knows is left out, and an updated Codex is checked again", async t => {

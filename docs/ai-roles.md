@@ -65,7 +65,8 @@
   and the login, so Follow-up turns off what this Codex lists, then reads a request Codex sends to a server on
   127.0.0.1 (a fixed prompt, invented logins, no model) and starts the job only when it offers nothing. The answer is
   kept for an hour per Codex version, model and effort; the first check takes about 1.5 s. A Codex that still offers a
-  tool, or that can't be checked, gets no job: reason `unguarded`, with the tool's name and what to do. Codex 0.149
+  tool gets no job: reason `unguarded`, with the tool's name and what to do. A check that fails (a slow machine, a
+  crash) refuses that one job and isn't kept: the next job checks again. Codex 0.149
   to 0.179 pass; 0.146 and older can't turn every tool off.
 - **Pi:** `pi -p --no-tools` with no extensions, skills, prompt templates or context files and no saved session
   (`piArgs`); the prompt on stdin, from the temp folder.
