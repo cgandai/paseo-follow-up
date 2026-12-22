@@ -72,8 +72,11 @@ export type DecisionsOptions<C extends number | string = number> = {
   send: (route: DecisionRoute<C>, text: string, key: string, agentId: string, buttons: { text: string; data: string }[][], pictures: readonly OutPicture[]) => Promise<C | null>;
   /** The pictures on the card(s) the question points at, read when it is sent (none: text only). */
   pictures?: (workspaceId: string, q: DecisionQuestion) => Promise<readonly OutPicture[]>;
-  /** The titles of the linked cards whose content can't go along (no pictures): the message names them, so nothing it points at is missing. */
-  cards?: (workspaceId: string, q: DecisionQuestion) => Promise<readonly string[]>;
+  /**
+   * The workspace's shown cards. A linked card whose pictures don't go along (it has none, or the line sends no pictures:
+   * Slack) is named in the message, so nothing it points at is missing. Required, so no line can leave it out.
+   */
+  cards: (workspaceId: string) => Promise<readonly { id: string; title: string; pictures: boolean }[]>;
   /** Rewrite a sent message (filtered), dropping its buttons. */
   edit: (chatId: C, messageId: C, text: string) => Promise<void>;
   /** Record the developer's answer, as the card's send does (Engine.answer): a letter, or OTHER with their words. Throws when it can't (already answered). */
@@ -109,7 +112,7 @@ export class TelegramDecisions<C extends number | string = number> {
       if (s.open.some(x => x.workspaceId === workspaceId && x.questionId === q.id) || q.answer || q.closed) return false;
       const options = q.options.map(o => ({ letter: o.letter, label: o.label }));
       const token = this.o.token?.() ?? Math.random().toString(36).slice(2, 10);
-      const cards = q.links?.some(l => l.card) ? await this.o.cards?.(workspaceId, q).catch(() => []) ?? [] : [];
+      const cards = q.links?.some(l => l.card) ? (await this.o.cards(workspaceId).catch(() => [])).filter(c => q.links!.some(l => l.card === c.id) && !(c.pictures && this.o.pictures)).map(c => c.title) : [];
       const text = this.text.decision(await this.o.name(workspaceId), { title: q.title, question: q.question, options, recommend: q.recommend ?? null, cards });
       const buttons = options.map(o => [{ text: this.text.decisionButton(o, q.recommend), data: `qa:${token}:${o.letter}` }]);
       const pictures = this.o.pictures ? await this.o.pictures(workspaceId, q).catch(error => { this.o.log?.(`${this.line}: a decision's pictures couldn't be read: ${String((error as Error)?.message ?? error).slice(0, 200)}`); return []; }) : [];

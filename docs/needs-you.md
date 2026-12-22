@@ -800,13 +800,16 @@ message I wrote") and that links nothing is refused, with the way out in the sam
   with a long text (show_card, then link it), a file or a page.
 - **`links: []`** says the words mean something else, and the same call goes through. One extra call at most.
 - **No refusal at all** when the words name a shown card by its title or id (it is linked for the agent), or when the
-  question replaces one that linked something (the links carry over).
+  question replaces one that linked something (the links carry over), or when a `needs_you` folds into an open question
+  or a task's card, which carries its own (`needsYouLinks`).
 - **`card` links work everywhere**: `needs_you` takes them for every kind (an Action's or Review's card draws the same
   row a question's does), and `update_obligation` takes `links` for the ask, which its card shows and keeps in step.
   The Assistant can't link its own cards: they live in its chat only.
 - **The card stays while it's asked about.** `show_card remove: true` and an agent's `card_action remove` are refused
-  while an open question or the agent's open ask links the card. The developer can remove any card.
-- **Telegram** sends a linked card's pictures; a card without pictures is named ("In Paseo: ...").
+  while an open question or the main agent's open ask links the card, a `needs_you` of the turn still running included
+  (one rule for both, `cardHeld`). The developer can remove any card.
+- **Telegram** sends a linked card's pictures; a card without pictures is named ("In Paseo: ..."). **Slack** sends no
+  pictures, so there every linked card is named.
 - **False alarms.** Some words count only where the workspace shows a card ("on this card"). The rule runs over every
   ask in our tests and scenes (`tests/ask-carries-what-it-points-at.test.ts`), which prints its hit rate.
 

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { foldedLinksNote } from "../shared/one-ask";
 import { askQuestion, needsYouQuestions, questionLinksOf } from "../server/questions";
 import { validateNeedsYou } from "../shared/brief";
 import { QUESTIONS_LINKS_ERROR } from "../shared/one-ask";
@@ -61,7 +62,10 @@ test("needs_you refuses url and path links beside questions alone, and says wher
 
 test("a needs_you folded into cards it didn't make says its links aren't shown", () => {
   const src = readFileSync(new URL("../index.server.ts", import.meta.url), "utf8");
-  assert.match(src, /foldedLinks \? \{ note: FOLDED_LINKS_NOTE \}/);
+  assert.match(src, /foldedLinks \? \{ note: foldedLinks \}/);
+  assert.match(foldedLinksNote([{ id: "Q4", via: "ask" }]), /ask_question links and supersedes="Q4"/);
+  const task = foldedLinksNote([{ id: "Q5", via: "task", taskId: "task-1" }]);
+  assert.match(task, /update_obligation id="task-1" status=blocked links=/); assert.doesNotMatch(task, /supersedes/);
 });
 
 test("a linked picture inside the workspace shows as a picture card; outside, the reply says why; a text file stays a path", async t => {
@@ -122,17 +126,24 @@ test("an open question keeps its picture: a new picture at the same path gets a 
   assert.notEqual(await id(first), pictureCardId("options.png"));
 });
 
-test("an agent can't take a card from under an open question (show_card remove, card_action)", () => {
+test("show_card remove and card_action remove both ask cardHeld (its cases: ask-carries-what-it-points-at.test.ts)", () => {
   const src = readFileSync(new URL("../index.server.ts", import.meta.url), "utf8");
-  assert.match(src, /if \(input\.remove && asking\.length\) throw/);
-  assert.match(src, /action === "remove" && actorOf\(context\)\.kind === "agent" \? w\.questions\.find\(q => questionOpen\(q\)/);
+  assert.match(src, /action === "remove" && actorOf\(context\)\.kind === "agent" \? cardHeld\(id, w\.questions, await openAsk\(w\)\)/);
+  assert.match(src, /input\.remove \? cardHeld\(String\(input\.id\), w\.questions, await openAsk\(w\)\)/);
 });
 
-test("Telegram and Slack name a linked card they can't send", async () => {
-  const { botText } = await import("../server/telegram-text");
+test("a decision names each linked card its line can't send: on Telegram those without pictures, on Slack every one", async t => {
+  const { TelegramDecisions } = await import("../server/telegram-decisions");
   const { slackText } = await import("../server/slack-text");
-  const q = { title: "Which plan?", question: "Which plan?", options: [], cards: ["Plans, side by side"] };
-  assert.match(botText.decision("acme", q), /In Paseo: <b>Plans, side by side<\/b>/);
-  assert.match(slackText.decision("acme", q), /In Paseo: \*Plans, side by side\*/);
-  assert.doesNotMatch(botText.decision("acme", { ...q, cards: [] }), /In Paseo/);
+  const shown = [{ id: "plans", title: "Plans, side by side", pictures: false }, { id: "shots", title: "Three layouts", pictures: true }, { id: "other", title: "Not linked", pictures: false }];
+  const q = { id: "Q1", title: "Which plan?", question: "Which plan?", options: [{ letter: "A", label: "Small" }], links: [{ card: "plans" }, { card: "shots" }] };
+  const say = async (line: object) => {
+    const sent: string[] = [];
+    const d = new TelegramDecisions<string>({ directory: await tempDir(t, "ask-lines-"), bot: async () => "1", cards: async () => shown, edit: async () => undefined, answer: async () => undefined, name: async () => "acme",
+      send: async (_route, text) => { sent.push(text); return "1"; }, ...line });
+    assert.equal(await d.forward({ chatId: "5", bot: "1" }, MAIN, "ws-1", q), true);
+    return sent[0].match(/In Paseo: .*/g);
+  };
+  assert.deepEqual(await say({ channel: "slack", text: slackText }), ["In Paseo: *Plans, side by side*", "In Paseo: *Three layouts*"]);
+  assert.deepEqual(await say({ pictures: async () => [] }), ["In Paseo: <b>Plans, side by side</b>"]);
 });

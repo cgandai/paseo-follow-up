@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { askQuestion, needsYouQuestions, syncTaskQuestions } from "../server/questions";
+import { askQuestion, needsYouLinks, needsYouQuestions, syncTaskQuestions } from "../server/questions";
 import { updateObligation } from "../server/obligations";
 import { validateNeedsYou } from "../shared/brief";
-import { linksFor, pointsOutside } from "../shared/points-at";
+import { cardHeld, linksFor, openAskOf, pointsOutside } from "../shared/points-at";
 import type { Workspace } from "../shared/model";
 import { clock, workspace } from "./fixtures";
 
@@ -26,16 +26,22 @@ const POINTS = [
   "Which layout should ship? (page below)", "Pick a layout. See the picture.", "Is the card I showed you earlier good enough?", "Both screenshots attached: which one?",
   "Send Dana the note (text in chat).", "Send Dana the message I wrote.", "Post the draft above to the team.", "Send it to Dana, the text is in the chat.",
   "Approve the plan described above?", "Reply to Dana with the draft below.", "Use the wording from my last message?", "The diagram is attached. Ship it?",
+  "Send Dana the reply I drafted", "Paste the command from the chat into your terminal", "Add these screenshots to the README?",
 ];
+/** Found only where the workspace shows a card. */
+const POINTS_WITH_CARDS = ["Are you happy with the renders?", "Do the new screenshots look right?", "Pick a favicon from the card"];
 const FAIR = [
   "Should gift cards expire?", "Should a click open the card?", "Should the card show its age above the title?", "Which base image should the build use?",
   "Should errors show in chat or in a toast?", "Should charges above 500 need a review?", "Should the banner sit below the fold?", "Keep the profile picture required?",
   "Should the tests mock the payment API?", "Should the label attached to an issue move with it?", "Should we retake the README screenshots?", "Should the render loop pause when hidden?",
   "Should the chat keep drafts?", "Should messages in chat expire after a week?", "Is anything above the limit refused?", "Should the options below the search box collapse?",
+  "Should the reply show the error message in chat?", "Should we show the plan in chat?", "Should the bot post the summary in chat?", "Should the bot post in chat?",
+  "Drop the notes I made in the old wiki?", "Should we remove the badge from the card?", "Should a failed run delete the renders folder?", "Should people answer from the chat?",
 ];
 
 test("words that point outside the ask are found, and a fair question isn't", () => {
   assert.deepEqual(POINTS.filter(q => !pointsOutside({ question: q })), [], "missed");
+  assert.deepEqual(POINTS_WITH_CARDS.filter(q => !pointsOutside({ question: q }, true)), [], "missed, with cards shown");
   assert.deepEqual(FAIR.filter(q => pointsOutside({ question: q }, true)).map(q => `${q} -> ${pointsOutside({ question: q }, true)}`), [], "false alarms, with cards shown");
 });
 
@@ -125,4 +131,36 @@ const KNOWN = ["Which sidebar layout should ship? (page below)"];
 test("linksFor leaves given links alone and reads nothing into plain words", () => {
   assert.deepEqual(linksFor({ question: "Ship it?" }, undefined, { cards: [], agentId: MAIN }), []);
   assert.deepEqual(linksFor({ question: "The card above?" }, [{ path: "a.png" } as { card?: string }], { cards: [], agentId: MAIN }), [{ path: "a.png" }]);
+});
+
+test("a needs_you that folds into an open question or a task's card is never refused; one that stands alone is", () => {
+  const w = shown();
+  const q = ask(w, "Which layout from the card above?", { links: [{ card: "menu-layouts" }] }).question;
+  const pointer = { kind: "decision", ask: `Answer ${q.id} on the card above` };
+  assert.deepEqual(needsYouLinks(pointer, w, MAIN), {});
+  assert.deepEqual(needsYouQuestions(w, MAIN, pointer, "work-around", clock, null).pointed, [q.id]);
+  const o = updateObligation(w, { title: "Tell Dana the menu moved", status: "blocked", need: "action", caller: MAIN, ask: "Send Dana the note about the summer menu", links: [{ card: "other-notes" }] });
+  syncTaskQuestions(w, clock);
+  assert.ok(w.questions.some(x => x.taskId === o.id));
+  assert.deepEqual(needsYouLinks({ kind: "action", ask: "Send Dana the note about the summer menu, as in the card above" }, w, MAIN), {});
+  assert.throws(() => needsYouLinks({ kind: "action", ask: "Approve the card above" }, w, MAIN), /Not asked yet/);
+  assert.throws(() => needsYouLinks({ kind: "action", ask: "Approve the card above" }, null, MAIN), /Not asked yet/);
+  assert.deepEqual(needsYouLinks({ kind: "action", ask: "Approve the Menu layouts card above" }, w, MAIN), { links: [{ card: "menu-layouts", label: "Menu layouts" }] });
+});
+
+test("an agent can't take a card from under an open question or an open ask, in the turn that asked too", () => {
+  const links = [{ card: "menu-layouts" }], turn = { turnId: "t2", at: 100 };
+  const call = (turnId: string, kind = "action", l: { card?: string }[] = links) => ({ turnId, at: 120, call: { kind, ask: "Approve the layout", links: l } });
+  const brief = { state: "open", ask: "Approve the layout", links };
+  const held = (...a: Parameters<typeof openAskOf>) => cardHeld("menu-layouts", [], openAskOf(...a));
+  assert.match(held(brief, null, null)!, /"Approve the layout"/);
+  assert.match(held(null, call("t2"), turn)!, /stays until/, "asked this turn: no brief yet");
+  assert.equal(held(null, call("t1"), turn), null, "an older turn's call is only its brief");
+  assert.equal(held({ ...brief, state: "answered" }, call("t2"), null), null, "answered since");
+  assert.equal(held(brief, call("t2", "action", []), turn), null, "this turn's ask replaced the one that linked it");
+  assert.equal(held(brief, call("t2", "done"), turn), null);
+  const q = { id: "Q1", links };
+  assert.match(cardHeld("menu-layouts", [q], null)!, /^Q1 still asks/);
+  assert.equal(cardHeld("menu-layouts", [{ ...q, answer: { choice: "A" } }], null), null);
+  assert.equal(cardHeld("other-notes", [q], brief), null);
 });

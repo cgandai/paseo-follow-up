@@ -14,6 +14,10 @@ const PICTURE = "(?:renders?|mock-?ups?|mocks|screenshots?|screen ?shots?)";
 const SHOWN = "(?:renders?|mock-?ups?|mocks?|screenshots?|screen ?shots?|cards?|images?|pictures?|photos?|diagrams?|charts?|previews?|videos?|recordings?)";
 /** Something written that only the chat holds. */
 const WRITTEN = "(?:texts?|drafts?|messages?|notes?|details|lists?|links?|steps|commands?|plans?|tables?|summary|wording|comparison|numbers|results|reasons|analysis|report|snippets?|values?|instructions)";
+/** What an agent writes for the developer to send. Not beside "in chat": "should the bot post in chat?" is the product's. */
+const SENT = `(?:${WRITTEN}|repl(?:y|ies)|e-?mails?|posts?|comments?|answers?)`;
+/** "Should the bot post the summary in chat?": a question about what the product shows, before the thing it shows. */
+const NOT_PRODUCT = "(?<!\\b(?:should|could|would|can|do|does|must|shall)\\b[^.?!\\n]*\\b(?:show|post|put|display|print|keep|hide|render|write)s?\\s+(?:[\\w'’-]+\\s+){0,3})";
 const SOON = "(?:\\s+[\\w'’-]+){0,2}?\\s+";
 const END = "(?=\\s*(?:$|[.,;:?!)\\]\"”\\n]|(?:is|are|and|or|but|to|as|look|looks|show|shows|work|works|before|then|if)\\b))";
 const I_MADE = "(?:that\\s+)?(?:I|we)(?:['’]ve|\\s+have)?\\s+(?:just\\s+)?(?:showed|shown|sent|made|posted|shared|wrote|written|drafted|drew|put|pasted|attached|listed)\\b";
@@ -25,10 +29,12 @@ const ALWAYS = [
   re(`\\b(?:the |this |these |those |both |my )?(?:${SHOWN}|page|table)(?:\\s+(?:is|are|shown|right|just))?\\s+(?:above|below|attached)\\b(?!\\s+(?:the|a|an|to|\\d))`),
   re(`\\b(?:attached|above|below)\\s+${SHOWN}\\b`),
   // "the card I showed you", "the message I wrote"
-  re(`\\b(?:the|this|that|these|those|my)(?:\\s+[\\w'’-]+){0,2}?\\s+(?:${SHOWN}|${WRITTEN}|page)\\s+${I_MADE}`),
+  re(`\\b(?:the|this|that|these|those|my)(?:\\s+[\\w'’-]+){0,2}?\\s+(?:${SHOWN}|${SENT}|page)\\s+${I_MADE}(?!\\s+in\\s+(?:the|our|an?)\\s+(?:[\\w'’-]+\\s+)?(?:wiki|docs?|repo|repository|readme|codebase|database|tests?|settings|config|backlog)\\b)`),
   re("\\b(?:as|like|what)\\s+(?:I|we)\\s+(?:showed|sent|posted|shared|wrote|described|listed|said)\\s+(?:you\\s+)?(?:above|earlier|before|in\\b)"),
   // "text in chat", "(in chat)", "see the chat", "in my last message"
-  re(`\\b${WRITTEN}(?:\\s+(?:is|are|it|goes|posted|written|pasted|ready|right))*\\s+(?:in|from)\\s+(?:the |this |our |my )?chat\\b${END}`),
+  re(`${NOT_PRODUCT}\\b${WRITTEN}(?:\\s+(?:is|are|it|goes|posted|written|pasted|ready|right))*\\s+(?:in|from)\\s+(?:the |this |our |my )?chat\\b${END}`),
+  // "Paste the command from the chat into your terminal": an order to take it from there, at the start of a clause
+  re(`(?:^|[.!?:;(]\\s*|\\n)(?:please\\s+)?(?:copy|paste|use|send|run|post|forward|take|add)\\s+(?:[\\w'’-]+\\s+){0,4}?${SENT}\\s+from\\s+(?:the |this |our |my )?chat\\b`),
   re("(?:^|[(\\[:;.]\\s*|\\s[-–—]\\s*)(?:it's |it is |they're |all )?(?:in|see) (?:the |this |our |my )?chat\\b(?=\\s*(?:$|[).;\\]]))"),
   re("\\b(?:see|read|check|copy it from|copied from|as written in|as posted in|written in|pasted in|posted in) (?:it in )?(?:the |this |our |my )chat\\b"),
   re("\\b(?:in|from|see) my (?:last|previous|earlier|latest) (?:message|reply|comment|answer)\\b|\\bmy (?:message|reply|comment) above\\b"),
@@ -43,16 +49,20 @@ const ALWAYS = [
 /** Only in the ask's own words, never an option's: there "above" may mean the option before it. */
 const ABOVE = [
   re("(?<!same )\\b(?:shown|listed|described|mentioned|explained|laid out|pictured|see|written|posted|drafted|outlined)\\s+(?:right |just )?above\\b(?!\\s+(?:the|a|an|\\d))"),
-  re(`\\b(?:the|this|these|those|my)(?:\\s+[\\w'’-]+){0,2}?\\s+${WRITTEN}\\s+(?:right |just )?above\\b${END}`),
+  re(`\\b(?:the|this|these|those|my)(?:\\s+[\\w'’-]+){0,2}?\\s+${SENT}\\s+(?:right |just )?above\\b${END}`),
 ];
 /** A thing written below: a question's own background and options sit below it, so only with neither. */
-const BELOW = re(`\\b(?:the|this|these|those|my)(?:\\s+[\\w'’-]+){0,2}?\\s+${WRITTEN}\\s+(?:right |just )?below\\b${END}`);
+const BELOW = re(`\\b(?:the|this|these|those|my)(?:\\s+[\\w'’-]+){0,2}?\\s+${SENT}\\s+(?:right |just )?below\\b${END}`);
 /** Read only where the workspace shows a card: without one, "this card" can only be the product's. */
 const WITH_CARDS = [
   re("\\b(?:on|in|from|per) (?:this|that|my|the shown) card\\b"),
   re("\\bthe card (?:shows|lists|compares|says)\\b|\\bthe (?:options|variants|versions|designs|layouts) (?:on|in) the card\\b"),
   re(`\\b(?:the|that) card (?:earlier|before|from (?:earlier|before|yesterday|today))\\b`),
   re("\\b(?:the|look at the|from the) (?:screenshots?|pictures?|images?)\\s*(?=$|[?.!,;)])"),
+  // "happy with the renders?", "do the new screenshots look right?"
+  re("\\bthe (?:new |latest |updated |final |two |three |four )?(?:renders|mock-?ups|screenshots|screen ?shots)\\s*(?=$|[?.!,;)]|(?:look|ok|okay|good|right|fine|ready|match)\\b)"),
+  // "Pick a favicon from the card", never "remove the badge from the card"
+  re("(?:^|[.!?:;(]\\s*|\\n)(?:please\\s+)?(?:pick|choose|select|use|take|copy|paste|send|approve)\\s+[^.?!\\n]{1,60}?\\bfrom the card\\b"),
 ];
 
 /** The words that point at something outside the ask, or null. */
@@ -115,4 +125,24 @@ export function linksFor<L extends { card?: string; label?: string }>(ask: AskWo
   const kept = (at.kept ?? []).filter(l => !l.card || at.cards.some(c => c.id === l.card));
   if (kept.length) return kept;
   throw Object.assign(new Error(pointsOutsideError(said, at.cards, at.agentId, at.canShow ?? true)), { pointsOutside: true as const });
+}
+
+/** What an agent's own open ask says: the brief on its row, or the needs_you it called this turn (no brief yet). */
+export type OpenAsk = { ask: string; links?: readonly { card?: string }[] };
+
+/**
+ * The agent's open ask. While its turn runs, a needs_you it called this turn is the ask (the brief is only made when the
+ * turn ends, and the call replaces the older one); otherwise the brief still open on its row.
+ */
+export function openAskOf(brief: (OpenAsk & { state: string }) | null, call: { turnId: string | null; at: number; call: OpenAsk & { kind: string } } | null, turn: { turnId: string | null; at: number } | null): OpenAsk | null {
+  if (call && turn && (turn.turnId ? call.turnId === turn.turnId : call.at >= turn.at)) return call.call.kind === "done" ? null : call.call;
+  return brief?.state === "open" ? brief : null;
+}
+
+/** Why an agent can't take this card away now, or null: an open question, or the main agent's open ask, links it. */
+export function cardHeld(id: string, questions: readonly { id: string; answer?: unknown; closed?: unknown; links?: readonly { card?: string }[] }[], ask: OpenAsk | null): string | null {
+  const asking = questions.filter(q => !q.answer && !q.closed && q.links?.some(l => l.card === id)).map(q => q.id);
+  if (asking.length) return `${asking.join(", ")} still ask${asking.length === 1 ? "s" : ""} the developer about this card. Withdraw ${asking.length === 1 ? "it" : "them"} first (withdraw_question), or leave the card until it's answered.`;
+  if (ask?.links?.some(l => l.card === id)) return `The open ask in Needs you ("${ask.ask}") links this card, so it stays until the developer is done with it.`;
+  return null;
 }

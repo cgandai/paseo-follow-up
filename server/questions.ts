@@ -367,6 +367,20 @@ export function questionLinksOf(links: readonly NeedsYouLink[] | undefined, trac
   return { links: out, ...(pr ? { pr } : {}) };
 }
 
+/**
+ * The links a needs_you ask that makes no question of its own goes out with, or a refusal (an-ask-carries-what-it-points-at;
+ * a decision's question is held to it in askQuestion). An ask that folds into an open question or a task's card is that
+ * card, which carries its own links, so its words are never refused (invariants 302, one-ask-one-item).
+ */
+export function needsYouLinks(call: { kind: string; ask: string; context?: string; decisions?: NeedsYouDecision[]; questions?: string[]; links?: NeedsYouLink[] }, w: Pick<Workspace, "questions" | "shownCards"> | null, agentId: string,
+  at: { /** False for the Assistant: its cards live in its chat. */ cards?: boolean; canShow?: boolean; turnStartedAt?: number | null } = {}): { links?: (NeedsYouLink & { label: string })[] } {
+  if (call.links || call.kind === "done" || call.questions?.length || (w && call.decisions?.length)) return {};
+  if (w && (pointedQuestions(call, w.questions).length || taskCardsFor(call, w.questions, at.turnStartedAt ?? null).length)) return {};
+  const shown = at.cards === false ? [] : w?.shownCards ?? [];
+  const links = linksFor<NeedsYouLink>({ question: call.ask, background: call.context, options: call.decisions?.flatMap(d => [{ label: d.question }, ...(d.options ?? [])]) }, undefined, { cards: shown, agentId, canShow: at.cards !== false && at.canShow !== false && !!w });
+  return links.length ? { links: links.map(l => ({ ...l, label: l.label ?? shown.find(c => c.id === l.card)?.title ?? "Card" })) } : {};
+}
+
 export function needsYouQuestions(w: Workspace, agentId: string, call: { kind?: string; ask?: string; context?: string; decisions?: NeedsYouDecision[]; questions?: string[]; links?: NeedsYouLink[] }, mode: QuestionMode, now: number,
   previous: { createdIds?: string[]; questionIds?: string[] } | null, turnStartedAt: number | null = null, opts: { actionCard?: boolean; /** False with agent cards off. */ canShow?: boolean } = {}): { questionIds: string[]; createdIds: string[]; decisions: NeedsYouDecision[]; dismissed: string[]; /** Open questions the ask only pointed at (invariant 302): the brief is them. */ pointed: string[] } {
   const questionIds: string[] = [], createdIds: string[] = [], decisions: NeedsYouDecision[] = [], dismissed: string[] = [], pointed: string[] = [];
