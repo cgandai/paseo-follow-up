@@ -34,10 +34,11 @@ test("follow-up-leaves-runner-headroom: every PR job that holds a runner for min
     assert.ok(job, `${file} has job ${id}`);
     const group = jobGroup(job.body);
     assert.ok(group, `${file} ${id}: job-level concurrency with queue: max`);
-    assert.ok(group.includes(`format('follow-up-pr-runner-{0}', ${SLOT})`), `${file} ${id}: a PR run takes a follow-up-pr-runner slot`);
+    // pr-runs-take-the-least-busy-slot: the slot job's pick, else the run number's digit.
+    assert.ok(group.includes(`format('follow-up-pr-runner-{0}', needs.slot.outputs.slot || (${SLOT}))`), `${file} ${id}: a PR run takes a follow-up-pr-runner slot`);
     assert.match(group, /\|\| format\('[\w-]+-\{0\}', github\.run_id\) \}\}$/, `${file} ${id}: a push run takes no PR slot`);
   }
-  // The slot comes from the run number's last digit: ten digits over four slots (three, three, two and the two left).
+  // Without the slot job's pick (and on a tie) the run number's last digit picks: ten digits over four slots (three, three, two and the two left).
   const digits = [...Array(10).keys()].map(d => slotFor(d));
   assert.deepEqual([...new Set(digits)].sort(), ["a", "b", "c", "d"]);
   assert.equal(new Set(digits).size, PR_SLOTS);
@@ -50,7 +51,7 @@ test("round-leaves-the-pr-slot: the same-runner round has its own slot, and the 
   assert.ok(paired, "ci.yml has the paired job");
   assert.equal(jobGroup(paired.body), "${{ github.event_name == 'pull_request' && 'follow-up-paired-runner' || format('ci-paired-{0}', github.run_id) }}", "one slot of its own on a PR, none on a push");
   assert.match(paired.body, /^ {4}needs: tests$/m);
-  assert.match(paired.body, /^ {4}if: needs\.tests\.outputs\.reading != ''$/m, "only an over-budget run reads a round");
+  assert.match(paired.body, /^ {4}if: \$\{\{ !cancelled\(\) && needs\.tests\.result == 'success' && needs\.tests\.outputs\.reading != '' \}\}$/m, "only an over-budget run reads a round, whatever the slot job did");
   assert.match(paired.body, /node scripts\/scale-paired\.mjs "\$READING"/);
   const tests = jobs(ci).find(j => j.id === "tests")!;
   assert.doesNotMatch(tests.body, /node scripts\/scale-paired\.mjs/, "the PR slot never runs the round");
@@ -81,6 +82,7 @@ test("follow-up-leaves-runner-headroom: Follow-up's jobs at once stay at half th
     for (const job of jobs(wf(file))) assert.equal(jobGroup(job.body), "follow-up-short-runner", `${file} ${job.id}: the shared short slot`);
   }
   assert.equal(jobGroup(jobs(wf("ci.yml")).find(j => j.id === "gate")!.body), "follow-up-short-runner", "ci.yml gate: the shared short slot");
+  for (const file of ["ci.yml", "scale-live.yml"]) assert.equal(jobGroup(jobs(wf(file)).find(j => j.id === "slot")!.body), "follow-up-short-runner", `${file} slot: the shared short slot`);
   const SHORT_SLOTS = 1;
   assert.ok(PR_SLOTS + PAIRED_SLOTS + PROBE_SLOTS + push + publish <= CAP, `${PR_SLOTS} + ${PAIRED_SLOTS} + ${PROBE_SLOTS} + ${push} + ${publish} long jobs at once, at most ${CAP}`);
   // Follow-up runs only Linux jobs, so the rest of the account (at least 9 of 20) stays free for other repositories, macOS included.
