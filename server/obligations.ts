@@ -7,7 +7,8 @@ import { communicationKey, communicationSchema, replyRecorded, type Communicatio
 import { storedTrigger, type TaskTrigger, type TaskTriggerInput } from "../shared/task-trigger";
 import { currentQuestion } from "../shared/questions";
 import { RECHECK_DAYS } from "../shared/task-due";
-import { linksFor } from "../shared/points-at";
+import { linksFor, pointsAtLinks, pointsOutside } from "../shared/points-at";
+import { askLinksFor } from "../shared/ask-links";
 import { resolveTask, sameTask, similarLines, similarOpen, tasksListed } from "../shared/task-dup";
 import { dropEvidence } from "../shared/still-needed";
 
@@ -126,7 +127,12 @@ function applyUpdate(w: Workspace, input: Update): Obligation {
   if (input.links?.length && (!ask || pointed)) throw new Error("links go with a blocked task's own ask (status=blocked, ask); a question asked with ask_question has its own.");
   // Only an agent's new ask is read for a pointer: a status write on the same ask is never refused.
   const sameAsk = !!ask && existing?.status === "blocked" && existing.ask === ask;
-  const links = !ask || pointed ? [] : input.links ?? (sameAsk || !input.caller ? existing?.links ?? [] : linksFor({ question: ask }, undefined, { cards: w.shownCards ?? [], agentId: input.caller, kept: existing?.links, canShow: input.canShow }));
+  // an-ask-shows-its-links: what the evidence and the workspace's PRs link answers "links below". The card reads them itself
+  // (syncTaskQuestions); only when new evidence drops the old one's while the ask stands are they kept here.
+  const found = (o: { evidence?: string; note?: string }, given?: Obligation["links"]) => askLinksFor(w, { words: [ask], task: { ...o, afterPrs }, given, allPages: pointsAtLinks(pointsOutside({ question: ask })) });
+  const links = !ask || pointed ? [] : input.links
+    ?? (sameAsk ? [...(existing!.links ?? []), ...(evidence !== existing!.evidence ? found({ evidence: existing!.evidence }, existing!.links).links.filter(l => !evidence.includes(l.url)) : [])].slice(0, 10)
+      : !input.caller ? existing?.links ?? [] : linksFor({ question: ask }, undefined, { cards: w.shownCards ?? [], agentId: input.caller, kept: existing?.links, canShow: input.canShow, found: found({ evidence, note: input.note ?? existing?.note }) }));
   const needWithCommand = command ? "action" as const : need;
   if (finishedTask({ status }) && !(existing?.status === status ? evidence.trim() : input.evidence?.trim())) throw new Error("Completed or waived work requires result evidence.");
   if (afterPrs.some(key => !w.prs.some(p => p.key === key))) throw new Error("Register dependency PRs before referencing them.");

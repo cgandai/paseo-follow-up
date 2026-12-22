@@ -1,0 +1,1 @@
+- When an item in Needs you names a PR or an issue, like "acme-app #83", the number is now a link, also when the agent didn't link it. Links the text doesn't name show under it.
