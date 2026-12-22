@@ -64,11 +64,11 @@ async function page(t: { after(f: () => unknown): void }, o: { compact?: boolean
   return { r, reads: () => read };
 }
 
-for (const o of [{}, { stacked: true }, { compact: true }]) test(`the x swaps Review for the two choices, and closes them again (${JSON.stringify(o)})`, async t => {
+for (const o of [{}, { stacked: true }, { compact: true }]) test(`the x opens the two choices under the row, and closes them again (${JSON.stringify(o)})`, async t => {
   const { r } = await page(t, o);
   assert.deepEqual(names(r), ["Show the 2 tasks", HIDE]);
   await click(r, HIDE);
-  assert.deepEqual(names(r), ["Hide for 2 weeks", "Don't ask again", HIDE]);
+  assert.deepEqual(names(r), ["Show the 2 tasks", HIDE, "Hide for 2 weeks", "Don't ask again"]);
   assert.equal(button(r, HIDE).props.accessibilityState.expanded, true);
   await click(r, HIDE);
   assert.deepEqual(names(r), ["Show the 2 tasks", HIDE]);

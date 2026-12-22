@@ -32,7 +32,7 @@ export default {
 
 async function stillNeededShots({ shoot: shootAny, call, seeded }) {
   const { DESKTOP, PHONE, clockFile, failures, log, openHome, openSettingsAt, out, setDaemonClock, until } = kit;
-  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  const shoot = (name, vp, theme, drive, options = {}) => shootAny(name, vp, theme, drive, { ...options, init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
   const ws = key => seeded.workspaces.find(w => w.key === key);
   const DAY = 86_400_000;
   const stepClock = async ms => { const c = JSON.parse(await fs.readFile(clockFile, "utf8")); await setDaemonClock(Math.round(c.fake + (Date.now() - c.real) * c.rate) + ms); };
@@ -114,7 +114,8 @@ async function hideShots({ shoot, call, n }) {
       await page.waitForTimeout(400);
       const dpr = await page.evaluate(() => devicePixelRatio), name = `${view}-${theme}-${state}`;
       if (await page.evaluate(() => document.documentElement.scrollWidth) > size.width) failures.push(`still-needed-hide: ${name} scrolls sideways`);
-      frames[name] = []; for (const p of parts) { const b = await p.boundingBox(); if (b) frames[name].push([b.x - 4, b.y - 4, b.width + 8, b.height + 8].map(v => Math.max(0, Math.round(v * dpr))).join(",")); }
+      const edge = view === "sidebar" ? await root.boundingBox() : { x: 0, width: size.width };
+      frames[name] = []; for (const p of parts) { const b = await p.boundingBox(); if (state !== "hidden" && (!b || b.x < edge.x || b.x + b.width > edge.x + edge.width + 8)) failures.push(`still-needed-hide: ${name} cuts ${p}`); if (b) frames[name].push([b.x - 4, b.y - 4, b.width + 8, b.height + 8].map(v => Math.max(0, Math.round(v * dpr))).join(",")); }
       await fs.writeFile(join(out, `still-needed-hide-${name}.png`), await page.screenshot());
     };
     await see(root.getByText(`${n} tasks: still needed?`, { exact: true })).hover();
@@ -122,7 +123,7 @@ async function hideShots({ shoot, call, n }) {
     await button(X).click(); await button("Hide for 2 weeks").waitFor({ timeout: 5000 });
     await frame("choices", [button("Hide for 2 weeks"), button("Don't ask again"), button(X)]);
     await button("Hide for 2 weeks").click();
-    const undo = see(page.getByRole("button", { name: /^Undo: Hidden for 2 weeks/ })); await undo.waitFor({ timeout: 10_000 });
+    const undo = see(page.getByRole("button", { name: /^Undo\b.*Hidden for 2 weeks/ })); await undo.waitFor({ timeout: 10_000 });
     if (await root.getByText(`${n} tasks: still needed?`, { exact: true }).filter({ visible: true }).count()) failures.push(`still-needed-hide: ${view}-${theme} still shows the row`);
     if (!(await call("follow.still-needed", {})).hiddenUntil) failures.push(`still-needed-hide: ${view}-${theme} saved no hide`);
     await frame("hidden", [see(page.getByText("Hidden for 2 weeks. The tasks stay open.", { exact: true })), undo]);
@@ -131,7 +132,8 @@ async function hideShots({ shoot, call, n }) {
     for (let i = 0; i < 20 && (await call("follow.still-needed", {})).hiddenUntil; i++) await page.waitForTimeout(250);
     const after = await call("follow.still-needed", {});
     if (after.hiddenUntil || after.tasks.length !== n) failures.push(`still-needed-hide: ${view}-${theme} after Undo: ${after.hiddenUntil}, ${after.tasks.length} tasks`);
-  });
+    // Each frame hides the one row on the server, so a wide copy at the same time would hide it under this one.
+  }, { noWide: true, setup: () => call("follow.hide-still-needed", { hide: "show" }) });
   // Settings while it is hidden: until when, and Show now.
   await call("follow.hide-still-needed", { hide: "2w" });
   for (const theme of ["light", "dark"]) await shoot(`still-needed-hide-settings-1440-${theme}`, DESKTOP, theme, async page => {
@@ -141,7 +143,7 @@ async function hideShots({ shoot, call, n }) {
     const dpr = await page.evaluate(() => devicePixelRatio), b = await line.boundingBox(), s = await page.getByRole("button", { name: "Show now" }).filter({ visible: true }).first().boundingBox();
     frames[`settings-1440-${theme}`] = [b, s].filter(Boolean).map(r => [r.x - 4, r.y - 4, r.width + 8, r.height + 8].map(v => Math.max(0, Math.round(v * dpr))).join(","));
     await fs.writeFile(join(out, `still-needed-hide-settings-1440-${theme}.png`), await page.screenshot());
-  });
+  }, { noWide: true });
   await call("follow.hide-still-needed", { hide: "show" });
   await fs.writeFile(join(out, "still-needed-hide.json"), JSON.stringify(frames, null, 2));
 }

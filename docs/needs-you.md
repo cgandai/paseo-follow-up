@@ -1121,8 +1121,8 @@ and **Drop** (waived with a note, kept in Activity). An answered task leaves the
 last one. The row counts once in every Needs-you count however many tasks it holds. A task leaves it only by an answer
 or a change of its own.
 
-The row's **x** hides the row, never a task (invariant `the-still-needed-row-can-be-hidden`, 1165.3). It swaps Review
-for two choices: **Hide for 2 weeks**, and **Don't ask again**, which is the setting's Never. Either takes the row away
+The row's **x** hides the row, never a task (invariant `the-still-needed-row-can-be-hidden`, 1165.3). It opens a line
+under the row with two choices: **Hide for 2 weeks**, and **Don't ask again**, which is the setting's Never. Either takes the row away
 on the click, with Undo in the toast. The tasks stay open in their workspaces, and tasks that go quiet meanwhile don't
 bring the row back early. While it is hidden, Settings → Agents says until when, with Show now; picking a period there
 shows it again too.

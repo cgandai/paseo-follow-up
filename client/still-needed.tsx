@@ -20,8 +20,8 @@ import { withAlpha } from "./theme";
  * The Still needed? row (shared/still-needed.ts, one-row-for-old-tasks): every task nobody touched for the setting's
  * days, in one Needs-you row at the head of Home. Folded, it says how many; open, each task is a line with its title,
  * its workspace and how long it has been quiet, and Keep (quiet for another period) and Drop (waived with a note).
- * Its x hides the row, never a task (the-still-needed-row-can-be-hidden, tasks-are-never-dropped-silently): Review gives way
- * to Hide for 2 weeks and Don't ask again, both on the click with Undo in the toast. Each press goes to the host that owns the task's workspace (fleet routing).
+ * Its x hides the row, never a task (the-still-needed-row-can-be-hidden, tasks-are-never-dropped-silently): it opens a
+ * line under the row with Hide for 2 weeks and Don't ask again, both on the click with Undo in the toast. Each press goes to the host that owns the task's workspace (fleet routing).
  */
 const ROW = [ALERTS, `${STILL_NEEDED_SOURCE}/${STILL_NEEDED_KEY}`] as const;
 export function StillNeededRow({ theme, compact, stacked, alert, index = 0, onAnswered }: {
@@ -69,11 +69,10 @@ export function StillNeededRow({ theme, compact, stacked, alert, index = 0, onAn
     failure: choice === "keep" ? tr("app.stillNeeded.couldnTKeepIt") : tr("app.stillNeeded.couldnTDropIt"),
   }, `still-needed:${t.workspaceId}:${t.obligationId}`);
   if (!tasks.length) return null;
-  const choice = (name: string, icon: string, value: "2w" | "never") => <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name, icon, key: null }} onPress={() => hide(value)} />;
+  const choice = (name: string, value: "2w" | "never") => <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name, icon: "", key: null }} onPress={() => hide(value)} />;
   const x = <DismissX theme={theme} compact={compact} label={tr("app.stillNeeded.hideRow", { alert: alert.title })} ask={{ open: asking, toggle: () => setAsking(a => !a) }} />;
-  const toggle = asking ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-    {choice(tr("app.stillNeeded.hideTwoWeeks"), "Clock", "2w")}{choice(tr("app.stillNeeded.dontAskAgain"), "BellOff", "never")}
-  </View> : <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={open ? tr("app.stillNeeded.closeTasks") : tr("app.stillNeeded.showTasks", { count: tasks.length })}
+  const inset = { paddingLeft: compact ? 42 : stacked ? 38 : 42, paddingRight: stacked && !compact ? 12 : 16 };
+  const toggle = <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={open ? tr("app.stillNeeded.closeTasks") : tr("app.stillNeeded.showTasks", { count: tasks.length })}
     onPress={() => setOpen(o => !o)} hitSlop={6}
     style={(s: { hovered?: boolean; pressed?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 4, minHeight: compact ? 44 : 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: s.pressed ? c.surface2 : s.hovered ? c.surface1 : "transparent" })}>
     <Text style={{ color: c.foreground, fontSize: compact ? 14 : 12, fontWeight: "500" }}>{open ? tr("app.stillNeeded.close") : tr("app.stillNeeded.review")}</Text>
@@ -87,11 +86,11 @@ export function StillNeededRow({ theme, compact, stacked, alert, index = 0, onAn
           <Text style={{ color: c.foregroundMuted, fontSize: 12, paddingTop: 2, fontVariant: ["tabular-nums"] }}>{when}</Text>
         </View>
         {alert.detail && <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: compact ? 18 : 16 }}>{alert.detail}</Text>}
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: compact ? 4 : 2, marginLeft: asking ? 0 : -8 }}>{toggle}{x}</View>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: compact ? 4 : 2, marginLeft: -8 }}>{toggle}{x}</View>
       </View>
     : <>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "60%", color: c.foreground, fontSize: 13, fontWeight: "500" }}>{alert.title}</Text>
+          <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "100%", color: c.foreground, fontSize: 13, fontWeight: "500" }}>{alert.title}</Text>
           {alert.detail && <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12 }}>{alert.detail}</Text>}
         </View>
         {toggle}
@@ -106,7 +105,11 @@ export function StillNeededRow({ theme, compact, stacked, alert, index = 0, onAn
       {glyph}
       {head}
     </View>
-    {open && <View accessibilityRole="list" style={{ paddingLeft: compact ? 42 : stacked ? 38 : 42, paddingRight: stacked && !compact ? 12 : 16, paddingBottom: compact ? 10 : 8, gap: compact ? 0 : 2 }}>
+    {/* A line of its own, so the x and the title never move, however narrow the row. */}
+    {asking && <View style={{ ...inset, flexDirection: "row", flexWrap: "wrap", gap: 6, paddingBottom: compact ? 12 : 8 }}>
+      {choice(tr("app.stillNeeded.hideTwoWeeks"), "2w")}{choice(tr("app.stillNeeded.dontAskAgain"), "never")}
+    </View>}
+    {open && <View accessibilityRole="list" style={{ ...inset, paddingBottom: compact ? 10 : 8, gap: compact ? 0 : 2 }}>
       {tasks.map((t, i) => <View key={`${t.workspaceId}:${t.obligationId}`} accessibilityLabel={tr("app.stillNeeded.taskLabel", { title: t.title, workspace: t.workspaceTitle, age: quietAge(t.quietDays) })}
         style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "stretch" : "center", gap: stacked ? 6 : 10, paddingVertical: compact ? 10 : 6,
           ...(i ? { borderTopWidth: 1, borderTopColor: withAlpha(c.border, 0.5) } : {}) }}>
