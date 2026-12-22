@@ -180,3 +180,18 @@ test("a rerun GitHub was asked nothing for is never said to be running, on the p
   assert.deepEqual(await some.a.rerunChecks(pageRerunTarget("acme/app#21", HEAD, unnamed)), { state: "submitted", result: "Rerunning lint on #21." });
   assert.equal(some.writes.length, 1);
 });
+
+test("a check that runs again or has passed since the row was read is never called a commit status", async t => {
+  const store = testStore(Store, await tempDir(t, "follow-rerun-"));
+  await store.mutate(s => s.workspaces.push(workspace({ id: "ws-stale", prs: [pr({ key: "acme/app#12", repo: "acme/app", number: 12, snapshot: snapshot({ head: HEAD, failedChecks: ["lint"] }) })] })));
+  const running = { ...actions(1, "lint"), status: "in_progress", conclusion: null };
+  for (const now of [running, actions(1, "lint", "success")]) {
+    const { gh, writes } = fakeGithub([now]);
+    const a = new PrActions(store, gh as never, { invalidate() {}, merge: async () => undefined } as never, new BrowserBridge(), () => 1_000_000);
+    assert.deepEqual(await a.rerunChecks(await a.rerunTarget("ws-stale", "acme/app#12")), { state: "failed", result: "Nothing on #12 could be rerun: no failed check runs on its latest commit." });
+    assert.equal(writes.length, 0);
+  }
+  // Beside a real failure and a real commit status, only the status is named as one.
+  const { gh } = fakeGithub([running, actions(2, "test")]);
+  assert.deepEqual(await gh.rerunFailed({ repo: "acme/app", number: 12 }, HEAD, ["lint", "test", "deploy/preview"]), { reran: ["test"], external: [], statuses: ["deploy/preview"], refused: [] });
+});
