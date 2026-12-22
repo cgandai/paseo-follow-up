@@ -17,8 +17,9 @@ type Node = { type: unknown; props: Record<string, any> };
 const { QuestionBody } = await import("../client/questions");
 const { BriefCard } = await import("../client/brief");
 const { NoteLink } = await import("../client/note-link");
-const { forgetDrafts, setDraft } = await import("../client/question-draft");
+const { forgetDrafts, getDraft, setDraft } = await import("../client/question-draft");
 const { setImages: saveDraftImages } = await import("../client/reply-draft");
+const { clearPendingAnswer } = await import("../client/pending-answers");
 const { questionDraftKey } = await import("../shared/question-draft");
 const { rpc, rpcCalls } = await import("./support/native/plugin-client.mjs" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; rpcCalls: { name: string; input: Record<string, any> }[] };
 
@@ -128,6 +129,7 @@ test("Done sends Done alone: words left in a closed Reply never go along unseen"
   await c.press(/^Done: tell the agent/);
   await act(async () => { await until(() => sent().length > 0); });
   assert.deepEqual([sent()[0]!.input.choice, sent()[0]!.input.words], [TASK_DONE.letter, undefined]);
+  await act(async () => { await until(() => !getDraft(questionDraftKey(c.w.id, "Q1")), "a Done that landed takes the closed Reply's draft with it"); });
   await c.unmount();
 });
 
@@ -141,5 +143,16 @@ test("Retry after a Done that failed sends Done alone too, never an image left i
   await c.press(/^Retry sending your Q1 answer/);
   await act(async () => { await until(() => sent().length > 1); });
   for (const call of sent()) assert.deepEqual([call.input.choice, call.input.words, call.input.images], [TASK_DONE.letter, undefined, undefined]);
-  await c.unmount();
+  // What the closed Reply held is not lost: Reply opens with it, on this card and on one drawn anew.
+  await c.press(/^Reply to Q1/);
+  assert.equal(c.focused()[0]?.props.value, WORDS, "Reply has its words back");
+  await c.unmount(); rpcCalls.length = 0;
+  rpc.reply = () => ({ question: { answer: { delivery: { state: "sent" } } } });
+  const again = await mount(CARDS["a Done card"]!.el, [done], false);
+  assert.equal(again.fields()[0]?.props.value, WORDS, "and a remount keeps them");
+  await again.press(/^Send your Q1 answer/);
+  await act(async () => { await until(() => sent().length > 0); });
+  assert.deepEqual([sent()[0]!.input.choice, sent()[0]!.input.words, sent()[0]!.input.images?.map((i: { name: string }) => i.name)], [OTHER, WORDS, ["vault.png"]], "the Reply sends its words with its image");
+  await again.unmount();
+  clearPendingAnswer(c.w.id, "Q1");
 });

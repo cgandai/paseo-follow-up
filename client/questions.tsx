@@ -332,8 +332,9 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     // entry, shared/optimistic-answers.ts), so it leaves Needs you and every count before the server replies. The entry
     // keeps exactly what was sent, so a failure brings the card back as it was and Retry sends it again.
     setPendingAnswer(w.id, q.id, { choice: chosen, words: said, images, action });
-    // From here the pending answer holds what was sent (Retry brings it back): the draft goes.
-    clearDraft(draftKey);
+    // From here the pending answer holds what was sent (Retry brings it back): the draft goes. A Done sent alone doesn't
+    // hold a closed Reply's words, so those stay in the draft until it lands: if it fails, Reply opens with them.
+    if (alone && words) setKept({ choice: chosen, words, noteOpen: false }); else clearDraft(draftKey);
     markSentHere(w.id, q.id);
     const agent = who(w, q.askedBy);
     void runAction({
@@ -352,7 +353,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
         return { message: `Sending to ${agent}` };
       },
       // Confirmed: kept overlaid until this client's copy shows the recorded answer, so the card never flickers back.
-      onSuccess: () => { confirmPendingAnswer(w.id, q.id); img.clear(); refresh(); },
+      onSuccess: () => { confirmPendingAnswer(w.id, q.id); clearDraft(draftKey); img.clear(); refresh(); },
       onError: error => { failPendingAnswer(w.id, q.id, errorText(error)); refresh(); },
       // Answered or withdrawn elsewhere first: nothing to retry. Drop the unsent copy; the card shows the recorded answer.
       reconcile: e => { clearPendingAnswer(w.id, q.id); refresh(); notice(mootNote(e, free || isOther(answer)), toast); },
