@@ -4898,16 +4898,23 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.getByText(/check.*failed.*test/i).first().waitFor();
     });
     if (name === "phone") await shoot.side("phone", "light", [
-      { viewport: PHONE, drive: async page => { await openHome(page); await page.setViewportSize(PHONE); await homeRow(page, "Billing retries"); } },
-      // 2.7.0 lists Q1 as a compact row on a phone; its title opens it with every option. The dock's button is
-      // whichever of Sign off / Send to agent shows (clearDock scrolls the card clear of it).
+      { viewport: PHONE, drive: async page => {
+        await openHome(page); await page.setViewportSize(PHONE); await homeRow(page, "Billing retries");
+        // Capture parks the pointer in the bottom left corner, which is a row here: its hint would cover the list.
+        page.keepPointer = true; await page.mouse.move(1, 1);
+        await page.getByText("Long-press for quick actions").filter({ visible: true }).first().waitFor({ state: "hidden" });
+      } },
+      // From the top, so the workspace's name shows whole above its question.
       { viewport: PHONE, drive: async page => {
         await openHome(page); await page.setViewportSize(PHONE); await openHomeRow(page, "Billing retries");
         // The compact row's chip carries option A's label too, so only the question's own text says the card is open.
         const question = page.getByText(/^Should charges that fail with card_declined retry, or only network failures\?$/).filter({ visible: true });
-        if (!(await question.count())) await page.getByText(/^Which failed charges should retry/).filter({ visible: true }).last().click();
+        // Its row's toggle, by its name: Activity's timeline shows the same title further down. "Show" is closed, "Hide"
+        // is open already, and pressing that would close it.
+        const toggle = page.getByRole("button", { name: /^(Show|Hide) Which failed charges should retry\?/ }).filter({ visible: true }).first();
+        await toggle.waitFor();
+        if (/^Show/.test(await toggle.getAttribute("aria-label") ?? "")) await toggle.click();
         await question.first().waitFor();
-        for (const dock of [MOVES.signOff, "Send to agent"]) if (await page.getByRole("button", { name: dock }).filter({ visible: true }).count()) { await clearDock(page, "Only network failures", dock); break; }
       } },
     ]);
     if (name === "linked-items") await shoot("linked-items", DESKTOP, "dark", async page => {
