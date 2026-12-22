@@ -142,11 +142,13 @@ async function planSteps(d: AskDeps, server: string, tools: readonly ReadTool[],
     const named = missing ? tools.find(t => t.name === missing.tool && t.props.includes(missing.input)) : undefined;
     if (named) { lacks = `${named.name} needs ${missing!.input}`; break; }
     // Nothing to read and nothing refused: no tool could answer. After a refusal it means the input is still missing.
-    if (!note && !before) return { ok: true, steps: [], says: null };
+    // A lookup that failed is why, though: that is the row's error, never an empty morning.
+    if (!note && !before && !seen.some(s => s.error)) return { ok: true, steps: [], says: null };
     if (!note) { lacks = before; break; }
   }
   const failed = seen.find(s => s.error);
   if (lacks) return { ok: false, error: failed ? `${lacks}, and ${failed.tool}, which should give it, failed: ${failed.error}` : `${lacks}, and none of its other tools gave it.` };
+  if (failed) return { ok: false, error: `${failed.tool} failed: ${failed.error}` };
   return { ok: false, error: `The model's reads were refused: ${note ?? "it named none"}.` };
 }
 

@@ -125,6 +125,20 @@ test("looking is bounded, once, and read-only", async t => {
   assert.ok(ASK.lookups + ASK.calls <= 5);
 });
 
+test("a lookup that failed is the row's error, never an empty morning, and nothing is saved", async t => {
+  const { state, tools } = await workServer(t);
+  // The model finds nothing that fits, or its reads are refused: the failure is why, either way.
+  const plans = { "nothing fits": { reads: [] }, "its reads are refused": { reads: [{ tool: "open_page", args: { url: "https://elsewhere.example/x" } }] } };
+  state.answer = () => failed("Sign in again");
+  for (const [name, after] of Object.entries(plans)) {
+    const r = await ask(tools, model(look, after));
+    assert.deepEqual([r.error, r.plan], ["list_sites failed: Sign in again", null], name);
+  }
+  // A lookup that worked and leads nowhere is still a source with nothing to read.
+  state.answer = null;
+  assert.equal((await ask(tools, model(look, { reads: [] }))).error, null);
+});
+
 test("an id that changed is looked up again without planning; one that is gone is planned again, once", async t => {
   const { state, tools } = await workServer(t);
   const { plan } = await ask(tools, model(look, fromReply));
