@@ -1,3 +1,0 @@
-- After you merge a PR, its Merge button no longer comes back while GitHub catches up, on any screen or in another workspace.
-- Merge on the Pull requests page now says what happened, and a PR that was already merged reads as merged, not failed.
-- After a merge from Follow-up, tasks that wait for the deploy now go. Before, Follow-up never read the merge commit of a PR it merged itself, so its deploy stayed unknown and those tasks waited forever.

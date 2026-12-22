@@ -1,1 +1,0 @@
-- The "still needed?" row comes back at once when you press Show now in Settings, and a hide or show reaches your other hosts right away.

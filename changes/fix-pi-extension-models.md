@@ -1,1 +1,0 @@
-- Summaries, AI priority and sources now run on any Claude, Codex or Pi model you can pick, including your own endpoint's or a Pi extension's. If a model can't run, the message names it and says where to change it.

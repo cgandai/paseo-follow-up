@@ -1,2 +1,0 @@
-- Dismissing or answering one item on a Needs you card in a chat no longer hides the others. The open ones stay, and each settled one becomes a short line in its place.
-- A settled line shows a pull request as a short link instead of its full address.
