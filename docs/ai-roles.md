@@ -60,7 +60,14 @@
   the prompt or `--allowedTools` say. The default grant is nothing; the plan reader's is the Artifact tool's `read`
   (`ARTIFACT_READ`, never with `out_dir`). A refused call doesn't fail the job: the model is told no and answers from
   what it read. The hook is Node with `-e` (the grant in `FOLLOW_UP_JOB_TOOLS`) and refuses what it can't parse.
-- **Codex:** `codex exec --ephemeral` with no user config, no shell and a read-only sandbox in an empty temp folder.
+- **Codex:** `codex exec --ephemeral` with no user config and a read-only sandbox in an empty temp folder, offered no
+  tools (`server/codex-tools.ts`, a-codex-job-is-offered-no-tools). What Codex offers depends on its version, the model
+  and the login, so Follow-up turns off what this Codex lists, then reads a request Codex sends to a server on
+  127.0.0.1 (a fixed prompt, invented logins, no model) and starts the job only when it offers nothing. The answer is
+  kept for an hour per Codex version, model and effort; the first check takes about 1.5 s. A Codex that still offers a
+  tool gets no job: reason `unguarded`, with the tool's name and what to do. A check that fails (a slow machine, a
+  crash) refuses that one job and isn't kept: the next job checks again. Codex 0.149
+  to 0.179 pass; 0.146 and older can't turn every tool off.
 - **Pi:** `pi -p --no-tools` with no extensions, skills, prompt templates or context files and no saved session
   (`piArgs`); the prompt on stdin, from the temp folder.
 - **OpenCode:** a job agent (`server/job-agent.ts`) whose session carries `permission: "deny"` (every tool, Paseo's
