@@ -4,8 +4,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, access } from "node:fs/promises";
 import { MOVING_MAX, FINISHED_MAX, PANEL_SIDE_MIN, panelLayout, whatsMoving } from "../shared/overseer-panel";
-import type { HomeModel, Workstream, HomeGroupId } from "../shared/home";
+import { buildHome, type HomeModel, type Workstream, type HomeGroupId } from "../shared/home";
 import type { ActionItem, MainTask } from "../shared/daily-message";
+import { FINISHED_WORD } from "../shared/finish";
+import { clock, workspace } from "./fixtures";
 
 // Wednesday 2026-03-04, 10:30 UTC.
 const NOW = Date.parse("2026-03-04T10:30:00Z");
@@ -56,15 +58,26 @@ test("a task naming its workspace as ws:<id> leaves out that workspace's agent r
 
 test("what's moving: workspaces finished since this morning, newest first; yesterday's stay out", () => {
   const rows = [
-    row("ws:f1", "quiet", { tone: "success", icon: "CircleCheck", line: "Done · #191 merged", at: "2026-03-04T08:10:00Z" }),
-    row("ws:f2", "quiet", { tone: "success", icon: "CircleCheck", line: "Done", at: "2026-03-04T10:14:00Z" }),
-    row("ws:f0", "quiet", { tone: "success", icon: "CircleCheck", line: "Done", at: "2026-03-03T18:00:00Z" }),
+    row("ws:f1", "quiet", { tone: "success", icon: "CircleCheck", line: "Finished · #191 merged", doneNote: "#191 merged", at: "2026-03-04T08:10:00Z" }),
+    row("ws:f2", "quiet", { tone: "success", icon: "CircleCheck", line: "Finished", at: "2026-03-04T10:14:00Z" }),
+    row("ws:f0", "quiet", { tone: "success", icon: "CircleCheck", line: "Finished", at: "2026-03-03T18:00:00Z" }),
     row("ws:q1", "quiet", { tone: "muted", at: "2026-03-04T10:00:00Z" }),
   ];
   const m = whatsMoving({ model: model(rows), tasks: [], actions: null, now: NOW, timeZone: TZ });
   assert.deepEqual(m.finished.map(x => x.key), ["ws:f2", "ws:f1"]);
-  assert.match(m.finished[0].line, /^Finished 10:14/);
+  assert.deepEqual(m.finished.map(x => x.line), ["Finished 10:14", "Finished 08:10 · #191 merged"]);
   assert.ok(m.finished.length <= FINISHED_MAX);
+});
+
+test("a finished workspace says its state once, whatever word its Home row uses", () => {
+  const at = new Date(clock).toISOString();
+  const home = buildHome({ rows: [], paseo: [], now: clock, tracked: [workspace({ id: "w-coupons", title: "Coupon expiry", prs: [], completion: { summary: "Coupons expire after 90 days", declaredAt: at } })] });
+  const lines = (m: HomeModel) => whatsMoving({ model: m, tasks: [], actions: null, now: clock, timeZone: TZ }).finished.map(x => x.line);
+  const said = `${FINISHED_WORD} ${at.slice(11, 16)} · Coupons expire after 90 days`;
+  assert.deepEqual(lines(home), [said]);
+  // The row's own display text can change its word; the panel reads the note, never that text.
+  const reworded = home.groups.flatMap(g => g.items).map(s => ({ ...s, line: s.line.replace(FINISHED_WORD, "Wrapped up") }));
+  assert.deepEqual(lines(model(reworded)), [said]);
 });
 
 test("nothing moving: the section has nothing to draw", () => {
