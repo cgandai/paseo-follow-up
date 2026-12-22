@@ -231,23 +231,48 @@ async function goFirst(release) {
     // Right before the cancel: still unfinished, and still no leg started.
     const now = await api(`repos/${repo}/actions/runs/${run.id}`);
     if (!unfinished(now) || await legStarted(now)) { console.log(`left ${run.html_url} (${run.display_title}): a leg has started`); continue; }
-    try { await gh("api", "-X", "POST", `repos/${repo}/actions/runs/${run.id}/cancel`); }
-    catch (e) { console.log(`left ${run.html_url} (${run.display_title}): its cancel failed (${String(e?.stderr ?? e?.message ?? e).trim().split("\n")[0]})`); continue; }
-    if (cover !== null) { console.log(`dropped ${run.html_url} (${run.display_title}): run ${cover} covers it`); continue; }
-    // Said at the moment of the cancel, so even a hard kill before the re-queue leaves the way back in the log.
-    console.log(`cancelled ${run.html_url} (${run.display_title}) to start it again behind the release's probe: ${redispatchCommand(run, inputs)}`);
-    pending.push({ run, inputs });
+    // A TERM or INT has come: cancel nothing more (the handler starts the cancelled ones again and exits).
+    if (stopping) break;
+    // Said before the cancel call, so a kill at any point after it still leaves the way back in the log.
+    if (cover !== null) console.log(`cancelling ${run.html_url} (${run.display_title}): run ${cover} covers it`);
+    else console.log(`cancelling ${run.html_url} (${run.display_title}) to start it again behind the release's probe; if it doesn't start again: ${redispatchCommand(run, inputs)}`);
+    cancelling = cancelRun(run, inputs, cover);
+    await cancelling;
+    cancelling = null;
   }
+}
+/** Cancel one run ahead of the release's; once the cancel went through, a run that still decides something waits in `pending`. */
+async function cancelRun(run, inputs, cover) {
+  try { await gh("api", "-X", "POST", `repos/${repo}/actions/runs/${run.id}/cancel`); }
+  catch (e) { console.log(`left ${run.html_url} (${run.display_title}): its cancel failed (${String(e?.stderr ?? e?.message ?? e).trim().split("\n")[0]})`); return; }
+  if (cover !== null) { console.log(`dropped ${run.html_url} (${run.display_title}): run ${cover} covers it`); return; }
+  console.log(`cancelled ${run.html_url} (${run.display_title})`);
+  pending.push({ run, inputs });
 }
 /** Cancelled runs that still decide something and aren't started again yet: requeue drains it, on any exit path. */
 const pending = [];
 const redispatchCommand = (run, inputs) => ["gh", "workflow", "run", inputs.workflow, "--repo", repo, "--ref", run.head_branch || "main", ...Object.entries(inputs.fields).flatMap(([k, v]) => ["-f", `${k}=${v}`])].join(" ");
-// The release runs under `timeout`: a TERM or INT between a cancel and its re-queue still starts the cancelled runs again.
+/** Set by a TERM or INT: goFirst cancels nothing more, the release's probe isn't started. */
+let stopping = false;
+/** The cancel goFirst has in flight (null between cancels): the handler waits for it, so a run it cancels is started again too. */
+let cancelling = null;
+// The release runs under `timeout`: a TERM or INT stops the cancels, waits for the one in flight, then starts every
+// cancelled run again (alongside a requeue already draining) before exiting.
 for (const [sig, code] of [["SIGTERM", 143], ["SIGINT", 130]]) {
-  process.once(sig, () => { console.log(`${sig}: starting the ${pending.length} cancelled run(s) again before exiting`); requeue().finally(() => process.exit(code)); });
+  process.once(sig, async () => {
+    stopping = true;
+    await cancelling;
+    console.log(`${sig}: starting the ${pending.length} cancelled run(s) again before exiting`);
+    do await requeue(); while (pending.length);
+    process.exit(code);
+  });
 }
-/** Start each cancelled run again, behind the release's probe, and say which run took its place. */
-async function requeue() {
+/** Start each cancelled run again, behind the release's probe, and say which run took its place. One drain at a time:
+ * a second caller (the signal handler beside the release's finally) waits for the same one, so no run is half started
+ * when the process exits. */
+let draining = null;
+const requeue = () => (draining ??= drain().finally(() => { draining = null; }));
+async function drain() {
   while (pending.length) {
     const { run, inputs } = pending.shift();
     try {
@@ -317,7 +342,7 @@ if (has("start")) {
       const waiting = WAIT_MIN >= GO_FIRST_MIN_WAIT && (!run || (run.status !== "completed" && !(await legsAllStarted(run))));
       try {
         if (waiting) await goFirst({ ...(run ?? {}), base: SCALE_PROBE_BASE, head });
-        if (!run) { run = await start(SCALE_PROBE_BASE, head, "release"); if (run) console.log(`started the probe ${run.html_url}; waiting up to ${WAIT_MIN} min`); }
+        if (!run && !stopping) { run = await start(SCALE_PROBE_BASE, head, "release"); if (run) console.log(`started the probe ${run.html_url}; waiting up to ${WAIT_MIN} min`); }
       } finally {
         // Whatever happened above (a cancel half-way, a failed start), every cancelled run that still decides something starts again.
         await requeue();
