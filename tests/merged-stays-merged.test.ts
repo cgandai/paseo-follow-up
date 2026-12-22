@@ -133,9 +133,13 @@ test("merged-stays-merged: a search asked before the merge lands after it, and l
   const slow = f.inbox.read({ wait: true, fresh: true });
   await until(() => f.seen.searches === 2, "the slow search to start");
   await f.inbox.batch("merge", [KEYS[0]!]);
-  assert.equal(stateOf(await f.inbox.read(), 5120), "MERGED", "at once");
+  // Until a search asked after the click, the row keeps its place and its outcome says Merged: no Merge button.
+  const merged = (v: PrInboxView) => v.outcomes[KEYS[0]!]?.action === "merge" && v.outcomes[KEYS[0]!]?.state === "submitted";
+  const now = await f.inbox.read();
+  assert.ok(merged(now), "at once"); assert.equal(stateOf(now, 5120), "OPEN", "in its place");
+  assert.equal(stateOf(f.inbox.last()!, 5120), "MERGED", "what the worker's other readers get");
   release(); f.gate.held = null; await slow;
-  assert.equal(stateOf(await f.inbox.read(), 5120), "MERGED", "after the older search");
+  assert.ok(merged(await f.inbox.read()), "after the older search");
   // Past the outcome's ten minutes, with GitHub's search still behind.
   f.at.now += 11 * 60_000;
   const v = await f.inbox.read({ wait: true });
@@ -144,6 +148,15 @@ test("merged-stays-merged: a search asked before the merge lands after it, and l
   const again = page(dir, { api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => { throw new Error("offline"); } }) });
   again.at.now = f.at.now;
   assert.equal(stateOf(await again.inbox.read({ wait: true }), 5120), "MERGED", "the saved copy");
+  await again.inbox.close();
+});
+
+test("merged-stays-merged: a restart right after the merge opens on it merged, before any search", async t => {
+  const dir = await tempDir(t, "merged-page-"); const f = page(dir);
+  await f.inbox.read({ wait: true }); await f.inbox.batch("merge", [KEYS[0]!]); await f.inbox.close();
+  const again = page(dir);
+  const v = await again.inbox.read();
+  assert.equal(again.seen.searches, 0); assert.equal(stateOf(v, 5120), "MERGED"); assert.equal(stateOf(v, 5121), "OPEN");
   await again.inbox.close();
 });
 

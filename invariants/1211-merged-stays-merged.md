@@ -5,7 +5,8 @@
    repeat). A merge marks its PRs in every workspace that tracks them (`PrActions.markMerged`), the ones a stack merged
    before it stopped too. The Pull requests page keeps the merges it knows over a search that lags, in its saved copy
    too (`PrInbox.merged`), and takes a workspace's merges without a search (`mergedAt`). Any other action's done
-   outcome stays on its row until a search asked after it landed. Each of the page's replies carries its place in the
+   outcome stays on its row until a search asked after it landed. A row merged from the page keeps its place too, reading
+   "Merged", until that search, so the rows under it never jump up at the click. Each of the page's replies carries its place in the
    worker's order (`turn`), and the page drops one older than what it holds (`newestPrs`, `client/prs-entry.tsx`),
    for a refresh, a poll and a click's own read alike. Merge on a PR that already merged is done, "#12 was already
    merged.", never failed, and Merge on the page says what happened in a toast, since it has no Undo.

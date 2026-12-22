@@ -472,7 +472,9 @@ export class PrInbox {
     if (c.partial) return;
     const { githubFailure: _f, partial: _p, ...rest } = c;
     this.savedStore ??= new WriteBehind<Saved>({ path: join(this.d.dir, SAVED_FILE), encode: v => JSON.stringify(v) });
-    this.savedStore.set({ v: 1, sig: savedSig(this.searched, (await this.sections()).custom), cache: rest as Record<string, unknown>, replies: Object.fromEntries(this.lastReplies) });
+    const sig = savedSig(this.searched, (await this.sections()).custom);
+    // Every merge known by now is saved with it (merged-stays-merged): a restart opens on this copy.
+    this.savedStore.set({ v: 1, sig, cache: { ...rest, prs: this.keepMerged(rest.prs) } as Record<string, unknown>, replies: Object.fromEntries(this.lastReplies) });
   }
   /**
    * The worker's warm read (invariant 398): with the feature on, every BADGE_MS whether or not the page was opened, so
@@ -528,7 +530,7 @@ export class PrInbox {
     return (await this.knownMerged(got.prs)).filter(p => isGithubRepo(p.repo) && needsYourReview(p, got.logins));
   }
   /** The last read, without reading (the ranker and the Overseer). */
-  last(): PrInboxView | null { return this.cache ? this.viewSync(this.cache, {}, EMPTY_SECTIONS) : null; }
+  last(): PrInboxView | null { return this.cache ? this.viewSync({ ...this.cache, prs: this.keepMerged(this.cache.prs) }, {}, EMPTY_SECTIONS) : null; }
 
   /** `gitlab: false` (review requests with the page off) reads GitHub alone and marks the copy partial. */
   private search(o: { gitlab?: boolean } = {}): Promise<Cache> {
@@ -712,7 +714,10 @@ export class PrInbox {
     const reviews = await this.reviewCounts();
     const rows = await this.withQueues(await this.withRepairs(v.prs));
     const whom = await this.whom();
-    const prs = await this.knownMerged(rows);
+    const known = await this.knownMerged(rows);
+    // A row merged from this page stays where it was clicked, reading "Merged" (its outcome), until a search asked after
+    // the click lands: moved to its new section at once, the rows under it would jump up as the developer looks.
+    const prs = known.map((p, i) => p !== rows[i] && this.mergedInPlace(p, c) ? rows[i]! : p);
     // Settled again on the resolved rows: an override's label (a Graphite queue named "ship-it") is known only now.
     this.settleOutcomes(prs);
     // Nothing waits past here: the outcomes and the reply's place in the order are one moment's.
@@ -730,19 +735,23 @@ export class PrInbox {
   private async knownMerged(prs: InboxPr[]): Promise<InboxPr[]> {
     return this.keepMerged(prs, await this.d.mergedAt?.().catch(() => undefined));
   }
-  /** The forge said these merged: the list, its saved copy (a restart opens on it) and the pane's kept read say so now. */
+  /** Whether the row's own outcome still says it merged, over a list read before that click. */
+  private mergedInPlace(p: InboxPr, c: Cache | null): boolean {
+    const o = this.outcomes.get(prKeyOf(p.repo, p.number));
+    return o?.action === "merge" && o.state === "submitted" && !o.queued && !o.requested && !(c?.asOf !== undefined && c.asOf > o.at);
+  }
+  /** The forge said these merged: every later search keeps it, and the saved copy says so now (a restart opens on it). */
   private noteMerged(keys: readonly string[]) {
     if (!keys.length) return;
     for (const k of keys) if (!this.merged.has(mergedKey(k))) this.merged.set(mergedKey(k), this.now());
     if (!this.cache) return;
-    this.cache = { ...this.cache, prs: this.keepMerged(this.cache.prs) };
     this.persisting = this.persist(this.cache).catch(() => undefined);
   }
   private async reviewCounts(): Promise<Record<string, number>> {
     if (!this.d.reviews) return {};
     const counts: Record<string, number> = await this.d.reviews.counts().catch(() => ({}));
     // A review of a PR the list read merged has nothing left to go to.
-    const merged = (this.cache?.prs ?? []).filter(p => p.state !== "OPEN").map(p => prKeyOf(p.repo, p.number)).filter(k => counts[k]);
+    const merged = this.keepMerged(this.cache?.prs ?? []).filter(p => p.state !== "OPEN").map(p => prKeyOf(p.repo, p.number)).filter(k => counts[k]);
     if (merged.length) { await this.d.reviews.prune(merged).catch(() => undefined); for (const k of merged) delete counts[k]; }
     return counts;
   }
