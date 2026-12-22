@@ -740,7 +740,7 @@ const WORKSPACES = [
       rpc("follow.link-item", { ref: "https://example.slack.com/archives/C0BILLING1/p1772614800000100", title: "#billing: which declines are soft?", why: "Where support asked for declined-card retries" }),
       rpc("follow.link-item", { ref: "https://example.com/docs/billing/retries", title: "Retry notes", why: "The backoff schedule and its limits" }),
       bash("pnpm test billing", "pass 87"),
-      rpc("follow.ask-question", { title: "fail with card_declined retry", question: "Should charges that fail with card_declined retry, or only network failures?",
+      rpc("follow.ask-question", { title: "Which failed charges should retry?", question: "Should charges that fail with card_declined retry, or only network failures?",
         options: [{ letter: "A", label: "Only network failures", consequence: "Today's behavior. Declined cards go straight to the dunning email." },
           { letter: "B", label: "Retry card_declined once after 24 hours", consequence: "Recovers some soft declines for one extra charge attempt per invoice." },
           { letter: "C", label: "Retry every failure with the same backoff", consequence: "Highest recovery, but card networks can flag repeated declines." }],
@@ -4888,7 +4888,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "pill") await shoot("pill", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: /^Follow-up · / }).last().click();
-      await page.getByText("fail with card_declined retry").last().waitFor();
+      await page.getByText("Which failed charges should retry?").last().waitFor();
     });
     if (name === "pr-sheet") await shoot("pr-sheet", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
@@ -4905,7 +4905,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await openHome(page); await page.setViewportSize(PHONE); await openHomeRow(page, "Billing retries");
         // The compact row's chip carries option A's label too, so only the question's own text says the card is open.
         const question = page.getByText(/^Should charges that fail with card_declined retry, or only network failures\?$/).filter({ visible: true });
-        if (!(await question.count())) await page.getByText(/^Fail with card_declined retry/).filter({ visible: true }).last().click();
+        if (!(await question.count())) await page.getByText(/^Which failed charges should retry/).filter({ visible: true }).last().click();
         await question.first().waitFor();
         for (const dock of [MOVES.signOff, "Send to agent"]) if (await page.getByRole("button", { name: dock }).filter({ visible: true }).count()) { await clearDock(page, "Only network failures", dock); break; }
       } },
@@ -5219,7 +5219,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     // One Needs you block per surface: each state on the panel (desktop) and Home's detail pane (desktop and phone),
     // light and dark. Tall panel frames so the block, Tasks and their neighbours all fit.
     const states = [
-      { state: "brief-same-q", title: "Billing retries", prompt: billing.prompt, wait: "fail with card_declined retry" },
+      { state: "brief-same-q", title: "Billing retries", prompt: billing.prompt, wait: "Which failed charges should retry?" },
       { state: "brief-other-q", ...pick("ny-other"), wait: "Approve the staging export bucket" },
       { state: "two-qs", ...pick("ny-two"), wait: "Limit scope" },
       { state: "q-no-brief", ...pick("ny-lone"), wait: "Missing keys" },

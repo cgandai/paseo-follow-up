@@ -225,7 +225,7 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
   await both("pill", async (page, vp) => {
     await openChat(page, "Billing retries", billing.prompt); await narrow(page, vp);
     await page.getByRole("button", { name: /^Follow-up · / }).last().click();
-    await page.getByText("fail with card_declined retry").last().waitFor();
+    await page.getByText("Which failed charges should retry?").last().waitFor();
   });
   // The PR sheet for #142 (failed checks).
   // Narrow before opening the sheet, as a phone does: a sheet opened at desktop width doesn't survive the window
@@ -240,7 +240,7 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
   const catchUp = async (page, vp) => {
     await openHome(page); await narrow(page, vp);
     await openCatchUp(page);
-    const card = () => page.locator("[data-catch-up-card]").getByText("fail with card_declined retry").filter({ visible: true }).first();
+    const card = () => page.locator("[data-catch-up-card]").getByText("Which failed charges should retry?").filter({ visible: true }).first();
     for (let i = 0; !(await card().isVisible()); i++) {
       if (i > 30) throw new Error("gallery catch-up: no card shows the billing question");
       await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click();
