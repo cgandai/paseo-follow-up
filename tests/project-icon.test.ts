@@ -56,6 +56,7 @@ test("the section head reads the icon through the guarded import", async () => {
   const list = await readFile(join(ROOT, "client/home-list.tsx"), "utf8");
   assert.match(list, /<ProjectMark project=\{projectRef \?\? null\}/);
   assert.doesNotMatch(list, /import \{[^}]*\bProjectIcon\b[^}]*\} from "@getpaseo\/plugin\/client\/ui"/, "a named import would be undefined on old hosts, never guarded");
+  assert.match(list, /fallback=\{project === NO_PROJECT \? <Icon name="Folder"/, "No project: a folder, as in Paseo's sidebar, never initials");
   const data = await readFile(join(ROOT, "client/home-data.ts"), "utf8");
   assert.match(data, /projectId: w\.projectId \?\? null/, "Paseo's rows carry their project id");
 });

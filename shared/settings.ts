@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
+import { NO_PROJECT } from "./project-label";
 
 export const projectSchema = lazySchema(() => z.object({ id: z.string().min(1), name: z.string(), key: z.string(), path: z.string(), enable_default_tracking: z.boolean() }));
 export type ProjectSetting = z.infer<typeof projectSchema>;
@@ -11,12 +12,21 @@ export type Project = { projectId: string; projectKey: string; projectDisplayNam
  * set_project_tracking). No repository is built in (public-code-carries-no-host-identifiers).
  */
 export function defaultTracking(project: Project, overrides: Record<string, boolean> = {}, followEvery = true): boolean {
-  if (followEvery) return overrides[project.projectId] !== false;
-  return overrides[project.projectId] === true;
+  return projectFollowed(project.projectId, overrides, followEvery);
+}
+/** The key of `projectDefaults` for workspaces with no project (Paseo's project ids never look like this). */
+export const NO_PROJECT_ID = "no-project";
+/** The same rule by id, for a workspace: it may have no project (`a-workspace-needs-no-project`), which has a switch of its own. */
+export function projectFollowed(projectId: string | null | undefined, overrides: Record<string, boolean> = {}, followEvery = true): boolean {
+  const own = overrides[projectId || NO_PROJECT_ID];
+  return followEvery ? own !== false : own === true;
 }
 export function projectSetting(project: Project, overrides: Record<string, boolean> = {}, followEvery = true): ProjectSetting {
   return { id: project.projectId, name: project.projectCustomName || project.projectDisplayName, key: project.projectKey, path: project.projectRootPath, enable_default_tracking: defaultTracking(project, overrides, followEvery) };
 }
+/** Settings → Following → Projects' row for workspaces with no project. */
+export const noProjectSetting = (overrides: Record<string, boolean> = {}, followEvery = true): ProjectSetting =>
+  ({ id: NO_PROJECT_ID, name: NO_PROJECT, key: "", path: "", enable_default_tracking: projectFollowed(null, overrides, followEvery) });
 
 type FollowState = { enable_follow_every?: boolean; enable_auto_sends_default?: boolean; workspaceOptOuts?: string[]; projectDefaults?: Record<string, boolean> };
 export const followsEvery = (state: FollowState): boolean => state.enable_follow_every !== false;
@@ -24,7 +34,7 @@ export const autoSendsByDefault = (state: FollowState): boolean => state.enable_
 export const optedOut = (state: FollowState, workspaceId: string): boolean => !!state.workspaceOptOuts?.includes(workspaceId);
 /** Whether discovery may start following this workspace on its own. */
 export function followsByDefault(state: FollowState, row: { id: string; projectId?: string | null; enable_default_tracking?: boolean }): boolean {
-  return !!row.enable_default_tracking && !optedOut(state, row.id) && (!row.projectId || state.projectDefaults?.[row.projectId] !== false);
+  return !!row.enable_default_tracking && !optedOut(state, row.id) && state.projectDefaults?.[row.projectId || NO_PROJECT_ID] !== false;
 }
 
 export const FOLLOW_EVERY_MIGRATION = "follow-every-1";

@@ -23,7 +23,7 @@ import type { Workspace, Batch } from "../shared/model";
 import type { Gateway, Runtime } from "./engine";
 import { MAIN_WAIT, QUIET_WAIT, repairWait } from "../shared/send-decision";
 import type { State } from "../shared/model";
-import { defaultTracking, followsEvery, optedOut, projectSetting, type Project } from "../shared/settings";
+import { projectFollowed, noProjectSetting, followsEvery, optedOut, projectSetting, type Project } from "../shared/settings";
 import { recoveryHandoff } from "./recovery-handoff";
 import { applyRecoveryRole, recoveryConfig, type RecoveryRole } from "./recovery-config";
 import { submittedPrs, type Submission } from "./submissions";
@@ -100,7 +100,7 @@ export function agentIndex(rows: readonly { agent: Agent }[]): AgentIndex {
   const index = { list, byId, byWorkspace, recoveryLabeled, byParent };
   agentIndexes.set(rows, index);
   return index;
-}type WorkspaceRow = { id: string; name: string; projectId?: string | null; labels?: string[]; archivingAt?: string | null };
+}type WorkspaceRow = { id: string; name: string; projectId?: string | null; labels?: string[]; archivingAt?: string | null; workspaceKind?: string; workspaceDirectory?: string };
 export interface Daemon {
   connect(): Promise<void>; close(): Promise<void>;
   listProjects(): Promise<{ projects: Project[] }>;
@@ -234,9 +234,15 @@ export function sharedDaemon(open: () => Promise<Daemon> = openDaemon, o: { maxM
 export function socketModule(entry: string = clientEntry()): (new (...args: any[]) => unknown) | null {
   return socketBesideClient(entry);
 }
+/**
+ * What the worker's client says it can show (Paseo's client capabilities, sent in the hello; a host that doesn't know
+ * one ignores it). Without `projectless_workspaces`, Paseo 0.22 leaves workspaces with no project, and their agents,
+ * out of every answer (`a-workspace-needs-no-project`). The plugin API's own connection: server/whole-paseo.ts.
+ */
+export const WORKER_CAPABILITIES = { projectless_workspaces: true } as const;
 export async function workerClientOptions(ws = socketModule()): Promise<Record<string, unknown>> {
   const options = await daemonOptions();
-  return { ...options, ...daemonAccess(ws, paseoHome, String(options.url), () => daemonPasswords(paseoHome)) };
+  return { ...options, capabilities: WORKER_CAPABILITIES, ...daemonAccess(ws, paseoHome, String(options.url), () => daemonPasswords(paseoHome)) };
 }
 async function openDaemon(): Promise<Daemon> {
   const module = require(["@getpaseo", "client", "internal", "daemon-client"].join("/")) as Module;
@@ -474,8 +480,9 @@ export class PaseoGateway implements Gateway {
     const findParent = async (id: string) => parents.get(id) ?? this.parentAgent(id);
     const discovered: DiscoveredWorkspace[] = [];
     const scans: { row: DiscoveredWorkspace; agent: Agent; repo: string | null; kept?: Read }[] = [];
-    const defaults = new Set(projects.filter(p => defaultTracking(p, state.projectDefaults, followsEvery(state))).map(p => p.projectId));
-    for (const workspace of workspaces.filter(w => !w.archivingAt && (!scope || scope.workspaces.has(w.id)) && (workspaceId ? w.id === workspaceId : (defaults.has(w.projectId ?? "") && !optedOut(state, w.id)) || state.workspaces.some(saved => saved.id === w.id && saved.enable_tracking && !saved.archived)))) {
+    // a-workspace-needs-no-project: the workspace's own project id decides, never a row of the project list.
+    const byDefault = (w: WorkspaceRow) => projectFollowed(w.projectId, state.projectDefaults, followsEvery(state)) && !optedOut(state, w.id);
+    for (const workspace of workspaces.filter(w => !w.archivingAt && (!scope || scope.workspaces.has(w.id)) && (workspaceId ? w.id === workspaceId : byDefault(w) || state.workspaces.some(saved => saved.id === w.id && saved.enable_tracking && !saved.archived)))) {
       const existing = state.workspaces.find(w => w.id === workspace.id);
       if (existing?.archived) continue;
       // The Overseer's own workspace is Follow-up's, never tracked or repaired (1.4.0-beta.0).
@@ -498,12 +505,14 @@ export class PaseoGateway implements Gateway {
       const main = successor ?? chooseMainAgent(roots, existing?.mainAgentId);
       if (!main && !existing) continue;
       const owner = successor?.id ?? existing?.mainAgentId ?? main!.id;
-      const row: DiscoveredWorkspace = { id: workspace.id, title: workspace.name || main?.title || existing!.title, mainAgentId: owner, ...(successor ? { replacesMainAgentId: existing!.mainAgentId, ...(handBack ? { handBack: true } : {}) } : {}), mainClosed: !!recorded && recorded.status === "closed", projectId: workspace.projectId, messageAt: main?.lastUserMessageAt ?? null, enable_default_tracking: defaults.has(workspace.projectId ?? "") && !optedOut(state, workspace.id), contributorAgentIds: roots.filter(a => a.id !== owner).map(a => a.id) };
+      const row: DiscoveredWorkspace = { id: workspace.id, title: workspace.name || main?.title || existing!.title, mainAgentId: owner, ...(successor ? { replacesMainAgentId: existing!.mainAgentId, ...(handBack ? { handBack: true } : {}) } : {}), mainClosed: !!recorded && recorded.status === "closed", projectId: workspace.projectId, messageAt: main?.lastUserMessageAt ?? null, enable_default_tracking: byDefault(workspace), contributorAgentIds: roots.filter(a => a.id !== owner).map(a => a.id) };
       // Preserve the designated owner even when it is no longer indexed. Other root
       // sessions can still contribute their PRs without acquiring completion authority.
       const project = projects.find(p => p.projectId === workspace.projectId);
       // a-source-names-its-own-repo-and-holder: the one project-repository reader (remote key, else the checkout's origin).
-      const repo = project ? await gitProjectRepo({ kind: project.projectKind, key: project.projectKey, path: project.projectRootPath }) : null;
+      // With no project, the workspace's own folder says, once Paseo reads it as a checkout.
+      const repo = project ? await gitProjectRepo({ kind: project.projectKind, key: project.projectKey, path: project.projectRootPath })
+        : !workspace.projectId && workspace.workspaceKind === "local_checkout" ? (await checkoutRepo(typeof workspace.workspaceDirectory === "string" ? workspace.workspaceDirectory : null))?.toLowerCase() ?? null : null;
       row.repo = repo;
       if (repo) this.workspaceRepos.set(workspace.id, repo); else this.workspaceRepos.delete(workspace.id);
       this.workspaceCwds.set(workspace.id, [...new Set(roots.map(a => a.cwd).filter(Boolean))]);
@@ -587,12 +596,17 @@ export class PaseoGateway implements Gateway {
     let rows = await this.directory.read();
     if (!rows.workspaces.some(w => w.id === workspaceId)) rows = await this.directory.read({ fresh: true });
     const workspace = rows.workspaces.find(w => w.id === workspaceId && !w.archivingAt);
-    const project = rows.projects.find(p => p.projectId === workspace?.projectId);
+    if (!workspace) return null;
+    if (!workspace.projectId) return noProjectSetting(state.projectDefaults, followsEvery(state));
+    const project = rows.projects.find(p => p.projectId === workspace.projectId);
     return project ? projectSetting(project, state.projectDefaults, followsEvery(state)) : null;
   }
   /** Settings -> Projects: the project list, re-read when it is more than a minute old. */
   async projects(state: State) {
-    return (await this.directory.projects(60_000)).map(p => projectSetting(p, state.projectDefaults, followsEvery(state))).sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+    const list = (await this.directory.projects(60_000)).map(p => projectSetting(p, state.projectDefaults, followsEvery(state))).sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+    // Workspaces with no project get one row of their own, last, while there are any (or while its switch is off).
+    const none = noProjectSetting(state.projectDefaults, followsEvery(state));
+    return this.directory.snapshot()?.workspaces.some(w => w.projectId === null && !w.archivingAt) || state.projectDefaults?.[none.id] !== undefined ? [...list, none] : list;
   }
   /**
    * A workspace's runtime from the shared directory. Provider subagents (which need a daemon request per loaded
