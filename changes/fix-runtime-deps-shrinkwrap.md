@@ -1,1 +1,0 @@
-- Installing or updating Follow-up now gets the exact, integrity-checked versions of the voice note decoder it was tested with, never newer ones picked at install time.
