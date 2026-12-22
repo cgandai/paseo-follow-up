@@ -1,6 +1,7 @@
 import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { RECOVERY_LABEL } from "../shared/legacy";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
@@ -51,6 +52,16 @@ test("only 'yes' is remembered: an early read before the snapshot exists doesn't
   assert.equal(await agents.check("main", refresh), false);
   assert.equal(await agents.check("flaky", async () => { throw new Error("offline"); }), false, "unknown keeps today's behaviour");
   assert.equal(await agents.check("flaky", async () => ({ background: true })), true, "a failed read isn't cached");
+});
+
+test("the session-open request's own flag is enough: Paseo has no snapshot of a new agent yet", async () => {
+  const found: string[] = [], agents = new BackgroundAgents(id => { found.push(id); });
+  const none = async () => undefined;
+  assert.equal(await agents.checkOpen({ agentId: "helper", background: true }, none), true);
+  assert.deepEqual(found, ["helper"], "and the hook hears it at once");
+  assert.equal(await agents.checkOpen({ agentId: "main", background: false }, none), false);
+  assert.equal(await agents.checkOpen({ agentId: "recovery", background: true, labels: { [RECOVERY_LABEL]: "1" } }, none), false, "Follow-up's recovery agent keeps its tools on its first session, before it is recorded");
+  assert.equal(await agents.checkOpen({ agentId: "older" }, async () => ({ background: true })), true, "without the flag, the snapshot still decides");
 });
 
 test("Wait doesn't attach to a background agent's session", async t => {
@@ -106,10 +117,11 @@ test("a background agent's turns raise no inbox rows; a root agent's still do", 
 test("session open asks about background before giving any root treatment", async () => {
   const source = await readFile(new URL("../index.server.ts", import.meta.url), "utf8");
   const open = source.slice(source.indexOf('server.before("agent.session_open"'));
-  const guard = open.indexOf("isBackground(");
+  const guard = open.indexOf("opensBackground(");
   assert.ok(guard > 0, "the session_open handler checks for a background agent");
   for (const later of ["FOLLOW_UP_OVERSEER", "isWorkspaceRoot(", "withTools("]) assert.ok(guard < open.indexOf(later), `before ${later}`);
-  assert.match(source, /const background = await isBackground\(input\.request\.agentId/, "the wrapper asks once");
+  assert.match(source, /const background = await opensBackground\(input\.request, context\.paseo\)/, "the wrapper asks once, from the request too");
+  assert.match(open, /if \(await opensBackground\(request, paseo\)/, "and so does the handler, before discovery counts the agent as a root");
   assert.match(source, /wait\.open\(.*\{ background \}\)/, "and Wait is told too");
   assert.match(source, /withSystemPrompt\(\{ \.\.\.opened, capabilities: input\.request\.capabilities \}, promptDeps, \{ background, ours \}\)/, "and the system prompt (Paseo 0.17)");
 });

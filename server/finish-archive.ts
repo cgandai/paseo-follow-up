@@ -8,7 +8,7 @@ import type { Workspace } from "../shared/model";
  * request, never forced (`archive-never-forces`): Paseo refuses a worktree with uncommitted changes and the
  * workspace stays, with Paseo's reason. No agent is messaged or loaded (`archive-never-wakes`).
  */
-export type ArchiveResult = { archivedAt?: string | null; error?: string | null; directoryLeftBehind?: { path: string; reason: string } | null };
+export type ArchiveResult = { archivedAt?: string | null; error?: string | null; /** Paseo 0.22: why a non-forced archive was held back (a folder with files in it). */ warnings?: { message: string }[]; directoryLeftBehind?: { path: string; reason: string } | null };
 export type FinishArchiveDeps = {
   /** A fresh git read of the workspace, stored when it changed (FinishGitReader.read). */
   readGit: (w: Workspace) => Promise<FinishGit>;
@@ -35,7 +35,7 @@ export async function archiveFinished(workspaces: readonly Workspace[], titles: 
         if (!now.finished) { done("skipped", now.stay.line); continue; }
       }
       const r = await deps.archive(w.id);
-      if (r.error || !r.archivedAt) { done("blocked", `Paseo refused: ${r.error ?? "not archived"}`); continue; }
+      if (r.error || !r.archivedAt) { done("blocked", `Paseo refused: ${r.error ?? r.warnings?.[0]?.message ?? "not archived"}`); continue; }
       if (r.directoryLeftBehind) done("archived", `Folder left on disk: ${r.directoryLeftBehind.reason}`, r.directoryLeftBehind);
       else done("archived", null);
     } catch (error) {

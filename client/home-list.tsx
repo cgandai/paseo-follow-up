@@ -40,6 +40,7 @@ import { usePeekLine } from "./turn-view";
 import { linePress, questionPeekId } from "../shared/peek";
 import { DEFAULT_HOME_VIEW, itemRow, rowDetail, rowTitle, type ArrangedHome, type RowDetail, type HomeView } from "../shared/home-arrange";
 import type { PaseoWorkspaceLite } from "../shared/home";
+import { NO_PROJECT } from "../shared/project-label";
 import { CurrentMark, CurrentWaypoint, useCurrentRow } from "./current-row";
 import { ProjectMark, sectionProject, type ProjectRef } from "./project-icon";
 import { notedHost } from "./last-known";
@@ -764,8 +765,8 @@ function SectionHeader({ theme, title, count, open, project, projectRef, dense, 
     accessibilityLabel={`${title}${count !== null ? `, ${count}` : ""}${onPress ? `. ${open ? tr("home.sectionHeader.collapse") : tr("home.sectionHeader.expand")}` : ""}`} onPress={onPress}
     style={state => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch ? 44 : 28, paddingHorizontal: touch ? 16 : dense ? 8 : 16, paddingTop: touch ? 8 : 6,
       backgroundColor: onPress && (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
-    {/* project-rows-wear-paseo-s-icon (invariant 480): Paseo's own icon for the project on 0.21+, else the initials box. */}
-    {project ? <ProjectMark project={projectRef ?? null} name={project} size={touch ? 20 : 18} fallback={<View style={{ minWidth: touch ? 20 : 18, height: touch ? 20 : 18, paddingHorizontal: 3, borderRadius: 4, alignItems: "center", justifyContent: "center", backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border }}>
+    {/* project-rows-wear-paseo-s-icon (invariant 480): Paseo's own icon for the project on 0.21+, else the initials box. Workspaces with no project get a folder, as in Paseo's sidebar. */}
+    {project ? <ProjectMark project={projectRef ?? null} name={project} size={touch ? 20 : 18} fallback={project === NO_PROJECT ? <Icon name="Folder" size={touch ? 18 : 16} color={c.foregroundMuted} /> : <View style={{ minWidth: touch ? 20 : 18, height: touch ? 20 : 18, paddingHorizontal: 3, borderRadius: 4, alignItems: "center", justifyContent: "center", backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border }}>
       <Text style={{ color: c.foreground, fontSize: touch ? 10 : 9, fontWeight: "700" }}>{initials}</Text></View>} /> : null}
     {/* Home and the sidebar view speak in the group heads' small caps (a project keeps its name's case); phones in sentence case (one-group-head-case). */}
     <Text numberOfLines={1} style={!touch ? { flexShrink: 1, color: project ? c.foreground : c.foregroundMuted, fontSize: project ? 12 : 11, lineHeight: 14, fontWeight: "600", ...(project ? {} : { letterSpacing: 0.6, textTransform: "uppercase" as const }) }

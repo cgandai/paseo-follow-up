@@ -1,1 +1,0 @@
-- On a phone, pressing a comment's quote scrolls the Pull requests pane to its place in the description and outlines the comment.

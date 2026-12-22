@@ -1,1 +1,0 @@
-- Following several workspaces at once in Settings answers at once, and an Auto-send choice you make right after turning Follow on is kept.

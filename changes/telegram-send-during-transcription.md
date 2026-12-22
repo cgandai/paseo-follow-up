@@ -1,1 +1,0 @@
-- On Telegram, /send right after a voice note now sends as soon as the note is transcribed, instead of 30 seconds later.

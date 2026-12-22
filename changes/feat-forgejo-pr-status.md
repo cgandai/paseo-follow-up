@@ -1,1 +1,0 @@
-- Forgejo pull requests show their real status, reviews and Forgejo Actions checks when the paseo-forgejo plugin is installed, instead of "checks unknown".

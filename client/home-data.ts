@@ -15,6 +15,7 @@ import { countedAlerts } from "../shared/source-setup";
 import { workspaceBusy } from "../shared/agent-load";
 import { useText } from "./i18n";
 import { lazySchema } from "../shared/lazy-schema";
+import { projectLabel } from "../shared/project-label";
 import { confirmRemoval, dropRemoval, hideNow, pendingRemovals, removalStoreKey, settleRemovals, subscribePendingRemovals } from "./pending-removals";
 import { ARCHIVED, archivingIds, ownedArchives, settledArchives, withoutArchiving } from "../shared/optimistic-removals";
 import { PASEO, settledPatches, withPendingPatches } from "../shared/optimistic-patches";
@@ -29,7 +30,7 @@ type Descriptor = { id: string; projectId?: string | null; name?: string | null;
   gitRuntime?: { currentBranch?: string | null; isPaseoOwnedWorktree?: boolean; isDirty?: boolean | null; aheadOfOrigin?: number | null } | null; githubRuntime?: { pullRequest?: { number?: number; title?: string } | null } | null };
 const lite = (w: Descriptor): PaseoWorkspaceLite => {
   const pr = w.githubRuntime?.pullRequest;
-  return { id: w.id, name: w.title || w.name || "Workspace", project: w.projectCustomName || w.projectDisplayName || null, projectId: w.projectId ?? null, activityAt: w.activityAt ?? null,
+  return { id: w.id, name: w.title || w.name || "Workspace", project: projectLabel(w), projectId: w.projectId ?? null, activityAt: w.activityAt ?? null,
     branch: w.gitRuntime?.currentBranch ?? null, pr: pr?.title ? { number: pr.number ?? null, title: pr.title } : null,
     archive: { kind: w.workspaceKind ?? null, ownedWorktree: w.gitRuntime?.isPaseoOwnedWorktree ?? null, dirty: w.gitRuntime?.isDirty ?? null, diff: w.diffStat ?? null,
       ahead: w.gitRuntime?.aheadOfOrigin ?? null, running: workspaceBusy(w.status) },
@@ -49,7 +50,7 @@ type HostWorkspace = { id: string; hostId?: string; projectId?: string | null; p
 export type HostState = { subscribe(listener: () => void): () => void; getSnapshot?: () => { workspaces?: readonly HostWorkspace[] } };
 
 /** A row from the host's state: what its snapshot carries (no PR, no git facts beyond the branch), until details land. */
-const fromHost = (w: HostWorkspace): Descriptor => ({ id: w.id, projectId: w.projectId ?? null, name: w.name ?? null, title: w.title ?? null, projectDisplayName: w.projectDisplayName ?? null,
+const fromHost = (w: HostWorkspace): Descriptor => ({ id: w.id, projectId: w.projectId, name: w.name ?? null, title: w.title ?? null, projectDisplayName: w.projectDisplayName ?? null,
   activityAt: w.lastPromptAt ?? w.statusEnteredAt ?? w.createdAt ?? null, archivingAt: w.archivingAt ?? null, workspaceKind: w.kind ?? null, status: w.status ?? null, diffStat: w.diffStat ?? null,
   ...("pinnedAt" in w ? { pinnedAt: w.pinnedAt ?? null } : {}), labels: w.labels ? [...w.labels] : [], background: !!w.background, gitRuntime: { currentBranch: w.branch ?? null } });
 

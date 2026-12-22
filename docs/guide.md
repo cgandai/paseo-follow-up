@@ -91,6 +91,8 @@ off with **Follow-up: Done** in the sidebar's Show menu. Older Paseo versions ge
 
 ### Show only one project or host
 
+Workspaces you made without a project are grouped and filtered as **No project**.
+
 To see only one project's work, right-click one of its rows (long-press on a phone) and pick **Show only app**, or
 pick it in Display → **Project** (the sliders icon over Home and the sidebar view). **Labels** filters the same way, and
 with more than one host **Host** shows only one host's workspaces; filters combine, and each takes several picks.

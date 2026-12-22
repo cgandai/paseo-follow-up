@@ -1,3 +1,4 @@
+import { isRecovery } from "../shared/legacy";
 import { randomUUID } from "node:crypto";
 import { rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -31,6 +32,15 @@ export class BackgroundAgents {
     this.known.add(agentId);
     await this.onFound(agentId);
     return true;
+  }
+  /**
+   * The same at session open. Paseo has no snapshot of a brand-new agent yet, but the request carries the flag (0.16+):
+   * without it a helper's first session counted as a root agent's, and its workspace was followed.
+   * An agent labelled as Follow-up's recovery agent waits for the snapshot: its first session opens before the record
+   * that exempts it exists, and it needs its tools (invariant 19). Discovery never counts that label as a root.
+   */
+  async checkOpen(request: { agentId: string; background?: unknown; labels?: Readonly<Record<string, string>> }, refresh: Parameters<BackgroundAgents["check"]>[1]): Promise<boolean> {
+    return !isRecovery(request.labels) && await this.check(request.agentId, async () => request) || await this.check(request.agentId, refresh);
   }
   get ids() { return [...this.known]; }
   /** Agents found before a restart (background-agents.json), so the hook keeps skipping them. */

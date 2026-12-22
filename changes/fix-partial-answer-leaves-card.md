@@ -1,1 +1,0 @@
-- On a card with several questions, a question you answer on its own now leaves the card at once, and the count reads what is left.

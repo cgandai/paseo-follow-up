@@ -1,1 +1,0 @@
-- When an agent asks you for a secret, the Needs-you card in its chat now shows the secret's field and Write, the same as the sidebar, so you can give it right there.

@@ -1,1 +1,0 @@
-- Answer chips on Home show an option's code and bold as they look in the question, not as raw backticks and asterisks.

@@ -1,1 +1,0 @@
-- Workspaces that only ever held another plugin's helper agents now count as background workspaces: hidden from Home, the sidebar, counts and search unless Show background is on.

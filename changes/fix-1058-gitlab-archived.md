@@ -1,1 +1,0 @@
-- The Pull requests page no longer lists open GitLab merge requests from archived projects, which you could never act on or clear.

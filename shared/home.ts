@@ -136,6 +136,8 @@ export type Workstream = {
   line: string;
   /** Invariant 494: the quiet Smart Session line under a provider-quota row (it opens nothing when installed; Paseo opens only a plugin's own settings). */
   quotaHint?: "settings" | "readme";
+  /** A finished row's own words from the agent's Done, without the row's "Finished": what other surfaces quote, never cut out of `line`. */
+  doneNote?: string;
   /** The decisive word for the line ("Permission", "Merge"), when there is one. */
   word: string | null;
   /**
@@ -761,7 +763,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     // finished-is-one-function: a declared Done or a finished workspace (shared/finish.ts) is ready to archive, and
     // both read "Finished" (decided 12-21). Any other idle row says the one thing that keeps it (every-stay-has-a-reason).
     else if (state.status === "done" || fin.finished) out.push(make({ ...base, group: "quiet", tier: null, icon: "CircleCheck", tone: "success", word: null,
-      line: state.status === "done" && w.completion?.summary ? `${FINISHED_WORD} · ${w.completion.summary}` : FINISHED_WORD, badges: [], pr: prChip(w), at: w.completion?.declaredAt ?? w.updatedAt, readyToArchive: true }));
+      ...(state.status === "done" && w.completion?.summary ? { line: `${FINISHED_WORD} · ${w.completion.summary}`, doneNote: w.completion.summary } : { line: FINISHED_WORD }), badges: [], pr: prChip(w), at: w.completion?.declaredAt ?? w.updatedAt, readyToArchive: true }));
     else if (group === "waiting") out.push(make({ ...base, group: "waiting", tier: null, icon: "Clock", tone: "muted", word: null, ...agentLine(w, w.mainAgentId, undefined, now, live.text, true), badges: badges({ headline: null, workspace: w, items }), pr: prChip(w), at: w.updatedAt, readyToArchive: false }));
     else out.push(make({ ...base, group: "quiet", tier: null, icon: "Circle", tone: "muted", word: null, line: fin.stay?.line ?? live.text, badges: [], pr: prChip(w), at: w.updatedAt, readyToArchive: false }));
   }

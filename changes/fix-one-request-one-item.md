@@ -1,2 +1,0 @@
-- One request is one item in Needs you. When another plugin asks for the same thing an agent's blocked task asks (a sign-in, say), the task's card shows the plugin's button and the plugin's row no longer sits beside it.
-- An agent asking again on the same blocked task updates its open card instead of adding a second one.

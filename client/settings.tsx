@@ -207,7 +207,7 @@ function ProjectsFold({ theme, compact }: { theme: Theme; compact: boolean }) {
       <Text style={[t.meta, { paddingHorizontal: 14, paddingTop: 10 }]}>{tr("settings.projects.withFollowEveryWorkspaceOnAProject")}</Text>
       <View style={{ padding: 8 }}><SettingsCard>
         {page.shown.map(project => <SettingsSwitch key={project.id} label={project.name}
-          hint={project.key.startsWith("remote:") ? project.key.slice(7) : project.path.split("/").filter(Boolean).slice(-2).join("/")}
+          hint={project.key.startsWith("remote:") ? project.key.slice(7) : project.path.split("/").filter(Boolean).slice(-2).join("/") || undefined}
           value={project.enable_default_tracking}
           onValueChange={value => change.mutate({ projectId: project.id, enable_default_tracking: value })} />)}
         {page.footer}

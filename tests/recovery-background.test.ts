@@ -64,7 +64,7 @@ test("recovery-is-quiet-keeps-its-tools-and-unloads: the session_open exemption 
   assert.equal(recordedRecoveryAgent(state, "helper-1"), false, "a recipient of a non-recovery batch is not exempt");
   assert.equal(recordedRecoveryAgent(state, "labelled-impostor"), false, "a background agent with recovery labels but no recorded recipient gets the request back untouched");
   const source = await readFile(join(import.meta.dirname, "../index.server.ts"), "utf8");
-  const line = source.split("\n").find(l => /isBackground\(request\.agentId, paseo\)/.test(l) && /return request/.test(l));
+  const line = source.split("\n").find(l => /opensBackground\(request, paseo\)/.test(l) && /return request/.test(l));
   assert.ok(line, "session_open still skips background agents");
   assert.match(line!, /!recordedRecoveryAgent\(await store\.snapshot\(\), request\.agentId\)/, "exempting only the recorded recovery recipient");
   assert.doesNotMatch(line!, /isRecovery\(request\.labels\)/, "never by labels");
