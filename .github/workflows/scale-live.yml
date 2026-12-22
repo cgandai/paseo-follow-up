@@ -35,12 +35,47 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'))) }}
 
 jobs:
+  # pr-runs-take-the-least-busy-slot: the same pick as ci.yml's slot job (scripts/pr-slot.mjs), over the same four slots.
+  # Only when the live job runs on a PR: a run that skips it (no ready-to-merge) takes no slot job either.
+  slot:
+    name: pr slot
+    if: github.event_name == 'pull_request' && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')))
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: follow-up-short-runner
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      slot: ${{ steps.pick.outputs.slot }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/pr-slot.mjs
+          sparse-checkout-cone-mode: false
+      # Plain node, no npm ci: the script uses only node's built-ins and fetch.
+      - id: pick
+        run: node scripts/pr-slot.mjs pick
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: slot ${{ steps.pick.outputs.slot }}
+        run: node scripts/pr-slot.mjs confirm
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SLOT: ${{ steps.pick.outputs.slot }}
+
   live:
     name: ${{ (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'))) && 'scale-live' || 'scale-live (waits for ready-to-merge)' }}
-    if: (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')))
-    # One of Follow-up's four PR runner slots, shared with ci.yml's verify (follow-up-leaves-runner-headroom).
+    needs: slot
+    # Whatever the slot job did (a push or a run that waits for ready-to-merge skips it).
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'))) }}
+    # One of Follow-up's four PR runner slots, shared with ci.yml's verify (follow-up-leaves-runner-headroom): the slot
+    # job's pick, else the run number's digit.
     concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('follow-up-pr-runner-{0}', (endsWith(format('{0}', github.run_number), '0') || endsWith(format('{0}', github.run_number), '4') || endsWith(format('{0}', github.run_number), '8')) && 'a' || (endsWith(format('{0}', github.run_number), '1') || endsWith(format('{0}', github.run_number), '5') || endsWith(format('{0}', github.run_number), '9')) && 'b' || (endsWith(format('{0}', github.run_number), '2') || endsWith(format('{0}', github.run_number), '6')) && 'c' || 'd') || format('scale-live-{0}', github.run_id) }}
+      group: ${{ github.event_name == 'pull_request' && format('follow-up-pr-runner-{0}', needs.slot.outputs.slot || ((endsWith(format('{0}', github.run_number), '0') || endsWith(format('{0}', github.run_number), '4') || endsWith(format('{0}', github.run_number), '8')) && 'a' || (endsWith(format('{0}', github.run_number), '1') || endsWith(format('{0}', github.run_number), '5') || endsWith(format('{0}', github.run_number), '9')) && 'b' || (endsWith(format('{0}', github.run_number), '2') || endsWith(format('{0}', github.run_number), '6')) && 'c' || 'd')) || format('scale-live-{0}', github.run_id) }}
       queue: max
     runs-on: ubuntu-latest
     # About twice a normal run (~21 min, 2026-12-06): a hung test fails in minutes, not after GitHub's 6 h.

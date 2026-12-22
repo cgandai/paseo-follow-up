@@ -4,12 +4,14 @@ The GitHub account's concurrent jobs (20) are shared by every repository of its 
 more than half of them at once:
 - Every PR job that holds a runner for minutes (ci.yml's `tests`, scale-live.yml's `live`) takes one of four slots,
   `follow-up-pr-runner-{a..d}`: job-level `concurrency` with `queue: max`, so a busy slot queues its runs in order
-  instead of cancelling them. The slot comes from the workflow's run number's last digit (it counts up by one per run, so runs round-robin; the run
-  id clustered, 2026-12-17), because expressions have no arithmetic.
+  instead of cancelling them. Each PR run's seconds-long `slot` job (in the short slot below) picks the one with the
+  fewest running and queued slot jobs (pr-runs-take-the-least-busy-slot); without its pick, and on a tie, the slot
+  comes from the workflow's run number's last digit (it counts up by one per run; the run id clustered, 2026-12-17),
+  because expressions have no arithmetic.
 - The same-runner round (ci.yml's `paired`, invariant 1038.2) has one slot of its own, `follow-up-paired-runner`.
 - `scale-probe` and `scale-planted` legs share two slots, `follow-up-probe-runner-{a,b}`.
 - Main and release pushes run one CI and one Scale live per branch, and publish runs one at a time.
-- The seconds-long checks (release-note, the watch, ci.yml's `gate`, the required `verify`) share one slot, `follow-up-short-runner`. So Follow-up holds at
+- The seconds-long checks (release-note, the watch, ci.yml's `gate`, the required `verify`, the PR runs' `slot` jobs) share one slot, `follow-up-short-runner`. So Follow-up holds at
   most 11 of the account's 20 runners, all of them Linux, and never a macOS runner. The other repositories' jobs, macOS
   included, always have at least 9.
 

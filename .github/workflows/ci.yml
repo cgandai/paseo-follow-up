@@ -33,6 +33,41 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # pr-runs-take-the-least-busy-slot: picks this run's PR runner slot (scripts/pr-slot.mjs): the one
+  # with the fewest running and queued slot jobs of ci.yml and scale-live.yml, ties to the run number's digit. Seconds
+  # long, in the shared short slot, so picks run one at a time, and each ends only once its `slot <x>` step shows in the
+  # API, so the next pick counts it. It never fails the run: a read it can't make, or this job failing, timing out or
+  # being skipped, leaves the tests job on the digit's slot, as before. It cancels nothing.
+  slot:
+    name: pr slot
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: follow-up-short-runner
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      slot: ${{ steps.pick.outputs.slot }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/pr-slot.mjs
+          sparse-checkout-cone-mode: false
+      # Plain node, no npm ci: the script uses only node's built-ins and fetch.
+      - id: pick
+        run: node scripts/pr-slot.mjs pick
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: slot ${{ steps.pick.outputs.slot }}
+        run: node scripts/pr-slot.mjs confirm
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SLOT: ${{ steps.pick.outputs.slot }}
+
   tests:
     # follow-up-leaves-runner-headroom: a draft runs the quick verify (typecheck, notes, unit tests, native and trust
     # checks; no test:scale, no test:install); the full one runs on ready_for_review and every push after it.
@@ -40,13 +75,18 @@ jobs:
     # ("verify"), which waits for this job and the same-runner round.
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'tests (draft, quick)' || 'tests' }}
     # One of Follow-up's four PR runner slots (a FIFO queue each), so PR CI never holds more than half the account's
-    # 20 concurrent jobs. Expressions have no arithmetic, so the run number's last digit picks the slot. It counts up by
-    # one per run of this workflow, so runs round-robin over the four. (The run id didn't: on 2026-12-17 a push's CI and
-    # Scale live runs kept landing on the same residue, nine jobs piled into one slot and three slots sat idle.)
+    # 20 concurrent jobs. The slot job picks the least busy one (pr-runs-take-the-least-busy-slot); without its pick
+    # (it failed, timed out or was skipped) the run number's last digit does, as before: expressions have no
+    # arithmetic, and the number counts up by one per run of this workflow. (The run id didn't: on 2026-12-17 a push's
+    # CI and Scale live runs kept landing on the same residue.) 2026-12-22 02:56Z: by the digit alone slot b held one
+    # run with four queued behind it while a, c and d sat idle.
     # The slot is held only for the tests (~20 to 30 min): the same-runner round runs in its own job and pool
     # (round-leaves-the-pr-slot). Push runs take no slot (their workflow-level group already holds one per branch).
+    needs: slot
+    # Whatever the slot job did (a push skips it): the tests run unless the run was cancelled.
+    if: ${{ !cancelled() }}
     concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('follow-up-pr-runner-{0}', (endsWith(format('{0}', github.run_number), '0') || endsWith(format('{0}', github.run_number), '4') || endsWith(format('{0}', github.run_number), '8')) && 'a' || (endsWith(format('{0}', github.run_number), '1') || endsWith(format('{0}', github.run_number), '5') || endsWith(format('{0}', github.run_number), '9')) && 'b' || (endsWith(format('{0}', github.run_number), '2') || endsWith(format('{0}', github.run_number), '6')) && 'c' || 'd') || format('ci-tests-{0}', github.run_id) }}
+      group: ${{ github.event_name == 'pull_request' && format('follow-up-pr-runner-{0}', needs.slot.outputs.slot || ((endsWith(format('{0}', github.run_number), '0') || endsWith(format('{0}', github.run_number), '4') || endsWith(format('{0}', github.run_number), '8')) && 'a' || (endsWith(format('{0}', github.run_number), '1') || endsWith(format('{0}', github.run_number), '5') || endsWith(format('{0}', github.run_number), '9')) && 'b' || (endsWith(format('{0}', github.run_number), '2') || endsWith(format('{0}', github.run_number), '6')) && 'c' || 'd')) || format('ci-tests-{0}', github.run_id) }}
       queue: max
     env:
       QUICK: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
@@ -177,7 +217,9 @@ jobs:
   paired:
     name: same-runner round
     needs: tests
-    if: needs.tests.outputs.reading != ''
+    # Explicit, never the implied success(): that reads every job before this one, the slot job too, and a failed pick
+    # would skip the round and let verify pass without it.
+    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.tests.outputs.reading != '' }}
     # One slot of its own, a single FIFO queue: rounds wait only for rounds, never for or in front of a PR's tests.
     # Push runs take no slot, as the tests job.
     concurrency:
@@ -245,7 +287,9 @@ jobs:
   # so a step is only suspect here: scale-drift warns and stays green, scale-drift-probe gets a same-runner paired probe,
   # and scale-drift-judge.yml decides when it finishes (red and the drift alert on a confirmed step).
   scale-drift:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Explicit, never the implied success(): the slot job before the tests is skipped on every push, and success() reads
+    # every job before this one (pr-runs-take-the-least-busy-slot). Same meaning as before: main's push, tests passed.
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.tests.result == 'success' }}
     needs: tests
     runs-on: ubuntu-latest
     permissions:
@@ -270,7 +314,7 @@ jobs:
   # (scale-probe.yml, on the probe runner slots), and fails only when it can't get a probe.
   scale-drift-probe:
     needs: scale-drift
-    if: needs.scale-drift.outputs.step == 'true'
+    if: ${{ !cancelled() && needs.scale-drift.result == 'success' && needs.scale-drift.outputs.step == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
