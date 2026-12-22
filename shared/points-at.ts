@@ -73,7 +73,7 @@ export function pointsOutside(ask: AskWords, cardsShown = false): string | null 
     for (const text of texts) {
       // A page the words link themselves (URLs in an ask are clickable) is what they point at.
       if (/https?:\/\/\S/i.test(text)) continue;
-      for (const rule of rules) { const m = rule.exec(text); if (m && ok(text, m.index)) return m[0].replace(/^[\s(\[:;.!?–—-]+/, "").replace(/\s+/g, " ").trim(); }
+      for (const rule of rules) { const m = rule.exec(text); if (m && ok(text, m.index)) return m[0].replace(/^[\s(\[:;.!?\u2013\u2014-]+/, "").replace(/\s+/g, " ").trim(); }
     }
     return null;
   };
