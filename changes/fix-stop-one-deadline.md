@@ -1,1 +1,0 @@
-- Reloading or updating Follow-up while it is still starting up no longer cuts it off before it saves its latest changes.

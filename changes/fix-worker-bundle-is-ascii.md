@@ -1,1 +1,0 @@
-- Follow-up's background process uses about 10 MB less memory.

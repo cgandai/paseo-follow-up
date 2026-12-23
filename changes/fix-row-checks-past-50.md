@@ -1,1 +1,0 @@
-- On the Pull requests page, a PR with more than 50 checks now shows when a later one failed or is still running, instead of looking ready to merge.
