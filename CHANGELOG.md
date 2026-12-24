@@ -13,7 +13,7 @@ We fixed how updates and What's new behave, setup on phones, and messages you fo
 - The Assistant can start a workspace right after you approve it on its card.
 - Archiving a workspace closes its open questions, and Later in Catch up holds for a merge the workspace is waiting on.
 
-<details><summary>All 9 changes since 2.10.1</summary>
+<details><summary>All 10 changes since 2.10.1</summary>
 
 ### Home and Needs you
 
@@ -31,6 +31,7 @@ We fixed how updates and What's new behave, setup on phones, and messages you fo
 
 ### Fixes
 
+- An agent whose role or PR workflow changed just before a Follow-up update now gets its new instructions. Before, they could be marked as delivered without reaching it.
 - The Assistant can start a workspace right after you approve it on its card. It no longer says you didn't ask for it.
 - In a phone browser, setup opened again from Settings now appears instead of closing by itself, and What's new is no longer marked as read before you see it.
 - The version beside **Home** no longer sometimes sits lower than the title on a busy computer.
