@@ -75,7 +75,7 @@ export function parseReadTools(text: string): ReadTool[] {
 // ---------- recipes ----------
 
 type Matcher = {
-  /** The tool's bare name. */
+  /** The tool's bare name, as `toolWords` spells it: lower case, words joined by "_". */
   name: RegExp;
   /** Never these names (a message search isn't a user search). */
   not?: RegExp;
@@ -115,7 +115,7 @@ export type Recipe = {
 export const RECIPES: readonly Recipe[] = [
   {
     id: "linear", label: "Linear", adds: "Your issue queue, swept each workday morning", cost: "about 7 lookups a morning", defaultOn: true,
-    roles: { list_issues: { name: /^list_issues$/ }, get_issue: { name: /^get_issue$/ }, get_user: { name: /^get_user$/ }, list_teams: { name: /^list_teams$/ } },
+    roles: { list_issues: { name: /^list_?issues$/ }, get_issue: { name: /^(get_?issue|retrieve_?entities)$/ }, get_user: { name: /^get_?(current_?)?user$/ }, list_teams: { name: /^list_?teams$/ } },
     required: ["list_issues", "get_issue"],
   },
   {
@@ -156,7 +156,11 @@ export const RECIPES: readonly Recipe[] = [
 ];
 export const recipe = (id: RecipeId): Recipe => RECIPES.find(r => r.id === id)!;
 
-const fits = (t: ReadTool, m: Matcher) => m.name.test(t.name) && !(m.not?.test(t.name)) && (m.props ?? []).every(p => t.props.includes(p))
+/** A tool's name as the recipes read it: its words in lower case, joined by "_" (ListIssues, list-issues and list_issues are one). */
+export const toolWords = (name: string): string => name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z])([A-Z][a-z])/g, "$1_$2").replace(/[^A-Za-z0-9]+/g, "_").toLowerCase();
+
+const named = (t: ReadTool, m: Matcher) => { const n = toolWords(t.name); return m.name.test(n) && !m.not?.test(n); };
+const fits = (t: ReadTool, m: Matcher) => named(t, m) && (m.props ?? []).every(p => t.props.includes(p))
   && (!m.anyProps || m.anyProps.some(p => t.props.includes(p))) && (!m.propSets || m.propSets.some(set => set.every(p => t.props.includes(p))))
   && (!m.description || m.description.test(t.description));
 
@@ -168,7 +172,7 @@ export function matchRecipe(tools: readonly ReadTool[]): { recipe: RecipeId; rol
     const roles: Record<string, string> = {};
     for (const [role, m] of Object.entries(r.roles)) {
       const all = sorted.filter(x => fits(x, m));
-      const t = (m.prefer && all.find(x => m.prefer!.test(x.name))) || all[0];
+      const t = (m.prefer && all.find(x => m.prefer!.test(toolWords(x.name)))) || all[0];
       if (t) roles[role] = t.name;
     }
     if (r.required.every(role => roles[role])) return { recipe: r.id, roles };
@@ -183,6 +187,12 @@ export function matchServers(tools: readonly ReadTool[]): Matched[] {
   for (const t of tools) by.set(t.server, [...by.get(t.server) ?? [], t]);
   return [...by].map(([server, ts]) => { const m = matchRecipe(ts); return { server, recipe: m?.recipe ?? null, roles: m?.roles ?? {}, readTools: ts.length }; });
 }
+
+/** What a server's own name says it is. It only words a message or offers a server to try, never decides what is read. */
+export const LOOKS_LIKE: Partial<Record<RecipeId, RegExp>> = { linear: /\blinear\b/i, chat: /\b(slack|teams)\b/i, calendar: /calendar/i };
+/** Servers that list tools and by name look like this recipe's, but whose tools don't match it. */
+export const unrecognized = (matched: readonly Matched[], id: RecipeId): string[] => matched.filter(m => m.recipe !== id && LOOKS_LIKE[id]?.test(m.server)).map(m => m.server);
+export const unrecognizedLine = (id: RecipeId): string => `${recipe(id).label} is connected, but Follow-up doesn't recognize its tools. A Follow-up update may fix it.`;
 
 /** `server:tool` for a recipe's role: the first server that matches (and is allowed), else null. */
 export function toolFor(matched: readonly Matched[], id: RecipeId, role: string, allowed: (server: string) => boolean = () => true): string | null {
