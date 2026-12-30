@@ -88,11 +88,22 @@ export const wholeContext = <C>(context: C, connect?: Connect): C => {
   return paseo ? withMembers(context as C & object, { paseo: wholePaseo(paseo, connect) }) : context;
 };
 
-/** The plugin's server context: every handler it registers gets the whole API. */
+/**
+ * An RPC's context with a `paseo` that lasts (`an-rpc-s-client-ends-with-it`). Paseo 0.23 gives every RPC a client of its
+ * own and closes it when the handler returns, or after 30 seconds, and Follow-up works on after a reply: a start from New,
+ * the Assistant, a job. So a handler gets the plugin's own client there, `server.paseo`: the one hooks and tools get, and
+ * the one every handler got before 0.23, which has no `server.paseo`. Who called (`account`, `origin`) stays. It gives
+ * nobody more than they had: Follow-up's RPCs name no `permissions`, so Paseo lets only who may manage the daemon call them.
+ */
+const lastingContext = (context: unknown, own?: object): unknown =>
+  own && (context as { paseo?: object } | null | undefined)?.paseo ? withMembers(context as object, { paseo: own }) : context;
+
+/** The plugin's server context: every handler it registers gets the whole API, and an RPC's one that lasts. */
 export function wholeServer<S extends object>(server: S, connect?: Connect): S {
   const host = server as unknown as Record<keyof Server, (name: unknown, handler: (input: unknown, context: unknown) => unknown, ...rest: unknown[]) => unknown>;
+  const context = (method: keyof Server, given: unknown) => wholeContext(method === "handle" ? lastingContext(given, (server as { paseo?: object }).paseo) : given, connect);
   const through = (method: keyof Server) => (name: unknown, handler: (input: unknown, context: unknown) => unknown, ...rest: unknown[]) =>
-    host[method](name, (input, context) => handler(input, wholeContext(context, connect)), ...rest);
+    host[method](name, (input, given) => handler(input, context(method, given)), ...rest);
   return withMembers(server, { on: through("on"), before: through("before"), handle: through("handle") });
 }
 

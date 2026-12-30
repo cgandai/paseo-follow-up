@@ -280,7 +280,7 @@ export class Overseer {
       const away = this.d.fleet?.elsewhere();
       if (away) throw new Error(`The Assistant runs on ${away}. Open it there.`);
       const current = await this.state();
-      if (current.agentId && !handoff && await this.alive(paseo, current)) return current;
+      if (current.agentId && !handoff && await this.alive(paseo, current)) return this.recovered(current);
       const home = this.home;
       await mkdir(home, { recursive: true, mode: 0o700 });
       await writeFile(join(home, "README.md"), "Follow-up's Assistant works here. It routes your asks to the agents that own them.\n").catch(() => undefined);
@@ -375,6 +375,14 @@ export class Overseer {
     return this.start(paseo, handoffSummary(read?.steps ?? []), `which the developer replaced to run on ${configured.model ? modelName(configured.model) : configured.provider}`);
   }
 
+  /** It runs, so what an earlier try said ("Couldn't bring it back") is over. Only on the state as it is now. */
+  private async recovered(s: OverseerState): Promise<OverseerState> {
+    if (!s.error) return s;
+    const now = await this.state();
+    if (now.agentId === s.agentId && now.error) await this.save({ ...now, error: null });
+    return { ...now, error: null };
+  }
+
   private async alive(paseo: OverseerPaseo, s: OverseerState): Promise<boolean> {
     if (!s.agentId) return false;
     const agent = (await paseo.agents.ref(s.agentId).refresh().catch(() => null))?.agent;
@@ -405,7 +413,7 @@ export class Overseer {
     const s = await this.state();
     if (!s.agentId) return "absent";
     if (!await this.d.enabled() || this.d.fleet?.elsewhere()) return "off";
-    if (await this.alive(paseo, s)) { this.nameLater(s.workspaceId, paseo, s.agentId); return "alive"; }
+    if (await this.alive(paseo, s)) { await this.recovered(s); this.nameLater(s.workspaceId, paseo, s.agentId); return "alive"; }
     const read = await this.steps(paseo, s.agentId, 12).catch(() => null);
     await this.start(paseo, handoffSummary(read?.steps ?? []));
     return "recreated";
