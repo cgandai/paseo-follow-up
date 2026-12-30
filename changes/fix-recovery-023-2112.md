@@ -1,1 +1,0 @@
-- On Paseo 0.23, Recover works again: the recovery agent starts with what Paseo gives of the main agent's settings, and its log says what was left out (its MCP servers always).
